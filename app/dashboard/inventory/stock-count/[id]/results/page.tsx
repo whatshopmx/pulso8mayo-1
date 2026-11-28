@@ -83,6 +83,9 @@ export default async function StockCountResultsPage({ params }: PageProps) {
         adjustmentsStatus={result.adjustmentsStatus as "PENDING" | "APPLIED" | "NONE"}
         totalAdjustments={result.summary.totalAdjustments}
         canApprove={canApprove}
+        countVersion={result.countVersion}
+        reviewFingerprint={result.reviewFingerprint}
+        isCounter={!!result.completedBy && result.completedBy === session.user.id}
       />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

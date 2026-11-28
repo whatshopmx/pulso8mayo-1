@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { branches } from "@/lib/db/schema";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
 import { hasPermission } from "@/lib/permissions";
 import { resolveBranchScope } from "@/lib/branch-scope";
@@ -40,6 +43,16 @@ export async function GET(req: NextRequest) {
                 { error: "Selecciona una sucursal para ver el reporte de niveles par" },
                 { status: 400 }
             );
+        }
+
+        // INV-05: garantizar aislamiento multi-tenant del branchId solicitado.
+        const [ownedBranch] = await db
+            .select({ id: branches.id })
+            .from(branches)
+            .where(and(eq(branches.id, scope.branchId), eq(branches.companyId, tenant.id)))
+            .limit(1);
+        if (!ownedBranch) {
+            return NextResponse.json({ error: "Sucursal no encontrada" }, { status: 404 });
         }
 
         const report = await InventoryReportsService.getParLevelReport(scope.branchId, {

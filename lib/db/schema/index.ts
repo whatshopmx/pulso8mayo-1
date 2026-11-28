@@ -43,3 +43,9 @@ export * from './accounting';
 
 // APR-01: canonical document approvals (OC, OS, expense, payment run, payroll).
 export * from './document-approvals';
+
+// INV-04: frozen versioned inventory cost & variance snapshots per branch/period.
+export * from './inventory-period-snapshots';
+
+// INV-05: per-branch PAR / min-max parameters.
+export * from './branch-inventory-par';

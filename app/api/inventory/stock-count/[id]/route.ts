@@ -11,7 +11,12 @@ import { requireExecutionAccess, requireReviewAccess, assertExecutionInScope, ty
 interface RouteParams { params: Promise<{ id: string }> }
 const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('complete') }),
-  z.object({ action: z.literal('applyAdjustments') }),
+  z.object({
+    action: z.literal('applyAdjustments'),
+    expectedVersion: z.number().int().min(1).optional(),
+    expectedFingerprint: z.string().min(1).optional(),
+    reason: z.string().max(500).optional(),
+  }),
   z.object({ action: z.literal('updateStep'), stepId: z.string().min(1), value: z.unknown() }),
 ]);
 
@@ -46,7 +51,21 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const reviewer = body.action === 'applyAdjustments' ? await requireReviewAccess() : actor;
     const { id } = await params;
     await loadCount(id, reviewer);
-    if (body.action === 'applyAdjustments') return NextResponse.json(await StockCountService.applyStockCountAdjustments(id, reviewer.userId));
+    if (body.action === 'applyAdjustments') {
+      const hasOpts =
+        body.expectedVersion !== undefined ||
+        body.expectedFingerprint !== undefined ||
+        body.reason !== undefined;
+      return NextResponse.json(
+        hasOpts
+          ? await StockCountService.applyStockCountAdjustments(id, reviewer.userId, {
+              expectedVersion: body.expectedVersion,
+              expectedFingerprint: body.expectedFingerprint,
+              reason: body.reason,
+            })
+          : await StockCountService.applyStockCountAdjustments(id, reviewer.userId),
+      );
+    }
     if (body.action === 'complete') return NextResponse.json(await StockCountService.completeStockCount(id, actor.userId));
     const result = await WorkflowExecutionService.updateStep(id, body.stepId, { value: body.value, status: 'COMPLETED' }, { kind: 'session', actor, performedBy: actor.userId });
     return NextResponse.json(result);

@@ -1,13 +1,48 @@
 // lib/services/stock-count-service.ts
+import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
-import { inventoryItems, inventoryBatches, workflowTemplates, workflowInstances, workflowInstanceSteps, users, branches } from "@/lib/db/schema";
-import { eq, and, sql, desc, asc, inArray } from "drizzle-orm";
+import { inventoryItems, inventoryBatches, inventoryMovements, workflowTemplates, workflowInstances, workflowInstanceSteps, users, branches } from "@/lib/db/schema";
+import { eq, and, sql, desc, asc, inArray, gt } from "drizzle-orm";
 import { ApiError } from "@/lib/api/error";
 import { normalizeStockCount, stockCountTotals, stockCountRowKey, type StockCountRow } from "@/lib/workflows/stock-count-grid";
 import { InventoryService } from "./inventory-service";
+import { AuditService } from "./audit-service";
+import { lockAndEvaluateBatchForOvercount } from "./receiving-overcount-service";
 import { NotificationDispatcher } from "./notification-dispatcher";
 import { templateLibrary } from "@/templates";
 import { CATEGORIES } from "@/lib/inventory/constants";
+
+const STOCK_COUNT_EPS = 0.00005;
+
+export interface ApplyStockCountOptions {
+  expectedVersion?: number;
+  expectedFingerprint?: string;
+  reason?: string;
+}
+
+/** Huella determinista de la versión revisada del conteo (INV-03). */
+export function computeStockCountReviewFingerprint(
+  rows: Array<{
+    itemId: string;
+    batchId?: string | null;
+    systemQuantity: number;
+    physicalQuantity: number;
+    variance: number;
+  }>,
+): string {
+  const canonical = [...rows]
+    .map((r) => ({
+      itemId: r.itemId,
+      batchId: r.batchId ?? null,
+      systemQuantity: roundQty(r.systemQuantity),
+      physicalQuantity: roundQty(r.physicalQuantity),
+      variance: roundQty(r.variance),
+    }))
+    .sort((a, b) =>
+      `${a.itemId}:${a.batchId ?? ""}`.localeCompare(`${b.itemId}:${b.batchId ?? ""}`),
+    );
+  return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+}
 
 type CompletionTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -389,6 +424,10 @@ export class StockCountService {
         }
 
     const lotResults = gridRows.map(r => ({ ...r, physicalQuantity: r.countedQuantity!, variance: roundQty(r.countedQuantity! - r.systemQuantity) }));
+    const countVersion = Number(instanceData.countVersion ?? 0) + 1;
+    const reviewFingerprint = computeStockCountReviewFingerprint(
+      gridSteps.length ? lotResults : results,
+    );
     await connection.update(workflowInstances)
       .set({
         // El motor confirma estado, puntuación y outbox en su transacción.
@@ -399,8 +438,11 @@ export class StockCountService {
           ...(gridSteps.length ? { stockCountGrid: true, lotResults, productCount: results.length,
             category: gridSteps.map(s => (s.definition as { config: { category: string } }).config.category).join(', '),
           } : {}),
+          countVersion,
+          reviewFingerprint,
+          completedBy: userId,
           // Adjustments are NOT applied here: they require explicit approval
-          // from the results page (see applyStockCountAdjustments).
+          // from a separate reviewer (see applyStockCountAdjustments).
           adjustmentsStatus: (gridSteps.length ? lotResults : results).some(r => r.variance !== 0) ? "PENDING" : "NONE",
           completedAt: new Date().toISOString(),
         },
@@ -409,7 +451,7 @@ export class StockCountService {
 
     // El consumidor del outbox extrae después del commit, cuando puede leer
     // los resultados. Las alertas se despachan también después del commit.
-    if (tx) return { instanceId, results };
+    if (tx) return { instanceId, results, countVersion, reviewFingerprint };
 
     // Saca los resultados del blob a `stock_counts` (filas consultables por
     // ítem/fecha). Best-effort: un fallo aquí no invalida el conteo, que sigue
@@ -422,7 +464,7 @@ export class StockCountService {
     }
 
     await this.notifyStockCountVariance(instanceId);
-    return { instanceId, results };
+    return { instanceId, results, countVersion, reviewFingerprint };
     }
 
     static async notifyStockCountVariance(instanceId: string) {
@@ -474,73 +516,241 @@ export class StockCountService {
 
     /**
      * Applies the pending stock adjustments for a completed count.
-     * Idempotent: no-ops if adjustments were already applied or there is nothing to apply.
+     * INV-03: enforces distinct actors (counter != reviewer), reviewed version /
+     * fingerprint check, single atomic idempotent application under row lock,
+     * stale-count guard (never overwrites newer stock/movements), REC-03B guard
+     * for legacy H01-affected batches, and atomic AUD-02 audit.
      */
-    static async applyStockCountAdjustments(instanceId: string, userId: string) {
+    static async applyStockCountAdjustments(
+        instanceId: string,
+        userId: string,
+        options?: ApplyStockCountOptions,
+    ) {
         const instance = await db.query.workflowInstances.findFirst({
             where: eq(workflowInstances.id, instanceId),
         });
 
-        if (!instance) throw new Error("Instance not found");
-        if (instance.status !== "COMPLETED") throw new Error("Count not completed");
+        if (!instance) throw ApiError.notFound("Conteo no encontrado");
+        if (instance.status !== "COMPLETED") throw ApiError.conflict("El conteo todavía no está completo.");
 
-        const instanceData = instance.data as Record<string, any> || {};
-        if (instanceData.stockCountGrid) return this.applyLotAdjustments(instanceId, userId);
-        const adjustmentsStatus = instanceData.adjustmentsStatus as string | undefined;
+        const instanceData = (instance.data as Record<string, any>) || {};
+        if (instanceData.stockCountGrid) return this.applyLotAdjustments(instanceId, userId, options);
 
-        // Legacy counts (completed before approval flow) already had adjustments applied.
-        if (adjustmentsStatus === "APPLIED" || adjustmentsStatus === "NONE" || adjustmentsStatus === undefined) {
-            return { instanceId, applied: 0, alreadyApplied: true };
-        }
-
-        const results = (instanceData.results || []) as Array<{
-            itemId: string;
-            systemQuantity: number;
-            physicalQuantity: number;
-            variance: number;
-        }>;
-
-        let applied = 0;
-        for (const r of results) {
-            if (r.variance !== 0) {
-                // `inventory_batches.currentQuantity` ya es numeric(12,4) (T1):
-                // la varianza fraccionaria se aplica íntegra, sin redondear. La
-                // exacta también queda en `results[]` y en `stock_counts`.
-                const quantityChange = r.variance;
-                await InventoryService.recordAdjustment({
-                    branchId: instance.branchId,
-                    itemId: r.itemId,
-                    quantityChange,
-                    reason: `Stock count variance: sistema=${r.systemQuantity}, físico=${r.physicalQuantity}`,
-                    performedBy: userId,
-                    referenceId: instanceId,
-                    metadata: { systemQuantity: r.systemQuantity, physicalQuantity: r.physicalQuantity },
-                });
-                applied++;
+        return db.transaction(async (tx) => {
+            const [locked] = await tx.select().from(workflowInstances)
+                .where(eq(workflowInstances.id, instanceId)).for("update");
+            if (!locked || locked.status !== "COMPLETED") {
+                throw ApiError.conflict("El conteo todavía no está completo.");
             }
-        }
+            const data = (locked.data as Record<string, any>) || {};
+            const countedBy = (data.completedBy as string | undefined) ?? locked.assigneeId ?? null;
+            if ((locked.assigneeId && locked.assigneeId === userId) || (data.completedBy && data.completedBy === userId)) {
+                throw ApiError.forbidden(
+                    "Segregación de funciones (INV-03): quien realizó o cerró el conteo físico no puede aprobar ni aplicar los ajustes.",
+                );
+            }
 
-        await db.update(workflowInstances)
-            .set({
-                data: {
-                    ...instanceData,
-                    adjustmentsStatus: "APPLIED",
-                    adjustmentsAppliedAt: new Date().toISOString(),
-                    adjustmentsAppliedBy: userId,
-                },
-            })
-            .where(eq(workflowInstances.id, instanceId));
+            const currentVersion = Number(data.countVersion ?? 1);
+            if (options?.expectedVersion !== undefined && options.expectedVersion !== currentVersion) {
+                throw ApiError.conflict(
+                    `Versión de revisión desactualizada (INV-03): esperada ${options.expectedVersion}, vigente ${currentVersion}.`,
+                );
+            }
+            if (options?.expectedFingerprint && data.reviewFingerprint && options.expectedFingerprint !== data.reviewFingerprint) {
+                throw ApiError.conflict(
+                    "La huella de revisión del conteo cambió; recarga el resumen antes de aprobar.",
+                );
+            }
 
-        return { instanceId, applied, alreadyApplied: false };
+            const adjustmentsStatus = data.adjustmentsStatus as string | undefined;
+            if (adjustmentsStatus === "APPLIED" || adjustmentsStatus === "NONE" || adjustmentsStatus === undefined) {
+                return {
+                    instanceId,
+                    applied: 0,
+                    alreadyApplied: true,
+                    reviewedVersion: Number(data.reviewedVersion ?? currentVersion),
+                    reviewFingerprint: (data.reviewFingerprint as string | undefined) ?? null,
+                };
+            }
+
+            const results = (data.results || []) as Array<{
+                itemId: string;
+                systemQuantity: number;
+                physicalQuantity: number;
+                variance: number;
+            }>;
+
+            // INV-03: conteo obsoleto no pisa saldo nuevo (flujo por producto).
+            // Bloquea los lotes disponibles de cada ítem con diferencia y compara
+            // el saldo vivo contra el saldo de sistema capturado en el conteo.
+            const changedItemIds = [...new Set(results.filter(r => r.variance !== 0).map(r => r.itemId))];
+            if (changedItemIds.length) {
+                const liveBatches = await tx.select({
+                    itemId: inventoryBatches.itemId,
+                    currentQuantity: inventoryBatches.currentQuantity,
+                }).from(inventoryBatches).where(and(
+                    inArray(inventoryBatches.itemId, changedItemIds),
+                    eq(inventoryBatches.branchId, locked.branchId),
+                    eq(inventoryBatches.status, "AVAILABLE"),
+                )).for("update");
+                const liveByItem = new Map<string, number>();
+                for (const b of liveBatches) {
+                    liveByItem.set(b.itemId, (liveByItem.get(b.itemId) ?? 0) + Number(b.currentQuantity));
+                }
+                for (const r of results) {
+                    if (r.variance === 0) continue;
+                    const live = roundQty(liveByItem.get(r.itemId) ?? 0);
+                    if (Math.abs(live - r.systemQuantity) >= STOCK_COUNT_EPS || live + r.variance < -STOCK_COUNT_EPS) {
+                        throw ApiError.conflict(
+                            `Conteo obsoleto (INV-03): el saldo del producto cambió desde la captura (esperado ${r.systemQuantity}, actual ${live}). Realiza un nuevo conteo antes de ajustar.`,
+                        );
+                    }
+                }
+            }
+
+            let applied = 0;
+            for (const r of results) {
+                if (r.variance !== 0) {
+                    const quantityChange = r.variance;
+                    await InventoryService.recordAdjustment({
+                        branchId: locked.branchId,
+                        itemId: r.itemId,
+                        quantityChange,
+                        reason: `Stock count variance: sistema=${r.systemQuantity}, físico=${r.physicalQuantity}`,
+                        performedBy: userId,
+                        referenceId: instanceId,
+                        metadata: { systemQuantity: r.systemQuantity, physicalQuantity: r.physicalQuantity },
+                    }, tx);
+                    applied++;
+                }
+            }
+
+            const [branch] = await tx
+                .select({ companyId: branches.companyId })
+                .from(branches)
+                .where(eq(branches.id, locked.branchId))
+                .limit(1);
+
+            const approvalReason =
+                options?.reason && options.reason.trim().length >= 4
+                    ? options.reason.trim()
+                    : `Aprobación de conteo físico v${currentVersion} (${applied} ajustes)`;
+
+            // AUD-02: la auditoría crítica es obligatoria; sin empresa no se aplica.
+            if (!branch?.companyId) {
+                throw ApiError.conflict("No se pudo resolver la empresa de la sucursal; el ajuste no se aplicó (AUD-02).");
+            }
+            {
+                await AuditService.logCriticalInventoryAction(
+                    {
+                        companyId: branch.companyId,
+                        branchId: locked.branchId,
+                        action: "UPDATE",
+                        entityType: "ADJUSTMENT",
+                        entityId: instanceId,
+                        oldValue: {
+                            adjustmentsStatus: "PENDING",
+                            countVersion: currentVersion,
+                            reviewFingerprint: data.reviewFingerprint ?? null,
+                        },
+                        newValue: {
+                            adjustmentsStatus: "APPLIED",
+                            applied,
+                            reviewedVersion: currentVersion,
+                            reviewFingerprint: data.reviewFingerprint ?? null,
+                            countedBy,
+                            approvedBy: userId,
+                        },
+                        performedBy: userId,
+                        reason: approvalReason,
+                        metadata: {
+                            source: "INV-03_STOCK_COUNT",
+                            countVersion: currentVersion,
+                            reviewFingerprint: data.reviewFingerprint ?? null,
+                            countedBy,
+                            approvedBy: userId,
+                        },
+                    },
+                    tx,
+                );
+            }
+
+            await tx.update(workflowInstances)
+                .set({
+                    data: {
+                        ...data,
+                        adjustmentsStatus: "APPLIED",
+                        reviewedVersion: currentVersion,
+                        adjustmentsAppliedAt: new Date().toISOString(),
+                        adjustmentsAppliedBy: userId,
+                        approvalReason,
+                    },
+                })
+                .where(eq(workflowInstances.id, instanceId));
+
+            return {
+                instanceId,
+                applied,
+                alreadyApplied: false,
+                reviewedVersion: currentVersion,
+                reviewFingerprint: (data.reviewFingerprint as string | undefined) ?? null,
+            };
+        });
     }
 
-  private static async applyLotAdjustments(instanceId: string, userId: string) {
+  private static async applyLotAdjustments(
+    instanceId: string,
+    userId: string,
+    options?: ApplyStockCountOptions,
+  ) {
     return db.transaction(async tx => {
       const [instance] = await tx.select().from(workflowInstances)
         .where(eq(workflowInstances.id, instanceId)).for('update');
       if (!instance || instance.status !== 'COMPLETED') throw ApiError.conflict('El conteo todavía no está completo.');
-      const data = instance.data as { adjustmentsStatus: string; lotResults: (StockCountRow & { physicalQuantity: number; variance: number })[] };
-      if (data.adjustmentsStatus !== 'PENDING') return { instanceId, applied: 0, alreadyApplied: true };
+      const data = instance.data as {
+        adjustmentsStatus: string;
+        countVersion?: number;
+        reviewedVersion?: number;
+        reviewFingerprint?: string;
+        completedBy?: string;
+        lotResults: (StockCountRow & { physicalQuantity: number; variance: number })[];
+      };
+
+      // INV-03: actores distintos — quien contó o cerró el conteo no puede aprobar/aplicar.
+      const countedBy = data.completedBy ?? instance.assigneeId ?? null;
+      if (
+        (instance.assigneeId && instance.assigneeId === userId) ||
+        (data.completedBy && data.completedBy === userId)
+      ) {
+        throw ApiError.forbidden(
+          'Segregación de funciones (INV-03): quien realizó o cerró el conteo físico no puede aprobar ni aplicar los ajustes.',
+        );
+      }
+
+      const currentVersion = Number(data.countVersion ?? 1);
+      const currentFingerprint =
+        data.reviewFingerprint ?? computeStockCountReviewFingerprint(data.lotResults ?? []);
+      if (options?.expectedVersion !== undefined && options.expectedVersion !== currentVersion) {
+        throw ApiError.conflict(
+          `Versión de revisión desactualizada (INV-03): esperada ${options.expectedVersion}, vigente ${currentVersion}.`,
+        );
+      }
+      if (options?.expectedFingerprint && options.expectedFingerprint !== currentFingerprint) {
+        throw ApiError.conflict(
+          'La huella de revisión del conteo cambió; recarga el resumen antes de aprobar.',
+        );
+      }
+
+      if (data.adjustmentsStatus !== 'PENDING') {
+        return {
+          instanceId,
+          applied: 0,
+          alreadyApplied: true,
+          reviewedVersion: Number(data.reviewedVersion ?? currentVersion),
+          reviewFingerprint: currentFingerprint,
+        };
+      }
+
       const changes = data.lotResults.filter(r => r.variance !== 0);
       const batchIds = changes.map(r => r.batchId).filter((id): id is string => !!id);
       const batches = batchIds.length ? await tx.select().from(inventoryBatches).where(and(
@@ -548,14 +758,50 @@ export class StockCountService {
         eq(inventoryBatches.status, 'AVAILABLE'),
       )).for('update') : [];
       const byId = new Map(batches.map(b => [b.id, b]));
+
+      // INV-03: conteo obsoleto no pisa saldo nuevo — detectar movimientos posteriores al inicio del conteo.
+      const countAnchor = instance.startedAt ?? instance.createdAt;
+      if (batchIds.length && countAnchor) {
+        const newerMoves = await tx
+          .select({ batchId: inventoryMovements.batchId })
+          .from(inventoryMovements)
+          .where(
+            and(
+              inArray(inventoryMovements.batchId, batchIds),
+              gt(inventoryMovements.timestamp, countAnchor),
+            ),
+          )
+          .limit(1);
+        if (newerMoves.length > 0) {
+          throw ApiError.conflict(
+            'Conteo obsoleto (INV-03): se registraron movimientos posteriores al inicio del conteo en al menos un lote. Realiza un nuevo conteo antes de ajustar.',
+          );
+        }
+      }
+
       // Validate every lot before any movement; the whole approval shares one transaction.
       for (const row of changes) {
         if (!row.batchId) continue;
         const batch = byId.get(row.batchId);
-        if (!batch || batch.itemId !== row.itemId || Number(batch.currentQuantity) + row.variance < 0) {
+        if (!batch || batch.itemId !== row.itemId) {
           throw ApiError.conflict('Un lote contado cambió o ya no está disponible. Realiza un nuevo conteo antes de ajustar.');
         }
+        // INV-03: lotes heredados afectados por anomalía H01 siguen protocolo REC-03B antes del conteo.
+        const overcount = await lockAndEvaluateBatchForOvercount(tx, row.batchId);
+        if (overcount.found && overcount.evaluation && overcount.evaluation.evidence !== 'ALREADY_CORRECTED') {
+          throw ApiError.conflict(
+            `Lote heredado afectado por anomalía histórica H01 (${overcount.evaluation.evidence}): el lote ${row.batchId} debe seguir el protocolo REC-03B antes de aplicar ajustes de conteo.`,
+          );
+        }
+        // INV-03: conteo obsoleto no pisa un saldo nuevo aunque el resultado no quede negativo.
+        const liveQty = Number(batch.currentQuantity);
+        if (Math.abs(liveQty - row.systemQuantity) >= STOCK_COUNT_EPS || liveQty + row.variance < 0) {
+          throw ApiError.conflict(
+            `Conteo obsoleto (INV-03): el saldo del lote cambió desde la captura (esperado ${row.systemQuantity}, actual ${liveQty}). Realiza un nuevo conteo antes de ajustar.`,
+          );
+        }
       }
+
       for (const row of changes) {
         let batchId = row.batchId;
         if (!batchId) {
@@ -571,10 +817,80 @@ export class StockCountService {
           reason: `Conteo por lote: sistema=${row.systemQuantity}, físico=${row.physicalQuantity}`,
         }, tx);
       }
+
+      const [branch] = await tx
+        .select({ companyId: branches.companyId })
+        .from(branches)
+        .where(eq(branches.id, instance.branchId))
+        .limit(1);
+
+      const approvalReason =
+        options?.reason && options.reason.trim().length >= 4
+          ? options.reason.trim()
+          : `Aprobación de conteo por lote v${currentVersion} (${changes.length} ajustes)`;
+
+      // AUD-02: la auditoría crítica es obligatoria; sin empresa no se aplica.
+      if (!branch?.companyId) {
+        throw ApiError.conflict('No se pudo resolver la empresa de la sucursal; el ajuste no se aplicó (AUD-02).');
+      }
+      {
+        await AuditService.logCriticalInventoryAction(
+          {
+            companyId: branch.companyId,
+            branchId: instance.branchId,
+            action: 'UPDATE',
+            entityType: 'ADJUSTMENT',
+            entityId: instanceId,
+            oldValue: {
+              adjustmentsStatus: 'PENDING',
+              countVersion: currentVersion,
+              reviewFingerprint: currentFingerprint,
+            },
+            newValue: {
+              adjustmentsStatus: 'APPLIED',
+              applied: changes.length,
+              reviewedVersion: currentVersion,
+              reviewFingerprint: currentFingerprint,
+              countedBy,
+              approvedBy: userId,
+            },
+            performedBy: userId,
+            reason: approvalReason,
+            metadata: {
+              source: 'INV-03_STOCK_COUNT',
+              countVersion: currentVersion,
+              reviewFingerprint: currentFingerprint,
+              countedBy,
+              approvedBy: userId,
+              appliedBatches: changes.map((c) => ({
+                itemId: c.itemId,
+                batchId: c.batchId,
+                systemQuantity: c.systemQuantity,
+                physicalQuantity: c.physicalQuantity,
+                variance: c.variance,
+              })),
+            },
+          },
+          tx,
+        );
+      }
+
       await tx.update(workflowInstances).set({ data: {
-        ...data, adjustmentsStatus: 'APPLIED', adjustmentsAppliedAt: new Date().toISOString(), adjustmentsAppliedBy: userId,
+        ...data,
+        adjustmentsStatus: 'APPLIED',
+        reviewedVersion: currentVersion,
+        reviewFingerprint: currentFingerprint,
+        adjustmentsAppliedAt: new Date().toISOString(),
+        adjustmentsAppliedBy: userId,
+        approvalReason,
       } }).where(eq(workflowInstances.id, instanceId));
-      return { instanceId, applied: changes.length, alreadyApplied: false };
+      return {
+        instanceId,
+        applied: changes.length,
+        alreadyApplied: false,
+        reviewedVersion: currentVersion,
+        reviewFingerprint: currentFingerprint,
+      };
     });
   }
 
@@ -682,6 +998,11 @@ export class StockCountService {
       lotResults,
       summary: { totalProducts, alertCount, totalAdjustments },
       adjustmentsStatus,
+      countVersion: Number(instanceData.countVersion ?? 1),
+      reviewedVersion: (instanceData.reviewedVersion as number | undefined) ?? null,
+      reviewFingerprint: (instanceData.reviewFingerprint as string | undefined) ?? null,
+      completedBy: (instanceData.completedBy as string | undefined) ?? instance.assigneeId ?? null,
+      adjustmentsAppliedBy: (instanceData.adjustmentsAppliedBy as string | undefined) ?? null,
     };
   }
 }

@@ -401,10 +401,10 @@ describe("runExceptionAdapters", () => {
       .mockRejectedValueOnce(new Error("boom"));
 
     const outcomes = await runExceptionAdapters(SCOPE);
-    expect(outcomes).toHaveLength(12);
+    expect(outcomes).toHaveLength(13);
     const failed = outcomes.find((o) => o.adapter === "incident");
     expect(failed?.error).toContain("boom");
-    expect(outcomes.filter((o) => !o.error)).toHaveLength(11);
+    expect(outcomes.filter((o) => !o.error)).toHaveLength(12);
     spy.mockRestore();
   });
 });

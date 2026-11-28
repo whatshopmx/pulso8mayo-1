@@ -7129,6 +7129,106 @@
           "checks": ["V2", "V3"]
         }
       ]
+    },
+    "INV-03": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/INV-03/README.md",
+          "head": "b7e0d771c922580f230ba55f29b681e122403be9",
+          "environment": "Windows local + base desechable aislada en Neon (TEST_DATABASE_URL); conteo -> revisión -> ajuste con segregación de actores (403), versión/huella revisada (409), ajuste único idempotente bajo concurrencia, bloqueo de conteo obsoleto (409), bloqueo REC-03B para lotes H01 y auditoría AUD-02 obligatoria; sin despliegue operativo",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/workflows/stock-count-adjustments.test.ts tests/unit/workflows/stock-count-route.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/inv03-stock-count-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/eslint/bin/eslint.js lib/services/stock-count-service.ts app/dashboard/inventory/stock-count/[id]/results/approve-adjustments.tsx app/dashboard/inventory/stock-count/[id]/results/page.tsx tests/unit/workflows/stock-count-adjustments.test.ts tests/integration/inv03-stock-count-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "INV-04": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/INV-04/README.md",
+          "head": "b7e0d771c922580f230ba55f29b681e122403be9",
+          "environment": "Windows local + esquema efímero aislado en Neon (inv04_<hex>) con migración candidata 0171_inv04_inventory_period_snapshots.sql; congela fuentes, unidades, costos y huella SHA-256, bloquea cierre con conteos PENDING, lectura histórica inmutable ante cambios de costo actual, reapertura >= ADMIN con motivo y versionado v1 -> SUPERSEDED -> v2 con AUD-02; sin despliegue operativo",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/inventory/inv04-period-snapshot.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/inv04-period-snapshot-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/eslint/bin/eslint.js lib/db/schema/inventory-period-snapshots.ts lib/services/inventory-period-snapshot-rules.ts lib/services/inventory-period-snapshot-service.ts app/api/inventory/period-snapshots/route.ts tests/unit/inventory/inv04-period-snapshot.test.ts tests/integration/inv04-period-snapshot-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V2"]
+        }
+      ]
+    },
+    "EXC-04.merma": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/EXC-04.merma/README.md",
+          "head": "b7e0d771c922580f230ba55f29b681e122403be9",
+          "environment": "Windows local + esquema efímero aislado en Neon (exc04m_<hex>); excepciones canónicas waste_threshold con umbral versionado sobre snapshot INV-04 y eventos inventory_waste, exclusión STAFF/COURTESY, owner determinista, idempotencia sin duplicar ni reabrir, cierre obligatorio con evidencia verificada de la misma empresa + AUD-02 atómico; sin despliegue operativo",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/inventory/exc04-merma.test.ts lib/services/__tests__/exception-adapters.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/exc04-merma-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/eslint/bin/eslint.js lib/services/waste-exception-rules.ts lib/services/waste-exception-service.ts lib/services/exception-adapters/waste-threshold.ts lib/services/exception-adapters/index.ts tests/unit/inventory/exc04-merma.test.ts tests/integration/exc04-merma-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V2"]
+        }
+      ]
+    },
+    "INV-05": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/INV-05/README.md",
+          "head": "b7e0d771c922580f230ba55f29b681e122403be9",
+          "environment": "Windows local + esquema efímero aislado en Neon (inv05_<hex>) con migraciones candidatas 0171 y 0172; captura/lectura de PAR/min-max por sucursal con efecto inmediato en getParLevelReport (faltantes stock 0, cambios y alcance por sucursal), aislamiento 404 en APIs y snapshots por sucursal; sin despliegue operativo",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/inventory/inv05-par-http-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/inv05-par-and-snapshots-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/eslint/bin/eslint.js lib/db/schema/branch-inventory-par.ts lib/services/branch-par-config-service.ts lib/services/inventory-reports-service.ts app/api/inventory/par-configs/route.ts app/api/inventory/reports/par-level/route.ts tests/unit/inventory/inv05-par-http-v3.test.ts tests/integration/inv05-par-and-snapshots-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
     }
   }
 }

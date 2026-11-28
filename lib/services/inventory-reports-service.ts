@@ -9,6 +9,7 @@ import {
     recipeItems,
     branches,
     stockCounts,
+    branchInventoryParConfigs,
 } from "@/lib/db/schema";
 import { eq, and, gte, lte, gt, sql, inArray, desc } from "drizzle-orm";
 import { withBranchContext, withCompanyContext } from "@/lib/db/tenant-context";
@@ -76,6 +77,8 @@ export interface ParLevelRow {
     parLevel: number;
     suggestedOrderQty: number;
     status: ParStatus;
+    /** INV-05: distingue parámetro capturado por sucursal vs valor global del catálogo. */
+    configSource?: "BRANCH" | "ITEM_DEFAULT";
 }
 
 export interface ParLevelReport {
@@ -470,7 +473,49 @@ export class InventoryReportsService {
                 .groupBy(inventoryMovements.itemId),
         ]);
 
-        const itemIds = new Set([...stockLevels.map(s => s.itemId), ...usageAvg.map(u => u.itemId)]);
+        // INV-05: cargar parámetros PAR / min-max por sucursal si la tabla existe.
+        const branchConfigMap = new Map<string, {
+            minLevel: number;
+            maxLevel: number | null;
+            parLevel: number | null;
+            leadTimeDays: number | null;
+        }>();
+        try {
+            const reg = await db.execute(sql`SELECT to_regclass('branch_inventory_par_configs') AS reg`);
+            const regRows = (
+                Array.isArray(reg)
+                    ? reg
+                    : ((reg as unknown as { rows?: Array<{ reg?: string | null }> }).rows ?? [])
+            ) as Array<{ reg?: string | null }>;
+            if (regRows[0]?.reg) {
+                const branchConfigs = await db
+                    .select({
+                        itemId: branchInventoryParConfigs.itemId,
+                        minLevel: branchInventoryParConfigs.minLevel,
+                        maxLevel: branchInventoryParConfigs.maxLevel,
+                        parLevel: branchInventoryParConfigs.parLevel,
+                        leadTimeDays: branchInventoryParConfigs.leadTimeDays,
+                    })
+                    .from(branchInventoryParConfigs)
+                    .where(eq(branchInventoryParConfigs.branchId, branchId));
+                for (const cfg of branchConfigs) {
+                    branchConfigMap.set(cfg.itemId, {
+                        minLevel: Number(cfg.minLevel),
+                        maxLevel: cfg.maxLevel !== null ? Number(cfg.maxLevel) : null,
+                        parLevel: cfg.parLevel !== null ? Number(cfg.parLevel) : null,
+                        leadTimeDays: cfg.leadTimeDays ?? null,
+                    });
+                }
+            }
+        } catch {
+            // Entornos sin migración 0172 conservan el comportamiento basado en catálogo.
+        }
+
+        const itemIds = new Set([
+            ...stockLevels.map(s => s.itemId),
+            ...usageAvg.map(u => u.itemId),
+            ...branchConfigMap.keys(),
+        ]);
         if (itemIds.size === 0) {
             return { branchId, belowParCount: 0, rows: [] };
         }
@@ -485,14 +530,17 @@ export class InventoryReportsService {
         const weeklyMap = new Map(usageAvg.map(u => [u.itemId, Number(u.consumed) / weeks]));
 
         const rows: ParLevelRow[] = items.map(item => {
+            const branchCfg = branchConfigMap.get(item.id);
             const currentStock = stockMap.get(item.id) ?? 0;
             const avgWeeklyUsage = weeklyMap.get(item.id) ?? 0;
-            const minLevel = item.minLevel ?? 0;
-            const maxLevel = item.maxLevel ?? null;
-            const leadTimeDays = item.leadTimeDays ?? 3;
+            const minLevel = branchCfg ? branchCfg.minLevel : (item.minLevel ?? 0);
+            const maxLevel = branchCfg ? branchCfg.maxLevel : (item.maxLevel ?? null);
+            const leadTimeDays = branchCfg?.leadTimeDays ?? item.leadTimeDays ?? 3;
 
             const demandBasedPar = Math.ceil(avgWeeklyUsage * (leadTimeDays / 7));
-            const parLevel = Math.max(minLevel, demandBasedPar);
+            const parLevel = branchCfg?.parLevel !== null && branchCfg?.parLevel !== undefined
+                ? Math.max(minLevel, branchCfg.parLevel)
+                : Math.max(minLevel, demandBasedPar);
             const suggestedOrderQty = r4(Math.max(0, parLevel - currentStock));
 
             let status: ParStatus = "OK";
@@ -513,6 +561,7 @@ export class InventoryReportsService {
                 parLevel,
                 suggestedOrderQty,
                 status,
+                configSource: branchCfg ? "BRANCH" : "ITEM_DEFAULT",
             };
         });
 

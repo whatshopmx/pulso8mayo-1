@@ -927,11 +927,12 @@ export class InventoryService {
     performedBy: string;
     referenceId?: string;
     metadata?: { systemQuantity?: number; physicalQuantity?: number };
-  }) {
+  }, executor?: DbExecutor) {
+    const exec = executor ?? db;
     let batchId = data.batchId;
 
     if (!batchId) {
-      const existingBatch = await db.select({ id: inventoryBatches.id })
+      const existingBatch = await exec.select({ id: inventoryBatches.id })
         .from(inventoryBatches)
         .where(and(
           eq(inventoryBatches.itemId, data.itemId),
@@ -943,7 +944,7 @@ export class InventoryService {
       if (existingBatch.length > 0) {
         batchId = existingBatch[0].id;
       } else {
-        const [newBatch] = await db.insert(inventoryBatches).values({
+        const [newBatch] = await exec.insert(inventoryBatches).values({
           itemId: data.itemId,
           branchId: data.branchId,
           currentQuantity: '0', // numeric(12,4): string en TS
@@ -960,6 +961,6 @@ export class InventoryService {
       ...data,
       batchId,
       type: 'ADJUSTMENT',
-    });
+    }, executor);
   }
 }

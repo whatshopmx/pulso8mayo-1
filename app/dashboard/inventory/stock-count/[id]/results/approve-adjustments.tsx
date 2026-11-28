@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -12,6 +14,11 @@ interface ApproveAdjustmentsProps {
   adjustmentsStatus: "PENDING" | "APPLIED" | "NONE";
   totalAdjustments: number;
   canApprove?: boolean;
+  /** INV-03: versión y huella revisadas que la persona aprueba. */
+  countVersion?: number;
+  reviewFingerprint?: string | null;
+  /** INV-03: quien contó no puede aprobar su propio conteo. */
+  isCounter?: boolean;
 }
 
 export function ApproveAdjustments({
@@ -19,9 +26,13 @@ export function ApproveAdjustments({
   adjustmentsStatus,
   totalAdjustments,
   canApprove = true,
+  countVersion,
+  reviewFingerprint,
+  isCounter = false,
 }: ApproveAdjustmentsProps) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
+  const [reason, setReason] = useState("");
 
   if (adjustmentsStatus === "NONE" || totalAdjustments === 0) {
     return (
@@ -55,11 +66,20 @@ export function ApproveAdjustments({
       const res = await fetch(`/api/inventory/stock-count/${instanceId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "applyAdjustments" }),
+        body: JSON.stringify({
+          action: "applyAdjustments",
+          ...(countVersion ? { expectedVersion: countVersion } : {}),
+          ...(reviewFingerprint ? { expectedFingerprint: reviewFingerprint } : {}),
+          ...(reason.trim() ? { reason: reason.trim() } : {}),
+        }),
       });
 
       if (!res.ok) {
         const error = await res.json().catch(() => ({}));
+        if (res.status === 409) {
+          // El conteo cambió o quedó obsoleto: recargar para revisar la versión vigente.
+          router.refresh();
+        }
         throw new Error(error.error || "Error al aplicar ajustes");
       }
 
@@ -95,9 +115,28 @@ export function ApproveAdjustments({
               El inventario todavía no se modifica. Revisa las varianzas abajo y aprueba
               para actualizar el stock del sistema.
             </p>
+            {countVersion ? (
+              <p className="mt-1 text-xs text-muted-foreground">Versión revisada: v{countVersion}</p>
+            ) : null}
+            {canApprove && !isCounter ? (
+              <div className="mt-3 space-y-1">
+                <Label htmlFor={`approve-reason-${instanceId}`} className="text-xs">
+                  Motivo de aprobación (opcional)
+                </Label>
+                <Textarea
+                  id={`approve-reason-${instanceId}`}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  maxLength={500}
+                  rows={2}
+                  placeholder="Ej. Diferencias verificadas en piso con el encargado de almacén"
+                  disabled={submitting}
+                />
+              </div>
+            ) : null}
           </div>
         </div>
-        {canApprove ? <Button
+        {canApprove && !isCounter ? <Button
           onClick={handleApprove}
           disabled={submitting}
           className="shrink-0 min-h-[44px]"
@@ -110,7 +149,9 @@ export function ApproveAdjustments({
           ) : (
             `Aprobar y aplicar ${totalAdjustments} ${totalAdjustments === 1 ? "ajuste" : "ajustes"}`
           )}
-        </Button> : <p className="text-sm text-muted-foreground">Pendiente de revisión por una persona supervisora.</p>}
+        </Button> : <p className="text-sm text-muted-foreground">{isCounter && canApprove
+          ? "Realizaste este conteo: otra persona supervisora debe revisarlo y aprobarlo."
+          : "Pendiente de revisión por una persona supervisora."}</p>}
       </CardContent>
     </Card>
   );

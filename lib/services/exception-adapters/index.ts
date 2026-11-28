@@ -18,6 +18,7 @@ import { invoiceDiscrepancyAdapter } from "./invoice-discrepancy";
 import { budgetOverrunAdapter } from "./budget-overrun";
 import { employeeAbsenceAdapter } from "./employee-absence";
 import { bankReconciliationAdapter } from "./bank-reconciliation";
+import { wasteThresholdAdapter } from "./waste-threshold";
 import type { AdapterOutcome, AdapterScope, ExceptionAdapter } from "./types";
 
 export type { AdapterOutcome, AdapterScope, ExceptionAdapter };
@@ -36,6 +37,7 @@ export const EXCEPTION_ADAPTERS: ExceptionAdapter[] = [
   budgetOverrunAdapter,
   employeeAbsenceAdapter,
   bankReconciliationAdapter,
+  wasteThresholdAdapter,
 ];
 
 export async function runExceptionAdapters(

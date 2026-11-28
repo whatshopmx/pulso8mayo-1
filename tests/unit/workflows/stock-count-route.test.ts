@@ -45,6 +45,16 @@ describe('stock count route scope and review', () => {
     expect((await POST(request({ action: 'applyAdjustments' }), params)).status).toBe(403);
     expect(mocks.apply).not.toHaveBeenCalled();
   });
+  it('INV-03: propaga versión/huella revisada y motivo, y devuelve 403/409 del servicio', async () => {
+    const ok = await POST(request({ action: 'applyAdjustments', expectedVersion: 1, expectedFingerprint: 'sha', reason: 'Revisado en piso' }), params);
+    expect(ok.status).toBe(200);
+    expect(mocks.apply).toHaveBeenCalledWith('instance', 'reviewer', { expectedVersion: 1, expectedFingerprint: 'sha', reason: 'Revisado en piso' });
+    mocks.apply.mockRejectedValueOnce(ApiError.forbidden('Segregación de funciones (INV-03)'));
+    expect((await POST(request({ action: 'applyAdjustments' }), params)).status).toBe(403);
+    mocks.apply.mockRejectedValueOnce(ApiError.conflict('Conteo obsoleto (INV-03)'));
+    expect((await POST(request({ action: 'applyAdjustments', expectedVersion: 1 }), params)).status).toBe(409);
+    expect((await POST(request({ action: 'applyAdjustments', expectedVersion: 0 }), params)).status).toBe(400);
+  });
   it('uses the validated execution service to update a step', async () => {
     const response = await POST(request({ action: 'updateStep', stepId: 'count-category', value: 'draft', stepMetadata: { systemQuantity: 999 } }), params);
     expect(response.status).toBe(200);
