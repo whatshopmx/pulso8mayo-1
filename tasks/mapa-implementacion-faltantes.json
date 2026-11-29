@@ -7554,6 +7554,255 @@
           "checks": ["V2", "V3"]
         }
       ]
+    },
+    "FIN-07.ticket": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/FIN-07/README.md",
+          "head": "2d4a20a2eb02a26e963f554026b7bd22b2a5fd69",
+          "environment": "Windows local; indicador ticket promedio con fórmula, unidad, base, procedencia y límites vía /api/finance/indicators",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/puerta7-fin07-int-v1-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V3"]
+        }
+      ]
+    },
+    "FIN-07.prime-cost": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/FIN-07/README.md",
+          "head": "2d4a20a2eb02a26e963f554026b7bd22b2a5fd69",
+          "environment": "Windows local; indicador prime-cost con fórmula, unidad, base, procedencia y límites vía /api/finance/indicators",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/puerta7-fin07-int-v1-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V3"]
+        }
+      ]
+    },
+    "FIN-07.contribucion": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/FIN-07/README.md",
+          "head": "2d4a20a2eb02a26e963f554026b7bd22b2a5fd69",
+          "environment": "Windows local; indicador contribución con fórmula, unidad, base, procedencia y límites vía /api/finance/indicators",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/puerta7-fin07-int-v1-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V3"]
+        }
+      ]
+    },
+    "FIN-07.unit-economics": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/FIN-07/README.md",
+          "head": "2d4a20a2eb02a26e963f554026b7bd22b2a5fd69",
+          "environment": "Windows local; indicador unit-economics con fórmula, unidad, base, procedencia y límites vía /api/finance/indicators",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/puerta7-fin07-int-v1-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V3"]
+        }
+      ]
+    },
+    "FIN-07": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/FIN-07/README.md",
+          "head": "2d4a20a2eb02a26e963f554026b7bd22b2a5fd69",
+          "environment": "Windows local; 4/4 hijos FIN-07 aceptados (ticket, prime-cost, contribucion, unit-economics)",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/puerta7-fin07-int-v1-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V3"]
+        }
+      ]
+    },
+    "INT-01": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/INT-01/README.md",
+          "head": "2d4a20a2eb02a26e963f554026b7bd22b2a5fd69",
+          "environment": "Windows local + esquema efímero aislado en Neon (f73_<hex>) con migración candidata 0180; mapeo versionado sin remapear históricos y SKU ambiguo en PENDING_AMBIGUOUS",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/puerta7-int-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V2"]
+        }
+      ]
+    },
+    "INT-02.pos": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/INT-02/README.md",
+          "head": "2d4a20a2eb02a26e963f554026b7bd22b2a5fd69",
+          "environment": "Windows local + esquema efímero aislado en Neon (f73_<hex>) con 0180; importación fuente pos",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/puerta7-fin07-int-v1-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/puerta7-int-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V2", "V3"]
+        }
+      ]
+    },
+    "INT-02.uber": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/INT-02/README.md",
+          "head": "2d4a20a2eb02a26e963f554026b7bd22b2a5fd69",
+          "environment": "Windows local + esquema efímero aislado en Neon (f73_<hex>) con 0180; importación fuente uber",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/puerta7-fin07-int-v1-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/puerta7-int-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V2", "V3"]
+        }
+      ]
+    },
+    "INT-02.rappi": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/INT-02/README.md",
+          "head": "2d4a20a2eb02a26e963f554026b7bd22b2a5fd69",
+          "environment": "Windows local + esquema efímero aislado en Neon (f73_<hex>) con 0180; importación fuente rappi",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/puerta7-fin07-int-v1-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/puerta7-int-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V2", "V3"]
+        }
+      ]
+    },
+    "INT-02.didi": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/INT-02/README.md",
+          "head": "2d4a20a2eb02a26e963f554026b7bd22b2a5fd69",
+          "environment": "Windows local + esquema efímero aislado en Neon (f73_<hex>) con 0180; importación fuente didi",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/puerta7-fin07-int-v1-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/puerta7-int-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V2", "V3"]
+        }
+      ]
+    },
+    "INT-02.otros": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/INT-02/README.md",
+          "head": "2d4a20a2eb02a26e963f554026b7bd22b2a5fd69",
+          "environment": "Windows local + esquema efímero aislado en Neon (f73_<hex>) con 0180; importación fuente otros",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/puerta7-fin07-int-v1-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/puerta7-int-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V2", "V3"]
+        }
+      ]
+    },
+    "INT-02": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/INT-02/README.md",
+          "head": "2d4a20a2eb02a26e963f554026b7bd22b2a5fd69",
+          "environment": "Windows local + esquema efímero aislado en Neon (f73_<hex>) con 0180; 5/5 fuentes INT-02 aceptadas",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/puerta7-fin07-int-v1-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/puerta7-int-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V2", "V3"]
+        }
+      ]
+    },
+    "INT-03": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/INT-03/README.md",
+          "head": "2d4a20a2eb02a26e963f554026b7bd22b2a5fd69",
+          "environment": "Windows local + esquema efímero aislado en Neon (f73_<hex>); conciliación corte->mix->settlement->depósito con identidad propia y depósitos ambiguos/discrepantes gestionables",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/puerta7-fin07-int-v1-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/puerta7-int-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
     }
   }
 }

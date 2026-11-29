@@ -67,3 +67,6 @@ export * from './financial-period-closes';
 
 // FIN-04: traceable payment requests with unique obligation & independent approval/execution.
 export * from './payment-requests';
+
+// INT-01 & INT-02: versioned channel SKU mappings & idempotent channel import batches.
+export * from './channel-integrations';

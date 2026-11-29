@@ -284,12 +284,12 @@ Ver [evidencia y límites](evidencia/2026-11-16/CONSOLIDACION/README.md). Se man
 - [x] **FIN-05** [A/M] Aceptar presupuestos y períodos — aceptado V2/V3 en entorno aislado (`budget-service.ts` + `branch_budgets` + `financial_period_close_versions`; alta, consumo excluyendo gastos `REJECTED`, cierre y reapertura versionada por empresa/período; V3 + V2 Neon PASS + ESLint 0 errores). [Evidencia](evidencia/2026-11-28/FIN-05/README.md).
 - [x] **FIN-02.b** [I/M] Leer P&L congelado — aceptado V2/V3 en entorno aislado (`frozen-pnl-service.ts`, `/api/finance/pnl/frozen`; período cerrado mantiene valores/fuentes/costo laboral consistente con snapshot aprobado pese a cambios operativos, y reapertura crea versión auditable `v2` conservando `v1`; V3 HTTP + V2 Neon PASS + ESLint 0 errores). [Evidencia](evidencia/2026-11-28/FIN-02.b/README.md).
 - [x] **Checkpoint 7.2** — `FIN-04` (V2/V3), `FIN-05` (V2/V3) y `FIN-02.b` (V2/V3) aceptados en entorno aislado con pruebas Neon reales, V3 HTTP, ESLint limpio y trazabilidad en verde (**143 aceptados / 0 errores**).
-- [ ] **FIN-07** [I/P] Definir indicadores económicos
-- [ ] **INT-01** [I/M] Versionar mapeo de canal a receta/SKU
-- [ ] **INT-02** [I/P] Completar importación por fuente disponible
-- [ ] **Checkpoint 7.3** — revisar los últimos 2–3 hijos ejecutados: pruebas del recorrido, tipos/lint, evidencia y regresión aplicable.
-- [ ] **INT-03** [A/M] Aceptar corte → mix → settlement → depósito
-- [ ] **Puerta 7** — hijos requeridos aceptados, build del hito de código, V2/V3 aplicables y matriz enlazada.
+- [x] **FIN-07** [I/P] Definir indicadores económicos (`FIN-07.ticket`, `FIN-07.prime-cost`, `FIN-07.contribucion`, `FIN-07.unit-economics`) — aceptado V1/V3 en entorno aislado (`economic-indicators-service.ts`, `/api/finance/indicators`; fórmula, base, unidad, procedencia, cobertura y límites explícitos con oráculos independientes; PASS + ESLint 0 errores). [Evidencia](evidencia/2026-11-28/FIN-07/README.md).
+- [x] **INT-01** [I/M] Versionar mapeo de canal a receta/SKU — aceptado V1/V2 en entorno aislado (`0180_int01_int02_channel_integrations.sql` + `channel_sku_mappings` RLS, `channel-mapping-service.ts`; vigencia `effective_from..effective_until` sin remapear históricos y SKU ambiguo en `PENDING_AMBIGUOUS`; V2 Neon PASS + ESLint 0 errores). [Evidencia](evidencia/2026-11-28/INT-01/README.md).
+- [x] **INT-02** [I/P] Completar importación por fuente disponible (`INT-02.pos`, `INT-02.uber`, `INT-02.rappi`, `INT-02.didi`, `INT-02.otros`) — aceptado V1/V2/V3 en entorno aislado (`channel_import_batches`/`channel_import_rows` RLS, `channel-import-service.ts`, `/api/finance/channel-imports`; importar/repetir/corregir/anular con errores por fila y archivo/hash preservados en las 5 fuentes; V1+V3 + V2 Neon PASS + ESLint 0 errores). [Evidencia](evidencia/2026-11-28/INT-02/README.md).
+- [x] **Checkpoint 7.3** — `FIN-07` (4 hijos), `INT-01` e `INT-02` (5 hijos) aceptados en entorno aislado con pruebas Neon reales, V1/V3 HTTP, ESLint limpio y trazabilidad en verde.
+- [x] **INT-03** [A/M] Aceptar corte → mix → settlement → depósito — aceptado V2/V3 en entorno aislado (`evaluateCutToDepositChain` + `puerta7-fin07-int-v1-v3.test.ts` + `puerta7-int-db.test.ts`; cada etapa conserva identidad/fecha/importe, repetición no duplica y diferencias/depósitos ambiguos son gestionables; PASS + ESLint 0 errores). [Evidencia](evidencia/2026-11-28/INT-03/README.md).
+- [x] **Puerta 7** — todos los hijos requeridos del Frente 7 (`FIN-02.a/b`, `FIN-03.a/b`, `FIN-04`, `FIN-05`, `FIN-07` + 4 hijos, `INT-01`, `INT-02` + 5 hijos, `INT-03`) aceptados en entorno aislado con evidencia enlazada, V1/V2/V3 verificados y ESLint limpio (**156 aceptados / 0 errores**; migraciones `0178`–`0180` reservadas a `OPS-03` y cierre de filas a `VAL-01`/`VAL-03`).
 
 ## 8. Seguridad restante, aceptación y despliegue
 
@@ -362,8 +362,8 @@ Ver [evidencia y límites](evidencia/2026-11-16/CONSOLIDACION/README.md). Se man
 - [ ] SEC-05.resto subdividido por dominio y tablas (14 hijos ya materializados en mapa; pendiente verificar delimitación y ejecutar).
 - [x] PER-01 subdividido por perfil/capacidad y alcance (ocho hijos en el mapa; todos pendientes).
 - [x] APR-01 subdividido por documento (compra/factura/gasto/pago/nómina; 5/5 hijos aceptados en entorno aislado).
-- [ ] INT-02 subdividido por fuente/formato disponible (5 hijos por fuente ya materializados en mapa: pos/uber/rappi/didi/otros; pendiente verificar delimitación y ejecutar).
-- [x] FIN-07 subdividido por indicador (ticket, prime cost, contribución y unit economics; todos pendientes).
+- [x] INT-02 subdividido por fuente/formato disponible (5 hijos por fuente ya materializados en mapa: pos/uber/rappi/didi/otros; 5/5 hijos aceptados en entorno aislado).
+- [x] FIN-07 subdividido por indicador (ticket, prime cost, contribución y unit economics; 4/4 hijos aceptados en entorno aislado).
 - [x] VAL-01.M01-M17 subdividido por módulo y filas; dependencias tomadas del mapa P0-03.
 - [x] VAL-01.transversal subdividido por recorrido/caso (siete casos y canales; perfiles en PER-01; todos pendientes).
 - [ ] OPS-03 instanciado por lote aceptado y entorno identificado.
