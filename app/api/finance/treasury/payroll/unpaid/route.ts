@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { requirePermissionApi } from "@/lib/rbac/abac";
 import { ApiHandler } from "@/lib/api/response";
-import { ApiError } from "@/lib/api/error";
+import { isApiError } from "@/lib/api/error";
 import { TreasuryService } from "@/lib/services/treasury-service";
 import { resolveBranchScope } from "@/lib/branch-scope";
 
@@ -25,8 +25,8 @@ export async function GET(req: NextRequest) {
     const payrollRuns = await TreasuryService.getUnpaidPayrollRuns(ctx.userCompanyId, effectiveBranchId);
     
     return ApiHandler.success(payrollRuns);
-  } catch (error: any) {
-    if (error instanceof ApiError) return ApiHandler.error(error);
+  } catch (error: unknown) {
+    if (isApiError(error)) return ApiHandler.error(error, error.statusCode);
     return ApiHandler.error(error);
   }
 }

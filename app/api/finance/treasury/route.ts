@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { requirePermissionApi } from "@/lib/rbac/abac";
 import { ApiHandler } from "@/lib/api/response";
-import { ApiError } from "@/lib/api/error";
+import { ApiError, isApiError } from "@/lib/api/error";
 import { TreasuryService } from "@/lib/services/treasury-service";
 import { resolveBranchScope } from "@/lib/branch-scope";
 import { db } from "@/lib/db";
@@ -39,8 +39,8 @@ export async function GET(req: NextRequest) {
       paymentRuns: scopedRuns,
       recurringContracts: scopedContracts,
     });
-  } catch (error: any) {
-    if (error instanceof ApiError) return ApiHandler.error(error);
+  } catch (error: unknown) {
+    if (isApiError(error)) return ApiHandler.error(error, error.statusCode);
     return ApiHandler.error(error);
   }
 }
@@ -135,8 +135,8 @@ export async function POST(req: NextRequest) {
     }
 
     return ApiHandler.error(ApiError.badRequest("Invalid action"));
-  } catch (error: any) {
-    if (error instanceof ApiError) return ApiHandler.error(error);
+  } catch (error: unknown) {
+    if (isApiError(error)) return ApiHandler.error(error, error.statusCode);
     return ApiHandler.error(error);
   }
 }

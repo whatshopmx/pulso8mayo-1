@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { requirePermissionApi } from "@/lib/rbac/abac";
 import { ApiHandler } from "@/lib/api/response";
-import { ApiError } from "@/lib/api/error";
+import { ApiError, isApiError } from "@/lib/api/error";
 import { TreasuryService } from "@/lib/services/treasury-service";
 import { paymentRunStatusEnum } from "@/lib/db/schema";
 import { z } from "zod";
@@ -52,11 +52,11 @@ export async function PATCH(
     );
 
     return ApiHandler.success(updatedRun);
-  } catch (error: any) {
-    if (error.message === "Payment run not found") {
-      return ApiHandler.error(ApiError.notFound("Corrida de pago no encontrada."));
+  } catch (error: unknown) {
+    if (isApiError(error)) return ApiHandler.error(error, error.statusCode);
+    if (error instanceof Error && error.message === "Payment run not found") {
+      return ApiHandler.error(ApiError.notFound("Corrida de pago no encontrada."), 404);
     }
-    if (error instanceof ApiError) return ApiHandler.error(error);
     return ApiHandler.error(error);
   }
 }

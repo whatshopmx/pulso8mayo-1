@@ -103,7 +103,7 @@ export async function GET(
 
     return ApiHandler.success(layout);
   } catch (error) {
-    if (isApiError(error)) return ApiHandler.error(error);
+    if (isApiError(error)) return ApiHandler.error(error, error.statusCode);
     return ApiHandler.error(error);
   }
 }
