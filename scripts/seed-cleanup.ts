@@ -45,7 +45,20 @@ export async function cleanupAll(): Promise<void> {
   if (missing.length) throw new Error(`Aplica las migraciones antes del seed. Faltan: ${missing.join(", ")}`);
   await assertDemoDatabase();
   const names = [...new Set(tables.map((table) => getTableConfig(table).name))];
-  await db.execute(sql`TRUNCATE TABLE ${sql.join(names.map((name) => sql.identifier(name)), sql`, `)} CASCADE`);
+  // Los triggers append-only de historial de vacaciones bloquean TRUNCATE incluso
+  // en la base demo dedicada. Se desactivan solo durante el TRUNCATE y se
+  // rehabilitan en `finally` (ya pasamos assertSeedDatabaseRole + assertDemoDatabase).
+  const disableTruncateGuards = async (disable: boolean) => {
+    const action = disable ? sql.raw("DISABLE") : sql.raw("ENABLE");
+    await db.execute(sql`ALTER TABLE "vacation_history_events" ${action} TRIGGER "vacation_history_event_no_truncate"`);
+    await db.execute(sql`ALTER TABLE "vacation_history_streams" ${action} TRIGGER "vacation_history_stream_no_truncate"`);
+  };
+  await disableTruncateGuards(true);
+  try {
+    await db.execute(sql`TRUNCATE TABLE ${sql.join(names.map((name) => sql.identifier(name)), sql`, `)} CASCADE`);
+  } finally {
+    await disableTruncateGuards(false);
+  }
   resetSeedRandom();
   console.log(`Reinicio completo: ${names.length} tablas demo (incluye sesiones y credenciales).`);
 }

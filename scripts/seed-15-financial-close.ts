@@ -4,7 +4,7 @@ import {
   dailySalesCuts, salesCutCashiers, channelCommissionRates, aggregatorSettlements,
   payrollRuns, payrollPayslips, propinas, propinaAsignaciones, financialPeriods,
   paymentRuns, paymentRunItems, operatingExpenses, payees, payeeBankAccounts,
-  invoices, supplierBankAccounts,
+  invoices, supplierBankAccounts, companyBankAccounts,
   tenantOperatingConfig, imssFiles, imssMovements,
 } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -243,6 +243,31 @@ export async function main() {
   }).from(supplierBankAccounts).where(eq(supplierBankAccounts.companyId, COMPANY_ID));
   const supplierAccountBySupplierId = new Map(supplierAccounts.map((a) => [a.supplierId, a]));
 
+  // Asegurar cuenta bancaria propia (BBVA) antes de insertar corridas: el trigger
+  // `payment_runs_source_guard` congela `source_bank_account_id` al momento del INSERT.
+  const DEMO_SOURCE_ACCOUNT_NUMBER = "00034281917";
+  let [companyAccount] = await db.select().from(companyBankAccounts)
+    .where(and(eq(companyBankAccounts.companyId, COMPANY_ID), eq(companyBankAccounts.active, true)))
+    .limit(1);
+  if (!companyAccount) {
+    [companyAccount] = await db.insert(companyBankAccounts).values({
+      companyId: COMPANY_ID,
+      label: "BBVA · Cuenta operativa demo",
+      accountNumber: encryptColumnWithDek(DEMO_SOURCE_ACCOUNT_NUMBER, dek),
+      accountLastFour: DEMO_SOURCE_ACCOUNT_NUMBER.slice(-4),
+      accountFingerprint: createHmac("sha256", dek).update(DEMO_SOURCE_ACCOUNT_NUMBER).digest("hex"),
+      bankCode: "012",
+      bankName: "BBVA México",
+      purpose: "MIXTO",
+      openingBalanceCents: 15000000,
+      openingAsOfDate: "2026-01-01",
+      active: true,
+      registeredBy: USER_ADMIN,
+      notes: "Cuenta sintética de demostración: no requiere verificación bancaria real.",
+    }).returning();
+  }
+  const sourceBankAccountId = companyAccount.id;
+
   // Ciclo de vida completo de Corridas de Pago con folios auditables (DRAFT, PENDING_APPROVAL, APPROVED, COMPLETED)
   // 1. Borrador (DRAFT-...): gastos CFE por revisar antes de enviar a firma
   const cfeExpense = approvedExpenses.find((e) => e.category === "SERVICIOS") ?? approvedExpenses[1];
@@ -256,6 +281,8 @@ export async function main() {
       runDate: new Date(now.getTime() + 5 * 86400000),
       status: "DRAFT",
       totalAmountCents: cfeExpense.amount,
+      sourceAccount: DEMO_SOURCE_ACCOUNT_NUMBER,
+      sourceBankAccountId,
       preparedBy: USER_ADMIN,
     }).returning();
     await db.insert(paymentRunItems).values({
@@ -282,6 +309,8 @@ export async function main() {
       runDate: new Date(now.getTime() + 3 * 86400000),
       status: "PENDING_APPROVAL",
       totalAmountCents: rentExpense.amount,
+      sourceAccount: DEMO_SOURCE_ACCOUNT_NUMBER,
+      sourceBankAccountId,
       preparedBy: USER_ADMIN,
     }).returning();
     await db.insert(paymentRunItems).values({
@@ -312,6 +341,8 @@ export async function main() {
       runDate: new Date(now.getTime() + 1 * 86400000),
       status: "APPROVED",
       totalAmountCents: invForApproved.total,
+      sourceAccount: DEMO_SOURCE_ACCOUNT_NUMBER,
+      sourceBankAccountId,
       preparedBy: USER_ADMIN,
       approvedBy: USER_SUPER_ADMIN,
     }).returning();
@@ -339,6 +370,8 @@ export async function main() {
       runDate: settledAt,
       status: "COMPLETED",
       totalAmountCents: paidExpense.amount,
+      sourceAccount: DEMO_SOURCE_ACCOUNT_NUMBER,
+      sourceBankAccountId,
       preparedBy: USER_ADMIN,
       approvedBy: USER_SUPER_ADMIN,
     }).returning();

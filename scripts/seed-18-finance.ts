@@ -124,11 +124,6 @@ export async function main() {
   }
   const sourceBankAccountId = account.id;
 
-  // Enlazar la cuenta propia a las corridas sembradas en fase 15 (que corre antes de fase 18).
-  await db.update(paymentRuns)
-    .set({ sourceBankAccountId, sourceAccount: "00034281917" })
-    .where(and(eq(paymentRuns.companyId, COMPANY_ID), isNull(paymentRuns.sourceBankAccountId)));
-
   // --------------------------------------------------------------------
   // 2. Estado de cuenta bancario. Salidas espejo de partidas de corrida
   //    reales (suggestMatches las cruza en cuanto la partida esté
