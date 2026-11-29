@@ -79,6 +79,12 @@ export function CreatePaymentRunModal({
   );
 
   useEffect(() => {
+    if (open) {
+      setBranchId(defaultBranchId || "ALL");
+    }
+  }, [open, defaultBranchId]);
+
+  useEffect(() => {
     if (open && initialItems && initialItems.length > 0 && !title) {
       const todayStr = new Date().toLocaleDateString("es-MX", { day: "2-digit", month: "short" });
       setTitle(`Lote ${todayStr} (${initialItems.length} partidas)`);
@@ -145,7 +151,10 @@ export function CreatePaymentRunModal({
             title,
             runDate,
             branchId: branchId === "ALL" ? null : branchId,
-            sourceBankAccountId: sourceBankAccountId || undefined,
+            sourceBankAccountId:
+              sourceBankAccountId && sourceBankAccountId !== "none"
+                ? sourceBankAccountId
+                : undefined,
             items:
               initialItems && initialItems.length > 0
                 ? initialItems.map((it) => ({

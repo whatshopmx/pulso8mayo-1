@@ -1214,13 +1214,30 @@ export class TreasuryService {
   }
   
   /**
-   * Fetch all payment runs for a company.
+   * Fetch all payment runs for a company with branch enrichment.
    */
   static async getPaymentRuns(companyId: string) {
-    return db.query.paymentRuns.findMany({
+    const runs = await db.query.paymentRuns.findMany({
       where: eq(paymentRuns.companyId, companyId),
       orderBy: (paymentRuns, { desc }) => [desc(paymentRuns.runDate)],
     });
+
+    const branchIds = Array.from(
+      new Set(runs.map((r) => r.branchId).filter((id): id is string => Boolean(id)))
+    );
+    const branchMap = new Map<string, string>();
+    if (branchIds.length > 0) {
+      const branchList = await db.query.branches.findMany({
+        where: inArray(branches.id, branchIds),
+        columns: { id: true, name: true },
+      });
+      branchList.forEach((b) => branchMap.set(b.id, b.name));
+    }
+
+    return runs.map((r) => ({
+      ...r,
+      branchName: r.branchId ? branchMap.get(r.branchId) || "Sucursal" : null,
+    }));
   }
 
   /**

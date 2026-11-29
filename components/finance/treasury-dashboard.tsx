@@ -50,6 +50,7 @@ import { toast } from "sonner";
 import { CreatePaymentRunModal } from "./create-payment-run-modal";
 import { CreateRecurringContractModal } from "./create-recurring-contract-modal";
 import { useSession } from "@/hooks/use-session";
+import { useBranch } from "@/lib/branch-context";
 import { filtroDeRol } from "@/lib/treasury/disbursement-policy";
 
 const STATUS_CONFIG: Record<
@@ -139,6 +140,7 @@ export function TreasuryDashboard() {
   // exige con `requireRoleApi` desde antes; el botón se calcula con el mismo
   // filtro para que quien no puede no lo vea activo y lea por qué.
   const { session } = useSession();
+  const { selectedBranchId } = useBranch();
   const veredictoDescarga = filtroDeRol("DESCARGAR", {
     role: (session?.user?.role ?? null) as never,
   });
@@ -192,6 +194,7 @@ export function TreasuryDashboard() {
   // Filtered runs & contracts
   const paymentRuns = useMemo(() => {
     return rawPaymentRuns.filter((run) => {
+      const matchesBranch = !selectedBranchId || run.branchId === selectedBranchId;
       const matchesSearch =
         !searchQuery ||
         run.folio?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -202,20 +205,22 @@ export function TreasuryDashboard() {
         run.status === statusFilter ||
         (statusFilter === "PENDING_APPROVAL" && (run.status === "PENDING" || run.status === "PENDING_APPROVAL")) ||
         (statusFilter === "COMPLETED" && (run.status === "COMPLETED" || run.status === "EXECUTED" || run.status === "PAID"));
-      return matchesSearch && matchesStatus;
+      return matchesBranch && matchesSearch && matchesStatus;
     });
-  }, [rawPaymentRuns, searchQuery, statusFilter]);
+  }, [rawPaymentRuns, selectedBranchId, searchQuery, statusFilter]);
 
   const recurringContracts = useMemo(() => {
     return rawRecurringContracts.filter((contract) => {
+      const matchesBranch = !selectedBranchId || contract.branchId === selectedBranchId;
       return (
-        !searchQuery ||
-        contract.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        contract.contractType?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        contract.vendorName?.toLowerCase().includes(searchQuery.toLowerCase())
+        matchesBranch &&
+        (!searchQuery ||
+          contract.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          contract.contractType?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          contract.vendorName?.toLowerCase().includes(searchQuery.toLowerCase()))
       );
     });
-  }, [rawRecurringContracts, searchQuery]);
+  }, [rawRecurringContracts, selectedBranchId, searchQuery]);
 
   const downloadLayout = async (
     runId: string,
@@ -411,7 +416,10 @@ export function TreasuryDashboard() {
           >
             <RefreshCw className="mr-2 h-4 w-4" /> Actualizar
           </Button>
-          <CreatePaymentRunModal onSuccess={() => load(true)} />
+          <CreatePaymentRunModal
+            defaultBranchId={selectedBranchId ?? undefined}
+            onSuccess={() => load(true)}
+          />
         </div>
       </div>
 
@@ -515,7 +523,12 @@ export function TreasuryDashboard() {
                     ? "No hay corridas que coincidan con los filtros."
                     : "No hay corridas de pago programadas actualmente."
                 }
-                action={<CreatePaymentRunModal onSuccess={() => load(true)} />}
+                action={
+                  <CreatePaymentRunModal
+                    defaultBranchId={selectedBranchId ?? undefined}
+                    onSuccess={() => load(true)}
+                  />
+                }
               />
             ) : (
               <div className="space-y-4">
