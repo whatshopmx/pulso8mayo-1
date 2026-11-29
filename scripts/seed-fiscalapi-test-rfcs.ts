@@ -13,16 +13,23 @@
 //   - Idempotente: correrlo dos veces deja la BD sin cambios.
 
 import "dotenv/config";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { createHmac } from "node:crypto";
 import { db } from "@/lib/db";
 import {
   cfdiRecibidos,
   companies,
   invoices,
+  payeeBankAccounts,
   payees,
   serviceProviders,
+  supplierBankAccounts,
   suppliers,
+  users,
 } from "@/lib/db/schema";
+import { computeClabeCheckDigit, validateClabe } from "@/lib/banking/clabe";
+import { DekService } from "@/lib/security/dek";
+import { encryptColumnWithDek } from "@/lib/security/column-cipher";
 import { DEFAULT_TEST_RECIPIENT } from "@/lib/fiscal/fiscalapi";
 import {
   resolveTestPerson,
@@ -211,9 +218,120 @@ async function main() {
     invActualizadas++;
   }
 
+  // 6. Asegurar CLABEs verificadas con titular = Razón Social oficial (suppliers + payees)
+  await DekService.ensureDek(company.id);
+  const dek = await DekService.getDek(company.id);
+  const companyUsers = await db
+    .select({ id: users.id, role: users.role })
+    .from(users)
+    .where(eq(users.companyId, company.id));
+  const adminUserId = companyUsers.find((u) => u.role === "ADMIN")?.id ?? companyUsers[0]?.id;
+  const verifierUserId =
+    companyUsers.find((u) => u.role === "SUPER_ADMIN" || u.role === "OWNER")?.id ?? adminUserId;
+
+  const BANK_PREFIXES = ["012180", "072180", "014180", "002180", "021180", "044180"];
+  let clabesProveedores = 0;
+  let clabesPayees = 0;
+
+  if (adminUserId && verifierUserId) {
+    let idx = 0;
+    for (const [supplierId, person] of supplierById.entries()) {
+      const [existing] = await db
+        .select({ id: supplierBankAccounts.id, accountHolderName: supplierBankAccounts.accountHolderName })
+        .from(supplierBankAccounts)
+        .where(and(eq(supplierBankAccounts.companyId, company.id), eq(supplierBankAccounts.supplierId, supplierId)))
+        .limit(1);
+
+      if (existing) {
+        if (existing.accountHolderName !== person.legalName) {
+          await db
+            .update(supplierBankAccounts)
+            .set({ accountHolderName: person.legalName, updatedAt: new Date() })
+            .where(eq(supplierBankAccounts.id, existing.id));
+          clabesProveedores++;
+        }
+      } else {
+        const prefix = BANK_PREFIXES[idx % BANK_PREFIXES.length];
+        const first17 = `${prefix}${String(3000000001 + idx).padStart(11, "0")}`;
+        const clabe = first17 + computeClabeCheckDigit(first17);
+        const val = validateClabe(clabe);
+        if (val.ok) {
+          await db.insert(supplierBankAccounts).values({
+            companyId: company.id,
+            supplierId,
+            clabe: encryptColumnWithDek(val.clabe, dek),
+            clabeLast4: val.last4,
+            clabeFingerprint: createHmac("sha256", dek).update(val.clabe).digest("hex"),
+            bankCode: val.bankCode,
+            bankName: val.bankName,
+            accountHolderName: person.legalName,
+            status: "VERIFIED",
+            active: true,
+            registeredBy: adminUserId,
+            verifiedBy: verifierUserId,
+            verifiedAt: new Date(),
+            verificationMethod: "MANUAL_CEP",
+            notes: "CLABE verificada de prueba (FiscalAPI/SAT demo).",
+          });
+          clabesProveedores++;
+        }
+      }
+      idx++;
+    }
+
+    const updatedPayees = await db
+      .select({ id: payees.id, name: payees.name })
+      .from(payees)
+      .where(eq(payees.companyId, company.id));
+
+    for (const [pIdx, payee] of updatedPayees.entries()) {
+      const [existing] = await db
+        .select({ id: payeeBankAccounts.id, accountHolderName: payeeBankAccounts.accountHolderName })
+        .from(payeeBankAccounts)
+        .where(and(eq(payeeBankAccounts.companyId, company.id), eq(payeeBankAccounts.payeeId, payee.id)))
+        .limit(1);
+
+      if (existing) {
+        if (existing.accountHolderName !== payee.name) {
+          await db
+            .update(payeeBankAccounts)
+            .set({ accountHolderName: payee.name, updatedAt: new Date() })
+            .where(eq(payeeBankAccounts.id, existing.id));
+          clabesPayees++;
+        }
+      } else {
+        const prefix = BANK_PREFIXES[pIdx % BANK_PREFIXES.length];
+        const first17 = `${prefix}${String(4000000001 + pIdx).padStart(11, "0")}`;
+        const clabe = first17 + computeClabeCheckDigit(first17);
+        const val = validateClabe(clabe);
+        if (val.ok) {
+          await db.insert(payeeBankAccounts).values({
+            companyId: company.id,
+            payeeId: payee.id,
+            clabe: encryptColumnWithDek(val.clabe, dek),
+            clabeLast4: val.last4,
+            clabeFingerprint: createHmac("sha256", dek).update(val.clabe).digest("hex"),
+            bankCode: val.bankCode,
+            bankName: val.bankName,
+            accountHolderName: payee.name,
+            status: "VERIFIED",
+            active: true,
+            registeredBy: adminUserId,
+            verifiedBy: verifierUserId,
+            verifiedAt: new Date(),
+            verificationMethod: "MANUAL_CEP",
+            notes: "CLABE verificada de prueba (FiscalAPI/SAT demo).",
+          });
+          clabesPayees++;
+        }
+      }
+    }
+  }
+
   console.log(
     `\n✓ Actualizados: ${provActualizados} proveedores (OC), ${spActualizados} prestadores (OS), ` +
-      `${payeesActualizados} contrapartes (GO/payees) y ${invActualizadas} facturas con datos de prueba FiscalAPI/SAT.\n`
+      `${payeesActualizados} contrapartes (GO/payees), ${invActualizadas} facturas, ` +
+      `${clabesProveedores} CLABEs de proveedores y ${clabesPayees} CLABEs de payees.\n`
   );
   process.exit(0);
 }

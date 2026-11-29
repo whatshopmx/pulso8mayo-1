@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import {
   companies, branches, holidays, users, serviceProviders,
   suppliers, storageLocations, tenantOperatingConfig, payees,
-  supplierBankAccounts,
+  supplierBankAccounts, payeeBankAccounts,
 } from "@/lib/db/schema";
 import { eq, sql } from "drizzle-orm";
 import {
@@ -326,6 +326,7 @@ export async function main() {
 
   await db.execute(sql`DELETE FROM "data_access_logs"`).catch(() => {});
   await db.delete(supplierBankAccounts).where(eq(supplierBankAccounts.companyId, COMPANY_ID)).catch(() => {});
+  await db.delete(payeeBankAccounts).where(eq(payeeBankAccounts.companyId, COMPANY_ID)).catch(() => {});
   await db.delete(storageLocations).where(eq(storageLocations.companyId, COMPANY_ID)).catch(() => {});
   await db.delete(suppliers).where(eq(suppliers.companyId, COMPANY_ID)).catch(() => {});
   await db.delete(serviceProviders).where(eq(serviceProviders.companyId, COMPANY_ID)).catch(() => {});
@@ -509,6 +510,37 @@ export async function main() {
       bankCode: val.bankCode,
       bankName: val.bankName,
       accountHolderName: s.name,
+      status: "VERIFIED",
+      active: true,
+      registeredBy: USER_ADMIN,
+      verifiedBy: USER_SUPER_ADMIN,
+      verifiedAt: new Date(),
+      verificationMethod: "MANUAL_CEP",
+      notes: "Cuenta verificada con acuse CEP de Banxico en fase de onboarding demo.",
+    });
+  }
+
+  console.log("Inserting verified bank accounts (CLABEs) for payees (OC, OS y Gastos Operativos)...");
+  for (let i = 0; i < insertedPayees.length; i++) {
+    const p = insertedPayees[i];
+    const bDef = BANK_SEEDS[i % BANK_SEEDS.length];
+    const rawClabe = makeValidClabe(bDef.prefix, String(2000000000 + i + 1));
+    const val = validateClabe(rawClabe);
+    if (!val.ok) {
+      console.warn(`CLABE generation mismatch for payee ${p.name}: ${rawClabe}`);
+      continue;
+    }
+    const fingerprint = fingerprintClabe(val.clabe, dek);
+
+    await db.insert(payeeBankAccounts).values({
+      companyId: COMPANY_ID,
+      payeeId: p.id,
+      clabe: encryptColumnWithDek(val.clabe, dek),
+      clabeLast4: val.last4,
+      clabeFingerprint: fingerprint,
+      bankCode: val.bankCode,
+      bankName: val.bankName,
+      accountHolderName: p.name,
       status: "VERIFIED",
       active: true,
       registeredBy: USER_ADMIN,

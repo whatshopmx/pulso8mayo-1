@@ -219,8 +219,16 @@ export async function main() {
 
   const counterparties = await db.select().from(payees).where(eq(payees.companyId, COMPANY_ID));
   const dek = await DekService.getDek(COMPANY_ID);
-  const payeeAccountByPayeeId = new Map<string, { id: string; clabeLast4: string }>();
+  const existingPayeeAccounts = await db.select({
+    id: payeeBankAccounts.id,
+    payeeId: payeeBankAccounts.payeeId,
+    clabeLast4: payeeBankAccounts.clabeLast4,
+  }).from(payeeBankAccounts).where(eq(payeeBankAccounts.companyId, COMPANY_ID));
+  const payeeAccountByPayeeId = new Map<string, { id: string; clabeLast4: string }>(
+    existingPayeeAccounts.map((a) => [a.payeeId, { id: a.id, clabeLast4: a.clabeLast4 }]),
+  );
   for (const [index, payee] of counterparties.entries()) {
+    if (payeeAccountByPayeeId.has(payee.id)) continue;
     const first17 = `012180${String(index + 1).padStart(11, "0")}`;
     const clabe = first17 + computeClabeCheckDigit(first17);
     const validation = validateClabe(clabe);

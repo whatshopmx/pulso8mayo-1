@@ -33,7 +33,6 @@ export async function main() {
   await db.delete(cfdiRecibidos).where(eq(cfdiRecibidos.companyId, COMPANY_ID));
   await db.delete(invoiceLines).where(sql`1=1`);
   await db.delete(invoices).where(eq(invoices.companyId, COMPANY_ID));
-  await db.delete(supplierBankAccounts).where(eq(supplierBankAccounts.companyId, COMPANY_ID));
   await db.delete(receivingReportItems).where(sql`1=1`);
   await db.delete(receivingReports).where(eq(receivingReports.companyId, COMPANY_ID));
 
@@ -45,9 +44,14 @@ export async function main() {
   const ccMap = new Map(allCostCenters.map(c => [c.code, c.id]));
   const now = new Date();
 
-  console.log("Seeding verified synthetic CLABEs for suppliers...");
+  console.log("Ensuring verified synthetic CLABEs for suppliers...");
   const dek = await DekService.getDek(COMPANY_ID);
+  const existingSupAccounts = await db.select({ supplierId: supplierBankAccounts.supplierId })
+    .from(supplierBankAccounts)
+    .where(eq(supplierBankAccounts.companyId, COMPANY_ID));
+  const suppliersWithClabe = new Set(existingSupAccounts.map(a => a.supplierId));
   for (const [index, supplier] of allSuppliers.entries()) {
+    if (suppliersWithClabe.has(supplier.id)) continue;
     const first17 = `014180${String(index + 101).padStart(11, "0")}`;
     const clabe = first17 + computeClabeCheckDigit(first17);
     const validation = validateClabe(clabe);
