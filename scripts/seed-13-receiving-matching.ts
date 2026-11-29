@@ -4,10 +4,15 @@ import {
   receivingReports, receivingReportItems, invoices, invoiceLines, inventoryBatches,
   inventoryMovements, temperatureLogs, cfdiRecibidos, recurringContracts,
   operatingExpenses, expensePayments, pettyCashFunds, pettyCashTransactions, cashFlowAssumptions,
-  purchaseOrders, purchaseOrderItems, suppliers, payees, inventoryItems, costCenters,
+  purchaseOrders, purchaseOrderItems, suppliers, supplierBankAccounts, payees, inventoryItems, costCenters,
 } from "@/lib/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { createHmac } from "node:crypto";
 import { withCompanyContext } from "@/lib/db/tenant-context";
+import { computeClabeCheckDigit, validateClabe } from "@/lib/banking/clabe";
+import { DekService } from "@/lib/security/dek";
+import { encryptColumnWithDek } from "@/lib/security/column-cipher";
+import { nextFolio } from "@/lib/services/folio-generator";
 import {
   COMPANY_ID, BRANCH_CONDESA, BRANCH_POLANCO, BRANCH_ROMA,
   USER_SUPER_ADMIN, USER_ADMIN, USER_GERENTE, USER_SUPERVISOR,
@@ -28,6 +33,7 @@ export async function main() {
   await db.delete(cfdiRecibidos).where(eq(cfdiRecibidos.companyId, COMPANY_ID));
   await db.delete(invoiceLines).where(sql`1=1`);
   await db.delete(invoices).where(eq(invoices.companyId, COMPANY_ID));
+  await db.delete(supplierBankAccounts).where(eq(supplierBankAccounts.companyId, COMPANY_ID));
   await db.delete(receivingReportItems).where(sql`1=1`);
   await db.delete(receivingReports).where(eq(receivingReports.companyId, COMPANY_ID));
 
@@ -37,6 +43,32 @@ export async function main() {
   const allItems = await db.select().from(inventoryItems).where(eq(inventoryItems.companyId, COMPANY_ID));
   const allCostCenters = await db.select().from(costCenters).where(eq(costCenters.companyId, COMPANY_ID));
   const ccMap = new Map(allCostCenters.map(c => [c.code, c.id]));
+  const now = new Date();
+
+  console.log("Seeding verified synthetic CLABEs for suppliers...");
+  const dek = await DekService.getDek(COMPANY_ID);
+  for (const [index, supplier] of allSuppliers.entries()) {
+    const first17 = `014180${String(index + 101).padStart(11, "0")}`;
+    const clabe = first17 + computeClabeCheckDigit(first17);
+    const validation = validateClabe(clabe);
+    if (!validation.ok) throw new Error("CLABE sintética demo de proveedor inválida");
+    await db.insert(supplierBankAccounts).values({
+      companyId: COMPANY_ID,
+      supplierId: supplier.id,
+      clabe: encryptColumnWithDek(clabe, dek),
+      clabeLast4: validation.last4,
+      clabeFingerprint: createHmac("sha256", dek).update(clabe).digest("hex"),
+      bankCode: validation.bankCode,
+      bankName: validation.bankName,
+      accountHolderName: supplier.name,
+      status: "VERIFIED",
+      registeredBy: USER_ADMIN,
+      verifiedBy: USER_SUPER_ADMIN,
+      verifiedAt: now,
+      verificationMethod: "DEMO_SYNTHETIC",
+      notes: "Cuenta sintética de demostración para habilitar dispersión SPEI en CxP.",
+    });
+  }
 
   // Conciliación exacta y discrepancia de precio sobre documentos enlazados.
   // Cantidades/precios se derivan de la OC, nunca de posiciones de SELECT.
@@ -87,10 +119,12 @@ export async function main() {
     const priced = lines.map(line => ({ ...line, price: line.unitCost + (target.mismatch ? 1000 : 0) }));
     const subtotal = priced.reduce((sum, line) => sum + line.orderedQuantity * line.price, 0);
     const tax = priced.reduce((sum, line) => sum + Math.round(line.orderedQuantity * line.price * (line.taxRate ?? 0) / 100), 0);
+    const dueDateStr = seedDate(target.mismatch ? -3 : 4, now).toISOString().slice(0, 10);
     const [invoice] = await db.insert(invoices).values({
       companyId: COMPANY_ID, branchId: po.branchId, supplierId: po.supplierId,
       purchaseOrderId: po.id, receivingReportId: report.id, uuid: target.uuid,
-      folio: target.folio, fecha: receivedAt.toISOString(), subtotal, taxAmount: tax,
+      folio: target.folio, fecha: receivedAt.toISOString(), dueDate: dueDateStr,
+      subtotal, taxAmount: tax,
       total: subtotal + tax, currency: "MXN", rfcEmisor: supplier.taxId, nombreEmisor: supplier.name,
       rfcReceptor: "PUL-101010-ABC", nombreReceptor: "Pulso HORECA Demo",
       matchStatus: target.mismatch ? "DISCREPANCY" : "MATCHED",
@@ -112,10 +146,12 @@ export async function main() {
     });
   }
   await db.insert(invoices).values({
-    companyId: COMPANY_ID, branchId: BRANCH_ROMA, uuid: "FFAABB11-2233-4455-6677-8899AABBCCDD",
-    folio: "7701", fecha: new Date().toISOString(), subtotal: 420000, taxAmount: 67200, total: 487200,
+    companyId: COMPANY_ID, branchId: BRANCH_ROMA, supplierId: allSuppliers[0]?.id ?? null,
+    uuid: "FFAABB11-2233-4455-6677-8899AABBCCDD",
+    folio: "7701", fecha: now.toISOString(), dueDate: seedDate(12, now).toISOString().slice(0, 10),
+    subtotal: 420000, taxAmount: 67200, total: 487200,
     currency: "MXN", rfcEmisor: "DAV-850101-ABC", nombreEmisor: "Distribuidora de Alimentos del Valle",
-    rfcReceptor: "PUL-101010-ABC", matchStatus: "PENDING",
+    rfcReceptor: "PUL-101010-ABC", matchStatus: "MATCHED",
   });
 
   console.log("Inserting recurring contracts (renta, servicios, etc.)...");
@@ -149,6 +185,7 @@ export async function main() {
       baseAmountCents: 2400000, // $24,000 MXN mensuales
       currency: "MXN",
       varianceTolerancePercent: 15,
+      varianceToleranceBelowPercent: 25,
       paymentFrequency: "MONTHLY",
       paymentMethod: "DOMICILIADO",
       active: true,
@@ -157,7 +194,6 @@ export async function main() {
   ]);
 
   console.log("Inserting operating expenses & payment applications...");
-  const now = new Date();
   const dateRentStr = seedDate(-4, now).toISOString().slice(0, 10);
   const dateCfeStr = seedDate(-2, now).toISOString().slice(0, 10);
   const dateTplayStr = seedDate(-9, now).toISOString().slice(0, 10);
@@ -165,10 +201,18 @@ export async function main() {
   const dueSoonStr = seedDate(5, now).toISOString().slice(0, 10);
 
   const payeeMap = new Map(allPayees.map(p => [p.name, p.id]));
+  const [folioRent, folioCfe, folioTplay, folioMant] = await Promise.all([
+    nextFolio({ companyId: COMPANY_ID, branchId: BRANCH_ROMA, docType: "GO" }),
+    nextFolio({ companyId: COMPANY_ID, branchId: BRANCH_CONDESA, docType: "GO" }),
+    nextFolio({ companyId: COMPANY_ID, branchId: BRANCH_POLANCO, docType: "GO" }),
+    nextFolio({ companyId: COMPANY_ID, branchId: BRANCH_CONDESA, docType: "GO" }),
+  ]);
+
   const insertedExpenses = await db.insert(operatingExpenses).values([
     {
       companyId: COMPANY_ID,
       branchId: BRANCH_ROMA,
+      folio: folioRent.folio,
       payeeId: payeeMap.get("Inmobiliaria y Arrendadora Roma S.A."),
       costCenterId: ccMap.get("CC-SERV"),
       category: "RENTA",
@@ -187,6 +231,7 @@ export async function main() {
     {
       companyId: COMPANY_ID,
       branchId: BRANCH_CONDESA,
+      folio: folioCfe.folio,
       payeeId: payeeMap.get("Comisión Federal de Electricidad"),
       costCenterId: ccMap.get("CC-SERV"),
       category: "SERVICIOS",
@@ -205,6 +250,7 @@ export async function main() {
     {
       companyId: COMPANY_ID,
       branchId: BRANCH_POLANCO,
+      folio: folioTplay.folio,
       payeeId: payeeMap.get("Totalplay Telecomunicaciones"),
       costCenterId: ccMap.get("CC-SERV"),
       category: "SERVICIOS",
@@ -225,6 +271,7 @@ export async function main() {
     {
       companyId: COMPANY_ID,
       branchId: BRANCH_CONDESA,
+      folio: folioMant.folio,
       costCenterId: ccMap.get("CC-MANT"),
       category: "MANTENIMIENTO",
       amount: 348000,
