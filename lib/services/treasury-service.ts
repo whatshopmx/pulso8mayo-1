@@ -563,12 +563,24 @@ export class TreasuryService {
      */
     sourceBankAccountId?: string | null
   ) {
+    const normalizedBranchId = branchId && branchId !== "ALL" ? branchId : null;
+    if (normalizedBranchId) {
+      const [branch] = await db
+        .select({ id: branches.id })
+        .from(branches)
+        .where(and(eq(branches.id, normalizedBranchId), eq(branches.companyId, companyId)))
+        .limit(1);
+      if (!branch) {
+        throw ApiError.badRequest("La sucursal seleccionada no existe o no pertenece a esta empresa.");
+      }
+    }
+
     const sourceAccount = sourceBankAccountId ? await treasurySourceNumber(companyId, sourceBankAccountId) : undefined;
 
     const [run] = await db.insert(paymentRuns)
       .values({
         companyId,
-        branchId: branchId && branchId !== "ALL" ? branchId : null,
+        branchId: normalizedBranchId,
         title,
         folio: draftFolio(),
         runDate,
@@ -1006,7 +1018,7 @@ export class TreasuryService {
 
     const run = await db.query.paymentRuns.findFirst({
       where: and(eq(paymentRuns.id, paymentRunId), eq(paymentRuns.companyId, companyId)),
-      columns: { id: true, status: true, runDate: true, preparedBy: true },
+      columns: { id: true, status: true, runDate: true, preparedBy: true, branchId: true },
     });
 
     if (!run) throw ApiError.notFound("Corrida de pago no encontrada");
@@ -1037,6 +1049,32 @@ export class TreasuryService {
 
       const { amountCents, bankAccountId, payeeBankAccountId, clabeLast4, payrollSnapshot } =
         await TreasuryService.assertCounterpartyPayable(input, tx);
+
+      // Si la corrida está acotada a una sucursal, no admitir partidas de otra sucursal.
+      if (run.branchId && itemType === "INVOICE") {
+        const [invBranch] = await tx
+          .select({ branchId: invoices.branchId })
+          .from(invoices)
+          .where(and(eq(invoices.id, referenceId), eq(invoices.companyId, companyId)))
+          .limit(1);
+        if (invBranch?.branchId && invBranch.branchId !== run.branchId) {
+          throw ApiError.badRequest(
+            "Esta factura pertenece a otra sucursal y no puede agregarse a esta corrida."
+          );
+        }
+      }
+      if (run.branchId && itemType === "OPERATING_EXPENSE") {
+        const [expBranch] = await tx
+          .select({ branchId: operatingExpenses.branchId })
+          .from(operatingExpenses)
+          .where(and(eq(operatingExpenses.id, referenceId), eq(operatingExpenses.companyId, companyId)))
+          .limit(1);
+        if (expBranch?.branchId && expBranch.branchId !== run.branchId) {
+          throw ApiError.badRequest(
+            "Este gasto operativo pertenece a otra sucursal y no puede agregarse a esta corrida."
+          );
+        }
+      }
 
       const [item] = await tx
         .insert(paymentRunItems)

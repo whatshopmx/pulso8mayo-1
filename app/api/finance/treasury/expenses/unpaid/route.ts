@@ -3,6 +3,7 @@ import { requirePermissionApi } from "@/lib/rbac/abac";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { TreasuryService } from "@/lib/services/treasury-service";
+import { resolveBranchScope } from "@/lib/branch-scope";
 
 /**
  * GET /api/finance/treasury/expenses/unpaid — espejo de
@@ -11,15 +12,22 @@ import { TreasuryService } from "@/lib/services/treasury-service";
  */
 export async function GET(req: NextRequest) {
   try {
+    const { searchParams } = new URL(req.url);
+    const requestedBranchId = searchParams.get("branchId") || undefined;
+
     const { ctx } = await requirePermissionApi("reports", "read", {
       classification: "FINANCIAL",
+      targetBranchId: requestedBranchId,
       audit: { action: "READ", req },
     });
 
-    const { searchParams } = new URL(req.url);
-    const branchId = searchParams.get("branchId");
+    const scope = resolveBranchScope(ctx.userRole, ctx.userBranchId, requestedBranchId);
+    if (scope.kind === "NONE") {
+      return ApiHandler.success([]);
+    }
+    const effectiveBranchId = scope.kind === "BRANCH" ? scope.branchId : requestedBranchId ?? null;
 
-    const expenses = await TreasuryService.getUnpaidApprovedExpenses(ctx.userCompanyId, branchId);
+    const expenses = await TreasuryService.getUnpaidApprovedExpenses(ctx.userCompanyId, effectiveBranchId);
 
     return ApiHandler.success(expenses);
   } catch (error: any) {
