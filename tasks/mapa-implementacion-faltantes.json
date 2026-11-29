@@ -7491,6 +7491,69 @@
           "checks": ["V1", "V3"]
         }
       ]
+    },
+    "FIN-04": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/FIN-04/README.md",
+          "head": "ac3faa28e74955152e08011d1b8b1fd93db02006",
+          "environment": "Windows local + esquema efímero aislado en Neon (f72_<hex>) con migración candidata 0179; solicitud de pago trazable con obligación única idempotente, aprobación/ejecución independientes y control exacto de saldo; sin despliegue operativo",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/checkpoint72-http-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/checkpoint72-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "FIN-05": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/FIN-05/README.md",
+          "head": "ac3faa28e74955152e08011d1b8b1fd93db02006",
+          "environment": "Windows local + esquema efímero aislado en Neon (f72_<hex>); alta, consumo excluyendo gastos REJECTED, cierre y reapertura versionada por empresa/período",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/checkpoint72-http-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/checkpoint72-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "FIN-02.b": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/FIN-02.b/README.md",
+          "head": "ac3faa28e74955152e08011d1b8b1fd93db02006",
+          "environment": "Windows local + esquema efímero aislado en Neon (f72_<hex>) con migración candidata 0178; lectura inmutable de P&L congelado consistente con snapshot aprobado de nómina y versionado tras reapertura; sin despliegue operativo",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/checkpoint72-http-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/checkpoint72-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
     }
   }
 }

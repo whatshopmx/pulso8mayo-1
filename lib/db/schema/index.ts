@@ -64,3 +64,6 @@ export * from './corrective-plans';
 
 // FIN-02.a: versioned financial period close contract (DRAFT/CLOSED/REOPENED).
 export * from './financial-period-closes';
+
+// FIN-04: traceable payment requests with unique obligation & independent approval/execution.
+export * from './payment-requests';
