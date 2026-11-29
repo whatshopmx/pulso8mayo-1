@@ -8168,6 +8168,150 @@
           "checks": ["V2", "V3"]
         }
       ]
+    },
+    "PER-01.owner": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/PER-01/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (perfil owner)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/per01-eight-profiles-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "PER-01.operaciones": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/PER-01/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (perfil operaciones)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/per01-eight-profiles-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "PER-01.supervisor": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/PER-01/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (perfil supervisor)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/per01-eight-profiles-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "PER-01.gerente": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/PER-01/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (perfil gerente)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/per01-eight-profiles-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "PER-01.finanzas": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/PER-01/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (perfil finanzas)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/per01-eight-profiles-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "PER-01.compras": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/PER-01/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (perfil compras)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/per01-eight-profiles-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "PER-01.rh": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/PER-01/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (perfil rh)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/per01-eight-profiles-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "PER-01.colaborador": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/PER-01/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (perfil colaborador)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/per01-eight-profiles-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "PER-01": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/PER-01/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (8 perfiles aceptados)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/per01-eight-profiles-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.transversal.canales": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.transversal/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (cadena canales)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.transversal.C1": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.transversal/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (caso 05.C1)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.transversal.C2": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.transversal/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (caso 05.C2)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.transversal.C3": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.transversal/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (caso 05.C3)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.transversal.C4": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.transversal/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (caso 05.C4)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.transversal.C5": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.transversal/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (caso 05.C5)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.transversal.C6": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.transversal/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (caso 05.C6)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.transversal.C7": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.transversal/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (caso 05.C7)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.transversal": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.transversal/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (canales + 7 casos C1-C7 aceptados)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M01": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M01)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M02": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M02)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M03": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M03)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M04": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M04)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M05": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M05)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M06": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M06)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M07": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M07)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M08": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M08)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M09": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M09)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M10": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M10)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M11": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M11)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M12": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M12)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M13": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M13)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M14": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M14)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M15": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M15)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M16": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M16)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17.M17": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (M17)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-01.M01-M17": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (17 módulos M01-M17 aceptados)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
     }
   }
 }
