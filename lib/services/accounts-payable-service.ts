@@ -139,6 +139,7 @@ export async function getAccountsPayable(
       : db
           .select({
             id: operatingExpenses.id,
+            folio: operatingExpenses.folio,
             description: operatingExpenses.description,
             category: operatingExpenses.category,
             amount: expenseOutstandingCents(),
@@ -277,6 +278,7 @@ export async function getAccountsPayable(
       source: "INVOICE",
       invoiceDestination: row.destination ?? "UNCLASSIFIED",
       reference,
+      folio: [row.serie, row.folio].filter(Boolean).join("-") || null,
       counterparty: row.payeeName ?? row.supplierName ?? row.nombreEmisor ?? row.rfcEmisor,
       supplierId: row.supplierId,
       payeeId: row.payeeId ?? null,
@@ -328,6 +330,7 @@ export async function getAccountsPayable(
       id: row.id,
       source: "OPERATING_EXPENSE",
       reference: row.description,
+      folio: row.folio ?? null,
       counterparty,
       supplierId: null,
       payeeId: row.payeeId ?? null,

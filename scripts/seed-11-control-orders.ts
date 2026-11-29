@@ -114,8 +114,8 @@ export async function main() {
   const year = new Date().getFullYear();
   for (const bId of branchesList) {
     await db.insert(folioCounters).values([
-      { companyId: COMPANY_ID, branchId: bId, docType: "OC", year, lastSequence: 5 },
-      { companyId: COMPANY_ID, branchId: bId, docType: "OS", year, lastSequence: 4 },
+      { companyId: COMPANY_ID, branchId: bId, scopeKey: bId, docType: "OC", year, lastSequence: 5 },
+      { companyId: COMPANY_ID, branchId: bId, scopeKey: bId, docType: "OS", year, lastSequence: 4 },
     ]);
   }
 

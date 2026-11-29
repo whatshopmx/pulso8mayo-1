@@ -3,33 +3,46 @@ import { db } from "@/lib/db";
 import {
     branches,
     folioCounters,
+    operatingExpenses,
+    paymentRequests,
+    paymentRuns,
     purchaseOrders,
     serviceOrders,
 } from "@/lib/db/schema";
 import { ApiError } from "@/lib/api/error";
 
 /**
- * Generador de folios documentales OC/OS (finzasordenes.md §2/§3):
+ * Generador de folios documentales consecutivos (finzasordenes.md §2/§3):
  *
- *   [TIPO]-[CODIGO_SUCURSAL]-[AÑO]-[CONSECUTIVO]   ej. OS-CDMX01-2026-0045
+ *   [TIPO]-[CODIGO_SUCURSAL|CORP]-[AÑO]-[CONSECUTIVO]
+ *   ej. OS-CDMX01-2026-0045 · CP-CORP-2026-0001 · SP-CDMX01-2026-0012 · GO-CDMX01-2026-0003
+ *
+ * Tipos soportados:
+ * - `OC` — Orden de Compra (`purchase_orders.po_number`)
+ * - `OS` — Orden de Servicio (`service_orders.folio`)
+ * - `CP` — Corrida de Pago (`payment_runs.folio`, emitido al enviar DRAFT → PENDING_APPROVAL)
+ * - `SP` — Solicitud de Pago (`payment_requests.folio`, emitido al crear)
+ * - `GO` — Gasto Operativo (`operating_expenses.folio`, emitido al registrar)
  *
  * Decisiones de diseño:
  * - **Atomicidad**: `INSERT .. ON CONFLICT DO UPDATE .. RETURNING` en una sola
- *   sentencia. Postgres serializa los conflictos sobre la fila del contador
- *   (lock de fila implícito), así que dos llamadas concurrentes nunca obtienen
- *   el mismo consecutivo — sin necesidad de SELECT..FOR UPDATE explícito.
- * - **El folio real se emite al formalizar** (submit → PENDING_APPROVAL), no al
- *   crear el borrador: un borrador cancelado no deja hueco en la serie
- *   (requisito "folios consecutivos sin saltos", §6). Los borradores usan
+ *   sentencia sobre `(company_id, scope_key, doc_type, year)`. Postgres serializa
+ *   los conflictos sobre la fila del contador (lock de fila implícito), así que
+ *   dos llamadas concurrentes nunca obtienen el mismo consecutivo.
+ * - **Documentos con borrador (`OC`, `OS`, `CP`)**: el folio real se emite al
+ *   formalizar (`DRAFT → PENDING_APPROVAL`), no al crear el borrador, para que
+ *   un borrador cancelado no deje hueco en la serie. Los borradores usan
  *   `draftFolio()` y `parseFolio()` los descarta.
- * - **Código de sucursal obligatorio**: si `branches.code` no está configurado
- *   se lanza error claro (catálogo maestro, doc §2 — sin código no hay folio).
+ * - **Alcance corporativo**: cuando `branchId` es `null`/`undefined` (corridas o
+ *   solicitudes multi-sucursal), el código es `"CORP"` y `scopeKey = "CORP"`.
  */
 
-export type FolioDocType = "OC" | "OS";
+export type FolioDocType = "OC" | "OS" | "CP" | "SP" | "GO";
 
 /** Formato real emitido: TIPO-CÓDIGO-AÑO-SECUENCIA (4+ dígitos, ceros a la izquierda). */
-const FOLIO_PATTERN = /^(OC|OS)-([A-Z0-9]{1,12})-(\d{4})-(\d{4,})$/;
+const FOLIO_PATTERN = /^(OC|OS|CP|SP|GO)-([A-Z0-9]{1,12})-(\d{4})-(\d{4,})$/;
+
+export const CORP_SCOPE_CODE = "CORP";
 
 // ── Funciones puras (cubiertas por folio-generator.test.ts) ──
 
@@ -53,7 +66,8 @@ export interface ParsedFolio {
  * Parsea un folio con formato real. Devuelve null para folios de borrador
  * (`DRAFT-XXXXXXXX`), legacy u otro formato — findFolioGaps solo audita series nuevas.
  */
-export function parseFolio(folio: string): ParsedFolio | null {
+export function parseFolio(folio: string | null | undefined): ParsedFolio | null {
+    if (!folio) return null;
     const m = FOLIO_PATTERN.exec(folio);
     if (!m) return null;
     return {
@@ -70,6 +84,20 @@ export function draftFolio(): string {
         globalThis.crypto?.randomUUID?.().replace(/-/g, "").slice(0, 8).toUpperCase() ??
         Math.random().toString(36).slice(2, 10).toUpperCase();
     return `DRAFT-${rand}`;
+}
+
+/**
+ * Deriva un código corto alfanumérico desde el nombre de la sucursal cuando
+ * `branches.code` aún no está configurado en finanzas (`CP`, `SP`, `GO`).
+ */
+export function deriveBranchCodeFallback(branchName: string | null | undefined): string {
+    const cleaned = String(branchName ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^A-Za-z0-9]/g, "")
+        .toUpperCase()
+        .slice(0, 6);
+    return cleaned || "SUC";
 }
 
 /**
@@ -90,13 +118,27 @@ export function detectGaps(present: Iterable<number>, expectedMax: number): numb
 
 // ── Acceso a datos ──
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-type DbExecutor = typeof db | Tx;
+type DbExecutor = Pick<typeof db, "select" | "insert">;
 
-async function resolveBranchCode(
+async function resolveScope(
     executor: DbExecutor,
-    branchId: string,
-): Promise<string> {
+    branchId: string | null | undefined,
+    docType: FolioDocType,
+): Promise<{ branchId: string | null; scopeKey: string; branchCode: string }> {
+    if (!branchId) {
+        if (docType === "OC" || docType === "OS") {
+            throw new ApiError(
+                `Las órdenes ${docType} requieren una sucursal asignada para emitir folio.`,
+                400,
+            );
+        }
+        return {
+            branchId: null,
+            scopeKey: CORP_SCOPE_CODE,
+            branchCode: CORP_SCOPE_CODE,
+        };
+    }
+
     const [branch] = await executor
         .select({ code: branches.code, name: branches.name })
         .from(branches)
@@ -106,23 +148,37 @@ async function resolveBranchCode(
     if (!branch) {
         throw new ApiError(`Sucursal ${branchId} no encontrada`, 404);
     }
-    const code = branch.code?.trim().toUpperCase();
-    if (!code) {
-        throw new ApiError(
-            `La sucursal "${branch.name}" no tiene código configurado. ` +
-                `Asigna un código corto (ej. CDMX01) en la sucursal para poder emitir folios OC/OS.`,
-            400,
-        );
+
+    const configuredCode = branch.code?.trim().toUpperCase();
+    if (!configuredCode) {
+        if (docType === "OC" || docType === "OS") {
+            throw new ApiError(
+                `La sucursal "${branch.name}" no tiene código configurado. ` +
+                    `Asigna un código corto (ej. CDMX01) en la sucursal para poder emitir folios OC/OS.`,
+                400,
+            );
+        }
+        return {
+            branchId,
+            scopeKey: branchId,
+            branchCode: deriveBranchCodeFallback(branch.name),
+        };
     }
-    return code;
+
+    return {
+        branchId,
+        scopeKey: branchId,
+        branchCode: configuredCode,
+    };
 }
 
 export interface NextFolioInput {
     companyId: string;
-    branchId: string;
+    /** Nullable para documentos corporativos (ej. `CP` / `SP` consolidados → `CORP`). */
+    branchId?: string | null;
     docType: FolioDocType;
     /** Transacción externa opcional — pásala si el folio y el cambio de estado deben ser atómicos. */
-    tx?: Tx;
+    tx?: DbExecutor;
 }
 
 export interface IssuedFolio {
@@ -133,24 +189,28 @@ export interface IssuedFolio {
 }
 
 /**
- * Emite el siguiente folio de la serie (empresa, sucursal, tipo, año actual).
+ * Emite el siguiente folio de la serie (empresa, alcance, tipo, año actual).
  * Si se pasa `tx`, el incremento del contador participa de esa transacción.
  */
 export async function nextFolio(input: NextFolioInput): Promise<IssuedFolio> {
-    const { companyId, branchId, docType, tx } = input;
+    const { companyId, docType, tx } = input;
     const executor: DbExecutor = tx ?? db;
 
-    const branchCode = await resolveBranchCode(executor, branchId);
+    const { branchId, scopeKey, branchCode } = await resolveScope(
+        executor,
+        input.branchId ?? null,
+        docType,
+    );
     const year = new Date().getFullYear();
 
     // Upsert atómico: inicializa en 1 o incrementa; RETURNING entrega el valor final.
     const [row] = await executor
         .insert(folioCounters)
-        .values({ companyId, branchId, docType, year, lastSequence: 1 })
+        .values({ companyId, branchId, scopeKey, docType, year, lastSequence: 1 })
         .onConflictDoUpdate({
             target: [
                 folioCounters.companyId,
-                folioCounters.branchId,
+                folioCounters.scopeKey,
                 folioCounters.docType,
                 folioCounters.year,
             ],
@@ -189,6 +249,7 @@ export async function findFolioGaps(companyId: string): Promise<FolioGapReport[]
     const counters = await db
         .select({
             branchId: folioCounters.branchId,
+            scopeKey: folioCounters.scopeKey,
             docType: folioCounters.docType,
             year: folioCounters.year,
             lastSequence: folioCounters.lastSequence,
@@ -198,38 +259,57 @@ export async function findFolioGaps(companyId: string): Promise<FolioGapReport[]
 
     if (counters.length === 0) return [];
 
-    const branchRows = await db
-        .select({ id: branches.id, code: branches.code })
-        .from(branches)
-        .where(
-            sql`${branches.id} IN (${sql.join(
-                counters.map((c) => sql`${c.branchId}`),
-                sql`, `,
-            )})`,
-        );
-    const branchCodeById = new Map(branchRows.map((b) => [b.id, b.code?.toUpperCase() ?? ""]));
+    const branchIds = Array.from(
+        new Set(counters.map((c) => c.branchId).filter((id): id is string => Boolean(id))),
+    );
+    const branchMetaById = new Map<string, { code: string | null; name: string }>();
+    if (branchIds.length > 0) {
+        const branchRows = await db
+            .select({ id: branches.id, code: branches.code, name: branches.name })
+            .from(branches)
+            .where(
+                sql`${branches.id} IN (${sql.join(
+                    branchIds.map((id) => sql`${id}`),
+                    sql`, `,
+                )})`,
+            );
+        for (const b of branchRows) {
+            branchMetaById.set(b.id, { code: b.code?.trim().toUpperCase() || null, name: b.name });
+        }
+    }
 
-    // Series presentes: parseando folios reales ya emitidos.
-    const osFolios = await db
-        .select({ folio: serviceOrders.folio })
-        .from(serviceOrders)
-        .where(and(eq(serviceOrders.companyId, companyId), sql`${serviceOrders.folio} ~ '^(OC|OS)-'`));
-
-    const ocNumbers = await db
-        .select({ poNumber: purchaseOrders.poNumber })
-        .from(purchaseOrders)
-        .where(
-            and(
-                eq(purchaseOrders.companyId, companyId),
-                sql`${purchaseOrders.poNumber} ~ '^(OC|OS)-'`,
-            ),
-        );
+    // Series presentes: parseando folios reales ya emitidos en las 5 tablas auditables.
+    const [osFolios, ocNumbers, cpFolios, spFolios, goFolios] = await Promise.all([
+        db
+            .select({ folio: serviceOrders.folio })
+            .from(serviceOrders)
+            .where(and(eq(serviceOrders.companyId, companyId), sql`${serviceOrders.folio} ~ '^OS-'`)),
+        db
+            .select({ poNumber: purchaseOrders.poNumber })
+            .from(purchaseOrders)
+            .where(and(eq(purchaseOrders.companyId, companyId), sql`${purchaseOrders.poNumber} ~ '^OC-'`)),
+        db
+            .select({ folio: paymentRuns.folio })
+            .from(paymentRuns)
+            .where(and(eq(paymentRuns.companyId, companyId), sql`${paymentRuns.folio} ~ '^CP-'`)),
+        db
+            .select({ folio: paymentRequests.folio })
+            .from(paymentRequests)
+            .where(and(eq(paymentRequests.companyId, companyId), sql`${paymentRequests.folio} ~ '^SP-'`)),
+        db
+            .select({ folio: operatingExpenses.folio })
+            .from(operatingExpenses)
+            .where(and(eq(operatingExpenses.companyId, companyId), sql`${operatingExpenses.folio} ~ '^GO-'`)),
+    ]);
 
     // key: docType-branchCode-year -> Set<sequence>
     const presentBySeries = new Map<string, Set<number>>();
     const allFolioStrings = [
         ...osFolios.map((r) => r.folio),
         ...ocNumbers.map((r) => r.poNumber),
+        ...cpFolios.map((r) => r.folio),
+        ...spFolios.map((r) => r.folio),
+        ...goFolios.map((r) => r.folio),
     ];
     for (const folio of allFolioStrings) {
         const parsed = parseFolio(folio);
@@ -242,13 +322,16 @@ export async function findFolioGaps(companyId: string): Promise<FolioGapReport[]
 
     const reports: FolioGapReport[] = [];
     for (const counter of counters) {
-        const branchCode = branchCodeById.get(counter.branchId) ?? "";
+        const branchCode = counter.branchId
+            ? (branchMetaById.get(counter.branchId)?.code ??
+                deriveBranchCodeFallback(branchMetaById.get(counter.branchId)?.name))
+            : CORP_SCOPE_CODE;
         const key = `${counter.docType}-${branchCode}-${counter.year}`;
         const present = presentBySeries.get(key) ?? new Set<number>();
         const missing = detectGaps(present, counter.lastSequence);
         if (missing.length > 0) {
             reports.push({
-                docType: counter.docType,
+                docType: counter.docType as FolioDocType,
                 branchCode,
                 year: counter.year,
                 lastSequence: counter.lastSequence,

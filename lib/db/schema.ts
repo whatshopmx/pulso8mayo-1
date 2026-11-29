@@ -4104,6 +4104,8 @@ export const operatingExpenses = pgTable("operating_expenses", {
     costCenterId: uuid("cost_center_id").references(() => costCenters.id),
 
     category: operatingExpenseCategoryEnum("category").notNull(),
+    /** Folio consecutivo auditable: `GO-[SUCURSAL]-[AÑO]-[0001]` emitido al registrar el gasto. */
+    folio: text("folio"),
     amount: integer("amount").notNull(), // in cents
     description: text("description").notNull(),
     /** Foto del ticket/comprobante (gastos sin CFDI: hielo, ferretería, taxi, plomero). */
@@ -4166,6 +4168,9 @@ export const operatingExpenses = pgTable("operating_expenses", {
      */
     companyIdUnique: unique("operating_expenses_company_id_unique").on(table.companyId, table.id),
     invoiceIdx: index("operating_expenses_invoice_idx").on(table.invoiceId),
+    companyFolioUnique: uniqueIndex("operating_expenses_company_folio_unique")
+        .on(table.companyId, table.folio)
+        .where(sql`${table.folio} IS NOT NULL`),
 }));
 
 /**

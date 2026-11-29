@@ -36,6 +36,7 @@ export interface SettleableRunItem {
     periodEnd?: string | null;
   } | null;
   expenseDetails?: {
+    folio?: string | null;
     description?: string | null;
     category?: string | null;
   } | null;
@@ -71,7 +72,9 @@ export function SettlePaymentRunItemDialog({
       ? `Factura ${item.invoiceDetails?.folio ? `FAC-${item.invoiceDetails.folio}` : item.referenceId.slice(0, 8)} ${item.invoiceDetails?.nombreEmisor ? `(${item.invoiceDetails.nombreEmisor})` : ""}`
       : item.itemType === "PAYROLL"
         ? `Nómina (${item.payrollDetails?.periodStart ? new Date(item.payrollDetails.periodStart).toLocaleDateString("es-MX") : "Período"})`
-        : item.expenseDetails?.description || `Partida ${item.referenceId.slice(0, 8)}`;
+        : item.expenseDetails?.folio
+          ? `${item.expenseDetails.folio}${item.expenseDetails.description ? ` — ${item.expenseDetails.description}` : ""}`
+          : item.expenseDetails?.description || `Partida ${item.referenceId.slice(0, 8)}`;
 
   const formattedAmount = (item.amountCents / 100).toLocaleString("es-MX", {
     style: "currency",

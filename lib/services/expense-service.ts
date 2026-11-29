@@ -43,6 +43,7 @@ import {
 } from "./budget-exception-service";
 import { emitDomainEvent } from "./domain-event-service";
 import { isPeriodClosed } from "./financial-period-service";
+import { nextFolio } from "./folio-generator";
 import { serviceInvoiceBlocker, mirrorExpenseInvoicePaid } from "./expense-invoice-evidence";
 import { setTenantContext } from "@/lib/db/tenant-context";
 import {
@@ -342,11 +343,19 @@ export async function createOperatingExpenseIn(q: Pick<typeof db, "select" | "in
     ? overbudgetEvaluation.requiredApproverRole
     : baseApproverRole;
 
+  const { folio } = await nextFolio({
+    companyId: input.companyId,
+    branchId: input.branchId,
+    docType: "GO",
+    tx: q,
+  });
+
   const [expense] = await q
     .insert(operatingExpenses)
     .values({
       companyId: input.companyId,
       branchId: input.branchId,
+      folio,
       category: input.category,
       amount: input.amountCents,
       description: input.description,

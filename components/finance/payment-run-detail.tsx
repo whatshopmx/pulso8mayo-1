@@ -296,7 +296,19 @@ export function PaymentRunDetail({ runId }: { runId: string }) {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-2">
           <div>
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              {run.folio && (
+                <Badge
+                  variant="outline"
+                  className={
+                    run.folio.startsWith("DRAFT-")
+                      ? "font-mono text-xs text-muted-foreground border-dashed"
+                      : "font-mono text-xs bg-muted/60 text-foreground border-border"
+                  }
+                >
+                  {run.folio}
+                </Badge>
+              )}
               <CardTitle className="text-2xl font-bold tracking-tight">
                 {run.title}
               </CardTitle>
@@ -569,12 +581,19 @@ export function PaymentRunDetail({ runId }: { runId: string }) {
                           <TableCell className="font-mono text-xs text-foreground">
                             {item.invoiceDetails?.folio
                               ? `FAC-${item.invoiceDetails.folio}`
-                              : item.expenseDetails?.description
-                                ? item.expenseDetails.description
-                                : item.referenceId.slice(0, 8)}
+                              : item.expenseDetails?.folio
+                                ? item.expenseDetails.folio
+                                : item.expenseDetails?.description
+                                  ? item.expenseDetails.description
+                                  : item.referenceId.slice(0, 8)}
                             {item.invoiceDetails?.nombreEmisor && (
                               <span className="block text-xs font-sans text-muted-foreground truncate max-w-[200px]">
                                 {item.invoiceDetails.nombreEmisor}
+                              </span>
+                            )}
+                            {item.expenseDetails?.folio && item.expenseDetails?.description && (
+                              <span className="block text-xs font-sans text-muted-foreground truncate max-w-[200px]">
+                                {item.expenseDetails.description}
                               </span>
                             )}
                           </TableCell>

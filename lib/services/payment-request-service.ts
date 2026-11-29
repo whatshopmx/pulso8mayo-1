@@ -15,6 +15,7 @@ import { db } from "@/lib/db";
 import { paymentRequests } from "@/lib/db/schema";
 import type { PaymentRequestObligationType } from "@/lib/db/schema/payment-requests";
 import { ApiError } from "@/lib/api/error";
+import { nextFolio } from "./folio-generator";
 
 export type PaymentRequestRow = typeof paymentRequests.$inferSelect;
 
@@ -35,11 +36,36 @@ export async function createOrGetPaymentRequest(params: {
   if (!obId) throw ApiError.badRequest("obligationId es obligatorio.");
 
   return db.transaction(async (tx) => {
+    // Verificar idempotencia antes de consumir consecutivo para evitar huecos en la serie SP.
+    const [alreadyExisting] = await tx
+      .select()
+      .from(paymentRequests)
+      .where(
+        and(
+          eq(paymentRequests.companyId, params.companyId),
+          eq(paymentRequests.obligationType, params.obligationType),
+          eq(paymentRequests.obligationId, obId),
+        ),
+      )
+      .limit(1);
+
+    if (alreadyExisting) {
+      return { request: alreadyExisting, created: false };
+    }
+
+    const issued = await nextFolio({
+      companyId: params.companyId,
+      branchId: params.branchId ?? null,
+      docType: "SP",
+      tx,
+    });
+
     const inserted = await tx
       .insert(paymentRequests)
       .values({
         companyId: params.companyId,
         branchId: params.branchId ?? null,
+        folio: issued.folio,
         obligationType: params.obligationType,
         obligationId: obId,
         description: params.description.trim(),

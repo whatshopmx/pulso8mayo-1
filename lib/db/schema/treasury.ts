@@ -67,6 +67,12 @@ export const paymentRuns = pgTable("payment_runs", {
   branchId: uuid("branch_id").references(() => branches.id), // Nullable for corporate/all branches
   
   title: text("title").notNull(), // Ej. "Corrida Quincenal 15 Ago 2026"
+  /**
+   * Folio consecutivo auditable: `DRAFT-XXXXXXXX` en borrador y
+   * `CP-[SUCURSAL|CORP]-[AÑO]-[0001]` al enviar a aprobación (DRAFT → PENDING_APPROVAL).
+   * Nullable para compatibilidad con corridas históricas previas a la migración 0183.
+   */
+  folio: text("folio"),
   runDate: timestamp("run_date").notNull(), // Fecha en que se ejecutará el pago
   
   status: paymentRunStatusEnum("status").default("DRAFT").notNull(),
@@ -87,6 +93,9 @@ export const paymentRuns = pgTable("payment_runs", {
 }, table => [
   foreignKey({ name: "payment_runs_source_bank_company_fk", columns: [table.companyId, table.sourceBankAccountId],
     foreignColumns: [companyBankAccounts.companyId, companyBankAccounts.id] }),
+  uniqueIndex("payment_runs_company_folio_unique")
+    .on(table.companyId, table.folio)
+    .where(sql`${table.folio} IS NOT NULL`),
 ]);
 
 export const paymentRunItemTypeEnum = pgEnum("payment_run_item_type", [

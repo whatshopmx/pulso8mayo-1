@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+    CORP_SCOPE_CODE,
+    deriveBranchCodeFallback,
     detectGaps,
     draftFolio,
     formatFolio,
@@ -10,6 +12,9 @@ describe("formatFolio", () => {
     it("sigue el formato TIPO-CODIGO-AÑO-SECUENCIA con padding a 4", () => {
         expect(formatFolio("OC", "CDMX01", 2026, 45)).toBe("OC-CDMX01-2026-0045");
         expect(formatFolio("OS", "gdl02", 2025, 1)).toBe("OS-GDL02-2025-0001");
+        expect(formatFolio("CP", CORP_SCOPE_CODE, 2026, 1)).toBe("CP-CORP-2026-0001");
+        expect(formatFolio("SP", "CDMX01", 2026, 12)).toBe("SP-CDMX01-2026-0012");
+        expect(formatFolio("GO", "mty01", 2026, 3)).toBe("GO-MTY01-2026-0003");
     });
 
     it("no trunca secuencias mayores a 9999", () => {
@@ -18,16 +23,36 @@ describe("formatFolio", () => {
 });
 
 describe("parseFolio", () => {
-    it("parsea folios válidos", () => {
+    it("parsea folios válidos (OC, OS, CP, SP, GO)", () => {
         expect(parseFolio("OS-CDMX01-2026-0045")).toEqual({
             docType: "OS",
             branchCode: "CDMX01",
             year: 2026,
             sequence: 45,
         });
+        expect(parseFolio("CP-CORP-2026-0001")).toEqual({
+            docType: "CP",
+            branchCode: "CORP",
+            year: 2026,
+            sequence: 1,
+        });
+        expect(parseFolio("SP-CDMX01-2026-0012")).toEqual({
+            docType: "SP",
+            branchCode: "CDMX01",
+            year: 2026,
+            sequence: 12,
+        });
+        expect(parseFolio("GO-MTY01-2026-0003")).toEqual({
+            docType: "GO",
+            branchCode: "MTY01",
+            year: 2026,
+            sequence: 3,
+        });
     });
 
-    it("rechaza folios de borrador y formatos ajenos", () => {
+    it("rechaza folios de borrador, nulos y formatos ajenos", () => {
+        expect(parseFolio(null)).toBeNull();
+        expect(parseFolio(undefined)).toBeNull();
         expect(parseFolio(draftFolio())).toBeNull();
         expect(parseFolio("OC-2025-0001")).toBeNull(); // formato legacy sin código
         expect(parseFolio("REQ-CDMX01-2026-0007")).toBeNull();
@@ -44,6 +69,15 @@ describe("parseFolio", () => {
             year: 2026,
             sequence: 789,
         });
+    });
+});
+
+describe("deriveBranchCodeFallback", () => {
+    it("normaliza acentos y caracteres no alfanuméricos", () => {
+        expect(deriveBranchCodeFallback("Sucursal Polanco #1")).toBe("SUCURS");
+        expect(deriveBranchCodeFallback("Ángel")).toBe("ANGEL");
+        expect(deriveBranchCodeFallback("   ---  ")).toBe("SUC");
+        expect(deriveBranchCodeFallback(null)).toBe("SUC");
     });
 });
 

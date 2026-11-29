@@ -194,6 +194,7 @@ export function TreasuryDashboard() {
     return rawPaymentRuns.filter((run) => {
       const matchesSearch =
         !searchQuery ||
+        run.folio?.toLowerCase().includes(searchQuery.toLowerCase()) ||
         run.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
         run.branchName?.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesStatus =
@@ -377,11 +378,11 @@ export function TreasuryDashboard() {
             <Input
               ref={searchInputRef}
               type="search"
-              placeholder="Buscar corrida, proveedor o sucursal (Presiona '/' para enfocar)..."
+              placeholder="Buscar folio, corrida, proveedor o sucursal (Presiona '/' para enfocar)..."
               className="pl-9 h-10 sm:h-9 text-sm"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Buscar corrida, proveedor o sucursal. Presiona la tecla diagonal para enfocar."
+              aria-label="Buscar folio, corrida, proveedor o sucursal. Presiona la tecla diagonal para enfocar."
             />
           </div>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -522,7 +523,7 @@ export function TreasuryDashboard() {
                   <Table>
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
-                        <TableHead>Título / Concepto</TableHead>
+                        <TableHead>Folio / Título</TableHead>
                         <TableHead>Sucursal</TableHead>
                         <TableHead>Fecha / Urgencia</TableHead>
                         <TableHead>Estatus</TableHead>
@@ -549,10 +550,24 @@ export function TreasuryDashboard() {
                         return (
                           <TableRow key={run.id} className="hover:bg-muted/50 transition-colors group">
                             <TableCell className="font-medium text-sm">
+                              {run.folio && (
+                                <div className="mb-0.5">
+                                  <Badge
+                                    variant="outline"
+                                    className={
+                                      run.folio.startsWith("DRAFT-")
+                                        ? "font-mono text-[11px] py-0 px-1.5 text-muted-foreground border-dashed"
+                                        : "font-mono text-[11px] py-0 px-1.5 bg-muted/60 text-foreground border-border"
+                                    }
+                                  >
+                                    {run.folio}
+                                  </Badge>
+                                </div>
+                              )}
                               <Link
                                 href={`/dashboard/finance/treasury/runs/${run.id}`}
-                                className="hover:text-primary transition-colors flex items-center gap-1.5 font-semibold py-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded"
-                                aria-label={`Ver detalle de corrida ${run.title}`}
+                                className="hover:text-primary transition-colors flex items-center gap-1.5 font-semibold py-0.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded"
+                                aria-label={`Ver detalle de corrida ${run.folio ? `${run.folio} ` : ""}${run.title}`}
                               >
                                 {run.title}
                                 <ExternalLink className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground" />

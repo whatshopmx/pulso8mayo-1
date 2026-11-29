@@ -69,6 +69,7 @@ import { loadPayrollPaymentSnapshot } from "@/lib/treasury/payroll-payment-sourc
 import { samePayrollSnapshot, type PayrollPaymentSnapshot } from "@/lib/treasury/payroll-snapshot";
 import { serviceInvoiceBlocker, mirrorExpenseInvoicePaid } from "./expense-invoice-evidence";
 import { isStandalonePurchaseInvoice } from "./invoice-financial-source";
+import { draftFolio, nextFolio, parseFolio } from "./folio-generator";
 
 function payrollNetTotal(receipts: Parameters<typeof payrollNetCents>[0][]) {
   try { return sumCents(receipts.map(payrollNetCents)); }
@@ -569,6 +570,7 @@ export class TreasuryService {
         companyId,
         branchId: branchId && branchId !== "ALL" ? branchId : null,
         title,
+        folio: draftFolio(),
         runDate,
         preparedBy: userId,
         status: "DRAFT",
@@ -1133,7 +1135,7 @@ export class TreasuryService {
         if (item.itemType === 'OPERATING_EXPENSE') {
           const exp = await db.query.operatingExpenses.findFirst({
             where: eq(operatingExpenses.id, item.referenceId),
-            columns: { description: true, category: true, status: true }
+            columns: { folio: true, description: true, category: true, status: true }
           });
           return { ...item, expenseDetails: exp || null };
         }
@@ -1421,9 +1423,27 @@ export class TreasuryService {
           .where(eq(paymentApprovals.id, firmaParaCompletar));
       }
 
+      const txUpdateData: any = { ...updateData };
+
+      // Emitir folio consecutivo CP al formalizar (DRAFT → PENDING_APPROVAL),
+      // igual que OC/OS para que los borradores cancelados no dejen huecos.
+      if (
+        currentRun.status === "DRAFT" &&
+        newStatus === "PENDING_APPROVAL" &&
+        !parseFolio(currentRun.folio)
+      ) {
+        const issued = await nextFolio({
+          companyId,
+          branchId: currentRun.branchId,
+          docType: "CP",
+          tx,
+        });
+        txUpdateData.folio = issued.folio;
+      }
+
       const [updatedRun] = await tx
         .update(paymentRuns)
-        .set(updateData)
+        .set(txUpdateData)
         .where(
           and(
             eq(paymentRuns.id, paymentRunId),

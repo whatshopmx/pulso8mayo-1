@@ -48,6 +48,8 @@ export interface PayableItem {
   invoiceDestination?: InvoiceDestination;
   /** Folio del CFDI o descripción del gasto. */
   reference: string;
+  /** Folio documental auditable (CFDI serie-folio o GO-SUC-AÑO-0001). */
+  folio?: string | null;
   counterparty: string;
   supplierId: string | null;
   /** Contraparte (payee) del gasto operativo. `null` en facturas y gastos casuales. */

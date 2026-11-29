@@ -582,6 +582,11 @@ function PayablesContent() {
                             </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5 mt-1 pl-5">
+                            {item.source === "OPERATING_EXPENSE" && item.folio && (
+                              <Badge variant="outline" className="font-mono text-[11px] py-0 px-1.5 bg-muted/60 text-foreground border-border">
+                                {item.folio}
+                              </Badge>
+                            )}
                             <Badge variant="outline" className="text-xs font-normal py-0">
                               {SOURCE_LABEL[item.source]}
                             </Badge>

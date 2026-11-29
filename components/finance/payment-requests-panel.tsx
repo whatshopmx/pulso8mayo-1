@@ -19,6 +19,7 @@ import { AlertCircle, CheckCircle2, FileCheck2, Loader2, Plus, RefreshCw } from 
 
 interface PaymentRequestItem {
   id: string;
+  folio?: string | null;
   obligationType: "INVOICE" | "EXPENSE" | "PAYROLL" | "SERVICE_ORDER" | "OTHER";
   obligationId: string;
   description: string;
@@ -252,6 +253,7 @@ export function PaymentRequestsPanel({ branchId }: Props) {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead>Folio</TableHead>
                   <TableHead>Obligación</TableHead>
                   <TableHead>Descripción</TableHead>
                   <TableHead className="text-right">Total</TableHead>
@@ -264,6 +266,15 @@ export function PaymentRequestsPanel({ branchId }: Props) {
               <TableBody>
                 {requests.map((item) => (
                   <TableRow key={item.id}>
+                    <TableCell className="text-xs font-mono whitespace-nowrap">
+                      {item.folio ? (
+                        <Badge variant="outline" className="font-mono text-[11px] py-0 px-1.5 bg-muted/60 text-foreground border-border">
+                          {item.folio}
+                        </Badge>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-xs font-mono">
                       <Badge variant="outline" className="mr-1.5 text-[10px]">{item.obligationType}</Badge>
                       {item.obligationId}

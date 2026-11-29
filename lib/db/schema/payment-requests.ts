@@ -32,6 +32,8 @@ export const paymentRequests = pgTable(
       .notNull()
       .references(() => companies.id),
     branchId: uuid("branch_id").references(() => branches.id),
+    /** Folio consecutivo auditable: `SP-[SUCURSAL|CORP]-[AÑO]-[0001]` emitido al crear la solicitud. */
+    folio: text("folio"),
     obligationType: text("obligation_type")
       .$type<PaymentRequestObligationType>()
       .notNull(),
@@ -70,5 +72,8 @@ export const paymentRequests = pgTable(
       table.approvalStatus,
       table.executionStatus,
     ),
+    companyFolioUnique: uniqueIndex("payment_requests_company_folio_unique")
+      .on(table.companyId, table.folio)
+      .where(sql`${table.folio} IS NOT NULL`),
   }),
 );
