@@ -7339,6 +7339,99 @@
           "checks": ["V3"]
         }
       ]
+    },
+    "OPE-03.salon": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/OPE-03.salon/README.md",
+          "head": "f293ed18904ebbaf620d01414e370e3c774432ee",
+          "environment": "Windows local; aceptación V3 de rutina de salón/counter sin cierre falso ante rechazos o evidencia ausente",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/operations/ope03-salon-gerente-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V3"]
+        }
+      ]
+    },
+    "OPE-03.gerente": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/OPE-03.gerente/README.md",
+          "head": "f293ed18904ebbaf620d01414e370e3c774432ee",
+          "environment": "Windows local; aceptación V3 de checklist del gerente con enlace de evidencia, aislamiento de sucursal y bloqueo ante ejecución incompleta",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/operations/ope03-salon-gerente-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V3"]
+        }
+      ]
+    },
+    "OPE-03.handoff": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/OPE-03.handoff/README.md",
+          "head": "f293ed18904ebbaf620d01414e370e3c774432ee",
+          "environment": "Windows local + esquema efímero aislado en Neon (f6_<hex>) con migración candidata 0175; entrega de turno idempotente con pendientes trazables y aceptación explícita del receptor; sin despliegue operativo",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/operations/ope03-handoff-cmp01-http-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/frente6-handoff-cmp01-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "OPE-04": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/OPE-04/README.md",
+          "head": "f293ed18904ebbaf620d01414e370e3c774432ee",
+          "environment": "Windows local; migración candidata 0176_ope04_delivery_availability.sql, registro manual canal/online-offline/motivo/actor/hora, alerta por umbral y remoteControlVerified=false; sin despliegue operativo",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/operations/ope04-delivery-availability.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V3"]
+        }
+      ]
+    },
+    "CMP-01": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/CMP-01/README.md",
+          "head": "f293ed18904ebbaf620d01414e370e3c774432ee",
+          "environment": "Windows local + esquema efímero aislado en Neon (f6_<hex>) con migración candidata 0177; cierre de planes correctivos con acción, evidencia y verificador independiente, historial append-only en reaperturas y sin cierre mutuo automático con excepciones; sin despliegue operativo",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/operations/ope03-handoff-cmp01-http-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/frente6-handoff-cmp01-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
     }
   }
 }

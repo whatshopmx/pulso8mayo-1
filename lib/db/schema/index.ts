@@ -52,3 +52,12 @@ export * from './branch-inventory-par';
 
 // OPE-03.aceite: fryer oil quality measurements, replacement & evidence.
 export * from './oil-measurements';
+
+// OPE-03.handoff: shift handoffs with traceable pending items & receiver acceptance.
+export * from './shift-handoffs';
+
+// OPE-04: manual delivery channel availability tracking.
+export * from './delivery-availability';
+
+// CMP-01: append-only close/reopen history for corrective action plans.
+export * from './corrective-plans';
