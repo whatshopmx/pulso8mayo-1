@@ -258,10 +258,10 @@ Ver [evidencia y límites](evidencia/2026-11-16/CONSOLIDACION/README.md). Se man
 
 ## 6. Operación, mantenimiento, delivery y cumplimiento
 
-- [ ] **OPE-00** [R/S] Rastrear writers y recorridos operativos
-- [ ] **OPE-01.a** [I/M] Completar configuración de recurrencias
-- [ ] **OPE-01.b** [I/M] Generar órdenes de forma durable
-- [ ] **Checkpoint 6.1** — revisar los últimos 2–3 hijos ejecutados: pruebas del recorrido, tipos/lint, evidencia y regresión aplicable.
+- [x] **OPE-00** [R/S] Rastrear writers y recorridos operativos — aceptado D (mapa completo de escritores, tablas y rutas para mantenimiento, aceite, rutinas, handoff, delivery y planes correctivos). [Evidencia](evidencia/2026-11-28/OPE-00/README.md).
+- [x] **OPE-01.a** [I/M] Completar configuración de recurrencias — aceptado V1/V3 en entorno aislado (`0173_ope01_maintenance_recurrence.sql` + `equipment_maintenance_schedules` RLS con zona/responsable/vigencia, `maintenance-schedule-rules.ts`, `maintenance-schedule-service.ts` y `/api/equipment/maintenance/schedules`; rechaza fechas/vigencia inválidas `400`, otra sucursal `403`, otra empresa `404` y `EMPLEADO` `403`; 3/3 V1+V3 + 1/1 Neon + ESLint 0 errores). [Evidencia](evidencia/2026-11-28/OPE-01.a/README.md).
+- [x] **OPE-01.b** [I/M] Generar órdenes de forma durable — aceptado V1/V2 en entorno aislado (índice único `(company_id, schedule_id, occurrence_key)` + `ON CONFLICT DO NOTHING` + `FOR UPDATE` en `generateDueMaintenanceOrders`, `completeScheduledMaintenanceOrder` con anclaje explícito y desactivación por vigencia, y cron Inngest `cronMaintenanceSchedules`; 3/3 V1 + 1/1 Neon real con concurrencia y simulación de caída/reintento sin duplicados + ESLint 0 errores). [Evidencia](evidencia/2026-11-28/OPE-01.b/README.md).
+- [x] **Checkpoint 6.1** — `OPE-00` (D), `OPE-01.a` (V1/V3) y `OPE-01.b` (V1/V2) aceptados en entorno aislado con pruebas Neon reales, regresiones unitarias/HTTP, ESLint limpio y trazabilidad en verde (**129 aceptados / 0 errores**).
 - [ ] **OPE-02** [I/M] Completar historial de mantenimiento
 - [ ] **OPE-03.aceite** [I/M] Completar medición de aceite
 - [ ] **OPE-03.cocina** [A/M] Aceptar rutina de cocina

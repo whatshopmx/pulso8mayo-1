@@ -274,7 +274,13 @@ export const equipmentMaintenanceHistory = pgTable("equipment_maintenance_histor
   
   // Workflow link (if maintenance was done via workflow)
   workflowInstanceId: uuid("workflow_instance_id"),
-  
+
+  // OPE-01.b: Durable link to recurring schedule and deterministic occurrence key
+  scheduleId: uuid("schedule_id"),
+  occurrenceKey: text("occurrence_key"),
+  assigneeId: text("assignee_id").references(() => users.id),
+  zone: text("zone"),
+
   // Approval
   approvedBy: text("approved_by").references(() => users.id),
   approvedAt: timestamp("approved_at"),
@@ -316,7 +322,13 @@ export const equipmentMaintenanceSchedules = pgTable("equipment_maintenance_sche
   
   // Workflow template to use
   workflowTemplateId: text("workflow_template_id"),
-  
+
+  // OPE-01.a: Zone, assignee and validity window
+  zone: text("zone"),
+  assigneeId: text("assignee_id").references(() => users.id),
+  effectiveFrom: timestamp("effective_from", { withTimezone: true }),
+  effectiveUntil: timestamp("effective_until", { withTimezone: true }),
+
   // Status
   isActive: boolean("is_active").default(true),
   

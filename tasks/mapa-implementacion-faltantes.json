@@ -7229,6 +7229,65 @@
           "checks": ["V2", "V3"]
         }
       ]
+    },
+    "OPE-00": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/OPE-00/README.md",
+          "head": "552488c447cbe381d5f9ebedb693249cbe2d3c19",
+          "environment": "Windows local; rastreo documental de writers, tablas y rutas para mantenimiento, aceite, rutinas, handoff, delivery y planes correctivos",
+          "commands": [
+            {
+              "command": "git grep -n \"equipmentMaintenanceSchedules\" -- lib app",
+              "exit": 0
+            }
+          ],
+          "checks": ["D"]
+        }
+      ]
+    },
+    "OPE-01.a": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/OPE-01.a/README.md",
+          "head": "552488c447cbe381d5f9ebedb693249cbe2d3c19",
+          "environment": "Windows local + esquema efímero aislado en Neon (ope01_<hex>) con migración candidata 0173; configuración de recurrencias con frecuencia, zona, responsable y vigencia vía /api/equipment/maintenance/schedules; sin despliegue operativo",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/equipment/ope01-maintenance-schedules.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/ope01-maintenance-schedules-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V3"]
+        }
+      ]
+    },
+    "OPE-01.b": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/OPE-01.b/README.md",
+          "head": "552488c447cbe381d5f9ebedb693249cbe2d3c19",
+          "environment": "Windows local + esquema efímero aislado en Neon (ope01_<hex>) con migración candidata 0173; generación durable idempotente por (company_id, schedule_id, occurrence_key), concurrencia y reintento sin duplicar, cierre explícito y cron Inngest; sin despliegue operativo",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/equipment/ope01-maintenance-schedules.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/ope01-maintenance-schedules-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V2"]
+        }
+      ]
     }
   }
 }
