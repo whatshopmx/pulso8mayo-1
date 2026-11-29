@@ -219,97 +219,102 @@ const STORAGE_LOCATIONS = [
   { branchId: BRANCH_ROMA, name: "Bar", type: "BAR" as const },
 ];
 
+// Datos fiscales oficiales del ambiente de pruebas de FiscalAPI / SAT
+// (https://docs.fiscalapi.com/testing-data · lib/fiscal/sat-test-data.ts).
+// El receptor (Pulso) usa URE180429TM6; cada proveedor, prestador de servicio y
+// contraparte de gasto operativo tiene su propio RFC/Razón Social de prueba
+// para timbrar CFDI 4.0 con su CSD real sin auto-facturación.
 const SUPPLIERS = [
   {
-    name: "Distribuidora de Alimentos del Valle",
+    name: "INDISTRIA ILUMINADORA DE ALMACENES",
     contactName: "Roberto Díaz",
-    email: "roberto.diaz@valle.mx",
+    email: "roberto.diaz@almacenes.mx",
     phone: "+52 55 2222 0001",
-    address: "Av. Central 1000, Col. Industrial, 07800 CDMX",
-    taxId: "DAV-850101-ABC",
+    address: "Av. Central 1000, CP 62661",
+    taxId: "IIA040805DZ4",
   },
   {
-    name: "Carnes Selectas del Norte",
+    name: "INTERNACIONAL XIMBO Y SABORES",
     contactName: "Fernanda Ríos",
-    email: "fernanda@carnesnorte.mx",
+    email: "fernanda@ximbosabores.mx",
     phone: "+52 81 3333 0002",
-    address: "Blvd. Ganadero 500, Monterrey, NL",
-    taxId: "CSN-920202-DEF",
+    address: "Blvd. Ganadero 500, CP 23004",
+    taxId: "IXS7607092R5",
   },
   {
-    name: "Licores y Vinos Finos SA",
+    name: "JIMENEZ ESTRADA SALAS",
     contactName: "Alejandro Paz",
-    email: "apaz@licoresfinos.mx",
+    email: "apaz@jesalas.mx",
     phone: "+52 55 4444 0003",
-    address: "Calle de la Cava 50, Col. Del Valle, 03100 CDMX",
-    taxId: "LVF-780303-GHI",
+    address: "Calle de la Cava 50, CP 37161",
+    taxId: "JES900109Q90",
   },
   {
-    name: "Productos Lácteos Santa Clara",
+    name: "INNOVACION VALOR Y DESARROLLO",
     contactName: "Laura Mendoza",
-    email: "laura@santaclara.mx",
+    email: "laura@ivdesarrollo.mx",
     phone: "+52 55 5555 0004",
-    address: "Carretera a Toluca 2000, Lerma, EdoMex",
-    taxId: "LSC-650404-JKL",
+    address: "Carretera a Toluca 2000, CP 63901",
+    taxId: "IVD920810GU2",
   },
   {
-    name: "Frutas y Verduras La Huerta",
+    name: "ORGANICOS ÑAVEZ OSORIO",
     contactName: "José López",
-    email: "jose@huerta.mx",
+    email: "jose@organicosnavez.mx",
     phone: "+52 55 6666 0005",
-    address: "Central de Abastos, Nave D-12, Iztapalapa, 09000 CDMX",
-    taxId: "FVL-880505-MNO",
+    address: "Central de Abastos, Nave D-12, CP 40501",
+    taxId: "OÑO120726RX3",
   },
   {
-    name: "Equipamiento Restaurantero",
+    name: "XENON INDUSTRIAL ARTICLES",
     contactName: "Patricia Soto",
-    email: "patricia@equiporest.mx",
+    email: "patricia@xenonindustrial.mx",
     phone: "+52 55 7777 0006",
-    address: "Av. Industrias 1500, Ecatepec, EdoMex",
-    taxId: "ERX-910606-PQR",
+    address: "Av. Industrias 1500, CP 76343",
+    taxId: "XIA190128J61",
   },
 ];
 
 const SERVICE_PROVIDERS = [
   {
-    name: "Fumigaciones Profesionales MX",
-    businessName: "Fumigaciones Profesionales de México S.A. de C.V.",
-    taxId: "FPM-890707-STU",
+    name: "ESCUELA KEMPER URGATE",
+    businessName: "ESCUELA KEMPER URGATE",
+    taxId: "EKU9003173C9",
     providerType: "CERTIFIED" as const,
     services: ["FUMIGATION" as const, "PEST_CONTROL" as const],
     specializations: ["Cucarachas", "Roedores", "Hormigas", "Moscas"],
     contactName: "Carlos Fumigador",
     phone: "+52 55 8888 0001",
-    email: "carlos@fumiprof.mx",
-    address: "Calle Higiene 300, Col. Seguridad, 07400 CDMX",
+    email: "carlos@kemperurgate.mx",
+    address: "Calle Higiene 300, CP 42501",
     isCertified: true,
     rating: 5,
   },
   {
-    name: "Seguridad contra Incendios",
-    businessName: "Safety Fire Systems S.A.",
-    taxId: "SFS-950808-VWX",
+    name: "LUCES & OBRAS",
+    businessName: "LUCES & OBRAS",
+    taxId: "L&O950913MSA",
     providerType: "CERTIFIED" as const,
     services: ["FIRE_SYSTEM_CHECK" as const, "SAFETY_INSPECTION" as const],
     specializations: ["Sistemas de rociadores", "Extintores", "Detección de humo", "Rutas de evacuación"],
     contactName: "Miguel Segura",
     phone: "+52 55 8888 0002",
-    email: "miguel@safetyfire.mx",
-    address: "Blvd. Prevención 200, Col. Segura, 06600 CDMX",
+    email: "miguel@lucesyobras.mx",
+    address: "Blvd. Prevención 200, CP 60922",
     isCertified: true,
     rating: 4,
   },
   {
-    name: "Servicios Eléctricos y Gas",
-    businessName: "ElectroGas Técnicos Asociados",
-    taxId: "EGA-910909-YZA",
+    name: "HERRERIA & ELECTRICOS",
+    businessName: "HERRERIA & ELECTRICOS",
+    taxId: "H&E951128469",
     providerType: "EXTERNAL" as const,
     services: ["ELECTRICAL_INSPECTION" as const, "GAS_INSPECTION" as const],
     specializations: ["Instalaciones eléctricas", "Gas LP", "Gas natural", "Sistemas de ventilación"],
     contactName: "Luisa Watts",
     phone: "+52 55 8888 0003",
-    email: "luisa@electrogas.mx",
-    address: "Calle Corriente 150, Col. Voltaje, 06800 CDMX",
+    email: "luisa@herreriaelectricos.mx",
+    address: "Calle Corriente 150, CP 06002",
     isCertified: true,
     rating: 4,
   },
@@ -338,8 +343,8 @@ export async function main() {
   console.log("Inserting company...");
   await db.insert(companies).values({
     id: COMPANY_ID,
-    name: "Pulso HORECA Demo",
-    taxId: "PUL-101010-ABC",
+    name: "UNIVERSIDAD ROBOTICA ESPAÑOLA",
+    taxId: "URE180429TM6",
     plan: "ENTERPRISE",
     billingStatus: "ACTIVE",
   });
@@ -407,22 +412,22 @@ export async function main() {
 
   console.log("Inserting payees (contrapartes universales)...");
   const PAYEE_DEFS = [
-    // Proveedores de Insumos
-    { name: "Distribuidora de Alimentos del Valle", taxId: "DAV-850101-ABC", contactName: "Roberto Díaz", email: "roberto.diaz@valle.mx", phone: "+52 55 2222 0001" },
-    { name: "Carnes Selectas del Norte", taxId: "CSN-920202-DEF", contactName: "Fernanda Ríos", email: "fernanda@carnesnorte.mx", phone: "+52 81 3333 0002" },
-    { name: "Licores y Vinos Finos SA", taxId: "LVF-780303-GHI", contactName: "Alejandro Paz", email: "apaz@licoresfinos.mx", phone: "+52 55 4444 0003" },
-    { name: "Productos Lácteos Santa Clara", taxId: "LSC-650404-JKL", contactName: "Laura Mendoza", email: "laura@santaclara.mx", phone: "+52 55 5555 0004" },
-    { name: "Frutas y Verduras La Huerta", taxId: "FVL-880505-MNO", contactName: "José López", email: "jose@huerta.mx", phone: "+52 55 6666 0005" },
-    { name: "Equipamiento Restaurantero", taxId: "ERX-910606-PQR", contactName: "Patricia Soto", email: "patricia@equiporest.mx", phone: "+52 55 7777 0006" },
-    // Proveedores de Servicios
-    { name: "Fumigaciones Profesionales MX", taxId: "FPM-890707-STU", contactName: "Carlos Fumigador", email: "carlos@fumiprof.mx", phone: "+52 55 8888 0001" },
-    { name: "Seguridad contra Incendios", taxId: "SFS-950808-VWX", contactName: "Miguel Segura", email: "miguel@safetyfire.mx", phone: "+52 55 8888 0002" },
-    { name: "Servicios Eléctricos y Gas", taxId: "EGA-910909-YZA", contactName: "Luisa Watts", email: "luisa@electrogas.mx", phone: "+52 55 8888 0003" },
-    // Gastos Operativos y Servicios Generales
-    { name: "Comisión Federal de Electricidad", taxId: "CFE-370814-QI0", contactName: "Atención Clientes CFE", email: "servicio@cfe.mx", phone: "+52 55 0710 0000" },
-    { name: "Gas Natural México S.A. de C.V.", taxId: "GNM-970601-ABC", contactName: "Ventas Corporativas", email: "contacto@gasnatural.mx", phone: "+52 55 5279 2000" },
-    { name: "Inmobiliaria y Arrendadora Roma S.A.", taxId: "IAR-120505-XYZ", contactName: "Lic. Manuel Arrendador", email: "rentas@inmobiliaroma.mx", phone: "+52 55 5584 1000" },
-    { name: "Totalplay Telecomunicaciones", taxId: "TTE-101010-PQR", contactName: "Soporte Empresas", email: "empresas@totalplay.mx", phone: "+52 55 1579 8000" },
+    // Proveedores de Insumos (Órdenes de Compra - OC)
+    { name: "INDISTRIA ILUMINADORA DE ALMACENES", taxId: "IIA040805DZ4", contactName: "Roberto Díaz", email: "roberto.diaz@almacenes.mx", phone: "+52 55 2222 0001" },
+    { name: "INTERNACIONAL XIMBO Y SABORES", taxId: "IXS7607092R5", contactName: "Fernanda Ríos", email: "fernanda@ximbosabores.mx", phone: "+52 81 3333 0002" },
+    { name: "JIMENEZ ESTRADA SALAS", taxId: "JES900109Q90", contactName: "Alejandro Paz", email: "apaz@jesalas.mx", phone: "+52 55 4444 0003" },
+    { name: "INNOVACION VALOR Y DESARROLLO", taxId: "IVD920810GU2", contactName: "Laura Mendoza", email: "laura@ivdesarrollo.mx", phone: "+52 55 5555 0004" },
+    { name: "ORGANICOS ÑAVEZ OSORIO", taxId: "OÑO120726RX3", contactName: "José López", email: "jose@organicosnavez.mx", phone: "+52 55 6666 0005" },
+    { name: "XENON INDUSTRIAL ARTICLES", taxId: "XIA190128J61", contactName: "Patricia Soto", email: "patricia@xenonindustrial.mx", phone: "+52 55 7777 0006" },
+    // Proveedores de Servicios (Órdenes de Servicio - OS)
+    { name: "ESCUELA KEMPER URGATE", taxId: "EKU9003173C9", contactName: "Carlos Fumigador", email: "carlos@kemperurgate.mx", phone: "+52 55 8888 0001" },
+    { name: "LUCES & OBRAS", taxId: "L&O950913MSA", contactName: "Miguel Segura", email: "miguel@lucesyobras.mx", phone: "+52 55 8888 0002" },
+    { name: "HERRERIA & ELECTRICOS", taxId: "H&E951128469", contactName: "Luisa Watts", email: "luisa@herreriaelectricos.mx", phone: "+52 55 8888 0003" },
+    // Gastos Operativos (GO) — Morales y Persona Física (Arrendamiento)
+    { name: "KERNEL INDUSTIA JUGUETERA", taxId: "KIJ0906199R1", contactName: "Atención Suministro Eléctrico", email: "servicio@kernelenergia.mx", phone: "+52 55 0710 0000" },
+    { name: "ZAPATERIA URTADO ÑERI", taxId: "ZUÑ920208KL4", contactName: "Ventas Gas Corporativo", email: "contacto@urtadogas.mx", phone: "+52 55 5279 2000" },
+    { name: "XOCHILT CASAS CHAVEZ", taxId: "CACX7605101P8", contactName: "Xochilt Casas Chávez (Arrendadora)", email: "rentas@casaschavez.mx", phone: "+52 55 5584 1000" },
+    { name: "S & SOFTWARE", taxId: "S&S051221SE2", contactName: "Soporte Telecomunicaciones", email: "empresas@sysoftware.mx", phone: "+52 55 1579 8000" },
   ];
 
   const insertedPayees = await db.insert(payees).values(

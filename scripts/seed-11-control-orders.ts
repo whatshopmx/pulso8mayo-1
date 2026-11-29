@@ -366,7 +366,7 @@ export async function main() {
   await db.insert(serviceOrderQuotes).values({
     serviceOrderId: osCompliance.id,
     url: "/mock/quotes/cotizacion-fumiprof-001.pdf",
-    supplierName: "Fumigaciones Profesionales MX",
+    supplierName: provs[0]?.name ?? "ESCUELA KEMPER URGATE",
     amount: 350000,
     notes: "Cotización autorizada por contrato anual",
   });
@@ -408,7 +408,7 @@ export async function main() {
     {
       serviceOrderId: osUrgent.id,
       url: "/mock/quotes/electrogas-cotizacion.pdf",
-      supplierName: "Servicios Eléctricos y Gas",
+      supplierName: provs[2]?.name ?? "HERRERIA & ELECTRICOS",
       amount: 850000,
       notes: "Diagnóstico urgente incluye refacción original y gas R404A",
     },

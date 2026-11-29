@@ -126,7 +126,7 @@ export async function main() {
       folio: target.folio, fecha: receivedAt.toISOString(), dueDate: dueDateStr,
       subtotal, taxAmount: tax,
       total: subtotal + tax, currency: "MXN", rfcEmisor: supplier.taxId, nombreEmisor: supplier.name,
-      rfcReceptor: "PUL-101010-ABC", nombreReceptor: "Pulso HORECA Demo",
+      rfcReceptor: "URE180429TM6", nombreReceptor: "UNIVERSIDAD ROBOTICA ESPAÑOLA",
       matchStatus: target.mismatch ? "DISCREPANCY" : "MATCHED",
       hasPriceDiscrepancy: target.mismatch, hasQtyDiscrepancy: false,
     }).returning();
@@ -140,18 +140,23 @@ export async function main() {
     })));
     await db.insert(cfdiRecibidos).values({
       companyId: COMPANY_ID, invoiceUuid: target.uuid, issuerTin: supplier.taxId!, issuerName: supplier.name,
-      recipientTin: "PUL-101010-ABC", amountCents: subtotal + tax, currency: "MXN",
+      recipientTin: "URE180429TM6", amountCents: subtotal + tax, currency: "MXN",
       invoiceDate: receivedAt, conciliationStatus: target.mismatch ? "SIN_MATCH" : "CONCILIADA",
       matchedPurchaseOrderId: po.id,
     });
   }
+  const standaloneSupplier = allSuppliers[0];
   await db.insert(invoices).values({
-    companyId: COMPANY_ID, branchId: BRANCH_ROMA, supplierId: allSuppliers[0]?.id ?? null,
+    companyId: COMPANY_ID, branchId: BRANCH_ROMA, supplierId: standaloneSupplier?.id ?? null,
     uuid: "FFAABB11-2233-4455-6677-8899AABBCCDD",
     folio: "7701", fecha: now.toISOString(), dueDate: seedDate(12, now).toISOString().slice(0, 10),
     subtotal: 420000, taxAmount: 67200, total: 487200,
-    currency: "MXN", rfcEmisor: "DAV-850101-ABC", nombreEmisor: "Distribuidora de Alimentos del Valle",
-    rfcReceptor: "PUL-101010-ABC", matchStatus: "MATCHED",
+    currency: "MXN",
+    rfcEmisor: standaloneSupplier?.taxId ?? "IIA040805DZ4",
+    nombreEmisor: standaloneSupplier?.name ?? "INDISTRIA ILUMINADORA DE ALMACENES",
+    rfcReceptor: "URE180429TM6",
+    nombreReceptor: "UNIVERSIDAD ROBOTICA ESPAÑOLA",
+    matchStatus: "MATCHED",
   });
 
   console.log("Inserting recurring contracts (renta, servicios, etc.)...");
@@ -200,7 +205,7 @@ export async function main() {
   const dateMantStr = seedDate(-1, now).toISOString().slice(0, 10);
   const dueSoonStr = seedDate(5, now).toISOString().slice(0, 10);
 
-  const payeeMap = new Map(allPayees.map(p => [p.name, p.id]));
+  const payeeByTaxId = new Map(allPayees.map(p => [p.taxId, p.id]));
   const [folioRent, folioCfe, folioTplay, folioMant] = await Promise.all([
     nextFolio({ companyId: COMPANY_ID, branchId: BRANCH_ROMA, docType: "GO" }),
     nextFolio({ companyId: COMPANY_ID, branchId: BRANCH_CONDESA, docType: "GO" }),
@@ -213,7 +218,7 @@ export async function main() {
       companyId: COMPANY_ID,
       branchId: BRANCH_ROMA,
       folio: folioRent.folio,
-      payeeId: payeeMap.get("Inmobiliaria y Arrendadora Roma S.A."),
+      payeeId: payeeByTaxId.get("CACX7605101P8"),
       costCenterId: ccMap.get("CC-SERV"),
       category: "RENTA",
       amount: 6500000,
@@ -232,7 +237,7 @@ export async function main() {
       companyId: COMPANY_ID,
       branchId: BRANCH_CONDESA,
       folio: folioCfe.folio,
-      payeeId: payeeMap.get("Comisión Federal de Electricidad"),
+      payeeId: payeeByTaxId.get("KIJ0906199R1"),
       costCenterId: ccMap.get("CC-SERV"),
       category: "SERVICIOS",
       amount: 2450000,
@@ -251,7 +256,7 @@ export async function main() {
       companyId: COMPANY_ID,
       branchId: BRANCH_POLANCO,
       folio: folioTplay.folio,
-      payeeId: payeeMap.get("Totalplay Telecomunicaciones"),
+      payeeId: payeeByTaxId.get("S&S051221SE2"),
       costCenterId: ccMap.get("CC-SERV"),
       category: "SERVICIOS",
       amount: 189900,
@@ -272,6 +277,7 @@ export async function main() {
       companyId: COMPANY_ID,
       branchId: BRANCH_CONDESA,
       folio: folioMant.folio,
+      payeeId: payeeByTaxId.get("H&E951128469"),
       costCenterId: ccMap.get("CC-MANT"),
       category: "MANTENIMIENTO",
       amount: 348000,
