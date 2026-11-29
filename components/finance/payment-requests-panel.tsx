@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,11 +16,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatCents } from "@/lib/utils";
-import { AlertCircle, CheckCircle2, FileCheck2, Loader2, Plus, RefreshCw } from "lucide-react";
+import { AlertCircle, ArrowUpRight, CheckCircle2, FileCheck2, Loader2, Plus, RefreshCw } from "lucide-react";
 
 interface PaymentRequestItem {
   id: string;
   folio?: string | null;
+  paymentRunId?: string | null;
   obligationType: "INVOICE" | "EXPENSE" | "PAYROLL" | "SERVICE_ORDER" | "OTHER";
   obligationId: string;
   description: string;
@@ -294,28 +296,46 @@ export function PaymentRequestsPanel({ branchId }: Props) {
                         {item.executionStatus}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-right">
-                      {item.approvalStatus === "PENDING" && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={busyId === item.id}
-                          onClick={() => handleApprove(item.id)}
-                          className="h-7 text-xs"
-                        >
-                          Aprobar
-                        </Button>
-                      )}
-                      {item.approvalStatus === "APPROVED" && item.remainingBalanceCents > 0 && (
-                        <Button
-                          size="sm"
-                          disabled={busyId === item.id}
-                          onClick={() => handleExecute(item)}
-                          className="h-7 text-xs"
-                        >
-                          Registrar pago
-                        </Button>
-                      )}
+                    <TableCell className="text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5 justify-end">
+                        {item.paymentRunId && (
+                          <Button variant="ghost" size="sm" asChild className="h-7 text-xs px-2">
+                            <Link href={`/dashboard/finance/treasury/runs/${item.paymentRunId}`}>
+                              Corrida <ArrowUpRight className="h-3 w-3 ml-0.5" />
+                            </Link>
+                          </Button>
+                        )}
+                        {item.approvalStatus === "PENDING" && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={busyId === item.id}
+                            onClick={() => handleApprove(item.id)}
+                            className="h-7 text-xs"
+                          >
+                            Aprobar
+                          </Button>
+                        )}
+                        {item.approvalStatus === "APPROVED" && item.remainingBalanceCents > 0 && (
+                          <>
+                            {!item.paymentRunId && (
+                              <Button variant="outline" size="sm" asChild className="h-7 text-xs">
+                                <Link href="/dashboard/finance/treasury">
+                                  Tesorería <ArrowUpRight className="h-3 w-3 ml-0.5" />
+                                </Link>
+                              </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              disabled={busyId === item.id}
+                              onClick={() => handleExecute(item)}
+                              className="h-7 text-xs"
+                            >
+                              Registrar pago
+                            </Button>
+                          </>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
