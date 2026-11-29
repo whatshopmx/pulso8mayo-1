@@ -17,6 +17,11 @@ import { createAccount, linkGateway, linkSource } from "@/lib/services/accountin
 import { createRule } from "@/lib/services/accounting/mapping-service";
 import { createOpening } from "@/lib/services/accounting/opening-service";
 import { recognizeExpense } from "@/lib/services/accounting/expense-adapter";
+import {
+  approvePaymentRequest,
+  createOrGetPaymentRequest,
+  recordPaymentRequestExecution,
+} from "@/lib/services/payment-request-service";
 import { COMPANY_ID, DEMO_BRANCHES, USER_ADMIN, USER_SUPER_ADMIN } from "./seed-constants";
 
 // Comisiones demo: mismas tarifas que seed-15 sembró en channelCommissionRates
@@ -48,6 +53,7 @@ interface StatementRow {
   description: string;
   reference: string;
   amountCents: number;
+  matchedPaymentRunItemId?: string | null;
 }
 
 const DEMO_ACCOUNTS: {
@@ -105,6 +111,9 @@ export async function main() {
       accountLastFour: accountNumber.slice(-4),
       accountFingerprint: createHmac("sha256", dek).update(accountNumber).digest("hex"),
       bankCode: "012", bankName: "BBVA México",
+      purpose: "MIXTO",
+      openingBalanceCents: 15000000,
+      openingAsOfDate: "2026-01-01",
       active: true, registeredBy: USER_ADMIN,
       notes: "Cuenta sintética de demostración: no requiere verificación bancaria real.",
     });
@@ -114,6 +123,11 @@ export async function main() {
     console.log("Cuenta corporativa demo creada (BBVA).");
   }
   const sourceBankAccountId = account.id;
+
+  // Enlazar la cuenta propia a las corridas sembradas en fase 15 (que corre antes de fase 18).
+  await db.update(paymentRuns)
+    .set({ sourceBankAccountId, sourceAccount: "00034281917" })
+    .where(and(eq(paymentRuns.companyId, COMPANY_ID), isNull(paymentRuns.sourceBankAccountId)));
 
   // --------------------------------------------------------------------
   // 2. Estado de cuenta bancario. Salidas espejo de partidas de corrida
@@ -130,19 +144,26 @@ export async function main() {
     const statement: StatementRow[] = [];
 
     const items = await db.select({
+      id: paymentRunItems.id,
       amountCents: paymentRunItems.amountCents,
       status: paymentRunItems.settlementStatus,
+      settlementReference: paymentRunItems.settlementReference,
+      settledAt: paymentRunItems.settledAt,
     }).from(paymentRunItems)
       .innerJoin(paymentRuns, eq(paymentRuns.id, paymentRunItems.paymentRunId))
       .where(eq(paymentRuns.companyId, COMPANY_ID))
       .orderBy(desc(paymentRunItems.amountCents))
       .limit(5);
     items.forEach((item, index) => {
+      const isConfirmed = item.status === "CONFIRMED";
       statement.push({
-        valueDate: isoDaysAgo(1 + index * 2),
+        valueDate: isConfirmed && item.settledAt
+          ? item.settledAt.toISOString().slice(0, 10)
+          : isoDaysAgo(1 + index * 2),
         description: `SPEI DISPERSION CORRIDA ${item.status}`,
-        reference: `SP-9${index + 1}`,
+        reference: item.settlementReference ?? `SP-9${index + 1}`,
         amountCents: -item.amountCents,
+        matchedPaymentRunItemId: isConfirmed ? item.id : null,
       });
     });
 
@@ -189,6 +210,7 @@ export async function main() {
     }
 
     if (statement.length) {
+      const matchedAt = new Date();
       await db.insert(bankTransactions).values(statement.map((row) => ({
         companyId: COMPANY_ID,
         sourceBankAccountId,
@@ -200,6 +222,11 @@ export async function main() {
           sourceBankAccountId, valueDate: row.valueDate,
           reference: row.reference, amountCents: row.amountCents,
         }),
+        matchStatus: row.matchedPaymentRunItemId ? ("MATCHED" as const) : ("UNMATCHED" as const),
+        matchedPaymentRunItemId: row.matchedPaymentRunItemId ?? null,
+        matchedAt: row.matchedPaymentRunItemId ? matchedAt : null,
+        matchedBy: row.matchedPaymentRunItemId ? USER_SUPER_ADMIN : null,
+        matchNotes: row.matchedPaymentRunItemId ? "Conciliación demo contra comprobante SPEI confirmado." : null,
         importedBy: USER_ADMIN,
       })));
     }
@@ -272,6 +299,64 @@ export async function main() {
   // --------------------------------------------------------------------
   const payables = await ensureRecurringPayables({ companyId: COMPANY_ID });
   console.log(`Payables recurrentes OPEN: +${payables.created} nuevas sobre ${payables.contractsConsidered} contratos considerados.`);
+
+  // --------------------------------------------------------------------
+  // 4b. Solicitudes de Pago Trazables (FIN-04) con folios consecutivos SP.
+  //     Idempotentes por (companyId, obligationType, obligationId).
+  // --------------------------------------------------------------------
+  const reqPending = await createOrGetPaymentRequest({
+    companyId: COMPANY_ID,
+    branchId: DEMO_BRANCHES[0].id,
+    obligationType: "EXPENSE",
+    obligationId: "DEMO-OBL-MANT-001",
+    description: "Mantenimiento preventivo de extractores cocina Condesa",
+    totalAmountCents: 348000,
+    requestedBy: USER_ADMIN,
+  });
+  const reqApproved = await createOrGetPaymentRequest({
+    companyId: COMPANY_ID,
+    branchId: DEMO_BRANCHES[1].id,
+    obligationType: "INVOICE",
+    obligationId: "FAC-9842",
+    description: "Factura proveedor conciliada 3-Way Match (Polanco)",
+    totalAmountCents: 487200,
+    requestedBy: USER_ADMIN,
+  });
+  if (reqApproved.request.approvalStatus === "PENDING") {
+    await approvePaymentRequest({
+      companyId: COMPANY_ID,
+      requestId: reqApproved.request.id,
+      approvedBy: USER_SUPER_ADMIN,
+      reason: "Aprobada para programación en corrida SPEI.",
+    });
+  }
+  const reqPartial = await createOrGetPaymentRequest({
+    companyId: COMPANY_ID,
+    branchId: null,
+    obligationType: "SERVICE_ORDER",
+    obligationId: "OS-CORP-2026-DEMO1",
+    description: "Anticipo 50% renovación de póliza de fumigación corporativa",
+    totalAmountCents: 1200000,
+    requestedBy: USER_ADMIN,
+  });
+  if (reqPartial.request.approvalStatus === "PENDING") {
+    await approvePaymentRequest({
+      companyId: COMPANY_ID,
+      requestId: reqPartial.request.id,
+      approvedBy: USER_SUPER_ADMIN,
+      reason: "Autorizado anticipo parcial del 50%.",
+    });
+  }
+  if (reqPartial.request.paidAmountCents === 0) {
+    await recordPaymentRequestExecution({
+      companyId: COMPANY_ID,
+      requestId: reqPartial.request.id,
+      amountCents: 600000,
+    });
+  }
+  console.log(
+    `Solicitudes de pago trazables demo: ${reqPending.request.folio}, ${reqApproved.request.folio}, ${reqPartial.request.folio}.`,
+  );
 
   // --------------------------------------------------------------------
   // 5. Preparación fiscal de la nómina ordinaria: sin PAC, UUID ni timbrado.
