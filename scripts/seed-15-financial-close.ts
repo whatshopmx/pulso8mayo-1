@@ -196,16 +196,15 @@ export async function main() {
       companyId: COMPANY_ID,
       year: prevYear,
       month: prevMonth,
-      status: "CLOSED",
+      status: "CLOSED" as const,
       closedBy: USER_SUPER_ADMIN,
       closedAt: new Date(now.getTime() - 10 * 86400000),
-      notes: "Cierre contable mensual demo completado.",
     },
     {
       companyId: COMPANY_ID,
       year: currentYear,
       month: currentMonth,
-      status: "OPEN",
+      status: "OPEN" as const,
     },
   ]);
 
