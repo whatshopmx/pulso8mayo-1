@@ -7803,6 +7803,371 @@
           "checks": ["V2", "V3"]
         }
       ]
+    },
+    "SEC-05.nomina": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.nomina/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0123 + 0181 en rollback sobre nómina, propinas e IMSS)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/eslint/bin/eslint.js tests/unit/security/sec05-http-scope-v3.test.ts tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.inventario": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.inventario/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0181 en rollback completando DML y alcance de sucursal en inventario)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/eslint/bin/eslint.js tests/unit/security/sec05-http-scope-v3.test.ts tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.recetas": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0182 dominio recetas)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.produccion": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0182 dominio produccion)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.compras": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0182 dominio compras)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.recepcion": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0104 + 0182 dominio recepcion)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.facturas-gastos": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0182 dominio facturas-gastos)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.canales": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0155 + 0169 + 0180 + 0182 dominio canales)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.configuracion": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0160 + 0182 dominio configuracion)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.grupo": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0182 dominio grupo)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.workflows": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0158 + 0182 dominio workflows)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.evidencia": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0103 + 0182 dominio evidencia)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.excepciones": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0152 + 0170 + 0182 dominio excepciones)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.operacion": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0173-0176 + 0182 dominio operacion)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.cumplimiento": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0177 + 0182 dominio cumplimiento)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto.equipo": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0182 dominio equipo)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
+    },
+    "SEC-05.resto": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/SEC-05.resto/README.md",
+          "head": "abfa78e08127cb304d45f423f50222c9810db361",
+          "environment": "Windows local + Neon aislado bajo pulso_app NOBYPASSRLS (0182 cubriendo los 14 dominios y sus 14 hijos aceptados)",
+          "commands": [
+            {
+              "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/sec05-rls-runtime-db.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/security/sec05-http-scope-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V2", "V3"]
+        }
+      ]
     }
   }
 }

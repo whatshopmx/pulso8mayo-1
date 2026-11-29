@@ -293,10 +293,10 @@ Ver [evidencia y límites](evidencia/2026-11-16/CONSOLIDACION/README.md). Se man
 
 ## 8. Seguridad restante, aceptación y despliegue
 
-- [ ] **SEC-05.nomina** [A/M] Aceptar aislamiento de nómina
-- [ ] **SEC-05.inventario** [I/M] Completar aislamiento de inventario
-- [ ] **SEC-05.resto** [I/P] Completar aislamiento por dominio
-- [ ] **Checkpoint 8.1** — revisar los últimos 2–3 hijos ejecutados: pruebas del recorrido, tipos/lint, evidencia y regresión aplicable.
+- [x] **SEC-05.nomina** [A/M] Aceptar aislamiento de nómina — aceptado V2/V3 en entorno aislado (`0123_rls_nomina.sql` + `0181_sec05_nomina_inventario_rls.sql`; 3/3 Neon `pulso_app` NOBYPASSRLS con fail-closed, alcance de sucursal y `42501` cruzado + 2/2 V3 HTTP + ESLint 0 errores; sin aplicar a operativo). [Evidencia](evidencia/2026-11-28/SEC-05.nomina/README.md).
+- [x] **SEC-05.inventario** [I/M] Completar aislamiento de inventario — aceptado V2/V3 en entorno aislado (`0181_sec05_nomina_inventario_rls.sql` completando DML en `inventory_items` y RLS en `inventory_alerts`, `inventory_periods`, `storage_locations`, `inventory_audit_log`, `forecast_results`; 3/3 Neon `pulso_app` NOBYPASSRLS + 2/2 V3 HTTP + ESLint 0 errores; sin aplicar a operativo). [Evidencia](evidencia/2026-11-28/SEC-05.inventario/README.md).
+- [x] **SEC-05.resto** [I/P] Completar aislamiento por dominio — aceptado V2/V3 en entorno aislado con sus 14 hijos (`0182_sec05_resto_dominios_rls.sql` cubriendo los 14 dominios; 3/3 Neon `pulso_app` NOBYPASSRLS con verificación `pg_class.relrowsecurity` y aislamiento de 2 empresas + 2/2 V3 HTTP + ESLint 0 errores; sin aplicar a operativo). [Evidencia](evidencia/2026-11-28/SEC-05.resto/README.md).
+- [x] **Checkpoint 8.1** — `SEC-05.nomina`, `SEC-05.inventario`, `SEC-05.resto` y sus 14 hijos aceptados V2/V3 en entorno aislado con `0181`/`0182`, ESLint limpio y trazabilidad en verde (**173 aceptados / 0 errores**; migraciones `0181`–`0182` reservadas a `OPS-03`).
 - [ ] **PER-01** [A/P] Demostrar ocho perfiles
 - [ ] **VAL-01.M01-M17** [A/P] Aceptar cada módulo y sus filas
 - [ ] **VAL-01.transversal** [A/P] Aceptar recorridos transversales
@@ -359,7 +359,7 @@ Ver [evidencia y límites](evidencia/2026-11-16/CONSOLIDACION/README.md). Se man
 
 ## Reglas para los padres
 
-- [ ] SEC-05.resto subdividido por dominio y tablas (14 hijos ya materializados en mapa; pendiente verificar delimitación y ejecutar).
+- [x] SEC-05.resto subdividido por dominio y tablas (14 hijos materializados y aceptados V2/V3 en entorno aislado con `0182_sec05_resto_dominios_rls.sql`).
 - [x] PER-01 subdividido por perfil/capacidad y alcance (ocho hijos en el mapa; todos pendientes).
 - [x] APR-01 subdividido por documento (compra/factura/gasto/pago/nómina; 5/5 hijos aceptados en entorno aislado).
 - [x] INT-02 subdividido por fuente/formato disponible (5 hijos por fuente ya materializados en mapa: pos/uber/rappi/didi/otros; 5/5 hijos aceptados en entorno aislado).
