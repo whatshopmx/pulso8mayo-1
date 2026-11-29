@@ -294,10 +294,59 @@ export function TreasuryDashboard() {
     }
   };
 
-  // Executive Financial KPI summary calculations
-  const totalScheduledCents = useMemo(() => {
-    return rawPaymentRuns.reduce((acc, r) => acc + (r.totalAmountCents || 0), 0);
-  }, [rawPaymentRuns]);
+  // Runs filtradas solo por sucursal (para KPIs consistentes con el alcance activo)
+  const branchScopedRuns = useMemo(() => {
+    return rawPaymentRuns.filter((run) => !selectedBranchId || run.branchId === selectedBranchId);
+  }, [rawPaymentRuns, selectedBranchId]);
+
+  // Executive Financial KPI summary calculations — separa claramente Por Pagar vs Ya Pagado
+  const {
+    openRunsCents,
+    openRunsCount,
+    paidRunsCents,
+    paidRunsCount,
+    pendingApprovalCents,
+    pendingRunsCount,
+    readyForSpeiCount,
+  } = useMemo(() => {
+    let openCents = 0;
+    let openCount = 0;
+    let paidCents = 0;
+    let paidCount = 0;
+    let pendingCents = 0;
+    let pendingCount = 0;
+    let readyCount = 0;
+
+    for (const r of branchScopedRuns) {
+      const amt = r.totalAmountCents || 0;
+      if (r.status === "COMPLETED" || r.status === "EXECUTED" || r.status === "PAID") {
+        paidCents += amt;
+        paidCount += 1;
+      } else if (r.status === "CANCELLED" || r.status === "REJECTED") {
+        continue;
+      } else {
+        openCents += amt;
+        openCount += 1;
+        if (r.status === "PENDING" || r.status === "PENDING_APPROVAL" || r.status === "DRAFT") {
+          pendingCents += amt;
+          pendingCount += 1;
+        }
+        if (r.status === "APPROVED" || r.status === "PROCESSING") {
+          readyCount += 1;
+        }
+      }
+    }
+
+    return {
+      openRunsCents: openCents,
+      openRunsCount: openCount,
+      paidRunsCents: paidCents,
+      paidRunsCount: paidCount,
+      pendingApprovalCents: pendingCents,
+      pendingRunsCount: pendingCount,
+      readyForSpeiCount: readyCount,
+    };
+  }, [branchScopedRuns]);
 
   /**
    * Compromiso recurrente equivalente a un mes.
@@ -348,10 +397,6 @@ export function TreasuryDashboard() {
       ),
     [rawRecurringContracts],
   );
-
-  const pendingRunsCount = useMemo(() => {
-    return rawPaymentRuns.filter((r) => r.status === "PENDING" || r.status === "PENDING_APPROVAL" || r.status === "DRAFT").length;
-  }, [rawPaymentRuns]);
 
   if (loading) {
     return (
@@ -424,59 +469,47 @@ export function TreasuryDashboard() {
       </div>
 
       {/* Executive Financial KPI Bar */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card
           className="p-4 flex items-center justify-between space-y-0 cursor-pointer hover:border-primary/50 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           onClick={() => setStatusFilter("ALL")}
           tabIndex={0}
           role="button"
-          aria-label="Filtrar todas las corridas"
+          aria-label="Ver todas las corridas"
         >
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Egresos Programados Total</p>
-            <p className="text-2xl font-bold tracking-tight text-foreground mt-1">
-              {formatCents(totalScheduledCents)} <span className="text-xs font-normal text-muted-foreground">MXN</span>
+            <p className="text-xs font-medium text-muted-foreground">Por Pagar (En Corridas)</p>
+            <p className="text-2xl font-bold tracking-tight text-foreground mt-1 tabular-nums">
+              {formatCents(openRunsCents)} <span className="text-xs font-normal text-muted-foreground">MXN</span>
             </p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {rawPaymentRuns.length} {rawPaymentRuns.length === 1 ? "corrida activa" : "corridas activas"}
+              {openRunsCount} {openRunsCount === 1 ? "corrida abierta" : "corridas abiertas"}
+              {readyForSpeiCount > 0 ? ` · ${readyForSpeiCount} lista${readyForSpeiCount === 1 ? "" : "s"} para SPEI` : ""}
             </p>
           </div>
-          <div className="p-2.5 rounded-lg bg-primary/10 text-primary">
+          <div className="p-2.5 rounded-lg bg-primary/10 text-primary shrink-0">
             <DollarSign className="h-5 w-5" />
           </div>
         </Card>
 
-        <Card className="p-4 flex items-center justify-between space-y-0">
+        <Card
+          className="p-4 flex items-center justify-between space-y-0 cursor-pointer hover:border-success/50 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          onClick={() => setStatusFilter("COMPLETED")}
+          tabIndex={0}
+          role="button"
+          aria-label="Filtrar corridas ya pagadas"
+        >
           <div>
-            {/* "Fijos" era falso justo donde más importa: la luz y el agua
-                son recurrentes pero no fijos, y llamarlos fijos invita a
-                presupuestar con un número que no se va a cumplir. */}
-            <p className="text-xs font-medium text-muted-foreground">Compromiso Recurrente</p>
-            <p className="text-2xl font-bold tracking-tight text-foreground mt-1">
-              {formatCents(monthlyContractsCents)}{" "}
-              <span className="text-xs font-normal text-muted-foreground">MXN/mes</span>
-              {hayMontosVariables && (
-                <span className="text-xs font-normal text-muted-foreground" title="Incluye servicios de monto variable: la cifra es el monto base esperado, no un importe pactado.">
-                  {" "}≈
-                </span>
-              )}
+            <p className="text-xs font-medium text-muted-foreground">Ya Pagado (Liquidado)</p>
+            <p className="text-2xl font-bold tracking-tight text-success-text mt-1 tabular-nums">
+              {formatCents(paidRunsCents)} <span className="text-xs font-normal text-muted-foreground">MXN</span>
             </p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {rawRecurringContracts.length}{" "}
-              {rawRecurringContracts.length === 1 ? "contrato registrado" : "contratos registrados"}
-              {/* Trimestral y anual se prorratean para que la suma sea de
-                  verdad mensual; decirlo evita que alguien la contraste contra
-                  el estado de cuenta y crea que falta dinero. */}
-              , prorrateados a un mes
-              {contratosSinFrecuencia > 0 && (
-                <>
-                  {" "}· {contratosSinFrecuencia} sin periodicidad, contado{contratosSinFrecuencia === 1 ? "" : "s"} como mensual
-                </>
-              )}
+              {paidRunsCount} {paidRunsCount === 1 ? "corrida liquidada" : "corridas liquidadas"}
             </p>
           </div>
-          <div className="p-2.5 rounded-lg bg-info/10 text-info">
-            <Calendar className="h-5 w-5" />
+          <div className="p-2.5 rounded-lg bg-success/10 text-success-text shrink-0">
+            <Wallet className="h-5 w-5" />
           </div>
         </Card>
 
@@ -488,16 +521,41 @@ export function TreasuryDashboard() {
           aria-label="Filtrar corridas pendientes de autorización"
         >
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Pendientes de Autorización</p>
-            <p className="text-2xl font-bold tracking-tight text-foreground mt-1">
-              {pendingRunsCount} <span className="text-xs font-normal text-muted-foreground">corridas</span>
+            <p className="text-xs font-medium text-muted-foreground">Pendientes de Firma</p>
+            <p className="text-2xl font-bold tracking-tight text-foreground mt-1 tabular-nums">
+              {formatCents(pendingApprovalCents)} <span className="text-xs font-normal text-muted-foreground">MXN</span>
             </p>
             <p className="text-xs text-warning-text font-medium mt-0.5">
-              {pendingRunsCount > 0 ? "Haz clic para filtrar pendientes" : "Sin pendientes inmediatos"}
+              {pendingRunsCount > 0
+                ? `${pendingRunsCount} ${pendingRunsCount === 1 ? "corrida" : "corridas"} en borrador o por firmar`
+                : "Sin pendientes inmediatos"}
             </p>
           </div>
-          <div className="p-2.5 rounded-lg bg-warning/10 text-warning-text">
+          <div className="p-2.5 rounded-lg bg-warning/10 text-warning-text shrink-0">
             <Clock className="h-5 w-5" />
+          </div>
+        </Card>
+
+        <Card className="p-4 flex items-center justify-between space-y-0">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Compromiso Recurrente</p>
+            <p className="text-2xl font-bold tracking-tight text-foreground mt-1 tabular-nums">
+              {formatCents(monthlyContractsCents)}{" "}
+              <span className="text-xs font-normal text-muted-foreground">MXN/mes</span>
+              {hayMontosVariables && (
+                <span className="text-xs font-normal text-muted-foreground" title="Incluye servicios de monto variable: la cifra es el monto base esperado, no un importe pactado.">
+                  {" "}≈
+                </span>
+              )}
+            </p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {rawRecurringContracts.length}{" "}
+              {rawRecurringContracts.length === 1 ? "contrato" : "contratos"} prorrateados
+              {contratosSinFrecuencia > 0 ? ` · ${contratosSinFrecuencia} sin periodicidad` : ""}
+            </p>
+          </div>
+          <div className="p-2.5 rounded-lg bg-info/10 text-info shrink-0">
+            <Calendar className="h-5 w-5" />
           </div>
         </Card>
       </div>
@@ -619,9 +677,15 @@ export function TreasuryDashboard() {
                                 {statusInfo.label}
                               </Badge>
                             </TableCell>
-                            <TableCell className="text-right font-medium text-sm whitespace-nowrap">
-                              {formatCents(run.totalAmountCents)}{" "}
-                              <span className="text-xs text-muted-foreground">{run.currency || "MXN"}</span>
+                            <TableCell className="text-right font-medium text-sm whitespace-nowrap tabular-nums">
+                              {run.totalAmountCents === 0 ? (
+                                <span className="text-xs text-muted-foreground italic">Sin partidas</span>
+                              ) : (
+                                <>
+                                  {formatCents(run.totalAmountCents)}{" "}
+                                  <span className="text-xs text-muted-foreground">{run.currency || "MXN"}</span>
+                                </>
+                              )}
                             </TableCell>
                             <TableCell className="text-right whitespace-nowrap">
                               <Button
