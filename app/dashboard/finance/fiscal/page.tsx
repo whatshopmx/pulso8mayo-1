@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FiscalInvoiceValidator } from "@/components/finance/fiscal-invoice-validator";
+import { FiscalCfdiBuzonPanel } from "@/components/finance/fiscal-cfdi-buzon-panel";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -207,8 +208,12 @@ export default function FiscalPage() {
         </p>
       </div>
 
-      <Tabs defaultValue="validar" className="space-y-4">
+      <Tabs defaultValue="buzon" className="space-y-4">
         <TabsList>
+          <TabsTrigger value="buzon" className="gap-1.5">
+            <FileText className="w-3.5 h-3.5" />
+            Buzón CFDI / Facturas
+          </TabsTrigger>
           <TabsTrigger value="validar" className="gap-1.5">
             <FileText className="w-3.5 h-3.5" />
             Validar Factura
@@ -218,6 +223,10 @@ export default function FiscalPage() {
             Timbrado Nómina
           </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="buzon">
+          <FiscalCfdiBuzonPanel />
+        </TabsContent>
 
         <TabsContent value="validar">
           <FiscalInvoiceValidator />
