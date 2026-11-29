@@ -22,6 +22,8 @@ import {
   payees,
   purchaseOrderItems,
   purchaseOrders,
+  serviceOrders,
+  serviceProviders,
   suppliers,
 } from "@/lib/db/schema";
 import { getFiscalApiClient, DEFAULT_TEST_ISSUER, DEFAULT_TEST_RECIPIENT } from "@/lib/fiscal/fiscalapi";
@@ -47,7 +49,7 @@ export interface CfdiVerification {
 }
 
 export interface StampedCfdi extends CfdiVerification {
-  source: "PURCHASE_ORDER" | "OPERATING_EXPENSE";
+  source: "PURCHASE_ORDER" | "SERVICE_ORDER" | "OPERATING_EXPENSE";
   sourceId: string;
   reference: string;
   uuid: string | null;
@@ -486,4 +488,88 @@ export async function listStampableExpenses(companyId: string, limit: number) {
     .where(and(eq(operatingExpenses.companyId, companyId), inArray(operatingExpenses.status, ["APPROVED", "PAID"])))
     .orderBy(desc(operatingExpenses.createdAt))
     .limit(limit);
+}
+
+// ---------------------------------------------------------------------------
+// Órdenes de servicio (OS)
+// ---------------------------------------------------------------------------
+
+export interface BuiltServiceOrderCfdi {
+  folio: string;
+  scope: string;
+  providerName: string | null;
+  providerTaxId: string | null;
+  issuer: SatTestPerson;
+  issuerMatched: boolean;
+  recipient: SatTestPerson;
+  payload: Invoice;
+  expectedTotal: number;
+  items: CfdiItemPayload[];
+}
+
+export async function buildServiceOrderCfdi(serviceOrderId: string): Promise<BuiltServiceOrderCfdi> {
+  const [os] = await db.select().from(serviceOrders).where(eq(serviceOrders.id, serviceOrderId)).limit(1);
+  if (!os) throw new Error(`Orden de servicio ${serviceOrderId} no encontrada`);
+  if (!os.amount || os.amount <= 0) throw new Error(`La OS ${os.folio} no tiene monto válido`);
+
+  let providerName: string | null = null;
+  let providerTaxId: string | null = null;
+  if (os.serviceProviderId) {
+    const [sp] = await db.select().from(serviceProviders).where(eq(serviceProviders.id, os.serviceProviderId)).limit(1);
+    providerName = sp?.name ?? null;
+    providerTaxId = sp?.taxId ?? null;
+  } else if (os.supplierId) {
+    const [sup] = await db.select().from(suppliers).where(eq(suppliers.id, os.supplierId)).limit(1);
+    providerName = sup?.name ?? null;
+    providerTaxId = sup?.taxId ?? null;
+  }
+
+  const { person: issuer, matched: issuerMatched } = resolveIssuer(providerTaxId);
+  const recipient = resolveRecipient();
+
+  const total = centavos(os.amount);
+  const unitPrice = dosDecimales(total / 1.16);
+  const descText = `${os.scope ?? "Servicio contratado"} · OS ${os.folio}${providerName ? ` · ${providerName}` : ""}`;
+
+  const items: CfdiItemPayload[] = [
+    {
+      itemCode: "01010101",
+      quantity: 1,
+      unitOfMeasurementCode: "E48",
+      description: descText.slice(0, 980),
+      unitPrice,
+      taxObjectCode: "02",
+      itemSku: skuDeLinea(serviceOrderId, `OS-${os.folio}`),
+      itemTaxes: [{ taxCode: "002", taxTypeCode: "Tasa", taxRate: "0.160000", taxFlagCode: "T" }],
+    },
+  ];
+
+  return {
+    folio: os.folio,
+    scope: os.scope ?? os.folio,
+    providerName,
+    providerTaxId,
+    issuer,
+    issuerMatched,
+    recipient,
+    items,
+    payload: buildInvoiceBase(items, "OS", issuer, recipient),
+    expectedTotal: expectedTotalOf(items),
+  };
+}
+
+export async function stampServiceOrderInvoice(serviceOrderId: string): Promise<StampedCfdi> {
+  const built = await buildServiceOrderCfdi(serviceOrderId);
+  return stamp(
+    built.payload,
+    {
+      source: "SERVICE_ORDER",
+      sourceId: serviceOrderId,
+      reference: built.folio,
+      issuerTin: built.issuer.tin,
+      issuerMatched: built.issuerMatched,
+      recipientTin: built.recipient.tin,
+    },
+    built.expectedTotal
+  );
 }
