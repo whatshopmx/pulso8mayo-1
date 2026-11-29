@@ -7432,6 +7432,65 @@
           "checks": ["V2", "V3"]
         }
       ]
+    },
+    "FIN-02.a": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/FIN-02.a/README.md",
+          "head": "81a33749acbd1987ac6528557d2b4d96ac3fb1e9",
+          "environment": "Windows local + esquema efímero aislado en Neon (f71_<hex>) con migración candidata 0178; contrato de cierre DRAFT/CLOSED/REOPENED con versión, motivo, bloqueos vs provisionalidad, idempotencia de doble cierre y AUD-02; sin despliegue operativo",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/fin02a-fin03-checkpoint71.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/fin02a-fin03a-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V2"]
+        }
+      ]
+    },
+    "FIN-03.a": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/FIN-03.a/README.md",
+          "head": "81a33749acbd1987ac6528557d2b4d96ac3fb1e9",
+          "environment": "Windows local + esquema efímero aislado en Neon (f71_<hex>); imputación explícita de centro de costo o UNASSIGNED validando empresa/vigencia sin inferir por nombre o cuenta bancaria",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/fin02a-fin03-checkpoint71.test.ts",
+              "exit": 0
+            },
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/fin02a-fin03a-db.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V2"]
+        }
+      ]
+    },
+    "FIN-03.b": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/FIN-03.b/README.md",
+          "head": "81a33749acbd1987ac6528557d2b4d96ac3fb1e9",
+          "environment": "Windows local; P&L por centro de costo vía /api/finance/pnl/cost-centers cuadrando exactamente con sucursal, conservando cobertura/procedencia/comisiones/caja chica y sin prorrateo implícito",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/finance/fin02a-fin03-checkpoint71.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V3"]
+        }
+      ]
     }
   }
 }

@@ -276,10 +276,10 @@ Ver [evidencia y límites](evidencia/2026-11-16/CONSOLIDACION/README.md). Se man
 
 ## 7. Finanzas históricas, centros de costo y canales
 
-- [ ] **FIN-02.a** [I/M] Fijar contrato de cierre financiero
-- [ ] **FIN-03.a** [I/M] Completar imputación a centro de costo
-- [ ] **FIN-03.b** [I/M] Reportar P&L por centro de costo
-- [ ] **Checkpoint 7.1** — revisar los últimos 2–3 hijos ejecutados: pruebas del recorrido, tipos/lint, evidencia y regresión aplicable.
+- [x] **FIN-02.a** [I/M] Fijar contrato de cierre financiero — aceptado V1/V2 en entorno aislado (`0178_fin02a_financial_period_closes.sql` + `financial_period_close_versions` RLS, `financial-close-contract-rules.ts`, `financial-close-contract-service.ts`; estados `DRAFT`/`CLOSED`/`REOPENED` con versión y motivo, doble cierre idempotente sin duplicar, separación bloqueos vs `PROVISIONAL` y `AUD-02`; V1 + V2 Neon PASS + ESLint 0 errores). [Evidencia](evidencia/2026-11-28/FIN-02.a/README.md).
+- [x] **FIN-03.a** [I/M] Completar imputación a centro de costo — aceptado V1/V2 en entorno aislado (`cost-center-imputation-rules.ts`, `cost-center-imputation-service.ts`; centro explícito o `UNASSIGNED` "Sin imputar", valida empresa `404` y vigencia `409`, nunca infiere por nombre o cuenta bancaria; V1 + V2 Neon PASS + ESLint 0 errores). [Evidencia](evidencia/2026-11-28/FIN-03.a/README.md).
+- [x] **FIN-03.b** [I/M] Reportar P&L por centro de costo — aceptado V1/V3 en entorno aislado (`pnl-cost-center-service.ts`, `/api/finance/pnl/cost-centers`; cuadre exacto centros + sin imputar === sucursal, conserva cobertura/procedencia/comisiones/caja chica y nunca prorratea sin regla declarada; V1 + V3 HTTP PASS + ESLint 0 errores). [Evidencia](evidencia/2026-11-28/FIN-03.b/README.md).
+- [x] **Checkpoint 7.1** — `FIN-02.a` (V1/V2), `FIN-03.a` (V1/V2) y `FIN-03.b` (V1/V3) aceptados en entorno aislado con pruebas Neon reales, V1/V3 HTTP, ESLint limpio y trazabilidad en verde (**140 aceptados / 0 errores**).
 - [ ] **FIN-04** [I/M] Completar solicitud de pago trazable
 - [ ] **FIN-05** [A/M] Aceptar presupuestos y períodos
 - [ ] **FIN-02.b** [I/M] Leer P&L congelado

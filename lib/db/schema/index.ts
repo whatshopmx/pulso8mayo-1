@@ -61,3 +61,6 @@ export * from './delivery-availability';
 
 // CMP-01: append-only close/reopen history for corrective action plans.
 export * from './corrective-plans';
+
+// FIN-02.a: versioned financial period close contract (DRAFT/CLOSED/REOPENED).
+export * from './financial-period-closes';
