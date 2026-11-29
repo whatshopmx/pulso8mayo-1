@@ -22,7 +22,7 @@ import {
   users,
   expensePayments,
 } from "@/lib/db/schema";
-import { eq, and, inArray, ne, sql, desc } from "drizzle-orm";
+import { eq, and, inArray, ne, sql, desc, or, ilike } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { ApiError } from "@/lib/api/error";
 import { DekService } from "@/lib/security/dek";
@@ -1276,6 +1276,157 @@ export class TreasuryService {
       ...r,
       branchName: r.branchId ? branchMap.get(r.branchId) || "Sucursal" : null,
     }));
+  }
+
+  /**
+   * Consulta paginada de corridas de pago con totales agregados en SQL
+   * (sin distorsión por paginación) y separación Activas vs Historial.
+   */
+  static async getPaymentRunsPaginated(params: {
+    companyId: string;
+    branchId?: string | null;
+    view?: "active" | "history" | "all";
+    status?: string | null;
+    search?: string | null;
+    page?: number;
+    pageSize?: number;
+  }) {
+    const page = Math.max(1, Math.floor(params.page ?? 1));
+    const pageSize = Math.min(100, Math.max(1, Math.floor(params.pageSize ?? 20)));
+    const view = params.view ?? "all";
+    const activeStatuses: PaymentRunStatus[] = ["DRAFT", "PENDING_APPROVAL", "APPROVED", "PROCESSING"];
+    const historyStatuses: PaymentRunStatus[] = ["COMPLETED", "CANCELLED"];
+
+    const scopeConditions = [eq(paymentRuns.companyId, params.companyId)];
+    if (params.branchId && params.branchId !== "ALL") {
+      scopeConditions.push(eq(paymentRuns.branchId, params.branchId));
+    }
+
+    const filterConditions = [...scopeConditions];
+    if (params.status && params.status !== "ALL") {
+      if (params.status === "PENDING_APPROVAL") {
+        filterConditions.push(inArray(paymentRuns.status, ["DRAFT", "PENDING_APPROVAL"]));
+      } else if (
+        paymentRunStatusEnum.enumValues.includes(params.status as PaymentRunStatus)
+      ) {
+        filterConditions.push(eq(paymentRuns.status, params.status as PaymentRunStatus));
+      }
+    } else if (view === "active") {
+      filterConditions.push(inArray(paymentRuns.status, activeStatuses));
+    } else if (view === "history") {
+      filterConditions.push(inArray(paymentRuns.status, historyStatuses));
+    }
+
+    const q = params.search?.trim();
+    if (q) {
+      const pattern = `%${q}%`;
+      filterConditions.push(
+        or(
+          ilike(paymentRuns.title, pattern),
+          ilike(paymentRuns.folio, pattern),
+          ilike(branches.name, pattern),
+        )!,
+      );
+    }
+
+    const [summaryRows, countRows, pageRows] = await Promise.all([
+      db
+        .select({
+          status: paymentRuns.status,
+          totalCents: sql<number>`coalesce(sum(${paymentRuns.totalAmountCents}), 0)::int`,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(paymentRuns)
+        .where(and(...scopeConditions))
+        .groupBy(paymentRuns.status),
+      db
+        .select({ total: sql<number>`count(*)::int` })
+        .from(paymentRuns)
+        .leftJoin(branches, eq(paymentRuns.branchId, branches.id))
+        .where(and(...filterConditions)),
+      db
+        .select({
+          id: paymentRuns.id,
+          companyId: paymentRuns.companyId,
+          branchId: paymentRuns.branchId,
+          branchName: branches.name,
+          title: paymentRuns.title,
+          folio: paymentRuns.folio,
+          runDate: paymentRuns.runDate,
+          status: paymentRuns.status,
+          totalAmountCents: paymentRuns.totalAmountCents,
+          currency: paymentRuns.currency,
+          sourceAccount: paymentRuns.sourceAccount,
+          sourceBankAccountId: paymentRuns.sourceBankAccountId,
+          preparedBy: paymentRuns.preparedBy,
+          approvedBy: paymentRuns.approvedBy,
+          createdAt: paymentRuns.createdAt,
+          updatedAt: paymentRuns.updatedAt,
+        })
+        .from(paymentRuns)
+        .leftJoin(branches, eq(paymentRuns.branchId, branches.id))
+        .where(and(...filterConditions))
+        .orderBy(desc(paymentRuns.runDate), desc(paymentRuns.createdAt))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize),
+    ]);
+
+    let openRunsCents = 0;
+    let openRunsCount = 0;
+    let paidRunsCents = 0;
+    let paidRunsCount = 0;
+    let pendingApprovalCents = 0;
+    let pendingRunsCount = 0;
+    let readyForSpeiCount = 0;
+    let historyCount = 0;
+
+    for (const row of summaryRows) {
+      const amt = Number(row.totalCents ?? 0);
+      const cnt = Number(row.count ?? 0);
+      if (row.status === "COMPLETED") {
+        paidRunsCents += amt;
+        paidRunsCount += cnt;
+        historyCount += cnt;
+      } else if (row.status === "CANCELLED") {
+        historyCount += cnt;
+      } else {
+        openRunsCents += amt;
+        openRunsCount += cnt;
+        if (row.status === "DRAFT" || row.status === "PENDING_APPROVAL") {
+          pendingApprovalCents += amt;
+          pendingRunsCount += cnt;
+        }
+        if (row.status === "APPROVED" || row.status === "PROCESSING") {
+          readyForSpeiCount += cnt;
+        }
+      }
+    }
+
+    const total = Number(countRows[0]?.total ?? 0);
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+    return {
+      paymentRuns: pageRows.map((r) => ({
+        ...r,
+        branchName: r.branchId ? r.branchName || "Sucursal" : null,
+      })),
+      pagination: {
+        page,
+        pageSize,
+        total,
+        totalPages,
+      },
+      summary: {
+        openRunsCents,
+        openRunsCount,
+        paidRunsCents,
+        paidRunsCount,
+        pendingApprovalCents,
+        pendingRunsCount,
+        readyForSpeiCount,
+        historyCount,
+      },
+    };
   }
 
   /**

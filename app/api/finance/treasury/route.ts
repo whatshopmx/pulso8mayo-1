@@ -10,33 +10,76 @@ import { and, eq } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
   try {
+    const { searchParams } = new URL(req.url);
+    const requestedBranchId = searchParams.get("branchId") || undefined;
+    const viewParam = searchParams.get("view");
+    const view: "active" | "history" | "all" =
+      viewParam === "active" || viewParam === "history" || viewParam === "all"
+        ? viewParam
+        : "all";
+    const status = searchParams.get("status") || undefined;
+    const search = searchParams.get("q") || undefined;
+    const page = Number(searchParams.get("page")) || 1;
+    const pageSize = Number(searchParams.get("pageSize")) || 20;
+
     const { ctx } = await requirePermissionApi("reports", "read", {
       classification: "FINANCIAL",
+      targetBranchId: requestedBranchId && requestedBranchId !== "ALL" ? requestedBranchId : undefined,
       audit: { action: "READ", req },
     });
 
     const companyId = ctx.userCompanyId;
-    const scope = resolveBranchScope(ctx.userRole, ctx.userBranchId, null);
+    const scope = resolveBranchScope(
+      ctx.userRole,
+      ctx.userBranchId,
+      requestedBranchId && requestedBranchId !== "ALL" ? requestedBranchId : null
+    );
     if (scope.kind === "NONE") {
-      return ApiHandler.success({ paymentRuns: [], recurringContracts: [] });
+      return ApiHandler.success({
+        paymentRuns: [],
+        pagination: { page: 1, pageSize, total: 0, totalPages: 1 },
+        summary: {
+          openRunsCents: 0,
+          openRunsCount: 0,
+          paidRunsCents: 0,
+          paidRunsCount: 0,
+          pendingApprovalCents: 0,
+          pendingRunsCount: 0,
+          readyForSpeiCount: 0,
+          historyCount: 0,
+        },
+        recurringContracts: [],
+      });
     }
 
-    const [allRuns, allContracts] = await Promise.all([
-      TreasuryService.getPaymentRuns(companyId),
+    const effectiveBranchId =
+      scope.kind === "BRANCH"
+        ? scope.branchId
+        : requestedBranchId && requestedBranchId !== "ALL"
+          ? requestedBranchId
+          : null;
+
+    const [runsResult, allContracts] = await Promise.all([
+      TreasuryService.getPaymentRunsPaginated({
+        companyId,
+        branchId: effectiveBranchId,
+        view,
+        status,
+        search,
+        page,
+        pageSize,
+      }),
       TreasuryService.getRecurringContracts(companyId),
     ]);
 
-    const scopedRuns =
-      scope.kind === "BRANCH"
-        ? allRuns.filter((r) => r.branchId === scope.branchId)
-        : allRuns;
-    const scopedContracts =
-      scope.kind === "BRANCH"
-        ? allContracts.filter((c) => c.branchId === scope.branchId)
-        : allContracts;
+    const scopedContracts = effectiveBranchId
+      ? allContracts.filter((c) => c.branchId === effectiveBranchId)
+      : allContracts;
 
     return ApiHandler.success({
-      paymentRuns: scopedRuns,
+      paymentRuns: runsResult.paymentRuns,
+      pagination: runsResult.pagination,
+      summary: runsResult.summary,
       recurringContracts: scopedContracts,
     });
   } catch (error: unknown) {

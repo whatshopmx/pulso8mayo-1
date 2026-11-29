@@ -45,6 +45,8 @@ import {
   Clock,
   Download,
   ExternalLink,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import { CreatePaymentRunModal } from "./create-payment-run-modal";
@@ -134,8 +136,33 @@ function getDueDateUrgency(dateStr: string) {
   return { label: `En ${diffDays}d`, className: "text-muted-foreground border-border/50" };
 }
 
+interface TreasuryPagination {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+interface TreasurySummary {
+  openRunsCents: number;
+  openRunsCount: number;
+  paidRunsCents: number;
+  paidRunsCount: number;
+  pendingApprovalCents: number;
+  pendingRunsCount: number;
+  readyForSpeiCount: number;
+  historyCount: number;
+}
+
+const PAGE_SIZE = 20;
+
 export function TreasuryDashboard() {
-  const [data, setData] = useState<{ paymentRuns: any[]; recurringContracts: any[] } | null>(null);
+  const [data, setData] = useState<{
+    paymentRuns: any[];
+    recurringContracts: any[];
+    pagination?: TreasuryPagination;
+    summary?: TreasurySummary;
+  } | null>(null);
   // C18 — bajar el layout SPEI entrega las CLABEs en claro del grupo. La ruta lo
   // exige con `requireRoleApi` desde antes; el botón se calcula con el mismo
   // filtro para que quien no puede no lo vea activo y lea por qué.
@@ -146,9 +173,26 @@ export function TreasuryDashboard() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<"active" | "history">("active");
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [page, setPage] = useState(1);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Debounce búsqueda hacia el servidor para soportar paginación real.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  // Reiniciar a página 1 al cambiar sucursal.
+  useEffect(() => {
+    setPage(1);
+  }, [selectedBranchId]);
 
   // Keyboard shortcut '/' to focus search input
   useEffect(() => {
@@ -166,61 +210,69 @@ export function TreasuryDashboard() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  const load = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/finance/treasury");
-      const json = await res.json();
-      if (res.ok && json.success) {
-        setData(json.data);
-      } else {
-        setError(apiErrorMessage(json, "Error al cargar la tesorería"));
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams({
+          view,
+          page: String(page),
+          pageSize: String(PAGE_SIZE),
+        });
+        if (selectedBranchId) params.set("branchId", selectedBranchId);
+        if (statusFilter !== "ALL") params.set("status", statusFilter);
+        if (debouncedSearch) params.set("q", debouncedSearch);
+
+        const res = await fetch(`/api/finance/treasury?${params.toString()}`);
+        const json = await res.json();
+        if (res.ok && json.success) {
+          setData(json.data);
+        } else {
+          setError(apiErrorMessage(json, "Error al cargar la tesorería"));
+        }
+      } catch {
+        setError("Error de conexión con el servicio de tesorería");
+      } finally {
+        setLoading(false);
       }
-    } catch (e) {
-      setError("Error de conexión con el servicio de tesorería");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [view, page, selectedBranchId, statusFilter, debouncedSearch],
+  );
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const rawPaymentRuns = data?.paymentRuns || [];
+  const paymentRuns = data?.paymentRuns || [];
   const rawRecurringContracts = data?.recurringContracts || [];
-
-  // Filtered runs & contracts
-  const paymentRuns = useMemo(() => {
-    return rawPaymentRuns.filter((run) => {
-      const matchesBranch = !selectedBranchId || run.branchId === selectedBranchId;
-      const matchesSearch =
-        !searchQuery ||
-        run.folio?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        run.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        run.branchName?.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesStatus =
-        statusFilter === "ALL" ||
-        run.status === statusFilter ||
-        (statusFilter === "PENDING_APPROVAL" && (run.status === "PENDING" || run.status === "PENDING_APPROVAL")) ||
-        (statusFilter === "COMPLETED" && (run.status === "COMPLETED" || run.status === "EXECUTED" || run.status === "PAID"));
-      return matchesBranch && matchesSearch && matchesStatus;
-    });
-  }, [rawPaymentRuns, selectedBranchId, searchQuery, statusFilter]);
+  const pagination: TreasuryPagination = data?.pagination ?? {
+    page,
+    pageSize: PAGE_SIZE,
+    total: paymentRuns.length,
+    totalPages: 1,
+  };
+  const summary: TreasurySummary = data?.summary ?? {
+    openRunsCents: 0,
+    openRunsCount: 0,
+    paidRunsCents: 0,
+    paidRunsCount: 0,
+    pendingApprovalCents: 0,
+    pendingRunsCount: 0,
+    readyForSpeiCount: 0,
+    historyCount: 0,
+  };
 
   const recurringContracts = useMemo(() => {
     return rawRecurringContracts.filter((contract) => {
-      const matchesBranch = !selectedBranchId || contract.branchId === selectedBranchId;
       return (
-        matchesBranch &&
-        (!searchQuery ||
-          contract.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          contract.contractType?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          contract.vendorName?.toLowerCase().includes(searchQuery.toLowerCase()))
+        !searchQuery ||
+        contract.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        contract.contractType?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        contract.vendorName?.toLowerCase().includes(searchQuery.toLowerCase())
       );
     });
-  }, [rawRecurringContracts, selectedBranchId, searchQuery]);
+  }, [rawRecurringContracts, searchQuery]);
 
   const downloadLayout = async (
     runId: string,
@@ -294,12 +346,6 @@ export function TreasuryDashboard() {
     }
   };
 
-  // Runs filtradas solo por sucursal (para KPIs consistentes con el alcance activo)
-  const branchScopedRuns = useMemo(() => {
-    return rawPaymentRuns.filter((run) => !selectedBranchId || run.branchId === selectedBranchId);
-  }, [rawPaymentRuns, selectedBranchId]);
-
-  // Executive Financial KPI summary calculations — separa claramente Por Pagar vs Ya Pagado
   const {
     openRunsCents,
     openRunsCount,
@@ -308,45 +354,8 @@ export function TreasuryDashboard() {
     pendingApprovalCents,
     pendingRunsCount,
     readyForSpeiCount,
-  } = useMemo(() => {
-    let openCents = 0;
-    let openCount = 0;
-    let paidCents = 0;
-    let paidCount = 0;
-    let pendingCents = 0;
-    let pendingCount = 0;
-    let readyCount = 0;
-
-    for (const r of branchScopedRuns) {
-      const amt = r.totalAmountCents || 0;
-      if (r.status === "COMPLETED" || r.status === "EXECUTED" || r.status === "PAID") {
-        paidCents += amt;
-        paidCount += 1;
-      } else if (r.status === "CANCELLED" || r.status === "REJECTED") {
-        continue;
-      } else {
-        openCents += amt;
-        openCount += 1;
-        if (r.status === "PENDING" || r.status === "PENDING_APPROVAL" || r.status === "DRAFT") {
-          pendingCents += amt;
-          pendingCount += 1;
-        }
-        if (r.status === "APPROVED" || r.status === "PROCESSING") {
-          readyCount += 1;
-        }
-      }
-    }
-
-    return {
-      openRunsCents: openCents,
-      openRunsCount: openCount,
-      paidRunsCents: paidCents,
-      paidRunsCount: paidCount,
-      pendingApprovalCents: pendingCents,
-      pendingRunsCount: pendingCount,
-      readyForSpeiCount: readyCount,
-    };
-  }, [branchScopedRuns]);
+    historyCount,
+  } = summary;
 
   /**
    * Compromiso recurrente equivalente a un mes.
@@ -435,17 +444,29 @@ export function TreasuryDashboard() {
               aria-label="Buscar folio, corrida, proveedor o sucursal. Presiona la tecla diagonal para enfocar."
             />
           </div>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <Select
+            value={statusFilter}
+            onValueChange={(val) => {
+              setStatusFilter(val);
+              if (val === "COMPLETED" || val === "CANCELLED") {
+                setView("history");
+              } else if (val !== "ALL") {
+                setView("active");
+              }
+              setPage(1);
+            }}
+          >
             <SelectTrigger className="w-full sm:w-[190px] h-10 sm:h-9 text-xs" aria-label="Filtrar por estatus de corrida">
               <SelectValue placeholder="Todos los estatus" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">Todos los estatus</SelectItem>
+              <SelectItem value="ALL">Todos en esta vista</SelectItem>
               <SelectItem value="DRAFT">Borradores</SelectItem>
-              <SelectItem value="PENDING_APPROVAL">Pendientes Aprobación</SelectItem>
+              <SelectItem value="PENDING_APPROVAL">Borrador / Por firmar</SelectItem>
               <SelectItem value="APPROVED">Aprobadas</SelectItem>
               <SelectItem value="PROCESSING">En Proceso</SelectItem>
               <SelectItem value="COMPLETED">Pagadas / Completadas</SelectItem>
+              <SelectItem value="CANCELLED">Canceladas</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -472,10 +493,14 @@ export function TreasuryDashboard() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card
           className="p-4 flex items-center justify-between space-y-0 cursor-pointer hover:border-primary/50 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          onClick={() => setStatusFilter("ALL")}
+          onClick={() => {
+            setView("active");
+            setStatusFilter("ALL");
+            setPage(1);
+          }}
           tabIndex={0}
           role="button"
-          aria-label="Ver todas las corridas"
+          aria-label="Ver corridas activas por pagar"
         >
           <div>
             <p className="text-xs font-medium text-muted-foreground">Por Pagar (En Corridas)</p>
@@ -494,7 +519,11 @@ export function TreasuryDashboard() {
 
         <Card
           className="p-4 flex items-center justify-between space-y-0 cursor-pointer hover:border-success/50 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          onClick={() => setStatusFilter("COMPLETED")}
+          onClick={() => {
+            setView("history");
+            setStatusFilter("COMPLETED");
+            setPage(1);
+          }}
           tabIndex={0}
           role="button"
           aria-label="Filtrar corridas ya pagadas"
@@ -515,7 +544,11 @@ export function TreasuryDashboard() {
 
         <Card
           className="p-4 flex items-center justify-between space-y-0 cursor-pointer hover:border-warning/50 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          onClick={() => setStatusFilter("PENDING_APPROVAL")}
+          onClick={() => {
+            setView("active");
+            setStatusFilter("PENDING_APPROVAL");
+            setPage(1);
+          }}
           tabIndex={0}
           role="button"
           aria-label="Filtrar corridas pendientes de autorización"
@@ -564,12 +597,45 @@ export function TreasuryDashboard() {
       <div className="space-y-6">
         {/* Corridas de Pago */}
         <Card className="flex flex-col">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 space-y-0 pb-3">
             <div>
-              <CardTitle className="text-base font-semibold">Próximas Corridas de Pago</CardTitle>
-              <CardDescription>Programación de egresos para nómina y proveedores</CardDescription>
+              <CardTitle className="text-base font-semibold">
+                {view === "active" ? "Corridas de Pago Activas" : "Historial de Corridas"}
+              </CardTitle>
+              <CardDescription>
+                {view === "active"
+                  ? "Borradores, pendientes de firma, aprobadas y en dispersión."
+                  : "Corridas liquidadas y canceladas, ordenadas de la más reciente."}
+              </CardDescription>
             </div>
-            <Wallet className="h-5 w-5 text-muted-foreground" />
+            <div className="flex items-center gap-1.5" role="tablist" aria-label="Vista de corridas de pago">
+              <Button
+                type="button"
+                size="sm"
+                variant={view === "active" ? "default" : "outline"}
+                className="h-8 text-xs"
+                onClick={() => {
+                  setView("active");
+                  setStatusFilter("ALL");
+                  setPage(1);
+                }}
+              >
+                Activas ({openRunsCount})
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={view === "history" ? "default" : "outline"}
+                className="h-8 text-xs"
+                onClick={() => {
+                  setView("history");
+                  setStatusFilter("ALL");
+                  setPage(1);
+                }}
+              >
+                Historial ({historyCount})
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="flex-1 flex flex-col justify-between">
             {paymentRuns.length === 0 ? (
@@ -711,17 +777,57 @@ export function TreasuryDashboard() {
                     </TableBody>
                   </Table>
                 </div>
-                <div className="flex justify-end pt-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-xs h-9 sm:h-8"
-                    asChild
-                  >
-                    <Link href="/dashboard/finance/cash-flow">
-                      Ver calendario completo <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-                    </Link>
-                  </Button>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-border/50">
+                  <div className="text-xs text-muted-foreground tabular-nums">
+                    {pagination.total > 0 ? (
+                      <>
+                        Mostrando {(pagination.page - 1) * pagination.pageSize + 1}–
+                        {Math.min(pagination.page * pagination.pageSize, pagination.total)} de{" "}
+                        {pagination.total} corridas
+                      </>
+                    ) : (
+                      "Sin registros"
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                    {pagination.totalPages > 1 && (
+                      <div className="flex items-center gap-1.5 mr-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 px-2.5 text-xs"
+                          disabled={pagination.page <= 1 || loading}
+                          onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5 mr-1" />
+                          Anterior
+                        </Button>
+                        <span className="text-xs text-muted-foreground tabular-nums px-1">
+                          Página {pagination.page} de {pagination.totalPages}
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 px-2.5 text-xs"
+                          disabled={pagination.page >= pagination.totalPages || loading}
+                          onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                        >
+                          Siguiente
+                          <ChevronRight className="h-3.5 w-3.5 ml-1" />
+                        </Button>
+                      </div>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs h-8"
+                      asChild
+                    >
+                      <Link href="/dashboard/finance/cash-flow">
+                        Ver calendario completo <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                      </Link>
+                    </Button>
+                  </div>
                 </div>
               </div>
             )}
