@@ -316,7 +316,7 @@ export default function PayrollPage() {
                   type="button" 
                   variant="outline" 
                   size="sm" 
-                  className="h-7 text-xs font-medium"
+                  className="h-9 text-xs font-medium"
                   onClick={() => applyPreset("Q1")}
                 >
                   1ª Quincena (1-15)
@@ -325,7 +325,7 @@ export default function PayrollPage() {
                   type="button" 
                   variant="outline" 
                   size="sm" 
-                  className="h-7 text-xs font-medium"
+                  className="h-9 text-xs font-medium"
                   onClick={() => applyPreset("Q2")}
                 >
                   2ª Quincena (16-Fin)
@@ -334,7 +334,7 @@ export default function PayrollPage() {
                   type="button" 
                   variant="outline" 
                   size="sm" 
-                  className="h-7 text-xs font-medium"
+                  className="h-9 text-xs font-medium"
                   onClick={() => applyPreset("PREV_Q")}
                 >
                   Quincena Anterior
@@ -343,7 +343,7 @@ export default function PayrollPage() {
                   type="button" 
                   variant="outline" 
                   size="sm" 
-                  className="h-7 text-xs font-medium"
+                  className="h-9 text-xs font-medium"
                   onClick={() => applyPreset("LAST_WEEK")}
                 >
                   Semana Pasada
@@ -420,8 +420,8 @@ export default function PayrollPage() {
                   <div className="flex items-center justify-between font-semibold">
                     <span>Resultado Auditoría:</span>
                     {validationData.canStamp ? (
-                      <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-0 text-xs font-medium">
-                        <CheckCircle className="mr-1 h-3 w-3 text-emerald-600" /> Aprobada para Timbrar
+                      <Badge className="bg-success/10 text-success-text border-0 text-xs font-medium">
+                        <CheckCircle className="mr-1 h-3 w-3 text-success-text" /> Aprobada para Timbrar
                       </Badge>
                     ) : (
                       <Badge variant="destructive" className="text-xs font-medium gap-1">
@@ -437,7 +437,7 @@ export default function PayrollPage() {
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Verificados sin Incidencia:</span>
-                      <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                      <span className="font-mono font-semibold text-success-text">
                         {validationData.verifiedEmployees} / {validationData.totalActiveEmployees}
                       </span>
                     </div>
@@ -449,7 +449,7 @@ export default function PayrollPage() {
                       <span className="text-muted-foreground">Propinas Auditadas (Art. 346):</span>
                       <span className="font-mono font-medium text-primary">+{formatCents(validationData.financialSummary.totalTipsCents)}</span>
                     </div>
-                    <div className="flex justify-between text-amber-700 dark:text-amber-300 font-medium">
+                    <div className="flex justify-between text-warning-text font-medium">
                       <span>Carga Social Patronal (~35%):</span>
                       <span className="font-mono">+{formatCents(validationData.financialSummary.totalEmployerSocialSecurityCents)}</span>
                     </div>
@@ -538,8 +538,8 @@ export default function PayrollPage() {
                         </TableCell>
                         <TableCell className="text-xs">
                           {run.status === 'COMPLETED' ? (
-                            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-0 text-xs font-medium">
-                              <CheckCircle className="mr-1 h-3 w-3 text-emerald-600" /> Exitoso
+                            <Badge className="bg-success/10 text-success-text border-0 text-xs font-medium">
+                              <CheckCircle className="mr-1 h-3 w-3 text-success-text" /> Exitoso
                             </Badge>
                           ) : run.status === 'COMPLETED_WITH_ERRORS' ? (
                             <Badge variant="destructive" className="text-xs font-medium">
@@ -629,8 +629,8 @@ export default function PayrollPage() {
                       <TableCell className="text-xs font-mono text-right font-bold">{formatCents(p.totalPercepcionesCents)}</TableCell>
                       <TableCell className="text-xs text-center">
                         {p.cfdiStatus === "STAMPED" ? (
-                          <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-0 text-xs">
-                            <CheckCircle className="h-3 w-3 mr-1 text-emerald-600" /> Sellado SAT
+                          <Badge className="bg-success/10 text-success-text border-0 text-xs">
+                            <CheckCircle className="h-3 w-3 mr-1 text-success-text" /> Sellado SAT
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="text-xs">

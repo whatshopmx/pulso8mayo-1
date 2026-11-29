@@ -235,12 +235,12 @@ export function VacationManager({
 
     const getStatusColor = (status: VacationRequest["status"]) => {
         switch (status) {
-            case "PENDING": return "bg-yellow-100 text-yellow-800 border-yellow-300"
-            case "APPROVED": return "bg-green-100 text-green-800 border-green-300"
-            case "REJECTED": return "bg-red-100 text-red-800 border-red-300"
-            case "CANCELLED": return "bg-gray-100 text-gray-800 border-gray-300"
-            case "COMPLETED": return "bg-blue-100 text-blue-800 border-blue-300"
-            default: return "bg-gray-100 text-gray-800 border-gray-300"
+            case "PENDING": return "bg-warning/10 text-warning-text border-warning/25"
+            case "APPROVED": return "bg-success/10 text-success-text border-success/25"
+            case "REJECTED": return "bg-destructive/10 text-destructive border-destructive/25"
+            case "CANCELLED": return "bg-muted text-foreground border-border"
+            case "COMPLETED": return "bg-info/10 text-info border-info/25"
+            default: return "bg-muted text-foreground border-border"
         }
     }
 
@@ -306,10 +306,10 @@ export function VacationManager({
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Pendientes</CardTitle>
-                        <AlertCircle className="h-4 w-4 text-yellow-600" />
+                        <AlertCircle className="h-4 w-4 text-warning-text" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-yellow-600">{pendingCount}</div>
+                        <div className="text-2xl font-bold text-warning-text">{pendingCount}</div>
                         <p className="text-xs text-muted-foreground">
                             Requieren aprobación
                         </p>
@@ -318,10 +318,10 @@ export function VacationManager({
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Aprobadas</CardTitle>
-                        <CheckCircle className="h-4 w-4 text-green-600" />
+                        <CheckCircle className="h-4 w-4 text-success-text" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-green-600">
+                        <div className="text-2xl font-bold text-success-text">
                             {vacations.filter(v => v.status === "APPROVED").length}
                         </div>
                         <p className="text-xs text-muted-foreground">
@@ -332,7 +332,7 @@ export function VacationManager({
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Días Totales</CardTitle>
-                        <Clock className="h-4 w-4 text-blue-600" />
+                        <Clock className="h-4 w-4 text-info" />
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">
@@ -532,7 +532,7 @@ export function VacationManager({
                             {selectedVacation.rejectionReason && (
                                 <div>
                                     <Label>Motivo de Rechazo</Label>
-                                    <p className="text-sm text-red-600">{selectedVacation.rejectionReason}</p>
+                                    <p className="text-sm text-destructive">{selectedVacation.rejectionReason}</p>
                                 </div>
                             )}
                         </div>

@@ -34,6 +34,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { toast } from "sonner"
+import { useBranch } from "@/lib/branch-context"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -95,12 +96,6 @@ interface User {
     email?: string
 }
 
-interface Branch {
-    id: string
-    name: string
-    address?: string
-}
-
 interface ShiftTemplate {
     id: string
     name: string
@@ -120,20 +115,14 @@ interface VacationRequest {
     status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "COMPLETED"
 }
 
-interface ApiBranch {
-    id: string
-    name: string
-    address?: string
-}
-
 type ViewMode = "matrix" | "calendar" | "list" | "compliance"
 
 // Shift type configurations
 const SHIFT_TYPES = {
-    MATUTINO: { label: "Matutino", start: "07:00", end: "15:00", color: "bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 border-blue-200/50", dotColor: "bg-blue-500" },
-    VESPERTINO: { label: "Vespertino", start: "15:00", end: "23:00", color: "bg-orange-500/10 text-orange-600 dark:bg-orange-500/20 dark:text-orange-400 border-orange-200/50", dotColor: "bg-orange-500" },
-    NOCTURNO: { label: "Nocturno", start: "23:00", end: "07:00", color: "bg-purple-500/10 text-purple-600 dark:bg-purple-500/20 dark:text-purple-400 border-purple-200/50", dotColor: "bg-purple-500" },
-    MIXTO: { label: "Mixto", start: "10:00", end: "18:00", color: "bg-green-500/10 text-green-600 dark:bg-green-500/20 dark:text-green-400 border-green-200/50", dotColor: "bg-green-500" },
+    MATUTINO: { label: "Matutino", start: "07:00", end: "15:00", color: "bg-chart-4/15 text-foreground border-chart-4/30", dotColor: "bg-chart-4" },
+    VESPERTINO: { label: "Vespertino", start: "15:00", end: "23:00", color: "bg-chart-2/15 text-foreground border-chart-2/30", dotColor: "bg-chart-2" },
+    NOCTURNO: { label: "Nocturno", start: "23:00", end: "07:00", color: "bg-chart-6/15 text-foreground border-chart-6/30", dotColor: "bg-chart-6" },
+    MIXTO: { label: "Mixto", start: "10:00", end: "18:00", color: "bg-chart-3/15 text-foreground border-chart-3/30", dotColor: "bg-chart-3" },
 }
 
 // Predefined templates
@@ -185,16 +174,31 @@ export function UnifiedShiftScheduler() {
     const [currentDate, setCurrentDate] = React.useState(new Date())
     const [shifts, setShifts] = React.useState<Shift[]>([])
     const [users, setUsers] = React.useState<User[]>([])
-    const [branches, setBranches] = React.useState<Branch[]>([])
     const [vacations, setVacations] = React.useState<VacationRequest[]>([])
     const [loading, setLoading] = React.useState(true)
     const [viewMode, setViewMode] = React.useState<ViewMode>("matrix")
+    // En pantalla chica la matriz de 8 columnas no cabe: se abre en Lista, la
+    // misma semana en una columna. `didPickView` respeta la elección explícita.
+    const didPickView = React.useRef(false)
+    const selectView = (mode: ViewMode) => {
+        didPickView.current = true
+        setViewMode(mode)
+    }
+    React.useEffect(() => {
+        if (!window.matchMedia("(max-width: 767px)").matches) return
+        if (didPickView.current) return
+        setViewMode("list")
+    }, [])
     const [openDialog, setOpenDialog] = React.useState(false)
     const [bulkMode, setBulkMode] = React.useState(false)
     const [templates, setTemplates] = React.useState<ShiftTemplate[]>([])
     
-    // Filters
-    const [selectedBranch, setSelectedBranch] = React.useState<string>("all")
+    // Filters. El alcance de sucursal viene del BranchScopeControl del
+    // encabezado: un `<Select>` local era una segunda verdad dentro del mismo
+    // módulo. Sin sucursal en foco el alcance es "all" y no se puede planificar,
+    // porque `planned_shifts.branch_id` es obligatorio.
+    const { selectedBranchId } = useBranch()
+    const selectedBranch = selectedBranchId ?? "all"
     const [selectedRole, setSelectedRole] = React.useState<string>("all")
     const [searchQuery, setSearchQuery] = React.useState("")
     
@@ -283,17 +287,6 @@ export function UnifiedShiftScheduler() {
                     role: u.role,
                     branchId: u.branchId
                 })))
-            }
-
-            // Fetch branches
-            const branchesRes = await fetch("/api/branches")
-            if (branchesRes.ok) {
-                const branchResponse = await branchesRes.json() as { data?: ApiBranch[] }
-                const branchesData = branchResponse.data || []
-                setBranches(branchesData)
-                if (branchesData.length > 0 && selectedBranch === "all") {
-                    setSelectedBranch(branchesData[0].id)
-                }
             }
 
             // Fetch shifts
@@ -501,7 +494,7 @@ export function UnifiedShiftScheduler() {
                 id: a.id,
                 userId: a.employeeId,
                 userName: a.employeeName,
-                branchId: a.branchId || selectedBranch !== "all" ? selectedBranch : "default",
+                branchId: a.branchId || (selectedBranch !== "all" ? selectedBranch : "default"),
                 branchName: a.branchName || "Default",
                 role: a.role || "EMPLEADO",
                 startTime: startDate.toISOString(),
@@ -759,10 +752,10 @@ export function UnifiedShiftScheduler() {
         const start = parseInt(startTime.split(":")[0])
         const end = parseInt(endTime.split(":")[0])
         
-        if (start >= 5 && start < 12) return "bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 border-blue-200/50"
-        if (start >= 12 && start < 18) return "bg-orange-500/10 text-orange-600 dark:bg-orange-500/20 dark:text-orange-400 border-orange-200/50"
-        if (start >= 18 || start < 5) return "bg-purple-500/10 text-purple-600 dark:bg-purple-500/20 dark:text-purple-400 border-purple-200/50"
-        return "bg-green-500/10 text-green-600 dark:bg-green-500/20 dark:text-green-400 border-green-200/50"
+        if (start >= 5 && start < 12) return "bg-chart-4/15 text-foreground border-chart-4/30"
+        if (start >= 12 && start < 18) return "bg-chart-2/15 text-foreground border-chart-2/30"
+        if (start >= 18 || start < 5) return "bg-chart-6/15 text-foreground border-chart-6/30"
+        return "bg-chart-3/15 text-foreground border-chart-3/30"
     }
 
     const getShiftConflict = (shiftId: string) => {
@@ -786,14 +779,14 @@ export function UnifiedShiftScheduler() {
                     <div className="flex items-center gap-4 flex-wrap">
                         {/* Week Navigation */}
                         <div className="flex items-center gap-1 bg-muted rounded-md p-0.5">
-                            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => navigateWeek("prev")}>
+                            <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => navigateWeek("prev")} aria-label="Semana anterior">
                                 <ChevronLeft className="h-4 w-4" />
                             </Button>
-                            <div className="px-3 text-sm font-medium min-w-50 text-center flex items-center justify-center gap-2">
+                            <div className="px-3 text-sm font-medium min-w-0 sm:min-w-50 text-center flex items-center justify-center gap-2 whitespace-nowrap">
                                 <CalendarIcon className="h-4 w-4 text-muted-foreground" />
                                 {format(weekStart, "d 'de' MMM", { locale: es })} - {format(weekEnd, "d 'de' MMM, yyyy", { locale: es })}
                             </div>
-                            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => navigateWeek("next")}>
+                            <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => navigateWeek("next")} aria-label="Semana siguiente">
                                 <ChevronRight className="h-4 w-4" />
                             </Button>
                         </div>
@@ -807,7 +800,7 @@ export function UnifiedShiftScheduler() {
                                     "h-7 px-3 text-xs rounded-sm transition-all",
                                     viewMode === "matrix" ? "bg-background shadow-xs text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
                                 )}
-                                onClick={() => setViewMode("matrix")}
+                                onClick={() => selectView("matrix")}
                             >
                                 Matriz
                             </Button>
@@ -818,7 +811,7 @@ export function UnifiedShiftScheduler() {
                                     "h-7 px-3 text-xs rounded-sm transition-all",
                                     viewMode === "calendar" ? "bg-background shadow-xs text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
                                 )}
-                                onClick={() => setViewMode("calendar")}
+                                onClick={() => selectView("calendar")}
                             >
                                 Calendario
                             </Button>
@@ -829,7 +822,7 @@ export function UnifiedShiftScheduler() {
                                     "h-7 px-3 text-xs rounded-sm transition-all",
                                     viewMode === "list" ? "bg-background shadow-xs text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
                                 )}
-                                onClick={() => setViewMode("list")}
+                                onClick={() => selectView("list")}
                             >
                                 Lista
                             </Button>
@@ -840,7 +833,7 @@ export function UnifiedShiftScheduler() {
                                     "h-7 px-3 text-xs rounded-sm transition-all",
                                     viewMode === "compliance" ? "bg-background shadow-xs text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
                                 )}
-                                onClick={() => setViewMode("compliance")}
+                                onClick={() => selectView("compliance")}
                             >
                                 Cumplimiento
                             </Button>
@@ -915,18 +908,6 @@ export function UnifiedShiftScheduler() {
                         <Filter className="h-4 w-4 text-muted-foreground" />
                         <Label className="text-sm">Filtros:</Label>
                     </div>
-                    
-                    <Select value={selectedBranch} onValueChange={setSelectedBranch}>
-                        <SelectTrigger className="w-45 h-8">
-                            <SelectValue placeholder="Sucursal" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">Todas las sucursales</SelectItem>
-                            {branches.map(branch => (
-                                <SelectItem key={branch.id} value={branch.id}>{branch.name}</SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
 
                     <Select value={selectedRole} onValueChange={setSelectedRole}>
                         <SelectTrigger className="w-37.5 h-8">
@@ -997,7 +978,12 @@ export function UnifiedShiftScheduler() {
             {!bulkMode && viewMode === "matrix" && (
                 <Card>
                     <CardContent className="p-0">
-                        <div className="border rounded-xl overflow-hidden" role="grid" aria-label="Matriz de Horarios Semanal">
+                        <div className="border rounded-xl overflow-hidden">
+                          {/* La matriz mide 200px de colaborador + 7 días. Con
+                              solo `overflow-hidden` quedaba recortada y no
+                              había forma de alcanzar los días ocultos. */}
+                          <div className="overflow-x-auto">
+                            <div className="min-w-[880px]" role="grid" aria-label="Matriz de Horarios Semanal">
                             <div className="grid grid-cols-[200px_repeat(7,1fr)] bg-muted/30 divide-x divide-muted" role="row">
                                 <div className="p-4 font-medium text-sm text-muted-foreground flex items-center" role="columnheader">
                                     <User className="mr-2 h-4 w-4" /> Empleado
@@ -1020,7 +1006,7 @@ export function UnifiedShiftScheduler() {
                                 ))}
                             </div>
 
-                            <div className="divide-y divide-muted">
+                            <div className="divide-y divide-muted" role="rowgroup">
                                 {filteredUsers.map(user => (
                                     <div key={user.id} className="grid grid-cols-[200px_repeat(7,1fr)] divide-x divide-muted group transition-colors hover:bg-muted/5" role="row">
                                         <div className="p-3 pl-4 flex items-center gap-3 bg-card/50 sticky left-0 z-10" role="rowheader">
@@ -1055,21 +1041,21 @@ export function UnifiedShiftScheduler() {
                                                                             variant={shift.status === "PUBLISHED" ? "default" : "secondary"}
                                                                             className={cn(
                                                                                 "text-xs w-full justify-start cursor-pointer hover:opacity-80 pr-6",
-                                                                                conflict?.type === "error" && "bg-red-500 hover:bg-red-600",
-                                                                                conflict?.type === "warning" && "bg-yellow-500 hover:bg-yellow-600"
+                                                                                conflict?.type === "error" && "bg-destructive text-destructive-foreground",
+                                                                                conflict?.type === "warning" && "bg-warning text-warning-foreground"
                                                                             )}
                                                                         >
                                                                             {format(parseISO(shift.startTime), "HH:mm")} - {format(parseISO(shift.endTime), "HH:mm")}
                                                                         </Badge>
                                                                         {conflict && (
                                                                             <div className="absolute -top-1 -right-1" title={conflict.message}>
-                                                                                <AlertTriangle className="h-3 w-3 text-red-500" />
+                                                                                <AlertTriangle className="h-3 w-3 text-destructive" />
                                                                             </div>
                                                                         )}
                                                                         <Button
                                                                             variant="ghost"
                                                                             size="icon"
-                                                                            className="absolute top-0 right-0 h-6 w-6 opacity-0 group-hover/cell:opacity-100 focus:opacity-100 flex items-center justify-center p-1 rounded-full text-destructive hover:bg-destructive/10 transition-opacity"
+                                                                            className="absolute top-0 right-0 h-8 w-8 opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 flex items-center justify-center p-1 rounded-full text-destructive hover:bg-destructive/10 transition-opacity"
                                                                             onClick={() => handleDeleteShift(shift.id)}
                                                                             aria-label="Eliminar turno"
                                                                         >
@@ -1083,7 +1069,7 @@ export function UnifiedShiftScheduler() {
                                                         <Button
                                                             variant="ghost"
                                                             size="sm"
-                                                            className="opacity-0 group-hover/cell:opacity-100 transition-opacity w-full h-auto p-2 text-xs"
+                                                            className="opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 transition-opacity w-full h-auto min-h-11 p-2 text-xs"
                                                             onClick={() => handleAddShift(user, day)}
                                                         >
                                                             <Plus className="h-3 w-3 mr-1" />
@@ -1096,6 +1082,8 @@ export function UnifiedShiftScheduler() {
                                     </div>
                                 ))}
                             </div>
+                            </div>
+                          </div>
                         </div>
                     </CardContent>
                 </Card>
@@ -1147,8 +1135,8 @@ export function UnifiedShiftScheduler() {
                                                     key={shift.id}
                                                     className={cn(
                                                         "flex items-center justify-between p-3 rounded-lg border",
-                                                        conflict?.type === "error" && "border-red-500 bg-red-50",
-                                                        conflict?.type === "warning" && "border-yellow-500 bg-yellow-50"
+                                                        conflict?.type === "error" && "border-destructive/25 bg-destructive/10",
+                                                        conflict?.type === "warning" && "border-warning/25 bg-warning/10"
                                                     )}
                                                 >
                                                     <div className="flex items-center gap-3">
@@ -1206,7 +1194,7 @@ export function UnifiedShiftScheduler() {
                     <Card>
                         <CardContent className="py-12 text-center">
                             <AlertTriangle className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                            <p className="text-muted-foreground">Selecciona una sucursal específica para ver el reporte de cumplimiento</p>
+                            <p className="text-muted-foreground">Elige una sucursal en el selector del encabezado para ver el reporte de cumplimiento</p>
                         </CardContent>
                     </Card>
                 ) : (

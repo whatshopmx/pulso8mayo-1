@@ -293,11 +293,11 @@ export function GeolocationVerify({
                             </div>
                             <Progress
                                 value={distancePercentage}
-                                className={isWithinRadius ? "bg-green-500" : "bg-red-500"}
+                                className={isWithinRadius ? "bg-success" : "bg-destructive"}
                             />
                             <div className="flex justify-between text-xs">
                                 <span>0m</span>
-                                <span className={isWithinRadius ? "text-green-600" : "text-red-600"}>
+                                <span className={isWithinRadius ? "text-success-text" : "text-destructive"}>
                                     {isWithinRadius ? "✓ Dentro del rango" : "✗ Fuera de rango"}
                                 </span>
                             </div>

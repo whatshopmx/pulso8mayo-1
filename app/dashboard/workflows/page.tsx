@@ -38,8 +38,12 @@ interface TodayBranch {
 }
 
 function formatToday(): string {
-    return new Intl.DateTimeFormat("es-MX", { weekday: "long", day: "numeric", month: "long" })
-        .format(new Date());
+    return new Intl.DateTimeFormat("es-MX", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        timeZone: "America/Mexico_City",
+    }).format(new Date());
 }
 
 function formatCompletedAt(iso: string | null): string | null {
@@ -106,7 +110,7 @@ export default function WorkflowsTodayPage() {
                     </h1>
                     <p className="text-muted-foreground text-sm mt-1 flex items-center gap-1.5">
                         <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span className="first-letter:uppercase">{formatToday()}</span>
+                        <span className="first-letter:uppercase" suppressHydrationWarning>{formatToday()}</span>
                     </p>
                 </div>
                 <div className="flex gap-2 shrink-0">

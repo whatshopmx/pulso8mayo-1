@@ -213,7 +213,7 @@ export function ApprovalManager({ companyId, userRole }: ApprovalManagerProps) {
             case 'PENDING':
                 return <Badge variant="secondary"><Clock className="h-3 w-3 mr-1" /> Pendiente</Badge>;
             case 'APPROVED':
-                return <Badge className="bg-green-600"><CheckCircle className="h-3 w-3 mr-1" /> Aprobado</Badge>;
+                return <Badge className="bg-success"><CheckCircle className="h-3 w-3 mr-1" /> Aprobado</Badge>;
             case 'REJECTED':
                 return <Badge variant="destructive"><XCircle className="h-3 w-3 mr-1" /> Rechazado</Badge>;
             case 'CANCELLED':
@@ -247,7 +247,7 @@ export function ApprovalManager({ companyId, userRole }: ApprovalManagerProps) {
                             <Clock className="h-4 w-4 text-muted-foreground" />
                         </CardHeader>
                         <CardContent>
-                            <div className="text-2xl font-bold text-yellow-600">{stats.pending}</div>
+                            <div className="text-2xl font-bold text-warning-text">{stats.pending}</div>
                         </CardContent>
                     </Card>
                     <Card>
@@ -256,7 +256,7 @@ export function ApprovalManager({ companyId, userRole }: ApprovalManagerProps) {
                             <CheckCircle className="h-4 w-4 text-muted-foreground" />
                         </CardHeader>
                         <CardContent>
-                            <div className="text-2xl font-bold text-green-600">{stats.approved}</div>
+                            <div className="text-2xl font-bold text-success-text">{stats.approved}</div>
                         </CardContent>
                     </Card>
                     <Card>
@@ -265,7 +265,7 @@ export function ApprovalManager({ companyId, userRole }: ApprovalManagerProps) {
                             <XCircle className="h-4 w-4 text-muted-foreground" />
                         </CardHeader>
                         <CardContent>
-                            <div className="text-2xl font-bold text-red-600">{stats.rejected}</div>
+                            <div className="text-2xl font-bold text-destructive">{stats.rejected}</div>
                         </CardContent>
                     </Card>
                     <Card>
@@ -437,7 +437,7 @@ export function ApprovalManager({ companyId, userRole }: ApprovalManagerProps) {
                             {selectedApproval.overtimeMinutes && (
                                 <div className="grid gap-2">
                                     <Label>Overtime</Label>
-                                    <p className="font-medium text-red-600">
+                                    <p className="font-medium text-destructive">
                                         {formatMinutes(selectedApproval.overtimeMinutes)}
                                     </p>
                                 </div>

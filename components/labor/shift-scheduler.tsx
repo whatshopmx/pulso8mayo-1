@@ -156,14 +156,14 @@ export function ShiftScheduler() {
             <div className="flex items-center justify-between bg-card p-4 rounded-lg border shadow-sm">
                 <div className="flex items-center gap-4">
                     <div className="flex items-center gap-1 bg-muted rounded-md p-0.5">
-                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setCurrentDate(d => addDays(d, -7))}>
+                        <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setCurrentDate(d => addDays(d, -7))}>
                             <ChevronLeft className="h-4 w-4" />
                         </Button>
                         <div className="px-3 text-sm font-medium min-w-50 text-center flex items-center justify-center gap-2">
                             <CalendarIcon className="h-4 w-4 text-muted-foreground" />
                             {format(weekStart, "d MMM", { locale: es })} - {format(addDays(weekStart, 6), "d MMM, yyyy", { locale: es })}
                         </div>
-                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setCurrentDate(d => addDays(d, 7))}>
+                        <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setCurrentDate(d => addDays(d, 7))}>
                             <ChevronRight className="h-4 w-4" />
                         </Button>
                     </div>
@@ -224,7 +224,7 @@ export function ShiftScheduler() {
                                             <Button
                                                 variant="ghost"
                                                 size="sm"
-                                                className="h-6 w-6 rounded-full p-0 bg-background border shadow-sm pointer-events-auto hover:bg-primary hover:text-primary-foreground"
+                                                className="h-8 w-8 rounded-full p-0 bg-background border shadow-sm pointer-events-auto hover:bg-primary hover:text-primary-foreground"
                                                 onClick={() => handleAddShift(user, day)}
                                             >
                                                 <Plus className="h-4 w-4" />

@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { getTableName, type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
+import { renderToStaticMarkup } from "react-dom/server";
 
 const state = vi.hoisted(() => ({ branchId: "branch-a" as string | null, queries: [] as { table: string; params: unknown[] }[] }));
 vi.mock("@/lib/tenant-context", () => ({ getCurrentTenant: async () => ({ id: "company-a", branchId: state.branchId }) }));
@@ -14,10 +15,17 @@ vi.mock("@/lib/db", () => ({ db: { select: () => {
   const query = {
     from: (value: Parameters<typeof getTableName>[0]) => { table = getTableName(value); return query; },
     innerJoin: () => query,
+    leftJoin: () => query,
+    orderBy: () => query,
+    limit: () => query,
     where: (condition: SQL) => {
       state.queries.push({ table, params: new PgDialect().sqlToQuery(condition).params });
-      return Promise.resolve(table === "employee_documents" ? [] : [{ count: 0, total: 0, compliant: 0, totalSessions: 0 }]);
+      return query;
     },
+    then: (resolve: (rows: unknown[]) => unknown) => Promise.resolve(
+      ["employee_documents", "shift_approvals", "leave_requests", "shift_change_requests"].includes(table)
+        ? [] : [{ count: 0, total: 0, compliant: 0, totalSessions: 0 }]
+    ).then(resolve),
   };
   return query;
 } } }));
@@ -43,4 +51,12 @@ it("conserva la empresa al consultar el alcance de todas las sucursales", async 
     expect(query?.params, table).toContain("company-a");
     expect(query?.params, table).not.toContain("branch-a");
   }
+});
+
+it("muestra Sin registros en la tarjeta de descansos cuando no hay observaciones", async () => {
+  const html = renderToStaticMarkup(await LaborPage());
+  const breaks = html.match(/href="\/dashboard\/labor\/breaks"[\s\S]*?<\/a>/)?.[0];
+  expect(breaks).toBeDefined();
+  expect(breaks).toContain("Sin registros");
+  expect(breaks).not.toContain("null%");
 });

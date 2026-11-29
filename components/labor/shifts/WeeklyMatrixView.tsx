@@ -144,7 +144,7 @@ export function WeeklyMatrixView({ branches, roles, employees }: WeeklyMatrixVie
           Cargando turnos...
         </div>
       ) : isError ? null : (
-        <div className="grid grid-cols-7 gap-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7 lg:gap-2">
           {weekDays.map((day) => {
             const dayShifts = getShiftsForDay(weekShifts, day.dateString);
             return (
@@ -167,7 +167,7 @@ export function WeeklyMatrixView({ branches, roles, employees }: WeeklyMatrixVie
                       />
                     ))
                   ) : (
-                    <ShiftCell isEmpty onEdit={() => handleCellClick(day.date)} />
+                    <ShiftCell isEmpty onAdd={() => handleCellClick(day.date)} />
                   )}
                 </div>
               </div>

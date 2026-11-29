@@ -92,7 +92,7 @@ export default async function DashboardLayout({
             name: session.user.name,
             email: session.user.email,
             avatar: session.user.image || "",
-            role: userRole as 'SUPER_ADMIN' | 'ADMIN' | 'GERENTE' | 'SUPERVISOR' | 'EMPLEADO' | 'READONLY',
+            role: userRole,
             branchId: userBranchId,
           }}
             company={{

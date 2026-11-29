@@ -23,6 +23,7 @@ import { Coffee, AlertTriangle, CheckCircle, XCircle, MessageCircle, RefreshCw }
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { toast } from 'sonner';
+import { useBranch } from '@/lib/branch-context';
 
 interface EmployeeBreakStatus {
     userId: string;
@@ -43,38 +44,19 @@ interface EmployeeBreakStatus {
     lastWhatsAppNotification: Date | string | null;
 }
 
-interface BreakManagementDashboardProps {
-    companyId?: string;
-    userRole?: string;
-    userBranchId?: string;
-}
-
-export function BreakManagementDashboard({ userBranchId }: BreakManagementDashboardProps) {
+export function BreakManagementDashboard() {
+    const { selectedBranchId } = useBranch();
     const [employees, setEmployees] = useState<EmployeeBreakStatus[]>([]);
     const [loading, setLoading] = useState(true);
     const [sendingBulk, setSendingBulk] = useState(false);
-    const [selectedBranch, setSelectedBranch] = useState<string>(userBranchId || 'all');
     const [selectedStatus, setSelectedStatus] = useState<string>('all');
-    const [branches, setBranches] = useState<Array<{ id: string; name: string }>>([]);
-
-    const fetchBranches = async () => {
-        try {
-            const response = await fetch('/api/branches');
-            if (response.ok) {
-                const data = await response.json();
-                setBranches(data.data || data.branches || data || []);
-            }
-        } catch (error) {
-            console.error('Error fetching branches:', error);
-        }
-    };
 
     const fetchBreakData = useCallback(async () => {
         try {
             setLoading(true);
             const params = new URLSearchParams();
-            if (selectedBranch !== 'all') {
-                params.set('branchId', selectedBranch);
+            if (selectedBranchId) {
+                params.set('branchId', selectedBranchId);
             }
 
             const response = await fetch(`/api/labor/breaks/status?${params}`);
@@ -88,11 +70,7 @@ export function BreakManagementDashboard({ userBranchId }: BreakManagementDashbo
         } finally {
             setLoading(false);
         }
-    }, [selectedBranch]);
-
-    useEffect(() => {
-        fetchBranches();
-    }, []);
+    }, [selectedBranchId]);
 
     useEffect(() => {
         fetchBreakData();
@@ -124,7 +102,7 @@ export function BreakManagementDashboard({ userBranchId }: BreakManagementDashbo
             const res = await fetch('/api/labor/breaks/send-bulk-reminders', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ branchId: selectedBranch }),
+                body: JSON.stringify({ branchId: selectedBranchId ?? undefined }),
             });
             const data = await res.json();
             if (res.ok && data.success) {
@@ -170,15 +148,15 @@ export function BreakManagementDashboard({ userBranchId }: BreakManagementDashbo
         switch (status) {
             case 'COMPLIANT':
                 return (
-                    <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-0 text-xs font-medium">
-                        <CheckCircle className="h-3 w-3 mr-1 text-emerald-600" />
+                    <Badge className="bg-success/10 text-success-text border-0 text-xs font-medium">
+                        <CheckCircle className="h-3 w-3 mr-1 text-success-text" />
                         Cumplido
                     </Badge>
                 );
             case 'WARNING':
                 return (
-                    <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-300 text-xs font-medium">
-                        <AlertTriangle className="h-3 w-3 mr-1 text-amber-600" />
+                    <Badge variant="outline" className="border-warning/25 text-warning-text text-xs font-medium">
+                        <AlertTriangle className="h-3 w-3 mr-1 text-warning-text" />
                         Advertencia
                     </Badge>
                 );
@@ -197,7 +175,7 @@ export function BreakManagementDashboard({ userBranchId }: BreakManagementDashbo
     return (
         <div className="space-y-6">
             {/* Live Operational Metrics (Flat by default) */}
-            <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
                 <Card className="border border-border bg-card">
                     <CardHeader className="p-3.5 pb-1.5">
                         <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
@@ -212,33 +190,33 @@ export function BreakManagementDashboard({ userBranchId }: BreakManagementDashbo
                 <Card className="border border-border bg-card">
                     <CardHeader className="p-3.5 pb-1.5">
                         <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                            <Coffee className="h-3 w-3 text-emerald-600" /> En Break
+                            <Coffee className="h-3 w-3 text-success-text" /> En Break
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="p-3.5 pt-0">
-                        <div className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">{summary.onBreak}</div>
+                        <div className="text-2xl font-bold tracking-tight text-success-text">{summary.onBreak}</div>
                     </CardContent>
                 </Card>
 
                 <Card className="border border-border bg-card">
                     <CardHeader className="p-3.5 pb-1.5">
                         <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                            <CheckCircle className="h-3 w-3 text-emerald-600" /> Cumplidos
+                            <CheckCircle className="h-3 w-3 text-success-text" /> Cumplidos
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="p-3.5 pt-0">
-                        <div className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">{summary.compliant}</div>
+                        <div className="text-2xl font-bold tracking-tight text-success-text">{summary.compliant}</div>
                     </CardContent>
                 </Card>
 
                 <Card className="border border-border bg-card">
                     <CardHeader className="p-3.5 pb-1.5">
                         <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                            <AlertTriangle className="h-3 w-3 text-amber-600" /> Advertencias
+                            <AlertTriangle className="h-3 w-3 text-warning-text" /> Advertencias
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="p-3.5 pt-0">
-                        <div className="text-2xl font-bold tracking-tight text-amber-600 dark:text-amber-400">{summary.warning}</div>
+                        <div className="text-2xl font-bold tracking-tight text-warning-text">{summary.warning}</div>
                     </CardContent>
                 </Card>
 
@@ -305,22 +283,6 @@ export function BreakManagementDashboard({ userBranchId }: BreakManagementDashbo
                 <CardContent className="p-4 space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
-                            <label className="text-xs font-medium text-muted-foreground">Sucursal</label>
-                            <Select value={selectedBranch} onValueChange={setSelectedBranch}>
-                                <SelectTrigger className="h-9 text-xs">
-                                    <SelectValue placeholder="Todas las sucursales" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">Todas las sucursales</SelectItem>
-                                    {branches.map(branch => (
-                                        <SelectItem key={branch.id} value={branch.id}>
-                                            {branch.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="space-y-1">
                             <label className="text-xs font-medium text-muted-foreground">Estado de Cumplimiento</label>
                             <Select value={selectedStatus} onValueChange={setSelectedStatus}>
                                 <SelectTrigger className="h-9 text-xs">
@@ -384,7 +346,7 @@ export function BreakManagementDashboard({ userBranchId }: BreakManagementDashbo
                                             </TableCell>
                                             <TableCell className="text-xs">
                                                 <div className="flex items-center gap-1.5">
-                                                    <Coffee className={`h-3.5 w-3.5 ${employee.hasActiveBreak ? 'text-emerald-600' : 'text-muted-foreground'}`} />
+                                                    <Coffee className={`h-3.5 w-3.5 ${employee.hasActiveBreak ? 'text-success-text' : 'text-muted-foreground'}`} />
                                                     <span>{employee.breakCount}</span>
                                                     {employee.hasActiveBreak && (
                                                         <Badge variant="secondary" className="ml-1 text-xs px-1.5 py-0">
@@ -407,7 +369,7 @@ export function BreakManagementDashboard({ userBranchId }: BreakManagementDashbo
                                                         ))}
                                                     </div>
                                                 ) : (
-                                                    <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium">
+                                                    <p className="text-xs text-success-text flex items-center gap-1 font-medium">
                                                         <CheckCircle className="h-3 w-3 shrink-0" />
                                                         Al día
                                                     </p>
@@ -422,7 +384,7 @@ export function BreakManagementDashboard({ userBranchId }: BreakManagementDashbo
                                                         <Button
                                                             variant="outline"
                                                             size="sm"
-                                                            className="h-7 text-xs px-2"
+                                                            className="h-9 text-xs px-2"
                                                             onClick={() => sendWhatsAppReminder(
                                                                 employee.userId,
                                                                 employee.userName,
@@ -430,7 +392,7 @@ export function BreakManagementDashboard({ userBranchId }: BreakManagementDashbo
                                                             )}
                                                             title="Enviar recordatorio por WhatsApp"
                                                         >
-                                                            <MessageCircle className="h-3.5 w-3.5 mr-1 text-emerald-600" />
+                                                            <MessageCircle className="h-3.5 w-3.5 mr-1 text-success-text" />
                                                             Recordar
                                                         </Button>
                                                     )}
@@ -478,7 +440,7 @@ export function BreakManagementDashboard({ userBranchId }: BreakManagementDashbo
                 <Card className="border border-border bg-card">
                     <CardHeader className="p-4 pb-2">
                         <CardTitle className="text-sm font-bold text-foreground flex items-center gap-2">
-                            <MessageCircle className="h-4 w-4 text-emerald-600" />
+                            <MessageCircle className="h-4 w-4 text-success-text" />
                             Comandos WhatsApp para el Personal
                         </CardTitle>
                         <CardDescription className="text-xs text-muted-foreground">

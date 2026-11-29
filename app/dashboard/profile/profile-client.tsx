@@ -28,6 +28,8 @@ export interface ProfileClientProps {
         phone?: string | null;
         companyId?: string | null;
         branchId?: string | null;
+        companyName?: string | null;
+        branchName?: string | null;
     }>;
 }
 
@@ -73,6 +75,7 @@ export function ProfileClient({ userPromise }: ProfileClientProps) {
     const getRoleName = (role?: string | null) => {
         const roles: Record<string, string> = {
             "SUPER_ADMIN": "Super Administrador",
+            "OWNER": "Propietario",
             "ADMIN": "Administrador",
             "GERENTE": "Gerente",
             "SUPERVISOR": "Supervisor",
@@ -214,12 +217,12 @@ export function ProfileClient({ userPromise }: ProfileClientProps) {
                             <div className="flex items-center gap-2 text-sm">
                                 <Building className="h-4 w-4 text-muted-foreground" />
                                 <span className="text-muted-foreground">Empresa:</span>
-                                <span>{user.companyId ? user.companyId : "No asignada"}</span>
+                                <span>{user.companyName || "No asignada"}</span>
                             </div>
                             <div className="flex items-center gap-2 text-sm">
                                 <MapPin className="h-4 w-4 text-muted-foreground" />
                                 <span className="text-muted-foreground">Sucursal:</span>
-                                <span>{user.branchId ? user.branchId : "No asignada"}</span>
+                                <span>{user.branchName || "Sin sucursal asignada"}</span>
                             </div>
                         </div>
                     </div>

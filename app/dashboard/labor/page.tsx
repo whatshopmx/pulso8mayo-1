@@ -2,13 +2,13 @@ import { getCurrentTenant } from "@/lib/tenant-context"
 import { EmptyState, PageContainer } from "@/components/shared"
 import { EmployeeService } from "@/lib/services/employee-service"
 import { db } from "@/lib/db"
-import { plannedShifts, shiftSessions, users, employeeProfiles, shiftApprovals, employeeDocuments, leaveRequests, vacationRequests, breakLogs, shiftTemplates, shiftChangeRequests, holidays, incidents, branches } from "@/lib/db/schema"
-import { eq, and, sql, gte, isNull, inArray, count } from "drizzle-orm"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { plannedShifts, shiftSessions, users, employeeProfiles, shiftApprovals, employeeDocuments, leaveRequests, leaveTypes, vacationRequests, breakLogs, shiftTemplates, shiftChangeRequests, incidents, branches } from "@/lib/db/schema"
+import { eq, and, sql, gte, isNull, inArray, count, desc } from "drizzle-orm"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { MetricCard, MetricGrid } from "@/components/ui/metric-card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Calendar, Clock, Users, MapPin, TrendingUp, FileText, ArrowLeftRight, Flag, CheckSquare, Coffee, FolderOpen, UserCheck, AlertTriangle, CheckCircle, BarChart3, ClipboardList, Shield, Zap, ChevronRight } from "lucide-react"
+import { Calendar, Clock, Users, FileText, CheckSquare, Coffee, UserCheck, AlertTriangle, BarChart3, Shield, ChevronRight } from "lucide-react"
 import Link from "next/link"
 import { requireManagementRole } from "@/lib/rbac/require-role"
 import { LaborQuickActionDrawer } from "@/components/labor/labor-quick-action-drawer"
@@ -40,10 +40,9 @@ export default async function LaborManagementPage() {
   const today = now.toISOString().split('T')[0];
   const oneWeekAgo = new Date();
   oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-  const startOfYear = new Date(now.getFullYear(), 0, 1);
 
   // --- 1. Basic Employee Counts (filtered by branch if selected) ---
-  const activeEmployeesRes = await EmployeeService.listEmployees(companyId, { status: 'ACTIVE', limit: 100, branchId: branchId || undefined });
+  const activeEmployeesRes = await EmployeeService.listEmployees(companyId, { status: 'ACTIVE', limit: 25, branchId: branchId || undefined });
   const totalEmployeesRes = await EmployeeService.listEmployees(companyId, { limit: 1, branchId: branchId || undefined });
   const activeCount = activeEmployeesRes.meta.total;
   const totalCount = totalEmployeesRes.meta.total;
@@ -52,6 +51,7 @@ export default async function LaborManagementPage() {
     id: emp.userId as string,
     name: (emp.userName || 'Empleado') as string,
     role: (emp.userRole || undefined) as string | undefined,
+    branchId: typeof emp.branchId === 'string' ? emp.branchId : undefined,
   }));
 
   // --- 2. Attendance & Sessions (Today/Weekly) - Filtered by branch if selected ---
@@ -111,34 +111,93 @@ export default async function LaborManagementPage() {
     const avgLateness = Math.round(Number(weeklyStats?.avgLateness || 0));
 
   // --- 3. Requests & Approvals ---
-  const [pendingApprovalsRes, pendingLeaveRes, futureVacationsRes, pendingSwapsRes] = await Promise.all([
-    db.select({ count: count() }).from(shiftApprovals).where(and(
+  // El panel de acción rápida mostraba tarjetas inventadas. Ahora cada cola
+  // trae sus filas reales (las tres más recientes) y el total exacto vía
+  // `count(*) over ()`, que Postgres calcula antes del LIMIT. Sin filas, el
+  // total es 0 y no hace falta una segunda consulta de conteo.
+  const QUEUE_PREVIEW = 3
+  const [approvalQueueRes, leaveQueueRes, futureVacationsRes, swapQueueRes] = await Promise.all([
+    db.select({
+      id: shiftApprovals.id,
+      label: shiftApprovals.title,
+      detail: shiftApprovals.description,
+      createdAt: shiftApprovals.createdAt,
+      employeeName: users.name,
+      total: sql<number>`count(*) over ()`
+    })
+    .from(shiftApprovals)
+    .leftJoin(users, eq(shiftApprovals.requestedFor, users.id))
+    .where(and(
       eq(shiftApprovals.companyId, companyId),
       eq(shiftApprovals.status, 'PENDING'),
       ...(branchId ? [eq(shiftApprovals.branchId, branchId)] : [])
-    )),
-    db.select({ count: count() }).from(leaveRequests).where(and(
+    ))
+    .orderBy(desc(shiftApprovals.createdAt))
+    .limit(QUEUE_PREVIEW),
+    db.select({
+      id: leaveRequests.id,
+      label: leaveTypes.name,
+      detail: leaveRequests.reason,
+      createdAt: leaveRequests.requestedAt,
+      employeeName: users.name,
+      total: sql<number>`count(*) over ()`
+    })
+    .from(leaveRequests)
+    .leftJoin(users, eq(leaveRequests.userId, users.id))
+    .leftJoin(leaveTypes, eq(leaveRequests.leaveTypeId, leaveTypes.id))
+    .where(and(
       eq(leaveRequests.companyId, companyId),
       eq(leaveRequests.status, 'PENDING'),
       ...(branchId ? [eq(leaveRequests.branchId, branchId)] : [])
-    )),
+    ))
+    .orderBy(desc(leaveRequests.requestedAt))
+    .limit(QUEUE_PREVIEW),
     db.select({ count: count() }).from(vacationRequests).where(and(
       eq(vacationRequests.companyId, companyId),
       eq(vacationRequests.status, 'APPROVED'),
       gte(vacationRequests.startDate, now),
       ...(branchId ? [eq(vacationRequests.branchId, branchId)] : [])
     )),
-    db.select({ count: count() }).from(shiftChangeRequests).where(and(
+    db.select({
+      id: shiftChangeRequests.id,
+      label: sql<string>`coalesce(nullif(${shiftChangeRequests.reason}, ''), 'Intercambio de turno')`,
+      detail: shiftChangeRequests.notes,
+      createdAt: shiftChangeRequests.createdAt,
+      employeeName: users.name,
+      total: sql<number>`count(*) over ()`
+    })
+    .from(shiftChangeRequests)
+    .leftJoin(users, eq(shiftChangeRequests.requestedBy, users.id))
+    .where(and(
       eq(shiftChangeRequests.companyId, companyId),
       eq(shiftChangeRequests.status, 'PENDING'),
       ...(branchId ? [eq(shiftChangeRequests.branchId, branchId)] : [])
     ))
+    .orderBy(desc(shiftChangeRequests.createdAt))
+    .limit(QUEUE_PREVIEW)
   ]);
 
-    const pendingApprovalsCount = Number(pendingApprovalsRes[0]?.count || 0);
-    const pendingLeaveCount = Number(pendingLeaveRes[0]?.count || 0);
+    const pendingApprovalsCount = Number(approvalQueueRes[0]?.total || 0);
+    const pendingLeaveCount = Number(leaveQueueRes[0]?.total || 0);
     const futureVacationsCount = Number(futureVacationsRes[0]?.count || 0);
-    const pendingSwapsCount = Number(pendingSwapsRes[0]?.count || 0);
+    const pendingSwapsCount = Number(swapQueueRes[0]?.total || 0);
+
+    const toQueueItem = (
+      row: { id: string; label: string | null; detail: string | null; createdAt: Date | null; employeeName: string | null },
+      kind: 'approval' | 'swap' | 'leave'
+    ) => ({
+      id: row.id,
+      kind,
+      label: row.label?.trim() || 'Solicitud sin título',
+      detail: row.detail?.trim() || null,
+      employeeName: row.employeeName?.trim() || null,
+      createdAt: (row.createdAt ?? now).toISOString(),
+    });
+    const queue = {
+      approvals: approvalQueueRes.map((r) => toQueueItem(r, 'approval')),
+      swaps: swapQueueRes.map((r) => toQueueItem(r, 'swap')),
+      leaves: leaveQueueRes.map((r) => toQueueItem(r, 'leave')),
+    };
 
     // --- 4. Documents (Expediente required set) ---
     // Keep this list aligned with the enum-backed document schema and required checklist.
@@ -172,7 +231,7 @@ export default async function LaborManagementPage() {
     const dossierPercent = observedPercent(totalPresentDocs, totalTargetDocs);
 
     // --- 5. Breaks & Holidays & Templates & Incidents ---
-    const [breakStatsRes, holidayCountRes, templateCountRes, incidentCountRes, newEmployeesRes] = await Promise.all([
+    const [breakStatsRes, templateCountRes, incidentCountRes, newEmployeesRes] = await Promise.all([
         db.select({
             total: count(),
             compliant: sql<number>`count(*) filter (where ${breakLogs.isCompliant} = true)`
@@ -181,7 +240,6 @@ export default async function LaborManagementPage() {
         .innerJoin(shiftSessions, eq(breakLogs.sessionId, shiftSessions.id))
         .innerJoin(users, eq(shiftSessions.userId, users.id))
         .where(and(eq(users.companyId, companyId), gte(breakLogs.startTime, oneWeekAgo), ...(branchId ? [eq(shiftSessions.branchId, branchId)] : []))),
-        db.select({ count: count() }).from(holidays).where(and(eq(holidays.companyId, companyId), gte(holidays.date, startOfYear.toISOString().split('T')[0]))),
         db.select({ count: count() }).from(shiftTemplates).where(and(eq(shiftTemplates.companyId, companyId), eq(shiftTemplates.isActive, true))),
         db.select({ count: count() }).from(incidents)
             .innerJoin(branches, eq(incidents.branchId, branches.id))
@@ -202,7 +260,6 @@ export default async function LaborManagementPage() {
 
     const breakStats = breakStatsRes[0];
     const breakComplianceRate = observedPercent(breakStats?.compliant, breakStats?.total);
-    const holidayCount = Number(holidayCountRes[0]?.count || 0);
     const templateCount = Number(templateCountRes[0]?.count || 0);
     const incidentCount = Number(incidentCountRes[0]?.count || 0);
     const newEmployeesCount = Number(newEmployeesRes[0]?.count || 0);
@@ -217,9 +274,9 @@ export default async function LaborManagementPage() {
                         Administra turnos, asistencia, horas extras, descansos y expedientes laborales
                     </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                     <Badge variant="outline" className="gap-1 px-2.5 py-1 text-xs font-medium">
-                        <Shield className="w-3.5 h-3.5 text-emerald-600" />
+                        <Shield className="w-3.5 h-3.5 text-success-text" />
                         Cumplimiento LFT
                     </Badge>
                     <EmergencyDepartureDialog
@@ -231,10 +288,13 @@ export default async function LaborManagementPage() {
 
             {/* Operational Command Banner & Quick Action Drawer */}
             <LaborQuickActionDrawer
-                pendingApprovalsCount={pendingApprovalsCount}
-                pendingSwapsCount={pendingSwapsCount}
-                pendingLeaveCount={pendingLeaveCount}
-                incidentCount={incidentCount}
+                counts={{
+                    approvals: pendingApprovalsCount,
+                    swaps: pendingSwapsCount,
+                    leaves: pendingLeaveCount,
+                    incidents: incidentCount,
+                }}
+                items={queue}
             />
 
             {/* Top Operational Metrics Ribbon */}
@@ -303,7 +363,7 @@ export default async function LaborManagementPage() {
                                         <span className="text-sm font-semibold text-foreground">Descansos (Breaks)</span>
                                         <Coffee className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
                                     </div>
-                                    <div className="text-2xl font-bold">{breakComplianceRate}%</div>
+                                    <div className="text-2xl font-bold">{breakComplianceRate === null ? "Sin registros" : `${breakComplianceRate}%`}</div>
                                     <p className="text-xs text-muted-foreground mt-1">Cumplimiento NOM-035 en pausa laboral</p>
                                 </Link>
                             </Card>
@@ -334,7 +394,7 @@ export default async function LaborManagementPage() {
 
                     {/* Quick Access Grid: Overtime, Geolocation, Swaps, Approvals */}
                     <details className="space-y-3 rounded-lg border p-4">
-                        <summary className="cursor-pointer text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                        <summary className="min-h-11 cursor-pointer text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-ring">
                             <CheckSquare className="h-4 w-4 text-muted-foreground" />
                             Revisar horas e incidencias
                         </summary>
@@ -366,7 +426,7 @@ export default async function LaborManagementPage() {
                             <Card className="bg-card border-border shadow-none hover:bg-muted/40 transition-colors group">
                                 <Link href="/dashboard/labor/violations" className="block p-3">
                                     <span className="text-xs font-medium text-foreground block mb-1">Incidencias</span>
-                                    <div className={`text-lg font-bold ${incidentCount > 0 ? 'text-amber-600' : ''}`}>{incidentCount}</div>
+                                    <div className={`text-lg font-bold ${incidentCount > 0 ? 'text-warning-text' : ''}`}>{incidentCount}</div>
                                     <p className="text-xs text-muted-foreground">En revisión</p>
                                 </Link>
                             </Card>
@@ -375,7 +435,7 @@ export default async function LaborManagementPage() {
 
                     {/* PRD 8.3 - KPI Tracking Horizontal Bar */}
                     <details className="rounded-lg border p-4">
-                      <summary className="cursor-pointer text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring">Analizar asistencia, jornadas y descansos</summary>
+                      <summary className="min-h-11 cursor-pointer text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring">Analizar asistencia, jornadas y descansos</summary>
                     <Card className="bg-card border-0 shadow-none">
                         <CardHeader className="pb-3">
                             <CardTitle className="text-sm font-semibold flex items-center gap-2">
@@ -513,19 +573,19 @@ export default async function LaborManagementPage() {
                             <CardTitle className="text-xs font-semibold uppercase tracking-wider">Acciones Rápidas</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-2">
-                            <Button variant="default" size="sm" asChild className="w-full justify-start text-xs">
+                            <Button variant="default" size="sm" asChild className="min-h-11 w-full justify-start text-xs">
                                 <Link href="/dashboard/labor/schedule-builder">
                                     <Calendar className="h-3.5 w-3.5 mr-2" />
                                     Crear Nuevo Horario
                                 </Link>
                             </Button>
-                            <Button variant="outline" size="sm" asChild className="w-full justify-start text-xs">
+                            <Button variant="outline" size="sm" asChild className="min-h-11 w-full justify-start text-xs">
                                 <Link href="/dashboard/employees">
                                     <Users className="h-3.5 w-3.5 mr-2" />
                                     Agregar Empleado
                                 </Link>
                             </Button>
-                            <Button variant="outline" size="sm" asChild className="w-full justify-start text-xs">
+                            <Button variant="outline" size="sm" asChild className="min-h-11 w-full justify-start text-xs">
                                 <Link href="/dashboard/labor/approvals">
                                     <CheckSquare className="h-3.5 w-3.5 mr-2" />
                                     Centro de Aprobaciones

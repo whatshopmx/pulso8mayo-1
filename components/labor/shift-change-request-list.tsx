@@ -41,6 +41,7 @@ import {
     Trash2
 } from "lucide-react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useBranch } from "@/lib/branch-context"
 
 interface ShiftChangeRequest {
     id: string
@@ -92,6 +93,7 @@ interface ShiftChangeRequestListProps {
 }
 
 export function ShiftChangeRequestList({ employees: propEmployees, focusId }: ShiftChangeRequestListProps) {
+    const { selectedBranchId } = useBranch()
     const [requests, setRequests] = React.useState<ShiftChangeRequest[]>([])
     const [employees, setEmployees] = React.useState<Employee[]>([])
     const [loading, setLoading] = React.useState(true)
@@ -154,19 +156,24 @@ export function ShiftChangeRequestList({ employees: propEmployees, focusId }: Sh
 
     const loadMyShifts = async () => {
         try {
-            const branchesRes = await fetch("/api/branches")
-            if (branchesRes.ok) {
-                const branchResponse = await branchesRes.json()
-                const branches = branchResponse.data || []
-                if (branches.length > 0) {
-                    const branchId = branches[0].id
-                    const shiftsRes = await fetch(`/api/shifts?branchId=${branchId}&start=${format(new Date(), "yyyy-MM-dd")}&end=${format(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), "yyyy-MM-dd")}`)
-                    if (shiftsRes.ok) {
-                        const shiftsResponse = await shiftsRes.json()
-                        const shifts = shiftsResponse.data?.shifts || []
-                        // Filter only my published shifts
-                        setMyShifts(shifts.filter((s: any) => s.status === "PUBLISHED"))
-                    }
+            // El alcance llega del BranchScopeControl del encabezado. Sin sucursal
+            // elegida (alcance "Todas") no hay forma de pedir turnos, así que se
+            // recurre a la primera disponible como antes.
+            let branchId = selectedBranchId
+            if (!branchId) {
+                const branchesRes = await fetch("/api/branches")
+                if (branchesRes.ok) {
+                    const branchResponse = await branchesRes.json()
+                    branchId = branchResponse.data?.[0]?.id ?? null
+                }
+            }
+            if (branchId) {
+                const shiftsRes = await fetch(`/api/shifts?branchId=${branchId}&start=${format(new Date(), "yyyy-MM-dd")}&end=${format(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), "yyyy-MM-dd")}`)
+                if (shiftsRes.ok) {
+                    const shiftsResponse = await shiftsRes.json()
+                    const shifts = shiftsResponse.data?.shifts || []
+                    // Filter only my published shifts
+                    setMyShifts(shifts.filter((s: any) => s.status === "PUBLISHED"))
                 }
             }
         } catch (error) {
@@ -332,7 +339,7 @@ export function ShiftChangeRequestList({ employees: propEmployees, focusId }: Sh
     const getStatusBadge = (status: string) => {
         const badges = {
             PENDING: <Badge variant="secondary">Pendiente</Badge>,
-            APPROVED: <Badge variant="default" className="bg-green-600">Aprobado</Badge>,
+            APPROVED: <Badge variant="default" className="bg-success">Aprobado</Badge>,
             REJECTED: <Badge variant="destructive">Rechazado</Badge>,
             CANCELLED: <Badge variant="outline">Cancelado</Badge>,
         }
@@ -342,8 +349,8 @@ export function ShiftChangeRequestList({ employees: propEmployees, focusId }: Sh
     const getStatusIcon = (status: string) => {
         const icons = {
             PENDING: <Clock className="h-4 w-4" />,
-            APPROVED: <CheckCircle className="h-4 w-4 text-green-600" />,
-            REJECTED: <XCircle className="h-4 w-4 text-red-600" />,
+            APPROVED: <CheckCircle className="h-4 w-4 text-success-text" />,
+            REJECTED: <XCircle className="h-4 w-4 text-destructive" />,
             CANCELLED: <AlertCircle className="h-4 w-4 text-muted-foreground" />,
         }
         return icons[status as keyof typeof icons]

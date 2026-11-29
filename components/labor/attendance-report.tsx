@@ -290,7 +290,7 @@ export function AttendanceReport({
                         <button
                             type="button"
                             onClick={() => setSelectedShift("all")}
-                            className={`h-7 px-2.5 text-xs font-medium rounded-md transition-colors ${
+                            className={`h-9 px-3 text-xs font-medium rounded-md transition-colors ${
                                 selectedShift === "all"
                                     ? "bg-foreground text-background"
                                     : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -301,44 +301,44 @@ export function AttendanceReport({
                         <button
                             type="button"
                             onClick={() => setSelectedShift("apertura")}
-                            className={`h-7 px-2.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors ${
+                            className={`h-9 px-3 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors ${
                                 selectedShift === "apertura"
                                     ? "bg-foreground text-background"
                                     : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
                             }`}
                         >
-                            <Sun className="h-3 w-3 text-amber-500" />
+                            <Sun className="h-3 w-3 text-warning-text" />
                             Apertura ({shiftCounts.apertura})
                         </button>
                         <button
                             type="button"
                             onClick={() => setSelectedShift("intermedio")}
-                            className={`h-7 px-2.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors ${
+                            className={`h-9 px-3 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors ${
                                 selectedShift === "intermedio"
                                     ? "bg-foreground text-background"
                                     : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
                             }`}
                         >
-                            <Sunset className="h-3 w-3 text-orange-500" />
+                            <Sunset className="h-3 w-3 text-warning-text" />
                             Intermedio ({shiftCounts.intermedio})
                         </button>
                         <button
                             type="button"
                             onClick={() => setSelectedShift("cierre")}
-                            className={`h-7 px-2.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors ${
+                            className={`h-9 px-3 text-xs font-medium rounded-md inline-flex items-center gap-1.5 transition-colors ${
                                 selectedShift === "cierre"
                                     ? "bg-foreground text-background"
                                     : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
                             }`}
                         >
-                            <Moon className="h-3 w-3 text-indigo-400" />
+                            <Moon className="h-3 w-3 text-info" />
                             Cierre ({shiftCounts.cierre})
                         </button>
 
                         <button
                             type="button"
                             onClick={() => setOnlyOvertime(!onlyOvertime)}
-                            className={`h-7 px-2.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 border transition-colors ${
+                            className={`h-9 px-3 text-xs font-medium rounded-md inline-flex items-center gap-1.5 border transition-colors ${
                                 onlyOvertime
                                     ? "bg-destructive/10 text-destructive border-destructive/40 font-semibold"
                                     : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -416,17 +416,17 @@ export function AttendanceReport({
                                                     </span>
                                                     <div className="flex items-center gap-1 mt-0.5">
                                                         {shiftType === "apertura" && (
-                                                            <span className="inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
+                                                            <span className="inline-flex items-center gap-1 text-xs text-warning-text">
                                                                 <Sun className="h-2.5 w-2.5" /> Apertura
                                                             </span>
                                                         )}
                                                         {shiftType === "intermedio" && (
-                                                            <span className="inline-flex items-center gap-1 text-xs text-orange-600 dark:text-orange-400">
+                                                            <span className="inline-flex items-center gap-1 text-xs text-warning-text">
                                                                 <Sunset className="h-2.5 w-2.5" /> Intermedio
                                                             </span>
                                                         )}
                                                         {shiftType === "cierre" && (
-                                                            <span className="inline-flex items-center gap-1 text-xs text-indigo-600 dark:text-indigo-400">
+                                                            <span className="inline-flex items-center gap-1 text-xs text-info">
                                                                 <Moon className="h-2.5 w-2.5" /> Cierre
                                                             </span>
                                                         )}
@@ -508,7 +508,7 @@ export function AttendanceReport({
                                                                     className={`text-xs font-mono cursor-help px-2 py-0.5 ${
                                                                         isTripleOvertime
                                                                             ? "border-destructive/50 bg-destructive/10 text-destructive font-bold"
-                                                                            : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 font-medium"
+                                                                            : "border-warning/25 bg-warning/10 text-warning-text font-medium"
                                                                     }`}
                                                                 >
                                                                     {isTripleOvertime && "⚠️ "}
@@ -547,7 +547,7 @@ export function AttendanceReport({
                                                     variant="outline"
                                                     className={`text-xs font-medium px-2 py-0.5 ${
                                                         record.status === "COMPLETED"
-                                                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
+                                                            ? "bg-success/10 text-success-text border-success/25"
                                                             : record.status === "ACTIVE"
                                                             ? "bg-primary/10 text-primary border-primary/25 animate-pulse"
                                                             : "bg-destructive/10 text-destructive border-destructive/20"
@@ -597,7 +597,7 @@ export function AttendanceReport({
                             <Button
                                 variant="outline"
                                 size="icon"
-                                className="h-7 w-7"
+                                className="h-9 w-9"
                                 onClick={() => setPage(p => Math.max(1, p - 1))}
                                 disabled={page <= 1}
                             >
@@ -606,7 +606,7 @@ export function AttendanceReport({
                             <Button
                                 variant="outline"
                                 size="icon"
-                                className="h-7 w-7"
+                                className="h-9 w-9"
                                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                                 disabled={page >= totalPages}
                             >

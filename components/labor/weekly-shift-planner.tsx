@@ -82,10 +82,10 @@ interface Conflict {
 }
 
 const SHIFT_TYPES = {
-    MATUTINO: { label: "Matutino", start: "07:00", end: "15:00", color: "bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 border-blue-200/50", dotColor: "bg-blue-500" },
-    VESPERTINO: { label: "Vespertino", start: "15:00", end: "23:00", color: "bg-orange-500/10 text-orange-600 dark:bg-orange-500/20 dark:text-orange-400 border-orange-200/50", dotColor: "bg-orange-500" },
-    NOCTURNO: { label: "Nocturno", start: "23:00", end: "07:00", color: "bg-purple-500/10 text-purple-600 dark:bg-purple-500/20 dark:text-purple-400 border-purple-200/50", dotColor: "bg-purple-500" },
-    MIXTO: { label: "Mixto", start: "10:00", end: "18:00", color: "bg-green-500/10 text-green-600 dark:bg-green-500/20 dark:text-green-400 border-green-200/50", dotColor: "bg-green-500" },
+    MATUTINO: { label: "Matutino", start: "07:00", end: "15:00", color: "bg-chart-4/15 text-foreground border-chart-4/30", dotColor: "bg-chart-4" },
+    VESPERTINO: { label: "Vespertino", start: "15:00", end: "23:00", color: "bg-chart-2/15 text-foreground border-chart-2/30", dotColor: "bg-chart-2" },
+    NOCTURNO: { label: "Nocturno", start: "23:00", end: "07:00", color: "bg-chart-6/15 text-foreground border-chart-6/30", dotColor: "bg-chart-6" },
+    MIXTO: { label: "Mixto", start: "10:00", end: "18:00", color: "bg-chart-3/15 text-foreground border-chart-3/30", dotColor: "bg-chart-3" },
 }
 
 interface WeeklyShiftPlannerProps {
@@ -426,10 +426,10 @@ export function WeeklyShiftPlanner({ employees: propEmployees, branches: propBra
 
     const getShiftTypeColor = (startTime: string, endTime: string) => {
         const start = parseInt(startTime.split(":")[0])
-        if (start >= 5 && start < 12) return "bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 border-blue-200/50"
-        if (start >= 12 && start < 18) return "bg-orange-500/10 text-orange-600 dark:bg-orange-500/20 dark:text-orange-400 border-orange-200/50"
-        if (start >= 18 || start < 5) return "bg-purple-500/10 text-purple-600 dark:bg-purple-500/20 dark:text-purple-400 border-purple-200/50"
-        return "bg-green-500/10 text-green-600 dark:bg-green-500/20 dark:text-green-400 border-green-200/50"
+        if (start >= 5 && start < 12) return "bg-chart-4/15 text-foreground border-chart-4/30"
+        if (start >= 12 && start < 18) return "bg-chart-2/15 text-foreground border-chart-2/30"
+        if (start >= 18 || start < 5) return "bg-chart-6/15 text-foreground border-chart-6/30"
+        return "bg-chart-3/15 text-foreground border-chart-3/30"
     }
 
     if (loading) {
@@ -612,8 +612,8 @@ export function WeeklyShiftPlanner({ employees: propEmployees, branches: propBra
                                                                             className={cn(
                                                                                 "rounded px-2 py-1 text-xs font-medium text-white cursor-pointer transition-opacity",
                                                                                 shiftColor,
-                                                                                conflict?.type === "error" && "bg-red-500",
-                                                                                conflict?.type === "warning" && "bg-yellow-500",
+                                                                                conflict?.type === "error" && "bg-destructive",
+                                                                                conflict?.type === "warning" && "bg-warning",
                                                                                 shift.status === "PUBLISHED" && "opacity-90"
                                                                             )}
                                                                         >
@@ -650,7 +650,7 @@ export function WeeklyShiftPlanner({ employees: propEmployees, branches: propBra
                                                                             >
                                                                                 <AlertTriangle className={cn(
                                                                                     "h-3 w-3",
-                                                                                    conflict.type === "error" ? "text-red-500" : "text-yellow-500"
+                                                                                    conflict.type === "error" ? "text-destructive" : "text-warning-text"
                                                                                 )} />
                                                                             </div>
                                                                         )}

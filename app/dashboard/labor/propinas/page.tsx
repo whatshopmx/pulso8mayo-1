@@ -7,6 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { PropinasCalculator } from "@/components/labor/propinas-calculator";
 import { useBranches } from "@/hooks/queries/use-branches";
+import { useBranch } from "@/lib/branch-context";
+import { formatCents } from "@/lib/utils";
 import { Coins, CheckCircle, Clock, Loader2 } from "lucide-react";
 
 
@@ -24,9 +26,10 @@ interface PropinaHistoryItem {
 }
 
 export default function PropinasPage() {
-  const { data: branchesData, isLoading: branchesLoading } = useBranches();
+  const { data: branchesData } = useBranches();
   const branches = branchesData ?? [];
-  const [selectedBranch, setSelectedBranch] = useState<string>("ALL");
+  // El alcance de sucursal vive en el encabezado (BranchScopeControl).
+  const { selectedBranchId } = useBranch();
   const [propinas, setPropinas] = useState<PropinaHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -34,8 +37,8 @@ export default function PropinasPage() {
     setLoading(true);
     try {
       const url = new URL("/api/propinas", window.location.origin);
-      if (selectedBranch !== "ALL") {
-        url.searchParams.set("branchId", selectedBranch);
+      if (selectedBranchId) {
+        url.searchParams.set("branchId", selectedBranchId);
       }
       const res = await fetch(url.toString());
       const data = await res.json();
@@ -47,21 +50,20 @@ export default function PropinasPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedBranch]);
+  }, [selectedBranchId]);
 
   useEffect(() => {
     fetchPropinas();
   }, [fetchPropinas]);
 
-  const formatMXN = (cents: number) =>
-    (cents / 100).toLocaleString("es-MX", { style: "currency", currency: "MXN" });
+  const formatMXN = (cents: number) => formatCents(cents);
 
   return (
     <div className="container mx-auto py-6 space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <Coins className="h-7 w-7 text-amber-600" /> Distribución de Propinas Auditable (T21)
+            <Coins className="h-7 w-7 text-warning-text" /> Distribución de Propinas Auditable (T21)
           </h1>
           <p className="text-sm text-muted-foreground">
             Cálculo proporcional por horas trabajadas (LFT Art. 346), convirtiendo flujo informal en bitácora transparente.
@@ -69,22 +71,6 @@ export default function PropinasPage() {
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="w-48">
-            <Select value={selectedBranch} onValueChange={setSelectedBranch} disabled={branchesLoading}>
-              <SelectTrigger>
-                <SelectValue placeholder="Todas las sucursales" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Todas las sucursales</SelectItem>
-                {branches.map((b) => (
-                  <SelectItem key={b.id} value={b.id}>
-                    {b.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
           <PropinasCalculator branches={branches} onSuccess={fetchPropinas} />
         </div>
       </div>
@@ -138,9 +124,15 @@ export default function PropinasPage() {
                         {formatMXN(item.distributedCents)}
                       </TableCell>
                       <TableCell>
-                        <Badge variant="success" className="gap-1 text-xs">
-                          <CheckCircle className="w-3 h-3" /> Calculado
-                        </Badge>
+                        {item.status === "DISBURSED" ? (
+                          <Badge variant="success" className="gap-1 text-xs">
+                            <CheckCircle className="w-3 h-3" aria-hidden /> Pagado
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="gap-1 text-xs">
+                            <Clock className="w-3 h-3" aria-hidden /> Calculado
+                          </Badge>
+                        )}
                       </TableCell>
                       <TableCell>{item.registeredByName || "Gerente"}</TableCell>
                     </TableRow>

@@ -60,13 +60,13 @@ export function LFTConflictValidator({ schedules, dateRange }: LFTConflictValida
     const getSeverityIcon = (severity: string) => {
         switch (severity) {
             case 'LEVE':
-                return <Info className="h-5 w-5 text-yellow-600" />;
+                return <Info className="h-5 w-5 text-warning-text" />;
             case 'GRAVE':
-                return <AlertTriangle className="h-5 w-5 text-red-600" />;
+                return <AlertTriangle className="h-5 w-5 text-destructive" />;
             case 'MUY_GRAVE':
-                return <AlertCircle className="h-5 w-5 text-red-700" />;
+                return <AlertCircle className="h-5 w-5 text-destructive" />;
             default:
-                return <Info className="h-5 w-5 text-gray-600" />;
+                return <Info className="h-5 w-5 text-muted-foreground" />;
         }
     };
 
@@ -125,10 +125,10 @@ export function LFTConflictValidator({ schedules, dateRange }: LFTConflictValida
                             <Card>
                                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                                     <CardTitle className="text-sm font-medium">Leves</CardTitle>
-                                    <Info className="h-4 w-4 text-yellow-600" />
+                                    <Info className="h-4 w-4 text-warning-text" />
                                 </CardHeader>
                                 <CardContent>
-                                    <div className="text-2xl font-bold text-yellow-600">{summary.bySeverity.LEVE}</div>
+                                    <div className="text-2xl font-bold text-warning-text">{summary.bySeverity.LEVE}</div>
                                     <p className="text-xs text-muted-foreground">
                                         Requieren atención
                                     </p>
@@ -138,10 +138,10 @@ export function LFTConflictValidator({ schedules, dateRange }: LFTConflictValida
                             <Card>
                                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                                     <CardTitle className="text-sm font-medium">Graves</CardTitle>
-                                    <AlertTriangle className="h-4 w-4 text-red-600" />
+                                    <AlertTriangle className="h-4 w-4 text-destructive" />
                                 </CardHeader>
                                 <CardContent>
-                                    <div className="text-2xl font-bold text-red-600">{summary.bySeverity.GRAVE}</div>
+                                    <div className="text-2xl font-bold text-destructive">{summary.bySeverity.GRAVE}</div>
                                     <p className="text-xs text-muted-foreground">
                                         Acción requerida
                                     </p>
@@ -151,10 +151,10 @@ export function LFTConflictValidator({ schedules, dateRange }: LFTConflictValida
                             <Card>
                                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                                     <CardTitle className="text-sm font-medium">Muy Graves</CardTitle>
-                                    <AlertCircle className="h-4 w-4 text-red-700" />
+                                    <AlertCircle className="h-4 w-4 text-destructive" />
                                 </CardHeader>
                                 <CardContent>
-                                    <div className="text-2xl font-bold text-red-700">{summary.bySeverity.MUY_GRAVE}</div>
+                                    <div className="text-2xl font-bold text-destructive">{summary.bySeverity.MUY_GRAVE}</div>
                                     <p className="text-xs text-muted-foreground">
                                         Riesgo legal alto
                                     </p>
@@ -169,12 +169,12 @@ export function LFTConflictValidator({ schedules, dateRange }: LFTConflictValida
                             <CardTitle>
                                 {conflicts.length === 0 ? (
                                     <div className="flex items-center gap-2">
-                                        <CheckCircle className="h-5 w-5 text-green-600" />
+                                        <CheckCircle className="h-5 w-5 text-success-text" />
                                         <span>✅ Sin Conflictos LFT</span>
                                     </div>
                                 ) : (
                                     <div className="flex items-center gap-2">
-                                        <AlertTriangle className="h-5 w-5 text-red-600" />
+                                        <AlertTriangle className="h-5 w-5 text-destructive" />
                                         <span>Conflictos LFT Detectados</span>
                                     </div>
                                 )}
@@ -188,8 +188,8 @@ export function LFTConflictValidator({ schedules, dateRange }: LFTConflictValida
                         <CardContent>
                             {conflicts.length === 0 ? (
                                 <div className="text-center py-8">
-                                    <CheckCircle className="h-16 w-16 mx-auto text-green-600 mb-4" />
-                                    <p className="text-lg font-medium text-green-900">
+                                    <CheckCircle className="h-16 w-16 mx-auto text-success-text mb-4" />
+                                    <p className="text-lg font-medium text-success-text">
                                         ¡Excelente! No hay conflictos
                                     </p>
                                     <p className="text-sm text-muted-foreground mt-2">
@@ -205,7 +205,7 @@ export function LFTConflictValidator({ schedules, dateRange }: LFTConflictValida
                                                 "p-4 border rounded-lg bg-card",
                                                 conflict.severity === 'MUY_GRAVE' && "border-destructive/30 bg-destructive/[0.02]",
                                                 conflict.severity === 'GRAVE' && "border-destructive/20 bg-destructive/[0.01]",
-                                                conflict.severity === 'LEVE' && "border-amber-500/20 bg-amber-500/[0.01]"
+                                                conflict.severity === 'LEVE' && "border-warning/25 bg-warning/[0.01]"
                                             )}
                                         >
                                             <div className="flex items-start gap-3">

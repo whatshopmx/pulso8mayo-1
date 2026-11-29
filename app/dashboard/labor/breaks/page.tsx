@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useRequireRole } from "@/hooks/use-session";
 
 export default function LaborBreaksPage() {
-    const { loading, session } = useRequireRole(['SUPER_ADMIN', 'ADMIN', 'GERENTE', 'SUPERVISOR']);
+    const { loading } = useRequireRole(['SUPER_ADMIN', 'ADMIN', 'GERENTE', 'SUPERVISOR']);
 
     if (loading) {
         return null;
@@ -36,11 +36,7 @@ export default function LaborBreaksPage() {
             </div>
 
             {/* Main Live Dashboard */}
-            <BreakManagementDashboard 
-                companyId={session?.user?.companyId}
-                userRole={session?.user?.role}
-                userBranchId={session?.user?.branchId}
-            />
+            <BreakManagementDashboard />
         </div>
     );
 }

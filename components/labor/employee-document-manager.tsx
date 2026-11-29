@@ -208,11 +208,11 @@ export function EmployeeDocumentManager() {
                                                 <TableCell>
                                                     <div className="flex items-center gap-4 text-xs">
                                                         <div className="flex items-center gap-1" title="Validados">
-                                                            <CheckCircle className="h-3 w-3 text-green-600" />
+                                                            <CheckCircle className="h-3 w-3 text-success-text" />
                                                             <span>{emp.validDocuments}</span>
                                                         </div>
                                                         <div className="flex items-center gap-1" title="Pendientes">
-                                                            <Clock className="h-3 w-3 text-yellow-600" />
+                                                            <Clock className="h-3 w-3 text-warning-text" />
                                                             <span>{emp.pendingDocuments}</span>
                                                         </div>
                                                         {emp.missingRequired.length > 0 && (

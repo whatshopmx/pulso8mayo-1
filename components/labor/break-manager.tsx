@@ -264,7 +264,7 @@ export function BreakManager() {
                     </CardHeader>
                     <CardContent>
                         {compliance.isCompliant ? (
-                            <Alert className="bg-green-50 text-green-800 border-green-200">
+                            <Alert className="bg-success/10 text-success-text border-success/25">
                                 <CheckCircle className="h-4 w-4" />
                                 <AlertTitle>Cumplimiento Correcto</AlertTitle>
                                 <AlertDescription>
@@ -272,7 +272,7 @@ export function BreakManager() {
                                 </AlertDescription>
                             </Alert>
                         ) : (
-                            <Alert className="bg-red-50 text-red-800 border-red-200">
+                            <Alert className="bg-destructive/10 text-destructive border-destructive/25">
                                 <AlertCircle className="h-4 w-4" />
                                 <AlertTitle>Problemas de Cumplimiento</AlertTitle>
                                 <AlertDescription>
@@ -309,7 +309,7 @@ export function BreakManager() {
                                     className="flex items-center justify-between p-4 border rounded-lg"
                                 >
                                     <div className="flex items-center gap-3">
-                                        <Coffee className={`h-5 w-5 ${breakItem.endTime ? 'text-muted-foreground' : 'text-green-600'}`} />
+                                        <Coffee className={`h-5 w-5 ${breakItem.endTime ? 'text-muted-foreground' : 'text-success-text'}`} />
                                         <div>
                                             <p className="font-medium">
                                                 {getBreakTypeLabel(breakItem.type)}

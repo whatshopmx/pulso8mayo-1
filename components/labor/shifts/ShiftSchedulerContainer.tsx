@@ -161,7 +161,7 @@ export function ShiftSchedulerContainer() {
             <Copy className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className={`text-2xl font-bold ${conflictSummary.errorCount > 0 ? "text-red-500" : ""}`}>
+            <div className={`text-2xl font-bold ${conflictSummary.errorCount > 0 ? "text-destructive" : ""}`}>
               {isCatalogLoading ? "—" : conflictSummary.errorCount}
             </div>
             <p className="text-xs text-muted-foreground">Requieren atención</p>

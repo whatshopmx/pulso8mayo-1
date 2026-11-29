@@ -67,36 +67,36 @@ const SHIFT_TYPES: Record<string, ShiftTypeConfig> = {
         label: "Matutino",
         defaultStart: "07:00",
         defaultEnd: "15:00",
-        color: "bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 border-blue-200/50",
-        dotColor: "bg-blue-500",
+        color: "bg-chart-4/15 text-foreground border-chart-4/30",
+        dotColor: "bg-chart-4",
     },
     VESPERTINO: {
         label: "Vespertino",
         defaultStart: "15:00",
         defaultEnd: "23:00",
-        color: "bg-orange-500/10 text-orange-600 dark:bg-orange-500/20 dark:text-orange-400 border-orange-200/50",
-        dotColor: "bg-orange-500",
+        color: "bg-chart-2/15 text-foreground border-chart-2/30",
+        dotColor: "bg-chart-2",
     },
     NOCTURNO: {
         label: "Nocturno",
         defaultStart: "23:00",
         defaultEnd: "07:00",
-        color: "bg-purple-500/10 text-purple-600 dark:bg-purple-500/20 dark:text-purple-400 border-purple-200/50",
-        dotColor: "bg-purple-500",
+        color: "bg-chart-6/15 text-foreground border-chart-6/30",
+        dotColor: "bg-chart-6",
     },
     MIXTO: {
         label: "Mixto",
         defaultStart: "10:00",
         defaultEnd: "18:00",
-        color: "bg-green-500/10 text-green-600 dark:bg-green-500/20 dark:text-green-400 border-green-200/50",
-        dotColor: "bg-green-500",
+        color: "bg-chart-3/15 text-foreground border-chart-3/30",
+        dotColor: "bg-chart-3",
     },
     CUSTOM: {
         label: "Personalizado",
         defaultStart: "09:00",
         defaultEnd: "17:00",
-        color: "bg-gray-500/10 text-gray-600 dark:bg-gray-500/20 dark:text-gray-400 border-gray-200/50",
-        dotColor: "bg-gray-500",
+        color: "bg-muted text-muted-foreground border-border",
+        dotColor: "bg-muted",
     }
 }
 
@@ -305,7 +305,7 @@ export function BulkShiftAssignment({
                                     key={employee.id}
                                     className={cn(
                                         "flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
-                                        onVacation && "opacity-50 bg-blue-50 border-blue-200",
+                                        onVacation && "opacity-50 bg-info/10 border-info/25",
                                         selectedEmployeeIds.includes(employee.id) && !onVacation
                                             ? "bg-primary/10 border-primary"
                                             : "hover:bg-muted/50"
@@ -321,7 +321,7 @@ export function BulkShiftAssignment({
                                         <div className="font-medium flex items-center gap-2">
                                             {employee.name}
                                             {onVacation && (
-                                                <Badge variant="outline" className="bg-blue-100 text-blue-800 border-blue-300 text-xs">
+                                                <Badge variant="outline" className="bg-chart-4/15 text-foreground border-chart-4/30 text-xs">
                                                     🏖️ Vacaciones
                                                 </Badge>
                                             )}
@@ -493,10 +493,10 @@ export function BulkShiftAssignment({
                                     key={assignment.id}
                                     className={cn(
                                         "p-3 rounded-lg border bg-card",
-                                        assignment.shiftType === "MATUTINO" && "border-blue-200 bg-blue-50/10 dark:border-blue-800/30 dark:bg-blue-950/10",
-                                        assignment.shiftType === "VESPERTINO" && "border-orange-200 bg-orange-50/10 dark:border-orange-800/30 dark:bg-orange-950/10",
-                                        assignment.shiftType === "NOCTURNO" && "border-purple-200 bg-purple-50/10 dark:border-purple-800/30 dark:bg-purple-950/10",
-                                        assignment.shiftType === "MIXTO" && "border-green-200 bg-green-50/10 dark:border-green-800/30 dark:bg-green-950/10"
+                                        assignment.shiftType === "MATUTINO" && "border-chart-4/30 bg-chart-4/15",
+                                        assignment.shiftType === "VESPERTINO" && "border-warning/25 bg-warning/10",
+                                        assignment.shiftType === "NOCTURNO" && "border-chart-6/25 bg-chart-6/10",
+                                        assignment.shiftType === "MIXTO" && "border-success/25 bg-success/10"
                                     )}
                                 >
                                     <div className="flex items-center justify-between">

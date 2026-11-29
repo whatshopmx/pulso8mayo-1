@@ -132,7 +132,7 @@ export function OvertimeApprovalList({ branchId, userRole }: OvertimeApprovalLis
             case 'PENDING':
                 return <Badge variant="warning">⏳ Pendiente</Badge>;
             case 'APPROVED':
-                return <Badge variant="default" className="bg-green-600">✅ Aprobada</Badge>;
+                return <Badge variant="default" className="bg-success">✅ Aprobada</Badge>;
             case 'REJECTED':
                 return <Badge variant="destructive">❌ Rechazada</Badge>;
             case 'CANCELLED':
@@ -233,7 +233,7 @@ export function OvertimeApprovalList({ branchId, userRole }: OvertimeApprovalLis
                                                         <Button
                                                             variant="ghost"
                                                             size="sm"
-                                                            className="text-green-600 hover:text-green-700"
+                                                            className="text-success-text hover:text-success-text"
                                                             onClick={() => openReviewDialog(request, 'approve')}
                                                         >
                                                             <CheckCircle className="h-4 w-4" />
@@ -241,7 +241,7 @@ export function OvertimeApprovalList({ branchId, userRole }: OvertimeApprovalLis
                                                         <Button
                                                             variant="ghost"
                                                             size="sm"
-                                                            className="text-red-600 hover:text-red-700"
+                                                            className="text-destructive hover:text-destructive"
                                                             onClick={() => openReviewDialog(request, 'reject')}
                                                         >
                                                             <XCircle className="h-4 w-4" />

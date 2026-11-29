@@ -84,7 +84,7 @@ export function PropinasCalculator({ branches, onSuccess }: PropinasCalculatorPr
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-bold">
-            <Coins className="w-5 h-5 text-amber-600" /> Registro de Pozo de Propinas
+            <Coins className="w-5 h-5 text-warning-text" /> Registro de Pozo de Propinas
           </DialogTitle>
           <DialogDescription className="text-xs">
             Registra el pozo en efectivo recibido durante el turno. Se distribuirá proporcionalmente al personal en turno de acuerdo a la LFT (Art. 346).

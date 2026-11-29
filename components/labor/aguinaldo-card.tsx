@@ -425,8 +425,8 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
                 onChange={(e) => { setPreview(null); setFechaPago(e.target.value); }} disabled={running} />
             </label>
             {preview?.estatusLegal.fuente === "LEY_VIGENTE" ? (
-              <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-0 text-xs font-medium">
-                <CheckCircle className="mr-1 h-3 w-3 text-emerald-600" /> Ley vigente: 15 días (Art. 87)
+              <Badge className="bg-success/10 text-success-text border-0 text-xs font-medium">
+                <CheckCircle className="mr-1 h-3 w-3 text-success-text" /> Ley vigente: 15 días (Art. 87)
               </Badge>
             ) : (
               <Badge variant="destructive" className="text-xs font-medium">Cálculo NO vigente</Badge>
@@ -453,7 +453,7 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
           </div>
         </div>
         {/* [H04]: la iniciativa en el catálogo nunca se minimiza */}
-        <p className="text-xs text-amber-700 dark:text-amber-300 pt-1">
+        <p className="text-xs text-warning-text pt-1">
           30 días por antigüedad: NO vigente (solo iniciativa ante el Congreso). Los cálculos a 15 días son los únicos
           legales; cualquier proyección a 30 días es estimación, no desembolso.
         </p>
@@ -493,7 +493,7 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
                       <div className="text-muted-foreground font-mono">
                         {row.rfc ?? "sin RFC"} · SD {formatCents(row.salarioDiarioCents)}
                         {row.gapSalarioCents !== 0 && (
-                          <span className="text-amber-600 dark:text-amber-400" title="Salario efectivo: incluye la parte fuera de nómina">
+                          <span className="text-warning-text" title="Salario efectivo: incluye la parte fuera de nómina">
                             {" ·"} real {formatCents(row.salarioEfectivoCents)} (gap +{formatCents(row.gapSalarioCents)})
                           </span>
                         )}
@@ -534,7 +534,7 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
                         {row.propuestaDias?.requiereRevision && (
                           <Badge
                             variant="outline"
-                            className="text-xs font-medium border-amber-500/50 text-amber-700 dark:text-amber-300"
+                            className="text-xs font-medium border-warning/25 text-warning-text"
                             title={`${row.propuestaDias.pendientes} permiso(s) sin clasificar · ${row.propuestaDias.conflictos} conflicto(s)`}
                           >
                             {Object.hasOwn(diasEditados, row.userId) ? "Revisión confirmada manualmente" : "Revisar días"}
@@ -555,7 +555,7 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
                     <TableCell className="text-xs font-mono text-right font-semibold">
                       {calculoLocal(row) ? formatCents(calculoLocal(row)!.calculo.brutoCents) : "—"}
                     </TableCell>
-                    <TableCell className="text-xs font-mono text-right text-emerald-600 dark:text-emerald-400">
+                    <TableCell className="text-xs font-mono text-right text-success-text">
                       {calculoLocal(row) ? formatCents(calculoLocal(row)!.calculo.exentoCents) : "—"}
                     </TableCell>
                     <TableCell className="text-xs font-mono text-right">
@@ -574,7 +574,7 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
                     </TableCell>
                     <TableCell className="text-xs font-mono text-right">
                       {calculoLocal(row) && calculoLocal(row)!.diferencia > 0 ? (
-                        <span className="font-semibold text-amber-600 dark:text-amber-400">{formatCents(calculoLocal(row)!.diferencia)}</span>
+                        <span className="font-semibold text-warning-text">{formatCents(calculoLocal(row)!.diferencia)}</span>
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
@@ -585,12 +585,12 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
                   <TableCell className="text-xs">Totales ({rowsTimbrables.length} timbrables)</TableCell>
                   <TableCell />
                   <TableCell className="text-xs font-mono text-right font-bold">{formatCents(totales.bruto)}</TableCell>
-                  <TableCell className="text-xs font-mono text-right font-bold text-emerald-600 dark:text-emerald-400">{formatCents(totales.exento)}</TableCell>
+                  <TableCell className="text-xs font-mono text-right font-bold text-success-text">{formatCents(totales.exento)}</TableCell>
                   <TableCell className="text-xs font-mono text-right font-bold">{formatCents(totales.gravado)}</TableCell>
                   <TableCell className="text-xs font-mono text-right font-bold">{formatCents(totales.deducciones)}</TableCell>
                   <TableCell className="text-xs font-mono text-right font-bold">{formatCents(totales.neto)}</TableCell>
                   <TableCell />
-                  <TableCell className="text-xs font-mono text-right font-bold text-amber-600 dark:text-amber-400">{formatCents(totales.diferencia)}</TableCell>
+                  <TableCell className="text-xs font-mono text-right font-bold text-warning-text">{formatCents(totales.diferencia)}</TableCell>
                 </TableRow>
               </TableBody>
             </Table>
@@ -620,7 +620,7 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
               <span className="text-muted-foreground flex items-center gap-1.5">
                 <Landmark className="h-3.5 w-3.5" /> Exento (cap 30 UMA {preview?.umaDailyCents ? `· UMA ${formatCents(preview.umaDailyCents)}` : ""})
               </span>
-              <span className="font-mono text-emerald-600 dark:text-emerald-400">{formatCents(totales.exento)}</span>
+              <span className="font-mono text-success-text">{formatCents(totales.exento)}</span>
             </div>
             <div className="flex items-center justify-between border-t border-border pt-2">
               <span className="text-muted-foreground">Gravado de ISR</span>
@@ -640,7 +640,7 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
               <span className="font-mono">{preview ? `${rowsTimbrables.length} / ${preview.empleadosSinRFC}` : "—"}</span>
             </div>
             {preview && totales.diferencia > 0 && (
-              <div className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-800 dark:text-amber-200">
+              <div className="rounded border border-warning/25 bg-warning/10 px-2 py-1.5 text-xs text-warning-text">
                 {preview.base === "EFFECTIVE" ? (
                   <>
                     <strong>Base EFFECTIVE:</strong> el excedente de {formatCents(totales.diferencia)} se dispersa
@@ -682,7 +682,7 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <Select value={dispUserId} onValueChange={setDispUserId}>
-                  <SelectTrigger className="h-7 text-xs">
+                  <SelectTrigger className="h-9 text-xs">
                     <SelectValue placeholder="Empleado" />
                   </SelectTrigger>
                   <SelectContent>
@@ -695,7 +695,7 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
                   type="number"
                   step="0.01"
                   min="0"
-                  className="h-7 text-xs font-mono"
+                  className="h-9 text-xs font-mono"
                   placeholder="Monto (MXN)"
                   value={dispMonto}
                   onChange={(e) => setDispMonto(e.target.value)}
@@ -703,7 +703,7 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
                 />
               </div>
               <Input
-                className="h-7 text-xs"
+                className="h-9 text-xs"
                 placeholder="Motivo (obligatorio) — p. ej. aguinado real pagado fuera de nómina"
                 value={dispMotivo}
                 onChange={(e) => setDispMotivo(e.target.value)}
@@ -760,8 +760,8 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
                     <Badge
                       className={
                         r.status === "COMPLETED"
-                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-0 text-xs"
-                          : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-0 text-xs"
+                          ? "bg-success/10 text-success-text border-0 text-xs"
+                          : "bg-warning/10 text-warning-text border-0 text-xs"
                       }
                     >
                       {r.status === "COMPLETED" ? "Exitoso" : r.status === "COMPLETED_WITH_ERRORS" ? "Con errores" : r.status}

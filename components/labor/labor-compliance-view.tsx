@@ -137,28 +137,28 @@ export function LaborComplianceView({ branchId, currentDate }: LaborComplianceVi
 
     const getStatusColor = (status: string) => {
         switch (status) {
-            case "compliant": return "text-green-600"
-            case "warning": return "text-yellow-600"
-            case "violation": return "text-red-600"
-            default: return "text-gray-600"
+            case "compliant": return "text-success-text"
+            case "warning": return "text-warning-text"
+            case "violation": return "text-destructive"
+            default: return "text-muted-foreground"
         }
     }
 
     const getStatusBg = (status: string) => {
         switch (status) {
-            case "compliant": return "bg-green-50 border-green-200"
-            case "warning": return "bg-yellow-50 border-yellow-200"
-            case "violation": return "bg-red-50 border-red-200"
-            default: return "bg-gray-50 border-gray-200"
+            case "compliant": return "bg-success/10 border-success/25"
+            case "warning": return "bg-warning/10 border-warning/25"
+            case "violation": return "bg-destructive/10 border-destructive/25"
+            default: return "bg-muted border-border"
         }
     }
 
     const getStatusIcon = (status: string) => {
         switch (status) {
-            case "compliant": return <CheckCircle2 className="h-4 w-4 text-green-600" />
-            case "warning": return <AlertTriangle className="h-4 w-4 text-yellow-600" />
-            case "violation": return <AlertTriangle className="h-4 w-4 text-red-600" />
-            default: return <Minus className="h-4 w-4 text-gray-600" />
+            case "compliant": return <CheckCircle2 className="h-4 w-4 text-success-text" />
+            case "warning": return <AlertTriangle className="h-4 w-4 text-warning-text" />
+            case "violation": return <AlertTriangle className="h-4 w-4 text-destructive" />
+            default: return <Minus className="h-4 w-4 text-muted-foreground" />
         }
     }
 
@@ -228,13 +228,13 @@ export function LaborComplianceView({ branchId, currentDate }: LaborComplianceVi
                         <div className="flex items-center justify-between">
                             <div>
                                 <p className="text-sm text-muted-foreground">Horas Extra</p>
-                                <p className={cn("text-2xl font-bold", report.summary.totalOvertime > 0 && "text-orange-600")}>
+                                <p className={cn("text-2xl font-bold", report.summary.totalOvertime > 0 && "text-warning-text")}>
                                     {report.summary.totalOvertime > 0 
                                         ? `${Math.floor(report.summary.totalOvertime / 60)}h ${report.summary.totalOvertime % 60}m`
                                         : "0h"}
                                 </p>
                             </div>
-                            <AlertTriangle className="h-8 w-8 text-orange-600" />
+                            <AlertTriangle className="h-8 w-8 text-warning-text" />
                         </div>
                     </CardContent>
                 </Card>
@@ -258,10 +258,10 @@ export function LaborComplianceView({ branchId, currentDate }: LaborComplianceVi
                 <Card className={cn("border-2", getStatusBg("compliant"))}>
                     <CardContent className="pt-6">
                         <div className="flex items-center gap-3">
-                            <CheckCircle2 className="h-10 w-10 text-green-600" />
+                            <CheckCircle2 className="h-10 w-10 text-success-text" />
                             <div>
                                 <p className="text-sm text-muted-foreground">Cumplidos</p>
-                                <p className="text-3xl font-bold text-green-600">{report.summary.compliantCount}</p>
+                                <p className="text-3xl font-bold text-success-text">{report.summary.compliantCount}</p>
                             </div>
                         </div>
                     </CardContent>
@@ -270,10 +270,10 @@ export function LaborComplianceView({ branchId, currentDate }: LaborComplianceVi
                 <Card className={cn("border-2", getStatusBg("warning"))}>
                     <CardContent className="pt-6">
                         <div className="flex items-center gap-3">
-                            <AlertTriangle className="h-10 w-10 text-yellow-600" />
+                            <AlertTriangle className="h-10 w-10 text-warning-text" />
                             <div>
                                 <p className="text-sm text-muted-foreground">Advertencias</p>
-                                <p className="text-3xl font-bold text-yellow-600">{report.summary.warningCount}</p>
+                                <p className="text-3xl font-bold text-warning-text">{report.summary.warningCount}</p>
                             </div>
                         </div>
                     </CardContent>
@@ -282,10 +282,10 @@ export function LaborComplianceView({ branchId, currentDate }: LaborComplianceVi
                 <Card className={cn("border-2", getStatusBg("violation"))}>
                     <CardContent className="pt-6">
                         <div className="flex items-center gap-3">
-                            <AlertTriangle className="h-10 w-10 text-red-600" />
+                            <AlertTriangle className="h-10 w-10 text-destructive" />
                             <div>
                                 <p className="text-sm text-muted-foreground">Violaciones</p>
-                                <p className="text-3xl font-bold text-red-600">{report.summary.violationCount}</p>
+                                <p className="text-3xl font-bold text-destructive">{report.summary.violationCount}</p>
                             </div>
                         </div>
                     </CardContent>
@@ -338,7 +338,7 @@ export function LaborComplianceView({ branchId, currentDate }: LaborComplianceVi
                                             
                                             <div className="text-center">
                                                 <p className="text-muted-foreground">Extra</p>
-                                                <p className={cn("font-semibold", employee.overtime.total > 0 && "text-orange-600")}>
+                                                <p className={cn("font-semibold", employee.overtime.total > 0 && "text-warning-text")}>
                                                     {employee.overtime.total > 0 
                                                         ? `${Math.floor(employee.overtime.total / 60)}h ${employee.overtime.total % 60}m`
                                                         : "-"}

@@ -94,7 +94,7 @@ export default async function LaborDocumentsPage() {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Documentos</CardTitle>
-                        <FileText className="h-4 w-4 text-blue-600" />
+                        <FileText className="h-4 w-4 text-info" />
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">{summary.totalDocuments}</div>
@@ -106,10 +106,10 @@ export default async function LaborDocumentsPage() {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Válidos</CardTitle>
-                        <CheckCircle className="h-4 w-4 text-green-600" />
+                        <CheckCircle className="h-4 w-4 text-success-text" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-green-600">{summary.validDocuments}</div>
+                        <div className="text-2xl font-bold text-success-text">{summary.validDocuments}</div>
                         <p className="text-xs text-muted-foreground">
                             Documentos vigentes
                         </p>
@@ -118,10 +118,10 @@ export default async function LaborDocumentsPage() {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Pendientes</CardTitle>
-                        <Clock className="h-4 w-4 text-yellow-600" />
+                        <Clock className="h-4 w-4 text-warning-text" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-yellow-600">{summary.pendingDocuments}</div>
+                        <div className="text-2xl font-bold text-warning-text">{summary.pendingDocuments}</div>
                         <p className="text-xs text-muted-foreground">
                             Por validar
                         </p>
@@ -130,10 +130,10 @@ export default async function LaborDocumentsPage() {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Expirados</CardTitle>
-                        <AlertTriangle className="h-4 w-4 text-red-600" />
+                        <AlertTriangle className="h-4 w-4 text-destructive" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold text-red-600">{summary.expiredDocuments}</div>
+                        <div className="text-2xl font-bold text-destructive">{summary.expiredDocuments}</div>
                         <p className="text-xs text-muted-foreground">
                             Requieren renovación
                         </p>
@@ -165,46 +165,46 @@ export default async function LaborDocumentsPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                    <div className="flex items-start gap-3 p-4 border rounded-lg bg-red-50">
-                        <div className="h-10 w-10 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
-                            <FileText className="h-5 w-5 text-red-600" />
+                    <div className="flex items-start gap-3 p-4 border rounded-lg bg-destructive/10">
+                        <div className="h-10 w-10 rounded-full bg-destructive/10 flex items-center justify-center flex-shrink-0">
+                            <FileText className="h-5 w-5 text-destructive" />
                         </div>
                         <div>
-                            <p className="font-medium text-red-900">Contrato Individual</p>
-                            <p className="text-sm text-red-700">
+                            <p className="font-medium text-destructive">Contrato Individual</p>
+                            <p className="text-sm text-destructive">
                                 Contrato individual de trabajo por escrito. Obligatorio según Artículo 25 LFT.
                             </p>
                         </div>
                     </div>
-                    <div className="flex items-start gap-3 p-4 border rounded-lg bg-orange-50">
-                        <div className="h-10 w-10 rounded-full bg-orange-100 flex items-center justify-center flex-shrink-0">
-                            <FileText className="h-5 w-5 text-orange-600" />
+                    <div className="flex items-start gap-3 p-4 border rounded-lg bg-warning/10">
+                        <div className="h-10 w-10 rounded-full bg-warning/10 flex items-center justify-center flex-shrink-0">
+                            <FileText className="h-5 w-5 text-warning-text" />
                         </div>
                         <div>
-                            <p className="font-medium text-orange-900">Identificación Oficial</p>
-                            <p className="text-sm text-orange-700">
+                            <p className="font-medium text-warning-text">Identificación Oficial</p>
+                            <p className="text-sm text-warning-text">
                                 INE, pasaporte o cédula profesional. Para verificación de identidad.
                             </p>
                         </div>
                     </div>
-                    <div className="flex items-start gap-3 p-4 border rounded-lg bg-blue-50">
-                        <div className="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0">
-                            <FileText className="h-5 w-5 text-blue-600" />
+                    <div className="flex items-start gap-3 p-4 border rounded-lg bg-info/10">
+                        <div className="h-10 w-10 rounded-full bg-info/10 flex items-center justify-center flex-shrink-0">
+                            <FileText className="h-5 w-5 text-info" />
                         </div>
                         <div>
-                            <p className="font-medium text-blue-900">RFC</p>
-                            <p className="text-sm text-blue-700">
+                            <p className="font-medium text-info">RFC</p>
+                            <p className="text-sm text-info">
                                 Registro Federal de Contribuyentes. Requerido para nómina y SAT.
                             </p>
                         </div>
                     </div>
-                    <div className="flex items-start gap-3 p-4 border rounded-lg bg-green-50">
-                        <div className="h-10 w-10 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
-                            <FileText className="h-5 w-5 text-green-600" />
+                    <div className="flex items-start gap-3 p-4 border rounded-lg bg-success/10">
+                        <div className="h-10 w-10 rounded-full bg-success/10 flex items-center justify-center flex-shrink-0">
+                            <FileText className="h-5 w-5 text-success-text" />
                         </div>
                         <div>
-                            <p className="font-medium text-green-900">Información Bancaria</p>
-                            <p className="text-sm text-green-700">
+                            <p className="font-medium text-success-text">Información Bancaria</p>
+                            <p className="text-sm text-success-text">
                                 Cuenta bancaria para depósito de nómina. CLABE interbancaria.
                             </p>
                         </div>
@@ -222,7 +222,7 @@ export default async function LaborDocumentsPage() {
                 </CardHeader>
                 <CardContent className="grid gap-3 md:grid-cols-3">
                     <div className="flex items-center gap-3 p-3 border rounded-lg">
-                        <Shield className="h-5 w-5 text-purple-600" />
+                        <Shield className="h-5 w-5 text-chart-6" />
                         <div>
                             <p className="font-medium text-sm">Comprobante de Domicilio</p>
                             <p className="text-xs text-muted-foreground">
@@ -231,7 +231,7 @@ export default async function LaborDocumentsPage() {
                         </div>
                     </div>
                     <div className="flex items-center gap-3 p-3 border rounded-lg">
-                        <CheckCircle className="h-5 w-5 text-indigo-600" />
+                        <CheckCircle className="h-5 w-5 text-info" />
                         <div>
                             <p className="font-medium text-sm">Certificados de Capacitación</p>
                             <p className="text-xs text-muted-foreground">
@@ -240,7 +240,7 @@ export default async function LaborDocumentsPage() {
                         </div>
                     </div>
                     <div className="flex items-center gap-3 p-3 border rounded-lg">
-                        <CheckCircle className="h-5 w-5 text-pink-600" />
+                        <CheckCircle className="h-5 w-5 text-chart-6" />
                         <div>
                             <p className="font-medium text-sm">Exámenes Médicos</p>
                             <p className="text-xs text-muted-foreground">
@@ -249,7 +249,7 @@ export default async function LaborDocumentsPage() {
                         </div>
                     </div>
                     <div className="flex items-center gap-3 p-3 border rounded-lg">
-                        <CheckCircle className="h-5 w-5 text-cyan-600" />
+                        <CheckCircle className="h-5 w-5 text-info" />
                         <div>
                             <p className="font-medium text-sm">Permisos Especiales</p>
                             <p className="text-xs text-muted-foreground">
@@ -258,7 +258,7 @@ export default async function LaborDocumentsPage() {
                         </div>
                     </div>
                     <div className="flex items-center gap-3 p-3 border rounded-lg">
-                        <CheckCircle className="h-5 w-5 text-amber-600" />
+                        <CheckCircle className="h-5 w-5 text-warning-text" />
                         <div>
                             <p className="font-medium text-sm">Nóminas Firmadas</p>
                             <p className="text-xs text-muted-foreground">
@@ -267,7 +267,7 @@ export default async function LaborDocumentsPage() {
                         </div>
                     </div>
                     <div className="flex items-center gap-3 p-3 border rounded-lg">
-                        <CheckCircle className="h-5 w-5 text-emerald-600" />
+                        <CheckCircle className="h-5 w-5 text-success-text" />
                         <div>
                             <p className="font-medium text-sm">Otros Documentos</p>
                             <p className="text-xs text-muted-foreground">
@@ -288,7 +288,7 @@ export default async function LaborDocumentsPage() {
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm">
                     <div className="flex items-start gap-3">
-                        <AlertTriangle className="h-5 w-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+                        <AlertTriangle className="h-5 w-5 text-warning-text flex-shrink-0 mt-0.5" />
                         <div>
                             <p className="font-medium text-foreground">Multas y Sanciones</p>
                             <p className="text-muted-foreground">
@@ -297,7 +297,7 @@ export default async function LaborDocumentsPage() {
                         </div>
                     </div>
                     <div className="flex items-start gap-3">
-                        <AlertTriangle className="h-5 w-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+                        <AlertTriangle className="h-5 w-5 text-warning-text flex-shrink-0 mt-0.5" />
                         <div>
                             <p className="font-medium text-foreground">Problemas en Auditorías</p>
                             <p className="text-muted-foreground">
@@ -306,7 +306,7 @@ export default async function LaborDocumentsPage() {
                         </div>
                     </div>
                     <div className="flex items-start gap-3">
-                        <AlertTriangle className="h-5 w-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+                        <AlertTriangle className="h-5 w-5 text-warning-text flex-shrink-0 mt-0.5" />
                         <div>
                             <p className="font-medium text-foreground">Riesgos Legales</p>
                             <p className="text-muted-foreground">

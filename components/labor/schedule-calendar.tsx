@@ -104,15 +104,15 @@ export function ScheduleCalendar({
     const getShiftTypeColor = (type: Shift["shiftType"]) => {
         switch (type) {
             case "MATUTINO":
-                return "bg-blue-100 text-blue-800 border-blue-300"
+                return "bg-chart-4/15 text-foreground border-chart-4/30"
             case "VESPERTINO":
-                return "bg-orange-100 text-orange-800 border-orange-300"
+                return "bg-chart-2/15 text-foreground border-chart-2/30"
             case "NOCTURNO":
-                return "bg-purple-100 text-purple-800 border-purple-300"
+                return "bg-chart-6/15 text-foreground border-chart-6/30"
             case "MIXTO":
-                return "bg-green-100 text-green-800 border-green-300"
+                return "bg-chart-3/15 text-foreground border-chart-3/30"
             default:
-                return "bg-gray-100 text-gray-800 border-gray-300"
+                return "bg-muted text-foreground border-border"
         }
     }
 
@@ -186,7 +186,7 @@ export function ScheduleCalendar({
                                         className={cn(
                                             "min-h-25 p-2 bg-card/50 hover:bg-muted/30 transition-colors",
                                             isToday(day) && "bg-primary/5",
-                                            onVacation && "bg-blue-50"
+                                            onVacation && "bg-info/10"
                                         )}
                                         onClick={() => onDateClick?.(day)}
                                     >
@@ -194,7 +194,7 @@ export function ScheduleCalendar({
                                             <div className="space-y-1">
                                                 <Badge 
                                                     variant="outline" 
-                                                    className="w-full bg-blue-100 text-blue-800 border-blue-300 text-xs"
+                                                    className="w-full bg-chart-4/15 text-foreground border-chart-4/30 text-xs"
                                                 >
                                                     🏖️ Vacaciones
                                                 </Badge>

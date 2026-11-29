@@ -125,23 +125,23 @@ export function DocumentChecklist({ employeeId, companyId }: DocumentChecklistPr
     const getStatusIcon = (status: string) => {
         switch (status) {
             case 'valid':
-                return <CheckCircle className="h-5 w-5 text-green-600" />;
+                return <CheckCircle className="h-5 w-5 text-success-text" />;
             case 'expiring_soon':
-                return <AlertTriangle className="h-5 w-5 text-yellow-600" />;
+                return <AlertTriangle className="h-5 w-5 text-warning-text" />;
             case 'expired':
             case 'rejected':
-                return <XCircle className="h-5 w-5 text-red-600" />;
+                return <XCircle className="h-5 w-5 text-destructive" />;
             case 'pending':
-                return <FileText className="h-5 w-5 text-blue-600" />;
+                return <FileText className="h-5 w-5 text-info" />;
             default:
-                return <XCircle className="h-5 w-5 text-gray-400" />;
+                return <XCircle className="h-5 w-5 text-muted-foreground" />;
         }
     };
 
     const getStatusBadge = (status: string, doc?: Document) => {
         switch (status) {
             case 'valid':
-                return <Badge variant="default" className="bg-green-600">✅ Vigente</Badge>;
+                return <Badge variant="default" className="bg-success">✅ Vigente</Badge>;
             case 'expiring_soon':
                 const days = doc?.expirationDate
                     ? Math.ceil((new Date(doc.expirationDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))

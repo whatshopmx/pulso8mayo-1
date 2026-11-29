@@ -105,7 +105,7 @@ export function ClockInMap({
                             <div className="relative">
                                 {/* Allowed radius circle */}
                                 <div
-                                    className="absolute border-2 border-green-500/30 bg-green-500/10 rounded-full"
+                                    className="absolute border-2 border-success/25 bg-success/10 rounded-full"
                                     style={{
                                         width: `${(branch.radius * scale * 2)}px`,
                                         height: `${(branch.radius * scale * 2)}px`,
@@ -161,10 +161,10 @@ export function ClockInMap({
                                         <div
                                             className={`absolute -bottom-1 -right-1 h-4 w-4 rounded-full border-2 border-background ${
                                                 isLate
-                                                    ? "bg-red-500"
+                                                    ? "bg-destructive"
                                                     : isEarly
-                                                    ? "bg-yellow-500"
-                                                    : "bg-green-500"
+                                                    ? "bg-warning"
+                                                    : "bg-success"
                                             }`}
                                         />
                                     </div>
@@ -179,15 +179,15 @@ export function ClockInMap({
                                 <span>Sucursal</span>
                             </div>
                             <div className="flex items-center gap-2">
-                                <div className="h-3 w-3 rounded-full bg-green-500" />
+                                <div className="h-3 w-3 rounded-full bg-success" />
                                 <span>A tiempo</span>
                             </div>
                             <div className="flex items-center gap-2">
-                                <div className="h-3 w-3 rounded-full bg-yellow-500" />
+                                <div className="h-3 w-3 rounded-full bg-warning" />
                                 <span>Temprano</span>
                             </div>
                             <div className="flex items-center gap-2">
-                                <div className="h-3 w-3 rounded-full bg-red-500" />
+                                <div className="h-3 w-3 rounded-full bg-destructive" />
                                 <span>Tarde</span>
                             </div>
                         </div>

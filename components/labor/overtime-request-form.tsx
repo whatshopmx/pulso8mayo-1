@@ -121,7 +121,7 @@ export function OvertimeRequestForm({ branchId, onSuccess, onCancel }: OvertimeR
         <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                 <div className="flex items-center gap-2 mb-4">
-                    <Clock className="h-5 w-5 text-blue-600" />
+                    <Clock className="h-5 w-5 text-info" />
                     <div>
                         <h3 className="text-lg font-medium">Solicitar Horas Extras</h3>
                         <p className="text-sm text-muted-foreground">
@@ -232,10 +232,10 @@ export function OvertimeRequestForm({ branchId, onSuccess, onCancel }: OvertimeR
                 </div>
 
                 {overtimeMinutes > 0 && (
-                    <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                    <div className="p-4 bg-info/10 border border-info/25 rounded-lg">
                         <div className="flex items-center gap-2">
-                            <Clock className="h-4 w-4 text-blue-600" />
-                            <span className="text-sm font-medium text-blue-900">
+                            <Clock className="h-4 w-4 text-info" />
+                            <span className="text-sm font-medium text-info">
                                 Total de horas extras: {(overtimeMinutes / 60).toFixed(2)} horas ({overtimeMinutes} minutos)
                             </span>
                         </div>

@@ -415,29 +415,29 @@ export function OvertimeDashboard({ branchId, userRole, initialData }: OvertimeD
                 <TabsContent value="analytics" className="space-y-6 pt-4">
                     {/* Banner de Simulación de Reforma LFT */}
                     {summary?.simulation?.isSimulated && (
-                        <div className="rounded-lg border border-indigo-500/20 bg-indigo-500/10 p-4 text-xs sm:text-sm text-foreground space-y-2">
+                        <div className="rounded-lg border border-info/25 bg-info/10 p-4 text-xs sm:text-sm text-foreground space-y-2">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 font-semibold text-indigo-500">
+                                <div className="flex items-center gap-2 font-semibold text-info">
                                     <Layers className="h-4 w-4" />
                                     <span>Simulador Presupuestal Reforma Laboral LFT (Jornada {simulationHours}h Semanales)</span>
                                 </div>
-                                <Badge variant="outline" className="border-indigo-500/30 text-indigo-500 font-mono text-xs self-start sm:self-auto">
+                                <Badge variant="outline" className="border-info/25 text-info font-mono text-xs self-start sm:self-auto">
                                     Proyección Ley 40h Art. 123
                                 </Badge>
                             </div>
                             <p className="text-muted-foreground text-xs leading-relaxed">
                                 Evaluando el impacto financiero si tu restaurante redujera la jornada semanal ordinaria de <span className="font-semibold text-foreground">48h</span> a <span className="font-semibold text-foreground">{simulationHours}h</span> manteniendo los turnos y asistencia de tu plantilla actual.
                             </p>
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-indigo-500/15">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-info/25">
                                 <div>
                                     <span className="text-xs text-muted-foreground block">Sobrecosto Estimado</span>
-                                    <span className="font-mono font-bold text-sm text-indigo-500">
+                                    <span className="font-mono font-bold text-sm text-info">
                                         +{formatCurrency(summary.simulation.deltaCostMXN)}
                                     </span>
                                 </div>
                                 <div>
                                     <span className="text-xs text-muted-foreground block">Incremento en Nómina Extra</span>
-                                    <span className="font-mono font-bold text-sm text-indigo-500">
+                                    <span className="font-mono font-bold text-sm text-info">
                                         +{summary.simulation.percentIncrease}%
                                     </span>
                                 </div>
@@ -476,7 +476,7 @@ export function OvertimeDashboard({ branchId, userRole, initialData }: OvertimeD
                                     <CardTitle className="text-xs font-medium text-muted-foreground">
                                         Costo Estimado Horas Extra
                                     </CardTitle>
-                                    <DollarSign className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                                    <DollarSign className="h-4 w-4 text-success-text" />
                                 </CardHeader>
                                 <CardContent>
                                     <div className="flex items-baseline gap-2 flex-wrap">
@@ -484,7 +484,7 @@ export function OvertimeDashboard({ branchId, userRole, initialData }: OvertimeD
                                             {formatCurrency(summary?.totalEstimatedCostMXN || 0)}
                                         </span>
                                         {summary?.simulation?.isSimulated && summary.simulation.deltaCostMXN > 0 && (
-                                            <Badge variant="outline" className="text-xs font-mono border-indigo-500/30 text-indigo-500">
+                                            <Badge variant="outline" className="text-xs font-mono border-info/25 text-info">
                                                 +{formatCurrency(summary.simulation.deltaCostMXN)} vs 48h
                                             </Badge>
                                         )}
@@ -509,7 +509,7 @@ export function OvertimeDashboard({ branchId, userRole, initialData }: OvertimeD
                                             {formatMinutes(summary?.totalOvertimeMinutes || 0)}
                                         </span>
                                         {summary?.simulation?.isSimulated && summary.simulation.additionalOvertimeHours > 0 && (
-                                            <Badge variant="outline" className="text-xs font-mono border-indigo-500/30 text-indigo-500">
+                                            <Badge variant="outline" className="text-xs font-mono border-info/25 text-info">
                                                 +{summary.simulation.additionalOvertimeHours}h por reforma
                                             </Badge>
                                         )}
@@ -536,7 +536,7 @@ export function OvertimeDashboard({ branchId, userRole, initialData }: OvertimeD
                                     {summary?.employeesExceedingLimit > 0 ? (
                                         <ShieldAlert className="h-4 w-4 text-destructive" />
                                     ) : (
-                                        <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                                        <ShieldCheck className="h-4 w-4 text-success-text" />
                                     )}
                                 </CardHeader>
                                 <CardContent>
@@ -546,11 +546,11 @@ export function OvertimeDashboard({ branchId, userRole, initialData }: OvertimeD
                                                 {summary.employeesExceedingLimit} en riesgo
                                             </span>
                                         ) : summary?.employeesNearLimit > 0 ? (
-                                            <span className="text-amber-600 dark:text-amber-400 font-bold">
+                                            <span className="text-warning-text font-bold">
                                                 {summary.employeesNearLimit} en alerta
                                             </span>
                                         ) : (
-                                            <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                            <span className="text-success-text font-bold">
                                                 100% en norma
                                             </span>
                                         )}
@@ -779,7 +779,7 @@ export function OvertimeDashboard({ branchId, userRole, initialData }: OvertimeD
                                                             <span className="text-muted-foreground font-normal">0h 0m</span>
                                                         )}
                                                     </TableCell>
-                                                    <TableCell className="text-right font-mono text-xs tabular-nums font-medium text-emerald-700 dark:text-emerald-400">
+                                                    <TableCell className="text-right font-mono text-xs tabular-nums font-medium text-success-text">
                                                         {report.estimatedCostMXN > 0 ? formatCurrency(report.estimatedCostMXN) : "—"}
                                                     </TableCell>
                                                     <TableCell className="text-center">
@@ -789,7 +789,7 @@ export function OvertimeDashboard({ branchId, userRole, initialData }: OvertimeD
                                                                 Excede 9h (+3x)
                                                             </Badge>
                                                         ) : report.lftStatus === "WARNING" ? (
-                                                            <Badge className="text-xs font-medium bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 py-0.5">
+                                                            <Badge className="text-xs font-medium bg-warning/10 text-warning-text border border-warning/25 py-0.5">
                                                                 Próximo al límite
                                                             </Badge>
                                                         ) : report.totalOvertimeMinutes > 0 ? (

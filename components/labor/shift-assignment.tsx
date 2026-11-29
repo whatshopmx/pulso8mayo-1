@@ -67,29 +67,29 @@ const SHIFT_TYPES: Record<string, ShiftTypeConfig> = {
         label: "Matutino",
         defaultStart: "07:00",
         defaultEnd: "15:00",
-        color: "bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 border-blue-200/50",
-        dotColor: "bg-blue-500"
+        color: "bg-chart-4/15 text-foreground border-chart-4/30",
+        dotColor: "bg-chart-4"
     },
     VESPERTINO: {
         label: "Vespertino",
         defaultStart: "15:00",
         defaultEnd: "23:00",
-        color: "bg-orange-500/10 text-orange-600 dark:bg-orange-500/20 dark:text-orange-400 border-orange-200/50",
-        dotColor: "bg-orange-500"
+        color: "bg-chart-2/15 text-foreground border-chart-2/30",
+        dotColor: "bg-chart-2"
     },
     NOCTURNO: {
         label: "Nocturno",
         defaultStart: "23:00",
         defaultEnd: "07:00",
-        color: "bg-purple-500/10 text-purple-600 dark:bg-purple-500/20 dark:text-purple-400 border-purple-200/50",
-        dotColor: "bg-purple-500"
+        color: "bg-chart-6/15 text-foreground border-chart-6/30",
+        dotColor: "bg-chart-6"
     },
     MIXTO: {
         label: "Mixto",
         defaultStart: "10:00",
         defaultEnd: "19:00",
-        color: "bg-green-500/10 text-green-600 dark:bg-green-500/20 dark:text-green-400 border-green-200/50",
-        dotColor: "bg-green-500"
+        color: "bg-chart-3/15 text-foreground border-chart-3/30",
+        dotColor: "bg-chart-3"
     }
 }
 
@@ -115,7 +115,7 @@ function SortableEmployee({ employee, onAssign, onVacation = false }: SortableEm
             style={style}
             className={cn(
                 "flex items-center gap-3 p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors cursor-move",
-                onVacation && "opacity-50 bg-blue-50 border-blue-200"
+                onVacation && "opacity-50 bg-info/10 border-info/25"
             )}
         >
             <div {...attributes} {...listeners} className={cn("cursor-grab active:cursor-grabbing", onVacation && "pointer-events-none")}>
@@ -130,7 +130,7 @@ function SortableEmployee({ employee, onAssign, onVacation = false }: SortableEm
                 <div className="text-sm text-muted-foreground flex items-center gap-2">
                     <span>{employee.role}</span>
                     {onVacation && (
-                        <Badge variant="outline" className="bg-blue-100 text-blue-800 border-blue-300 text-xs">
+                        <Badge variant="outline" className="bg-chart-4/15 text-foreground border-chart-4/30 text-xs">
                             🏖️ Vacaciones
                         </Badge>
                     )}
@@ -159,10 +159,10 @@ function ShiftAssignmentCard({ assignment, onUpdate, onDelete }: ShiftAssignment
     return (
         <div className={cn(
             "p-3 rounded-lg border mb-2 bg-card",
-            assignment.shiftType === "MATUTINO" && "border-blue-200 bg-blue-50/10 dark:border-blue-800/30 dark:bg-blue-950/10",
-            assignment.shiftType === "VESPERTINO" && "border-orange-200 bg-orange-50/10 dark:border-orange-800/30 dark:bg-orange-950/10",
-            assignment.shiftType === "NOCTURNO" && "border-purple-200 bg-purple-50/10 dark:border-purple-800/30 dark:bg-purple-950/10",
-            assignment.shiftType === "MIXTO" && "border-green-200 bg-green-50/10 dark:border-green-800/30 dark:bg-green-950/10"
+            assignment.shiftType === "MATUTINO" && "border-chart-4/30 bg-chart-4/15",
+            assignment.shiftType === "VESPERTINO" && "border-warning/25 bg-warning/10",
+            assignment.shiftType === "NOCTURNO" && "border-chart-6/25 bg-chart-6/10",
+            assignment.shiftType === "MIXTO" && "border-success/25 bg-success/10"
         )}>
             <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">

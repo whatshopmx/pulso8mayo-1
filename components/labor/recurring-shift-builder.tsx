@@ -62,10 +62,10 @@ interface ShiftTemplate {
 }
 
 const SHIFT_TYPES = {
-    MATUTINO: { label: "Matutino", defaultStart: "07:00", defaultEnd: "15:00", color: "bg-blue-500" },
-    VESPERTINO: { label: "Vespertino", defaultStart: "15:00", defaultEnd: "23:00", color: "bg-orange-500" },
-    NOCTURNO: { label: "Nocturno", defaultStart: "23:00", defaultEnd: "07:00", color: "bg-purple-500" },
-    MIXTO: { label: "Mixto", defaultStart: "10:00", defaultEnd: "18:00", color: "bg-green-500" },
+    MATUTINO: { label: "Matutino", defaultStart: "07:00", defaultEnd: "15:00", color: "bg-chart-4" },
+    VESPERTINO: { label: "Vespertino", defaultStart: "15:00", defaultEnd: "23:00", color: "bg-chart-2" },
+    NOCTURNO: { label: "Nocturno", defaultStart: "23:00", defaultEnd: "07:00", color: "bg-chart-6" },
+    MIXTO: { label: "Mixto", defaultStart: "10:00", defaultEnd: "18:00", color: "bg-chart-3" },
 }
 
 const WEEK_DAYS = [

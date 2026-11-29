@@ -48,8 +48,8 @@ export default function LaborApprovalsPage() {
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
           <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-full bg-red-100 flex items-center justify-center">
-              <Clock className="h-5 w-5 text-red-600" />
+            <div className="h-10 w-10 rounded-full bg-destructive/10 flex items-center justify-center">
+              <Clock className="h-5 w-5 text-destructive" />
             </div>
             <div>
               <p className="font-medium">Overtime</p>
@@ -59,8 +59,8 @@ export default function LaborApprovalsPage() {
             </div>
           </div>
           <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center">
-              <Clock className="h-5 w-5 text-blue-600" />
+            <div className="h-10 w-10 rounded-full bg-info/10 flex items-center justify-center">
+              <Clock className="h-5 w-5 text-info" />
             </div>
             <div>
               <p className="font-medium">Cambio de Turno</p>
@@ -70,8 +70,8 @@ export default function LaborApprovalsPage() {
             </div>
           </div>
           <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-full bg-green-100 flex items-center justify-center">
-              <CheckCircle className="h-5 w-5 text-green-600" />
+            <div className="h-10 w-10 rounded-full bg-success/10 flex items-center justify-center">
+              <CheckCircle className="h-5 w-5 text-success-text" />
             </div>
             <div>
               <p className="font-medium">Permisos</p>
@@ -81,8 +81,8 @@ export default function LaborApprovalsPage() {
             </div>
           </div>
           <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-full bg-purple-100 flex items-center justify-center">
-              <Clock className="h-5 w-5 text-purple-600" />
+            <div className="h-10 w-10 rounded-full bg-chart-6/10 flex items-center justify-center">
+              <Clock className="h-5 w-5 text-chart-6" />
             </div>
             <div>
               <p className="font-medium">Intercambios</p>
@@ -92,8 +92,8 @@ export default function LaborApprovalsPage() {
             </div>
           </div>
           <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-full bg-orange-100 flex items-center justify-center">
-              <AlertTriangle className="h-5 w-5 text-orange-600" />
+            <div className="h-10 w-10 rounded-full bg-warning/10 flex items-center justify-center">
+              <AlertTriangle className="h-5 w-5 text-warning-text" />
             </div>
             <div>
               <p className="font-medium">Salida Temprana</p>

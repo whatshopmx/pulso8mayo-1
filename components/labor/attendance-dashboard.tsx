@@ -38,7 +38,7 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useBranch } from "@/lib/branch-context"
 import { Input } from "@/components/ui/input"
 import { AttendanceReport } from "./attendance-report"
 import { AttendanceRecord } from "@/app/api/reports/attendance/route"
@@ -109,6 +109,15 @@ const CHART_PALETTE = [
     "var(--chart-6)",
 ]
 
+/** Presets quincenales del mercado mexicano. */
+const DATE_PRESETS: Array<{ key: MexicanDatePreset; label: string }> = [
+    { key: "hoy", label: "Hoy" },
+    { key: "esta-quincena", label: "Esta Quincena" },
+    { key: "quincena-anterior", label: "Quincena Anterior" },
+    { key: "este-mes", label: "Mes" },
+    { key: "personalizado", label: "Personalizado" },
+]
+
 // La lógica de fechas vive en `lib/labor/quincena-presets.ts`; aquí sólo se usa.
 // Se reexporta para no romper los importadores que la buscan en el componente.
 export { getMexicanPresetDates, type MexicanDatePreset } from "@/lib/labor/quincena-presets"
@@ -122,27 +131,17 @@ export function AttendanceDashboard({ initialData }: AttendanceDashboardProps) {
     const [datePreset, setDatePreset] = React.useState<MexicanDatePreset>("esta-quincena")
     const [customStartDate, setCustomStartDate] = React.useState("")
     const [customEndDate, setCustomEndDate] = React.useState("")
-    const [selectedBranch, setSelectedBranch] = React.useState<string>("all")
+    // El alcance de sucursal vive en el BranchScopeControl del encabezado (AD-1).
+    // Un `<Select>` local era una segunda verdad: elegías una sucursal aquí y
+    // los KPIs de `/dashboard/labor` seguían mostrando otra.
+    const { selectedBranchId } = useBranch()
     const [searchTerm, setSearchTerm] = React.useState("")
-    const [branches, setBranches] = React.useState<Array<{ id: string; name: string }>>([])
     const [loading, setLoading] = React.useState(false)
 
     // Cálculo del rango activo
     const activeRange = React.useMemo(() => {
         return getMexicanPresetDates(datePreset, customStartDate, customEndDate)
     }, [datePreset, customStartDate, customEndDate])
-
-    const fetchBranches = React.useCallback(async () => {
-        try {
-            const res = await fetch("/api/branches")
-            if (res.ok) {
-                const data = await res.json()
-                setBranches(data.data || data.branches || data || [])
-            }
-        } catch (err) {
-            console.error("Error fetching branches:", err)
-        }
-    }, [])
 
     const fetchAttendance = React.useCallback(async () => {
         try {
@@ -151,8 +150,8 @@ export function AttendanceDashboard({ initialData }: AttendanceDashboardProps) {
                 startDate: activeRange.startDate,
                 endDate: activeRange.endDate
             })
-            if (selectedBranch !== "all") {
-                params.set("branchId", selectedBranch)
+            if (selectedBranchId) {
+                params.set("branchId", selectedBranchId)
             }
 
             const res = await fetch(`/api/reports/attendance?${params.toString()}`)
@@ -166,11 +165,7 @@ export function AttendanceDashboard({ initialData }: AttendanceDashboardProps) {
         } finally {
             setLoading(false)
         }
-    }, [activeRange.startDate, activeRange.endDate, selectedBranch])
-
-    React.useEffect(() => {
-        fetchBranches()
-    }, [fetchBranches])
+    }, [activeRange.startDate, activeRange.endDate, selectedBranchId])
 
     React.useEffect(() => {
         fetchAttendance()
@@ -360,81 +355,31 @@ export function AttendanceDashboard({ initialData }: AttendanceDashboardProps) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    {/* Selector de Sucursal */}
-                    <div className="w-40 sm:w-48">
-                        <Select value={selectedBranch} onValueChange={setSelectedBranch}>
-                            <SelectTrigger className="h-8 text-xs bg-background">
-                                <Building2 className="h-3.5 w-3.5 mr-1.5 text-muted-foreground" />
-                                <SelectValue placeholder="Todas las sucursales" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">Todas las sucursales</SelectItem>
-                                {branches.map(b => (
-                                    <SelectItem key={b.id} value={b.id}>
-                                        {b.name}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-
-                    {/* Presets Quincenales Mexicanos */}
-                    <div className="flex items-center rounded-md border border-border bg-muted/30 p-0.5">
-                        <button
-                            type="button"
-                            onClick={() => setDatePreset("hoy")}
-                            className={`h-7 px-2.5 text-xs font-medium rounded transition-colors ${
-                                datePreset === "hoy"
-                                    ? "bg-background text-foreground shadow-none font-semibold"
-                                    : "text-muted-foreground hover:text-foreground"
-                            }`}
-                        >
-                            Hoy
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setDatePreset("esta-quincena")}
-                            className={`h-7 px-2.5 text-xs font-medium rounded transition-colors ${
-                                datePreset === "esta-quincena"
-                                    ? "bg-background text-foreground shadow-none font-semibold"
-                                    : "text-muted-foreground hover:text-foreground"
-                            }`}
-                        >
-                            Esta Quincena
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setDatePreset("quincena-anterior")}
-                            className={`h-7 px-2.5 text-xs font-medium rounded transition-colors ${
-                                datePreset === "quincena-anterior"
-                                    ? "bg-background text-foreground shadow-none font-semibold"
-                                    : "text-muted-foreground hover:text-foreground"
-                            }`}
-                        >
-                            Quincena Anterior
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setDatePreset("este-mes")}
-                            className={`h-7 px-2.5 text-xs font-medium rounded transition-colors ${
-                                datePreset === "este-mes"
-                                    ? "bg-background text-foreground shadow-none font-semibold"
-                                    : "text-muted-foreground hover:text-foreground"
-                            }`}
-                        >
-                            Mes
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setDatePreset("personalizado")}
-                            className={`h-7 px-2 text-xs font-medium rounded transition-colors ${
-                                datePreset === "personalizado"
-                                    ? "bg-background text-foreground shadow-none font-semibold"
-                                    : "text-muted-foreground hover:text-foreground"
-                            }`}
-                        >
-                            Personalizado
-                        </button>
+                    {/* Presets Quincenales Mexicanos. El alcance de sucursal vive
+                        en el encabezado (BranchScopeControl). */}
+                    <div
+                        className="flex flex-wrap items-center rounded-md border border-border bg-muted/30 p-0.5"
+                        role="group"
+                        aria-label="Rango de fechas"
+                    >
+                        {DATE_PRESETS.map((preset) => {
+                            const activo = datePreset === preset.key
+                            return (
+                                <button
+                                    key={preset.key}
+                                    type="button"
+                                    onClick={() => setDatePreset(preset.key)}
+                                    aria-pressed={activo}
+                                    className={`h-9 pointer-coarse:h-11 px-2.5 text-xs font-medium rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                                        activo
+                                            ? "bg-background text-foreground font-semibold"
+                                            : "text-muted-foreground hover:text-foreground"
+                                    }`}
+                                >
+                                    {preset.label}
+                                </button>
+                            )
+                        })}
                     </div>
 
                     {/* Selector de Rango Personalizado */}
@@ -442,16 +387,18 @@ export function AttendanceDashboard({ initialData }: AttendanceDashboardProps) {
                         <div className="flex items-center gap-1.5 animate-in fade-in duration-200">
                             <Input
                                 type="date"
+                                aria-label="Fecha inicial"
                                 value={customStartDate}
                                 onChange={(e) => setCustomStartDate(e.target.value)}
-                                className="h-8 w-32 text-xs bg-background"
+                                className="h-9 pointer-coarse:h-11 w-32 text-xs bg-background"
                             />
                             <span className="text-xs text-muted-foreground">a</span>
                             <Input
                                 type="date"
+                                aria-label="Fecha final"
                                 value={customEndDate}
                                 onChange={(e) => setCustomEndDate(e.target.value)}
-                                className="h-8 w-32 text-xs bg-background"
+                                className="h-9 pointer-coarse:h-11 w-32 text-xs bg-background"
                             />
                         </div>
                     )}
@@ -498,7 +445,7 @@ export function AttendanceDashboard({ initialData }: AttendanceDashboardProps) {
                     <CardHeader className="p-3.5 pb-1">
                         <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex items-center justify-between">
                             Cobertura de Turnos
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                            <CheckCircle2 className="h-3.5 w-3.5 text-success-text" />
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="p-3.5 pt-0">
@@ -554,7 +501,7 @@ export function AttendanceDashboard({ initialData }: AttendanceDashboardProps) {
                             lftOvertimeAnalysis.hasViolations
                                 ? "text-destructive font-black"
                                 : lftOvertimeAnalysis.totalExtraMinutes > 0
-                                ? "text-amber-600 dark:text-amber-400"
+                                ? "text-warning-text"
                                 : "text-foreground"
                         }`}>
                             {loading ? "..." : totalRecords === 0 ? "0h" : formatMinutes(lftOvertimeAnalysis.totalExtraMinutes)}
@@ -862,8 +809,8 @@ export function AttendanceDashboard({ initialData }: AttendanceDashboardProps) {
                                         </p>
                                     </div>
                                 ) : !employeeSummary.some(e => (e.overtimeHours || 0) > 0) ? (
-                                    <div className="h-[250px] w-full flex flex-col items-center justify-center text-muted-foreground gap-2 p-6 border border-dashed border-emerald-500/20 rounded-lg bg-emerald-500/5 text-center">
-                                        <CheckCircle2 className="h-8 w-8 text-emerald-600 dark:text-emerald-400" />
+                                    <div className="h-[250px] w-full flex flex-col items-center justify-center text-muted-foreground gap-2 p-6 border border-dashed border-success/25 rounded-lg bg-success/10 text-center">
+                                        <CheckCircle2 className="h-8 w-8 text-success-text" />
                                         <p className="text-xs font-semibold text-foreground">100% Cumplimiento LFT - Sin Tiempo Extra</p>
                                         <p className="text-xs text-muted-foreground max-w-sm">
                                             Los {employeeSummary.length} colaboradores activos operaron dentro de sus jornadas ordinarias sin acumular horas extras en este período.

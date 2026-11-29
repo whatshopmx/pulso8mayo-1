@@ -291,7 +291,7 @@ export function HolidayCalendar({ initialYear }: HolidayCalendarProps) {
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+                                                className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
                                                 onClick={() => handleOpenDialog(dayHolidays[0])}
                                             >
                                                 <Plus className="h-3 w-3" />
@@ -303,7 +303,7 @@ export function HolidayCalendar({ initialYear }: HolidayCalendarProps) {
                                         {dayHolidays.map(holiday => (
                                             <div
                                                 key={holiday.id}
-                                                className="text-xs p-1.5 rounded bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400 cursor-pointer hover:bg-red-200 dark:hover:bg-red-900/50 transition-colors"
+                                                className="text-xs p-1.5 rounded bg-destructive/10 text-destructive cursor-pointer hover:bg-destructive/10 transition-colors"
                                                 onClick={() => handleOpenDialog(holiday)}
                                             >
                                                 <div className="font-medium truncate">{holiday.name}</div>
@@ -363,8 +363,8 @@ export function HolidayCalendar({ initialYear }: HolidayCalendarProps) {
                                             className="flex items-center justify-between p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors"
                                         >
                                             <div className="flex items-center gap-3">
-                                                <div className="h-10 w-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
-                                                    <Flag className="h-5 w-5 text-red-600 dark:text-red-400" />
+                                                <div className="h-10 w-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                                                    <Flag className="h-5 w-5 text-destructive" />
                                                 </div>
                                                 <div>
                                                     <div className="flex items-center gap-2">

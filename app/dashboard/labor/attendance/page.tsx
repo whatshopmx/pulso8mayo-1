@@ -38,12 +38,12 @@ function AbsenceFocusBanner() {
                     <Button
                         variant="secondary"
                         size="sm"
-                        className="h-7 text-xs font-medium"
+                        className="h-9 text-xs font-medium"
                         onClick={handleScrollToRow}
                     >
                         Ver turno en tabla
                     </Button>
-                    <Button variant="outline" size="sm" className="h-7 text-xs" asChild>
+                    <Button variant="outline" size="sm" className="h-9 text-xs" asChild>
                         <Link href={`/dashboard/labor/attendance`}>
                             Limpiar enfoque
                         </Link>

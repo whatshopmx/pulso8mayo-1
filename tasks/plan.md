@@ -1,227 +1,492 @@
-# Implementation Plan: Cierre del circuito bancario — destino de depósitos, matching de entradas y plataformas
+# Implementation Plan: Cierre de Brechas RBAC, Alcance por Sucursal y Vistas por Rol
 
-**Fuente (spec):** `plans/2026-cierre-circuito-bancario.md`
-**Estado del círculo:** el lado pagador (cuentas 0107 + matching de salidas 0108) ya vive
-en producción; este plan cierra el lado receptor: a dónde aterrizan los depósitos,
-el matching de las **entradas** del estado de cuenta, y las plataformas
-(Rappi/Uber Eats/DiDi/DoorDash) como adquirentes de primera clase.
+**Fecha:** 2026-11-27
+**Fuente:** Auditoría en vivo de los 5 roles del seed (`SUPER_ADMIN`, `ADMIN`, `GERENTE`, `SUPERVISOR`, `EMPLEADO`) en `https://pulso-horeca.netlify.app` + contraste con código fuente (`lib/permissions.ts`, `lib/rbac/*`, `proxy.ts`, `app/dashboard/**`, `app/api/**`).
+**Continuidad:** Complementa y actualiza el trabajo base ya completado de `RP-01`/`RP-02` (`lib/permissions.ts`, `lib/rbac/resource-scope.ts`, `lib/rbac/abac.ts`, `lib/branch-scope.ts`) documentado en `tasks/plan-vistas-roles-permisos.md`.
 
 ## Overview
 
-Cuatro fases que convierten el catálogo plano de cuentas en un catálogo con
-**propósito** (dispersión / recepción / mixto), estampan el **destino** de cada
-depósito de pasarela, dan a los movimientos **positivos** del estado de cuenta el
-mismo protocolo de matching que ya tienen los negativos, y dejan importar
-**payouts de plataformas** con su comisión segregada y cruce contra el banco.
-Fase D (saldo por cuenta por ancla propia) queda bloqueada como follow-up de diseño.
+Cerrar las brechas de autorización, fugas de datos entre roles/sucursales e inconsistencias de interfaz detectadas en los 5 roles del seed (`SUPER_ADMIN`, `ADMIN`, `GERENTE`, `SUPERVISOR` y `EMPLEADO`), preservando compatibilidad con `OWNER` y `READONLY`. Cada tarea se entrega como una rebanada vertical pequeña (1–5 archivos) con pruebas unitarias o de contrato que validan tanto el acceso positivo como el negativo antes de tocar la siguiente fase.
 
 ## Architecture Decisions
 
-- **Montos en centavos enteros, siempre firmados** (entrada = positivo, salida = negativo). Idéntico a 0107/0108.
-- **La sugerencia nunca es confirmación** — regla 4 de `bank-statement-service.ts`; el matching de entradas hereda el mismo protocolo atómico (bloqueo optimista + re-check en la misma transacción, 409 en carrera).
-- **Últimos 4 dígitos o nada** — ninguna respuesta HTTP transporta número de cuenta completo; join a `company_bank_accounts` sólo expone `accountLastFour`.
-- **Multi-tenant estricto** — toda query por `companyId`; la validación de FK al catálogo lleva `companyId` en el mismo `WHERE` (criterio de `createPaymentRun`).
-- **Migraciones sin DROP, `pnpm db:generate`** — nunca `db:push` directo. `ALTER TYPE ... ADD VALUE` fuera de bloque transaccional con otros DDL (limitación de Postgres), un `ADD VALUE` por statement.
-- **`matched_gateway_transaction_id` sin FK** — referencia lógica, mismo criterio que el ya existente `matched_payment_run_item_id` (cruza tipos de match distintos).
-- **Default ≠ jaula** — los preselection por propósito (`DISPERSION`/`RECEPCION`) siempre overridables a mano; catálogo sin clasificar no preselecciona nada.
-- **1↔1 honesto en fase B** — el depósito bancario que agrupa varios lotes queda `UNMATCHED` con nota; la extensión 1↔N es follow-up, no se inventa aquí.
-
-## Task List
-
-### Phase 1: Foundation — propósito de cuenta y destino del depósito (Fase A)
-
-- [ ] **Task 1 (M).** Propósito de cuenta. Migración `0110_account_purpose.sql`:
-      pgEnum `account_purpose` (`'DISPERSION' | 'RECEPCION' | 'MIXTO'`) +
-      `ALTER TABLE company_bank_accounts ADD COLUMN purpose ... NOT NULL DEFAULT 'MIXTO'`
-      (backfill implícito: cuentas viejas = `MIXTO`, no pierden capacidad).
-      Helpers en `company-bank-account-service.ts`:
-      `getDefaultDisbursementAccount(companyId)` (primera activa `DISPERSION`, sino `MIXTO`) y
-      `getDefaultDepositAccount(companyId)` (primera activa `RECEPCION`, sino `MIXTO`); ambos
-      devuelven `null` con catálogo vacío. Alta/edición con select de propósito + badge en
-      listing. Preselección en `create-payment-run-modal.tsx` (dispersión) y en el upload de
-      pasarela (recepción), ambos overridables.
-
-      **Files:** `lib/db/schema.ts` (+`finance.ts`), `lib/services/company-bank-account-service.ts`,
-      `app/dashboard/finance/settings/bank-accounts/page.tsx`,
-      `components/finance/create-payment-run-modal.tsx`.
-
-- [ ] **Task 2 (S).** Migración `0111_gateway_destination.sql`:
-      `ALTER TABLE gateway_transactions ADD COLUMN destination_bank_account_id uuid REFERENCES
-      company_bank_accounts(id)` (nullable; `null` = "aún no conciliado", NO "sin cuenta") +
-      índice `gateway_transactions_destination_idx (company_id, destination_bank_account_id)`.
-      Sin backfill. Export de columna en `lib/db/schema/finance.ts` types.
-      → *Verify: `pnpm db:generate` sin DROP; `tsc --noEmit` limpio.*
-
-- [ ] **Task 3 (M).** Captura del destino en importación. `GatewayReportService.importReport`
-      acepta `destinationBankAccountId?: string`, valida (existe, `active`, misma empresa con la
-      query de `createPaymentRun`) y lo estampa en cada fila. `POST /api/finance/reconciliation/upload`
-      lo recibe del form (`branchId` + `acquirer` + `destinationBankAccountId`),
-      **preseleccionando `getDefaultDepositAccount(companyId)`** y recordando en localStorage
-      por sucursal+adquirente como memoria secundaria del override.
-      → *Verify: import válido estampa cuenta; cuenta de baja/otra empresa → 400; re-import idempotente (no re-estampa).*
-
-      **Files:** `lib/services/gateway-report-service.ts`,
-      `app/api/finance/reconciliation/upload/route.ts`,
-      `app/dashboard/finance/terminals/page.tsx` (form).
-
-- [ ] **Task 4 (M).** Asignación retroactiva y visualización.
-      `PATCH /api/finance/reconciliation/transactions/[id]` (body: `destinationBankAccountId`,
-      valida catálogo activo) para filas importadas, con selección múltiple en UI.
-      `GET` listado/summary devuelven `destinationAccountLastFour` SOLO (jamás el número).
-      `app/dashboard/finance/terminals` muestra cuenta destino por fila, badge "Sin destino"
-      en `null` y filtro "sin conciliar".
-      → *Verify: badge desaparece al asignar; respuesta jamás trae `accountNumber`/`accountNumberEncrypted` (test).*
-
-      **Files:** `app/api/finance/reconciliation/transactions/[id]/route.ts` (nuevo),
-      `app/api/finance/reconciliation/transactions/route.ts`,
-      `lib/services/gateway-report-service.ts`, `app/dashboard/finance/terminals/page.tsx`.
-
-### Checkpoint: Foundation (Fase A)
-- [ ] `pnpm db:generate` produce 0110/0111 sin DROP; migración aplicada
-- [ ] `tsc --noEmit` y `pnpm run lint` limpios
-- [ ] Flujo manual: alta de cuenta con propósito → corrida preselecciona dispersión →
-      upload de pasarela preselecciona recepción → asignación retroactiva → badge "Sin destino" desaparece
-- [ ] Test de no-fuga: ninguna respuesta con número completo de cuenta
-
-### Phase 2: Core — matching de entradas (Fase B)
-
-- [ ] **Task 5 (S).** Migración `0112_bank_deposit_match.sql`:
-      `ALTER TABLE bank_transactions ADD COLUMN matched_gateway_transaction_id uuid` **sin FK**
-      (mismo criterio que `matched_payment_run_item_id`) + índice parcial
-      `where(matched_gateway_transaction_id is not null)`. Sólo movimientos positivos.
-      → *Verify: migración sin DROP; `tsc` limpio.*
-
-- [ ] **Task 6 (M).** `suggestDepositMatches` en `bank-statement-service.ts`, espejo de
-      `suggestMatches`: movimentos positivos `UNMATCHED` contra `gateway_transactions` de la
-      misma empresa con `destinationBankAccountId` = cuenta del movimiento,
-      `netAmountCents == tx.amountCents` (exacto, misma política), ventana de días
-      `settlementDate` ↔ `valueDate` (reusar `MATCH_DATE_WINDOW_DAYS`; `scoreDepositCandidate`
-      como espejo de `scoreCandidate`). Fila gateway ya cruzada se excluye. Respuesta incluye
-      acquirer + sucursal + last-4 destino ("Depositó Clip (Suc. Centro) a BBVA ····1234").
-      Alcance honesto: **1↔1**; el depósito que agrupa varios lotes queda `UNMATCHED` con nota;
-      1↔N va a follow-up.
-      → *Verify: tests en `lib/services/__tests__/bank-statement-service.test.ts` —
-      monto exacto en ventana sugiere; monto distinto no; settlementDate fuera de ventana no;
-      fila ya cruzada no reaparece; movimiento negativo jamás produce candidatos de entrada.*
-
-      **Files:** `lib/services/bank-statement-service.ts`,
-      `lib/services/__tests__/bank-statement-service.test.ts`.
-
-- [ ] **Task 7 (M).** `confirmDepositMatch` / `ignoreDepositMatch` con el tratamiento atómico
-      del match de salidas: transacción con bloqueo optimista
-      (`UPDATE ... WHERE match_status='UNMATCHED' AND matched_... IS NULL` + re-check de la fila
-      gateway en la misma tx; 0 filas = 409). Des-cruzar sólo con `matchStatus` devolviendo a
-      `UNMATCHED`; historial del lado bank.
-      → *Verify: doble confirmación simulada = 1 cruzado + 409 en el segundo; ignore reversible, confirm no.*
-
-      **Files:** `lib/services/bank-statement-service.ts` (+tests),
-      `app/api/finance/bank-reconciliation` routes.
-
-- [ ] **Task 8 (M).** UI "Entradas" en `app/dashboard/finance/bank-reconciliation`: tabla de
-      movimientos positivos con badge de candidato (acquirer + last-4 + sucursal), botones
-      Confirmar/Ignorar idénticos a salidas, stats "depósitos sin cruzar" y
-      "monto cruzado vs gateway". La sugerencia NO se confirma sola nunca.
-      → *Verify: flujo manual en dev — CSV con depósito → confirmar → fila gateway cruzada + movimiento MATCHED.*
-
-      **Files:** `app/dashboard/finance/bank-reconciliation/page.tsx` (+components).
-
-### Checkpoint: Core (Fase B)
-- [ ] Tests verdes de suite `bank-statement-service` (entradas + salidas)
-- [ ] Flujo end-to-end manual: CSV → sugerencia → confirmación atómica → cruce visible en ambos lados
-- [ ] `pnpm run build` verde
-
-### Phase 3: Platforms (Fase C)
-
-- [ ] **Task 9 (M).** Adquirentes de plataforma: migración `0113_aggregator_acquirers.sql` con
-      `ALTER TYPE terminal_acquirer_enum ADD VALUE 'RAPPI';` / `'UBER_EATS';` / `'DIDI';` /
-      `'DOORDASH';` — **un ADD VALUE por statement, NUNCA dentro de un bloque transaccional con
-      otros DDL** (limitación de Postgres). El payout semanal/quincenal se importa con el MISMO
-      pipeline de `gateway_transactions` (gross = cobro al cliente, fee = comisión de
-      plataforma, net = abono real). `gateway-report-parser.ts` gana mapeo configurado para
-      CSVs de agregadores (columnas: fecha, orden/folio, bruto, comisión, neto) reusando la
-      dedupe `(companyId, acquirer, externalId)`. Upload UI expone nuevos adquirentes.
-      → *Verify: payout Rappi sintético → filas con fee>0 y externalId folio; re-import no duplica;
-      el corte `aggregatorSales` (JSONB del negocio) NO se toca.*
-
-      **Files:** `lib/db/schema/finance.ts`, `lib/services/gateway-report-parser.ts`,
-      `lib/services/gateway-report-service.ts`, upload route + terminals UI.
-
-- [ ] **Task 10 (M).** Reporte de cruce de plataforma (reusa UI de Task 8 + filtro acquirer):
-      "venta cobrada por la plataforma vs neto aterrizado" — SUM(gross), SUM(fee), SUM(net) de
-      `gateway_transactions` por acquirer/período, contra movimientos MATCHED de fase B;
-      % comisión efectiva por plataforma.
-      → *Verify: dev con 2 payouts de la misma plataforma → el cruce cuadra en centavos contra el estado de cuenta.*
-
-      **Files:** `lib/services/gateway-report-service.ts`,
-      `app/dashboard/finance/terminals/page.tsx` (o componente de reporte).
-
-### Checkpoint: Platforms (Fase C)
-- [ ] Import de payouts con dedupe verificado
-- [ ] Cruce neto↔banco cuadra en centavos con fase B activa
-- [ ] `aggregatorSales` sin cambios; build + tests verdes
-
-### Phase 4: Deferred — saldo por cuenta (Fase D, bloqueada)
-
-- [ ] **Task 11 — NO estimar aún.** Saldo computado por cuenta
-      (`openingBalanceCents + asOfDate` en `company_bank_accounts` capturada a mano; saldos
-      derivados = apertura + SUM desde `asOfDate`). Bloqueante real:
-      `cash_flow_assumptions.openingBalanceCents` es por sucursal y la ancla por cuenta es
-      propia. **Pregunta de producto abierta:** ¿qué cuenta alimenta el cash-flow?
-      → *Verify: propuesta escrita antes de estimar; sin migración.*
-
-### Checkpoint: Complete
-- [ ] Done When (del spec):
-  - [ ] Propósito declarado por cuenta y preselección por propósito con override a mano
-  - [ ] El reporte de pasarela declara el destino por fila (o "sin destino" visible, no oculto)
-  - [ ] Entradas del estado de cuenta con sugerencia, confirmación atómica y reversión — mismo protocolo que salidas
-  - [ ] Rappi/Uber Eats/DiDi/DoorDash de primera clase: import con comisión y dedupe, cruce por plataforma
-  - [ ] Cero números de cuenta completos en HTTP; sólo last-4
-  - [ ] Suite `bank-statement-service` cubre entradas; `pnpm run build` y tests verdes
+1. **Una sola fuente de verdad (`lib/permissions.ts` + `lib/rbac/resource-scope.ts`):** Reutilizar la matriz `PERMISSIONS` (`executive`, `payroll`, `billing`, `financial-summary`, `users`, `settings`, `reports`) y `resolveBranchScope` / `resolveResourceScope` / `requirePermissionApi` ya existentes; no introducir una nueva tabla de permisos paralela.
+2. **Fail-closed en rutas (`ROUTE_PERMISSIONS`):** Toda ruta sensible bajo `/dashboard/*` debe tener entrada explícita en `lib/rbac/permissions.ts` antes de evaluar `/dashboard`, y `OWNER` debe incluirse explícitamente en todas las rutas administrativas/operativas equivalentes a `SUPER_ADMIN`/`ADMIN`.
+3. **Defensa en profundidad (Proxy + Server Component + API):** Ocultar enlaces en el sidebar nunca sustituye autorización en servidor. Toda página de servidor sensible autoriza *antes* de consultar la BD, y toda API aplica rol + alcance (`COMPANY` / `BRANCH` / `OWN` / `NONE`).
+4. **Cero fuga de credenciales o PII en listados:** `/api/users` nunca devuelve `pinCode`; `/api/branches` omite `inviteToken` y `managerInviteToken` a roles sin permiso de invitación; `/api/employees` aplica rol, sucursal y enmascaramiento de campos salariales/fiscales.
+5. **Preservación del árbol de trabajo:** Existen cambios en progreso ajenos en `components/labor/`, `app/dashboard/labor/` y servicios de excepciones; no sobrescribirlos ni usar `git add -A`.
 
 ## Dependency Graph
 
+```text
+Phase 1 — Foundation: Rutas explícitas y contención de Ejecutivo / Nómina
+  Task 1 (M): Catálogo explícito ROUTE_PERMISSIONS + OWNER + limpieza /billing
+    ├── Task 2 (S): Contención de página /dashboard/executive y ExecutiveDecisionDeck
+    ├── Task 3 (M): Migrar APIs /api/executive/* (lecturas) a permiso `executive`
+    └── Task 4 (S): Migrar APIs /api/executive/* (escrituras/brief/refresh) a `executive`
+  [Checkpoint 1: Rutas críticas, Ejecutivo y Nómina cerrados]
+
+Phase 2 — Cierre de fugas en APIs (paralelizable tras Task 1)
+  Task 5 (M): Corregir doble bug en /api/budgets (ADMIN+ ven 3 sucursales; EMPLEADO 403)
+  Task 6 (M): Proteger /api/employees y /api/employees/[id] (rol + sucursal/own + masking)
+  Task 7 (M): Proteger /api/users y /api/users/[id] (rol + sucursal + jerarquía + sin pinCode)
+  Task 8 (S): Limpiar tokens en /api/branches y acotar /api/workflows/today + POST /api/sales/cuts
+  Task 9 (M): Proteger /api/civil-protection/*, /api/group/branches-qsr y GET /api/company/operating-config
+  [Checkpoint 2: Cero fugas cross-rol / cross-sucursal en APIs]
+
+Phase 3 — Vistas de entrada, navegación y controles fieles al rol
+  Task 10 (M): Redirección post-login por rol y home seguro para EMPLEADO (/sign-in + /dashboard)
+  Task 11 (M): Acotar UI de /dashboard/team, UserEditSheet y actualizar RolePermissionMatrix
+  Task 12 (M): Alinear AppSidebar, CTAs de /dashboard/workflows y FinanceSubnav con ROUTE_PERMISSIONS
+  Task 13 (S): Alinear TierBanner (/company/subscription) y botón de saldo base en bank-accounts
+  [Checkpoint 3: UI, sidebar y CTAs coinciden 100% con permisos efectivos]
+
+Phase 4 — Pulido y verificación automatizada multi-rol
+  Task 14 (S): Correcciones UI menores (iniciales NavUser, nombres legibles en Profile, hydration #418)
+  Task 15 (M): Spec E2E Playwright multi-rol con contextos aislados para los 5 roles (+ READONLY)
+  [Checkpoint 4: Suite verde, build limpio y listo para preview/revisión]
 ```
-Task 1 (propósito, migración 0110)
-    ├─> Task 2 (col destino, 0111) ─> Task 3 (capture import) ─> Task 4 (retroactivo/UI)
-    │                                      │
-    │                                      └── (Fase B necesita destinationBankAccountId poblado)
-    └──────────────── Fase A: 1 → 2 → 3 → 4 secuencial; 2/3/4 paralelizables tras 1
 
-Task 5 (col match gateway, 0112) → Task 6 (suggest) → Task 7 (confirm/ignore) → Task 8 (UI)
+---
 
-Task 9 (ADenum parsers) → Task 10 (reporte cruce, reusa UI de 8)
+## Task List
 
-Task 11: bloqueado hasta A+B en producción
-```
+### Phase 1: Foundation — Rutas explícitas y contención de Ejecutivo / Nómina
+
+## Task 1: Cerrar comodín `/dashboard` en `ROUTE_PERMISSIONS` y alinear `OWNER`
+
+**Description:** Agregar entradas explícitas en `ROUTE_PERMISSIONS` para todas las rutas sensibles que hoy caen al comodín `/dashboard` (`/dashboard/executive`, `/dashboard/budgets`, `/dashboard/exceptions`, `/dashboard/civil-protection`, `/dashboard/labor/payroll`, `/dashboard/compliance/payroll`, `/dashboard/my-tasks`, `/dashboard/notifications`), eliminar la ruta muerta `/dashboard/billing` (o sustituirla por `/dashboard/company/subscription`), e incluir `OWNER` en todas las rutas de dirección/operación correspondientes.
+
+**Acceptance criteria:**
+- [ ] `hasAccess('EMPLEADO', path)` devuelve `false` para `/dashboard/executive`, `/dashboard/budgets`, `/dashboard/exceptions`, `/dashboard/civil-protection`, `/dashboard/labor/payroll` y `/dashboard/compliance/payroll`.
+- [ ] `hasAccess(role, '/dashboard/executive')`, `hasAccess(role, '/dashboard/labor/payroll')` y `hasAccess(role, '/dashboard/compliance/payroll')` devuelven `true` únicamente para `SUPER_ADMIN`, `OWNER` y `ADMIN`.
+- [ ] `OWNER` tiene acceso explícito consistente con `SUPER_ADMIN`/`ADMIN` en `ROUTE_PERMISSIONS` y `getDefaultDashboard('OWNER')` sigue retornando una ruta accesible.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit lib/rbac/__tests__/permissions.test.ts`
+- [ ] Typecheck passes: `pnpm exec tsc --noEmit`
+- [ ] Manual check: confirmar en `proxy.ts` que rutas denegadas devuelven HTTP 403 con enlace a `getDefaultDashboard(role)`.
+
+**Dependencies:** None
+
+**Files likely touched:**
+- `lib/rbac/permissions.ts`
+- `lib/rbac/__tests__/permissions.test.ts`
+- `proxy.ts` (solo si el tipo `UserRole` o manejo de `OWNER` requiere ajuste)
+
+**Estimated scope:** Medium (2–3 files)
+
+---
+
+## Task 2: Bloquear carga de datos en `/dashboard/executive` antes de consultar servicios
+
+**Description:** Añadir verificación explícita de permiso `executive:read` en el Server Component `app/dashboard/executive/page.tsx` *antes* de invocar `ExecutiveTwinEngine`, `CrossBranchService`, `MorningBriefService` y `ExecutiveDecisionService`, evitando fugas por SSR/RSC aunque se omita el proxy. Pasar `canResolve` a `ExecutiveDecisionDeck` para que los controles de firma respondan a capacidad real.
+
+**Acceptance criteria:**
+- [ ] Un actor sin `executive:read` (`GERENTE`, `SUPERVISOR`, `EMPLEADO`, `READONLY`) es rechazado/redirigido antes de ejecutar cualquier query de Twin, Morning Brief o Decisiones.
+- [ ] `SUPER_ADMIN`, `OWNER` y `ADMIN` conservan acceso completo a los 3 modos (`cockpit`, `economics`, `liquidity`).
+- [ ] Un test unitario con spies verifica cero llamadas a `ExecutiveTwinEngine.getLatest` / `MorningBriefService.getLatest` / `ExecutiveDecisionService.list` cuando el actor no tiene permiso.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit lib/rbac/__tests__/executive-page-guard.test.ts`
+- [ ] Typecheck passes: `pnpm exec tsc --noEmit`
+- [ ] Manual check: navegar a `/dashboard/executive` como `juan@pulso.mx`, `ana@pulso.mx` y `pedro@pulso.mx` devuelve 403; `carlos@pulso.mx` y `maria@pulso.mx` cargan normalmente.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/dashboard/executive/page.tsx`
+- `components/dashboard/executive/executive-decision-deck.tsx`
+- `lib/rbac/__tests__/executive-page-guard.test.ts` (nuevo)
+
+**Estimated scope:** Small (3 files)
+
+---
+
+## Task 3: Migrar endpoints de lectura/decisión `/api/executive/{twin,feed,reason,decisions}` al recurso `executive`
+
+**Description:** Reemplazar `requirePermissionApi("reports", "read" | "manage")` por `requirePermissionApi("executive", "read" | "reason" | "resolve")` en los 4 handlers principales de `app/api/executive/`, cerrando la fuga donde `GERENTE`, `SUPERVISOR` y `READONLY` podían leer el gemelo ejecutivo, feed, razonamiento y decisiones de la empresa directamente vía API.
+
+**Acceptance criteria:**
+- [ ] `GET /api/executive/twin`, `GET /api/executive/feed`, `GET/POST /api/executive/reason` y `GET/POST /api/executive/decisions` responden `403` para `GERENTE`, `SUPERVISOR`, `EMPLEADO` y `READONLY`.
+- [ ] `SUPER_ADMIN`, `OWNER` y `ADMIN` reciben `200` manteniendo intacto el contrato JSON `{ success, data }`.
+- [ ] Las denegaciones se registran sin ejecutar consultas de negocio ni llamadas a modelos de IA.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/executive/executive-api-auth.test.ts`
+- [ ] Typecheck passes: `pnpm exec tsc --noEmit`
+- [ ] Manual check: `GET /api/executive/twin` y `GET /api/executive/decisions` con cookies de `juan@pulso.mx` y `pedro@pulso.mx` devuelven `403`.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/api/executive/twin/route.ts`
+- `app/api/executive/feed/route.ts`
+- `app/api/executive/reason/route.ts`
+- `app/api/executive/decisions/route.ts`
+- `tests/unit/executive/executive-api-auth.test.ts` (nuevo)
+
+**Estimated scope:** Medium (5 files)
+
+---
+
+## Task 4: Proteger endpoints restantes de `/api/executive/{brief/latest,brief/history,twin/refresh}`
+
+**Description:** Asegurar que los 3 handlers restantes del módulo ejecutivo (`brief/latest`, `brief/history` y `twin/refresh`) exijan `requirePermissionApi("executive", "read" | "refresh")` antes de leer briefs o recalcular el gemelo ejecutivo.
+
+**Acceptance criteria:**
+- [ ] `GET /api/executive/brief/latest`, `GET /api/executive/brief/history` y `POST /api/executive/twin/refresh` responden `403` a `GERENTE`, `SUPERVISOR`, `EMPLEADO` y `READONLY`.
+- [ ] `POST /api/executive/twin/refresh` no dispara recálculos en segundo plano cuando el rol es denegado.
+- [ ] `SUPER_ADMIN`, `OWNER` y `ADMIN` mantienen funcionalidad completa.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/executive/executive-api-auth.test.ts`
+- [ ] Typecheck passes: `pnpm exec tsc --noEmit`
+
+**Dependencies:** Task 3
+
+**Files likely touched:**
+- `app/api/executive/brief/latest/route.ts`
+- `app/api/executive/brief/history/route.ts`
+- `app/api/executive/twin/refresh/route.ts`
+- `tests/unit/executive/executive-api-auth.test.ts`
+
+**Estimated scope:** Small (4 files)
+
+---
+
+### Checkpoint 1: After Tasks 1–4
+- [ ] `pnpm test:unit lib/rbac/__tests__/ tests/unit/executive/` en verde
+- [ ] `pnpm exec tsc --noEmit` sin errores
+- [ ] Ningún rol fuera de `SUPER_ADMIN`/`OWNER`/`ADMIN` puede abrir `/dashboard/executive`, `/dashboard/labor/payroll`, `/dashboard/compliance/payroll` ni sus APIs ejecutivas
+- [ ] Revisar avance con el usuario antes de pasar a Phase 2
+
+---
+
+### Phase 2: Cierre de Fugas de Datos en APIs (Paralelizable)
+
+## Task 5: Corregir doble bug de permisos y alcance en `/api/budgets`
+
+**Description:** Corregir dos defectos simultáneos en `app/api/budgets/route.ts`: (1) `GET` actualmente valida `hasPermission(role, "inventory", "read")`, permitiendo a `EMPLEADO` leer presupuestos — cambiar a permiso financiero/reportes que excluya a `EMPLEADO`; (2) `sessionBranchId ?? requestedBranch ?? null` encierra a `SUPER_ADMIN` y `ADMIN` en su sucursal del seed (Condesa) ocultándoles Polanco y Roma — reemplazar por `resolveBranchScope(user.role, sessionBranchId, requestedBranch)`.
+
+**Acceptance criteria:**
+- [ ] `GET /api/budgets` responde `403` para `EMPLEADO`.
+- [ ] `GET /api/budgets` para `SUPER_ADMIN` y `ADMIN` sin `branchId` devuelve filas de las **3 sucursales** (Condesa, Polanco, Roma), y con `?branchId=<id>` filtra correctamente a esa sucursal.
+- [ ] `GET /api/budgets` para `GERENTE`/`SUPERVISOR` ignora `?branchId=<otra>` y devuelve únicamente su sucursal asignada (o lista vacía si `scope.kind === "NONE"`).
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/budgets/budgets-auth.test.ts`
+- [ ] Typecheck passes: `pnpm exec tsc --noEmit`
+- [ ] Manual check: abrir `/dashboard/budgets` como `carlos@pulso.mx` y verificar que aparecen Condesa, Polanco y Roma; como `pedro@pulso.mx` recibe 403.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/api/budgets/route.ts`
+- `tests/unit/budgets/budgets-auth.test.ts` (nuevo)
+
+**Estimated scope:** Small (2 files)
+
+---
+
+## Task 6: Proteger `/api/employees` y `/api/employees/[id]` con rol, alcance y enmascaramiento
+
+**Description:** Cerrar las fugas críticas en `app/api/employees/route.ts` y `app/api/employees/[id]/route.ts`, que hoy solo llaman `requireTenant()`. Exigir rol gerencial para el listado y aplicar `resolveBranchScope` (impidiendo que `GERENTE`/`SUPERVISOR` vean otras sucursales); en `[id]`, permitir `GET` solo a gerencia dentro de su alcance o al propio empleado (`id === session.user.id`), exigir permiso de escritura en `PUT`/`DELETE` y enmascarar campos salariales/fiscales según `lib/rbac/employee-permissions.ts`.
+
+**Acceptance criteria:**
+- [ ] `GET /api/employees` devuelve `403` para `EMPLEADO`, y filtra estrictamente a la sucursal asignada para `GERENTE` y `SUPERVISOR` (ignorando `?branchId` de otra sucursal).
+- [ ] `GET /api/employees/[id]` con `includeSalary=true` o `includeDocuments=true` deniega (`403`) si un `EMPLEADO` pide otro `id`, o si un `GERENTE`/`SUPERVISOR` pide un empleado de otra sucursal.
+- [ ] `PUT /api/employees/[id]` y `DELETE /api/employees/[id]` devuelven `403` a `EMPLEADO`, `READONLY` y `SUPERVISOR` (y `GERENTE` no puede modificar usuarios de otra sucursal ni roles superiores).
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/employees/employees-auth.test.ts`
+- [ ] Typecheck passes: `pnpm exec tsc --noEmit`
+- [ ] Manual check: `GET /api/employees` como `pedro@pulso.mx` devuelve 403; como `ana@pulso.mx` devuelve solo empleados de Polanco.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/api/employees/route.ts`
+- `app/api/employees/[id]/route.ts`
+- `lib/services/employee-service.ts` (solo si requiere projection/branch filter adicional)
+- `tests/unit/employees/employees-auth.test.ts` (nuevo)
+
+**Estimated scope:** Medium (3–4 files)
+
+---
+
+## Task 7: Proteger `/api/users` y `/api/users/[id]` con rol, alcance, jerarquía y DTO seguro
+
+**Description:** Blindar `app/api/users/route.ts` y `app/api/users/[id]/route.ts`: eliminar `pinCode` de todas las respuestas, acotar `GET /api/users` por sucursal para `GERENTE`/`SUPERVISOR` y restringir el listado completo a `users:read` autorizado (sin exponer usuarios de otras sucursales a `EMPLEADO`). En `PATCH`/`DELETE /api/users/[id]`, verificar pertenencia al tenant del objetivo *antes* de escribir, exigir `users:update`/`users:delete`, validar jerarquía (`canManageRole`) y permitir cambio de rol solo si el actor domina tanto el rol actual como el nuevo rol.
+
+**Acceptance criteria:**
+- [ ] Ninguna respuesta de `GET /api/users` ni `GET /api/users/[id]` incluye `pinCode`.
+- [ ] `GET /api/users` para `GERENTE` (Condesa) devuelve únicamente usuarios de Condesa; `EMPLEADO` recibe `403` (o solo su propio registro si algún selector lo exige, nunca otros usuarios ni otras sucursales).
+- [ ] `PATCH /api/users/[id]` y `DELETE /api/users/[id]` validan `target.companyId === auth.tenantId`, `hasPermission`, sucursal y jerarquía: `EMPLEADO`/`SUPERVISOR` reciben `403`, `GERENTE` no puede editar/desactivar a `ADMIN`/`SUPER_ADMIN` ni a usuarios de Polanco/Roma, y `ADMIN` no puede editar/desactivar a `SUPER_ADMIN`/`OWNER`.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/users/users-auth.test.ts`
+- [ ] Typecheck passes: `pnpm exec tsc --noEmit`
+- [ ] Manual check: como `juan@pulso.mx` en `/dashboard/team`, solo aparecen usuarios de Condesa sin `pinCode` en payload de red.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/api/users/route.ts`
+- `app/api/users/[id]/route.ts`
+- `lib/services/user-service.ts` (proyección sin `pinCode` y filtro opcional de sucursal)
+- `tests/unit/users/users-auth.test.ts` (nuevo)
+
+**Estimated scope:** Medium (4 files)
+
+---
+
+## Task 8: Ocultar tokens de invitación en `/api/branches` y acotar `/api/workflows/today` + `POST /api/sales/cuts`
+
+**Description:** Cerrar tres fugas puntuales de sucursal y tokens: (1) en `GET /api/branches`, redactar `managerInviteToken` (solo `SUPER_ADMIN`/`OWNER`/`ADMIN`) y `inviteToken` (solo `SUPER_ADMIN`/`OWNER`/`ADMIN`, y `GERENTE` únicamente para su sucursal), y filtrar sucursales visibles cuando el rol es acotado; (2) aplicar `resolveBranchScope` en `GET /api/workflows/today`; (3) aplicar `enforceBranchScope` en `POST /api/sales/cuts` para impedir que un `GERENTE`/`SUPERVISOR` registre cortes en otra sucursal.
+
+**Acceptance criteria:**
+- [ ] `GET /api/branches` nunca entrega `managerInviteToken` ni `inviteToken` a `EMPLEADO`, `SUPERVISOR` o `READONLY`.
+- [ ] `GET /api/workflows/today` sin `?branchId=` devuelve solo la sucursal asignada para `GERENTE`, `SUPERVISOR` y `EMPLEADO`, y las 3 sucursales para `SUPER_ADMIN`/`OWNER`/`ADMIN`.
+- [ ] `POST /api/sales/cuts` rechaza o fuerza la sucursal asignada cuando un `GERENTE`/`SUPERVISOR` intenta enviar un `branchId` ajeno.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/rbac/branch-and-today-scope.test.ts`
+- [ ] Typecheck passes: `pnpm exec tsc --noEmit`
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/api/branches/route.ts`
+- `app/api/workflows/today/route.ts`
+- `app/api/sales/cuts/route.ts`
+- `tests/unit/rbac/branch-and-today-scope.test.ts` (nuevo)
+
+**Estimated scope:** Small (4 files)
+
+---
+
+## Task 9: Proteger APIs de Protección Civil, `branches-qsr`, `group/exceptions` y `operating-config`
+
+**Description:** Agregar validación de rol y alcance en endpoints que hoy permiten lecturas corporativas o financieras a `EMPLEADO`: (1) `app/api/civil-protection/{kpis,drills,extinguishers,exits}/route.ts` (bloquear `EMPLEADO`, exigir `resolveBranchScope` en lecturas y escritura gerencial en `POST`); (2) `GET /api/group/branches-qsr` y `GET /api/group/exceptions` (bloquear `EMPLEADO`); (3) `GET /api/company/operating-config` (exigir `settings:read` o roles administrativos/gerenciales que realmente lo necesiten, bloqueando `EMPLEADO`).
+
+**Acceptance criteria:**
+- [ ] `EMPLEADO` recibe `403` en `/api/civil-protection/*`, `/api/group/branches-qsr`, `/api/group/exceptions` y `/api/company/operating-config`.
+- [ ] `GERENTE` y `SUPERVISOR` quedan acotados a su sucursal en `/api/civil-protection/*` aunque pasen `?branchId=<otra>`.
+- [ ] `SUPER_ADMIN`, `OWNER` y `ADMIN` conservan acceso completo.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/rbac/misc-api-guards.test.ts`
+- [ ] Typecheck passes: `pnpm exec tsc --noEmit`
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/api/civil-protection/kpis/route.ts`
+- `app/api/civil-protection/drills/route.ts`
+- `app/api/civil-protection/extinguishers/route.ts`
+- `app/api/civil-protection/exits/route.ts`
+- `app/api/group/branches-qsr/route.ts` *(si supera 5 archivos, separar `group/exceptions` + `operating-config` en subtarea 9b)*
+
+**Estimated scope:** Medium (5 files + subtarea 9b de 3 files)
+
+---
+
+### Checkpoint 2: After Tasks 5–9
+- [ ] Todas las suites unitarias nuevas de Phase 2 y `lib/rbac/__tests__/` en verde
+- [ ] `pnpm exec tsc --noEmit` sin errores
+- [ ] `pnpm run build` compila limpio
+- [ ] Verificación negativa: `EMPLEADO` no obtiene datos de `/api/budgets`, `/api/employees`, `/api/users`, `/api/branches` (tokens), `/api/group/branches-qsr`, `/api/company/operating-config`, `/api/civil-protection/*`
+
+---
+
+### Phase 3: Vistas de Entrada, Navegación y Controles Fieles al Rol
+
+## Task 10: Redirección post-login por rol y destino seguro para `EMPLEADO`
+
+**Description:** Corregir el flujo de aterrizaje tras iniciar sesión para que respete `getDefaultDashboard(role)` (en lugar de enviar siempre a `/dashboard`), y proteger `app/dashboard/page.tsx` para que un `EMPLEADO` que entre directo a `/dashboard` sea redirigido a `/dashboard/workflows` (o vea únicamente su vista personal de tareas según decisión en Open Questions #2), eliminando la exposición del *Comando de Red en Vivo*, faltantes de caja, enlaces 403 y flujos asignados a otros compañeros.
+
+**Acceptance criteria:**
+- [ ] Iniciar sesión como `pedro@pulso.mx` (`EMPLEADO`) aterriza directamente en `/dashboard/workflows` (o vista personal acordada) sin pasar por *Comando de Red en Vivo*.
+- [ ] Abrir `https://.../dashboard` directo como `EMPLEADO` nunca renderiza ni serializa `LiveCommandSection`, `GroupAreaOverview` (tarjetas de Finanzas/Inventario/Personal) ni `RecentActivity` de otros usuarios.
+- [ ] Un parámetro `?callbackUrl=` solo se respeta si es ruta local y `hasAccess(role, callbackUrl)` es `true` (sin open redirect ni bucle 403).
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit lib/rbac/__tests__/post-login-routing.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: login con los 5 usuarios del seed y validar URL final y contenido de pantalla.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/sign-in/page.tsx`
+- `lib/ui/auth-feedback.ts`
+- `app/dashboard/page.tsx`
+- `lib/rbac/__tests__/post-login-routing.test.ts` (nuevo)
+
+**Estimated scope:** Medium (4 files)
+
+---
+
+## Task 11: Acotar UI de `/dashboard/team`, `UserEditSheet` y actualizar `RolePermissionMatrix`
+
+**Description:** Alinear la pantalla `/dashboard/team` con las reglas reales de Task 7: ocultar acciones de edición/desactivación sobre filas cuya jerarquía no domina el actor (p. ej. `GERENTE` no ve menú sobre `ADMIN`/`SUPER_ADMIN`; `ADMIN` no ve menú sobre `SUPER_ADMIN`/`OWNER`), incluir todos los roles reales (`SUPER_ADMIN`, `OWNER`, `ADMIN`, `GERENTE`, `SUPERVISOR`, `EMPLEADO`, `READONLY`) filtrados por los asignables en `UserEditSheet`, y actualizar `RolePermissionMatrix` en español con los permisos reales del sistema.
+
+**Acceptance criteria:**
+- [ ] En `/dashboard/team`, `GERENTE` solo ve usuarios de su sucursal, solo puede invitar a su sucursal, y no ve acciones habilitadas sobre roles iguales o superiores.
+- [ ] `UserEditSheet` conserva correctamente roles como `SUPERVISOR`, `READONLY`, `OWNER` y `SUPER_ADMIN` sin degradarlos ni ofrecer opciones que el actor no puede asignar.
+- [ ] `RolePermissionMatrix` muestra todos los roles del dominio en español y refleja con exactitud que `GERENTE` sí accede al Builder y que `EXECUTIVE`/`PAYROLL` son de `ADMIN+`.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit components/team/__tests__/team-permissions-ui.test.ts`
+- [ ] Typecheck passes: `pnpm exec tsc --noEmit`
+- [ ] Manual check: abrir `/dashboard/team` como `carlos@pulso.mx`, `maria@pulso.mx` y `juan@pulso.mx`.
+
+**Dependencies:** Task 7
+
+**Files likely touched:**
+- `app/dashboard/team/page.tsx`
+- `components/team/user-edit-sheet.tsx`
+- `components/team/role-permission-matrix.tsx`
+- `components/team/__tests__/team-permissions-ui.test.ts` (nuevo)
+
+**Estimated scope:** Medium (4 files)
+
+---
+
+## Task 12: Derivar visibilidad del Sidebar, CTAs de Workflows y `FinanceSubnav` desde `ROUTE_PERMISSIONS`
+
+**Description:** Eliminar todos los enlaces visibles en la navegación que hoy conducen a HTTP 403: filtrar cada enlace de `AppSidebar` con `hasAccess(userRole, item.url)` (ocultando automáticamente *Constructor* y *Plantillas* a `SUPERVISOR`, *Dirección & P&L* a `GERENTE`/`SUPERVISOR`, *Nómina* a `GERENTE`/`SUPERVISOR`, y exponiendo *Equipo* `/dashboard/team` a `GERENTE` dentro de *Personal* o un grupo accesible); ocultar los botones **«+ Nuevo flujo»** e **«Historial»** en `/dashboard/workflows` cuando el rol no tiene acceso; ocultar **«Objetivos y semáforos de costo»** (y rutas no autorizadas) en `FinanceSubnav`.
+
+**Acceptance criteria:**
+- [ ] Ningún enlace visible en `AppSidebar` ni en `FinanceSubnav` para cualquiera de los 5 roles (+ `READONLY`) apunta a una ruta con `hasAccess === false`.
+- [ ] `SUPERVISOR` deja de ver *Constructor*, *Plantillas* y **«+ Nuevo flujo»**; `GERENTE` tiene un enlace visible y funcional hacia `/dashboard/team` y deja de ver *Dirección & P&L* y *Nómina*.
+- [ ] `EMPLEADO` no ve **«+ Nuevo flujo»** en `/dashboard/workflows` y tiene acceso claro a *Mis Tareas* (`/dashboard/my-tasks`) y *Vacaciones* (`/dashboard/labor/vacations`).
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit lib/ui/__tests__/sidebar-visibility.test.ts` (invariante: todo `href` visible cumple `hasAccess(role, href) === true`)
+- [ ] Typecheck passes: `pnpm exec tsc --noEmit`
+- [ ] Manual check: inspeccionar sidebar expandido con los 5 roles.
+
+**Dependencies:** Task 1, Task 11
+
+**Files likely touched:**
+- `components/app-sidebar.tsx`
+- `lib/ui/sidebar-visibility.ts`
+- `app/dashboard/workflows/page.tsx`
+- `components/finance/finance-subnav.tsx`
+- `lib/ui/__tests__/sidebar-visibility.test.ts` (nuevo)
+
+**Estimated scope:** Medium (5 files)
+
+---
+
+## Task 13: Alinear controles de escritura en `TierBanner` y `bank-accounts` con permisos reales
+
+**Description:** Evitar promesas falsas en pantallas de solo lectura: (1) en `components/company/tier-banner.tsx`, consultar el rol de sesión y ocultar los botones **«Subir a Executive»** y **«Cambiar de plan»** cuando `!hasPermission(role, 'billing', 'manage')` (para que `ADMIN` vea el plan en solo lectura, coherente con el `403` de `POST /api/company/subscription`); (2) en `app/dashboard/finance/settings/bank-accounts/page.tsx`, envolver el botón de edición de saldo base (`setAnchorDialog`) con `canEdit` para que roles `< ADMIN` vean texto plano en lugar de un modal que falla al guardar.
+
+**Acceptance criteria:**
+- [ ] `ADMIN` (`maria@pulso.mx`) ve `/dashboard/company/subscription` con su plan actual y capacidades, pero sin botones activos de cambio de plan; `SUPER_ADMIN` y `OWNER` sí los ven.
+- [ ] En `/dashboard/finance/settings/bank-accounts`, el saldo base solo abre el diálogo de edición cuando `canEdit === true` (`ADMIN+`).
+- [ ] Si `SUPERVISOR` queda excluido de cuentas bancarias según Open Question #1, la ruta y la API también lo bloquean consistentemente.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit` (suites de permisos/UI)
+- [ ] Typecheck passes: `pnpm exec tsc --noEmit`
+- [ ] Manual check: abrir `/dashboard/company/subscription` como `maria@pulso.mx` vs `carlos@pulso.mx`.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `components/company/tier-banner.tsx`
+- `app/dashboard/finance/settings/bank-accounts/page.tsx`
+
+**Estimated scope:** Small (2 files)
+
+---
+
+### Checkpoint 3: After Tasks 10–13
+- [ ] `pnpm test:unit` y `pnpm run lint` limpios
+- [ ] `pnpm run build` compila limpio
+- [ ] Cero enlaces visibles que lleven a 403 en los 5 roles del seed
+- [ ] Revisar experiencia visual de cada rol en local/preview con el usuario
+
+---
+
+### Phase 4: Pulido y Verificación Automatizada Multi-Rol
+
+## Task 14: Correcciones UI menores detectadas en auditoría visual
+
+**Description:** Resolver tres defectos visuales detectados en todos los roles: (1) calcular iniciales reales del usuario en `components/nav-user.tsx` en lugar del fallback fijo `"CN"`; (2) mostrar nombres legibles de empresa y sucursal (en vez de UUIDs crudos) en `app/dashboard/profile/profile-client.tsx`; (3) investigar y corregir el `Minified React error #418` de hidratación observado en consola para `GERENTE`, `SUPERVISOR` y `EMPLEADO`.
+
+**Acceptance criteria:**
+- [ ] El avatar en el pie del sidebar muestra iniciales reales (`CM`, `MG`, `JL`, `AM`, `PS`) en lugar de `CN`.
+- [ ] `/dashboard/profile` muestra nombre de la empresa y de la sucursal en lugar de UUIDs crudos.
+- [ ] Cero errores de hidratación React `#418` en consola al cargar `/dashboard` y `/dashboard/workflows` con los 5 roles.
+
+**Verification:**
+- [ ] Typecheck & lint pass: `pnpm exec tsc --noEmit && pnpm run lint`
+- [ ] Manual check: inspeccionar consola del navegador y capturas de `/dashboard` y `/dashboard/profile`.
+
+**Dependencies:** Task 10
+
+**Files likely touched:**
+- `components/nav-user.tsx`
+- `app/dashboard/profile/page.tsx`
+- `app/dashboard/profile/profile-client.tsx`
+- Archivo causante de hidratación `#418` (a localizar al iniciar la tarea)
+
+**Estimated scope:** Small (3–4 files)
+
+---
+
+## Task 15: Suite E2E Playwright multi-rol con contextos aislados
+
+**Description:** Crear un spec Playwright dedicado (`tests/e2e/role-permissions-matrix.spec.ts`) que inicie sesión en contextos independientes con los 5 roles del seed (`carlos@pulso.mx`, `maria@pulso.mx`, `juan@pulso.mx`, `ana@pulso.mx`, `pedro@pulso.mx`) y valide automáticamente: URL de aterrizaje, que ningún enlace del sidebar responda 403, bloqueo 403 de rutas prohibidas, ausencia de datos de otras sucursales en DOM/APIs, y ausencia de errores de consola (`#418`, `#185`).
+
+**Acceptance criteria:**
+- [ ] El spec usa contextos de navegador independientes por rol (sin reutilizar `storageState` de admin).
+- [ ] Verifica tanto rutas permitidas (200 sin 403 ni errores) como rutas prohibidas (403 explícito) y APIs críticas de lectura (sin escribir datos en BD).
+- [ ] Pasa de forma determinista contra servidor local (`PLAYWRIGHT_TEST_BASE_URL`).
+
+**Verification:**
+- [ ] E2E passes: `pnpm test:e2e tests/e2e/role-permissions-matrix.spec.ts --project=chromium`
+- [ ] Full unit suite & build pass: `pnpm test:unit && pnpm run build`
+
+**Dependencies:** Tasks 1–14
+
+**Files likely touched:**
+- `tests/e2e/role-permissions-matrix.spec.ts` (nuevo)
+
+**Estimated scope:** Medium (1–2 files)
+
+---
+
+### Checkpoint 4: Complete
+- [ ] Todos los criterios de aceptación de Tasks 1–15 cumplidos
+- [ ] `pnpm test:unit`, `pnpm exec tsc --noEmit`, `pnpm run lint` y `pnpm run build` en verde
+- [ ] `tests/e2e/role-permissions-matrix.spec.ts` en verde para los 5 roles
+- [ ] Recorrido de verificación read-only listo para preview y aprobación de publicación
+
+---
 
 ## Parallelization Opportunities
 
-- **Después de Task 1:** Tasks 2, 3 y 4 son paralelizables entre sesiones (comparten el
-  contrato `destination_bank_account_id` definido en la migración 0111 de Task 2 — definir
-  el contrato primero).
-- **Tasks 5 (migración) puede ir en paralelo con 2/3/4** — toca tabla distinta (`bank_transactions`).
-- **Tests de Tasks 6/7** una vez exista el servicio: paralelizable con Task 8 si se define
-  primero el contracto de respuesta de `suggestDepositMatches`.
-- **Must be sequential:** cada migración (0110→0111→0112→0113) respecto a `pnpm db:generate`.
+- **Seguro paralelizar tras Task 1:** Tasks 2, 5, 6, 7, 8 y 9 tocan rutas y APIs completamente independientes (salvo que compartan helpers de `lib/rbac/` ya creados).
+- **Seguro paralelizar en Phase 3:** Task 10 (login/home), Task 11 (team UI) y Task 13 (TierBanner/bank-accounts) no colisionan en archivos.
+- **Debe ser secuencial:** Task 1 → (Tasks 2–12); Task 3 → Task 4 (comparten archivo de test); Task 7 → Task 11 (contrato de `/api/users`); Tasks 1–14 → Task 15 (E2E final).
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
-|------|--------|------------|
-| `ALTER TYPE ADD VALUE` dentro de transacción rompe la migración (limitación PG) | High | Un `ADD VALUE` por statement, fuera de bloques transaccionales; verify con import real |
-| Depósito bancario agrupa varios lotes → match 1↔1 insuficiente en la práctica | Med | Queda `UNMATCHED` con nota visible; 1↔N (sumas exactas por grupo `settlementDate`) es follow-up declarado, no se fuerza |
-| Fuga de número completo de cuenta en respuesta nueva (`join` a `company_bank_accounts`) | High | Test explícito: respuesta sin propiedades `accountNumber`/`accountNumberEncrypted`; exponer sólo `accountLastFour` |
-| Doble confirmación en carrera (dos usuarios confirmando el mismo candidato) | Med | Bloqueo optimista + re-check en la misma tx, 409 en 0 filas — patrón probado de `confirmMatch` |
-| `drizzle-kit push` Puede dropear tablas | High | Sólo `pnpm db:generate`; revisar SQL generado antes de `db:migrate` |
-| Preselección por propósito se vuelve jaula operativa | Low | Override a mano siempre disponible; catálogo único `MIXTO` no preselecciona nada |
+| :--- | :---: | :--- |
+| Cerrar `/dashboard` comodín rompe rutas auxiliares legítimas (`/my-tasks`, `/notifications`, `/profile`, `/execute`) | High | Task 1 registra explícitamente todas las rutas comunes existentes en `app/dashboard/` antes de cerrar el comodín y valida con test exhaustivo en `permissions.test.ts`. |
+| Restringir `/api/users` o `/api/branches` rompe selectores de UI que leen catálogos (p. ej. filtro de sucursal o nombre de asignado) | High | En Task 7 y Task 8, conservar el contrato básico `{ id, name }` donde haga falta y redactar únicamente campos sensibles (`pinCode`, `inviteToken`, `managerInviteToken`) y datos de otras sucursales. |
+| Cambios en `app/dashboard/labor/*` colisionan con trabajo no commiteado en el workspace | Medium | No tocar `app/dashboard/labor/page.tsx` ni `components/labor/*`; el cierre de `/dashboard/labor/payroll` se hace en `lib/rbac/permissions.ts` (`ROUTE_PERMISSIONS`) sin editar archivos laborales en curso. |
+| `ADMIN` pierde capacidad de gestionar presupuestos o equipo por filtro de sucursal | Medium | Task 5 usa `resolveBranchScope` (que devuelve `ALL` para `COMPANY` scope) y Task 7 valida jerarquía explícita con tests para `SUPER_ADMIN`, `OWNER`, `ADMIN` y `GERENTE`. |
 
-## Open Questions
+## Open Questions (Pendientes de confirmación del usuario)
 
-- **(Task 11 / Fase D)** ¿Qué cuenta es "la oficial del flujo" — qué cuenta alimenta el cash-flow? Decisión de producto pendiente antes de estimar la Fase D.
-- **(Task 3)** ¿El destino del depósito se declara por (sucursal, adquirente) fijo, o el override manual de cada import es común? localStorage por sucursal+adquirente cubre el caso estático; si hay rotación de cuentas, mandar el destino explícito en cada upload.
-- **(Task 9)** ¿Rappi/Uber traen settlement por folio individual o payout agregado semanal? El mapeo de columnas del parser depende de muestras reales — pedir 1 CSV de cada plataforma antes de implementar el mapping.
-
-<!-- Dependencias verificadas contra el código: migrations 0107/0108 en drizzle/,
-     matcher en lib/services/bank-statement-service.ts (exclusión `< 0` con comentario
-     "entradas cruzan a mano"), gatewayTransactions en lib/db/schema/finance.ts:217,
-     terminalAcquirerEnum en :147, upload route + tests existentes. -->
+1. **Alcance de `SUPERVISOR` en Finanzas:** Actualmente `SUPERVISOR` accede a todo `/dashboard/finance/*` (incluyendo Tesorería, Resultados P&L y Cuentas bancarias propias). ¿Debe quedar restringido únicamente a *Caja Chica* (`/dashboard/finance/petty-cash`) y *Cortes de Ventas* (`/dashboard/sales`), o conservar lectura financiera de su sucursal? *(Impacta Task 1 y Task 12).*
+2. **Vista de entrada para `EMPLEADO`:** ¿Prefieres redirigirlo directamente a `/dashboard/workflows` (como ya define `getDefaultDashboard`), o renderizar una vista simplificada propia ("Mis tareas / Mi turno") en `/dashboard`? *(Impacta Task 10).*
+3. **Exclusividad de `/dashboard/executive` y Nómina (`/labor/payroll`, `/compliance/payroll`):** ¿Confirmas que ambos quedan exclusivos para `SUPER_ADMIN` / `OWNER` / `ADMIN` (cerrando acceso a `GERENTE`, `SUPERVISOR` y `EMPLEADO`)? *(Default adoptado en Tasks 1–4; avisar si `GERENTE` requiere lectura parcial).*
