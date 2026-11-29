@@ -9,7 +9,7 @@
 // sin conexión a DB); la escritura idempotente vive server-side en la ruta
 // bulk. El mapeo se auto-adivina con `guessMapping` y se guarda por empresa.
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/components/ui/card";
@@ -43,6 +43,11 @@ interface BulkResponse {
 }
 
 const PREVIEW_ROWS = 8;
+// Server HTML stays inert until React has attached the file/change handlers.
+// A stable boolean snapshot avoids a mount effect and hydration mismatches.
+const subscribeToClientReady = () => () => {};
+const clientReadySnapshot = () => true;
+const serverReadySnapshot = () => false;
 
 function RowErrors({ errors, limit }: { errors: NonNullable<BulkResponse["errors"]>; limit: number }) {
   const list = (items: typeof errors) => <ul className="list-disc pl-4 space-y-1 text-sm">
@@ -61,6 +66,7 @@ export function SalesEntryClient({
   branches: BranchOption[];
   scopedBranchId: string | null;
 }) {
+  const clientReady = useSyncExternalStore(subscribeToClientReady, clientReadySnapshot, serverReadySnapshot);
   const [fileName, setFileName] = useState<string | null>(null);
   const [csvText, setCsvText] = useState<string>("");
   const [delimiter, setDelimiter] = useState<string>(",");
@@ -190,7 +196,7 @@ export function SalesEntryClient({
 
   return (
     <div className="space-y-6">
-      <fieldset disabled={submitting} className="min-w-0 space-y-6">
+      <fieldset disabled={!clientReady || submitting} aria-busy={!clientReady} className="min-w-0 space-y-6">
       <Card>
         <CardHeader className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
           <div>
@@ -218,6 +224,7 @@ export function SalesEntryClient({
         <CardContent className="space-y-4">
           <div className="grid gap-2">
             <Label htmlFor="pos-file">Archivo CSV</Label>
+            {!clientReady && <p role="status" className="text-sm text-muted-foreground">Preparando carga de ventas…</p>}
             <input
               id="pos-file"
               type="file"

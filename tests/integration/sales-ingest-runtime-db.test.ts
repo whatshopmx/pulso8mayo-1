@@ -4,7 +4,8 @@ import { createSalesRuntimeDatabase } from './helpers/sales-runtime-database';
 import type { seedCsvRuntimeScenario } from './helpers/csv-runtime-scenario';
 
 const enabled = process.env.RUN_SALES_RUNTIME_NEXT_BROWSER === '1';
-const previous = { database: process.env.DATABASE_URL, runtime: process.env.SALES_RUNTIME_DATABASE_URL };
+const previous = { database: process.env.DATABASE_URL, runtime: process.env.SALES_RUNTIME_DATABASE_URL,
+  policy: process.env.SALES_RECIPE_POLICY_MODE };
 let fixture: Awaited<ReturnType<typeof createSalesRuntimeDatabase>> | undefined;
 let seed: typeof seedCsvRuntimeScenario;
 let ingest: typeof import('@/lib/services/sales-ingest-service').SalesIngestService.ingest;
@@ -18,9 +19,11 @@ const stock = (state: Awaited<ReturnType<Scenario['state']>>, scenario: Scenario
 
 beforeAll(async () => {
   if (!enabled) return;
-  fixture = await createSalesRuntimeDatabase();
+  fixture = await createSalesRuntimeDatabase({ baseline: '0158' });
   process.env.DATABASE_URL = fixture.ownerUrl;
   process.env.SALES_RUNTIME_DATABASE_URL = fixture.runtimeUrl;
+  // This suite characterizes the existing writer before policy activation.
+  delete process.env.SALES_RECIPE_POLICY_MODE;
   // Bind host imports only after creating the disposable database. Ingest uses
   // its real transaction/role guard, rather than a supplied owner transaction.
   seed = (await import('./helpers/csv-runtime-scenario')).seedCsvRuntimeScenario;
@@ -31,7 +34,8 @@ beforeAll(async () => {
 afterAll(async () => {
   try { await fixture?.close(); }
   finally {
-    for (const [name, value] of [['DATABASE_URL', previous.database], ['SALES_RUNTIME_DATABASE_URL', previous.runtime]]) {
+    for (const [name, value] of [['DATABASE_URL', previous.database], ['SALES_RUNTIME_DATABASE_URL', previous.runtime],
+      ['SALES_RECIPE_POLICY_MODE', previous.policy]]) {
       if (value === undefined) delete process.env[name!];
       else process.env[name!] = value;
     }
