@@ -58,6 +58,7 @@ import {
   CreatePaymentRunModal,
   type CreatePaymentRunInitialItem,
 } from "@/components/finance/create-payment-run-modal";
+import { PaymentRequestsPanel } from "@/components/finance/payment-requests-panel";
 
 /**
  * Cuentas por Pagar.
@@ -813,6 +814,8 @@ function PayablesContent() {
           />
         </>
       )}
+
+      <PaymentRequestsPanel branchId={selectedBranch} />
 
       <div>
         <Button variant="ghost" size="sm" asChild>

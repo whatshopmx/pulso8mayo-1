@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/rbac/require-role";
 import { CommissionsByChannelTable } from "@/components/finance/commissions-by-channel-table";
 import { CommissionRatesPanel } from "@/components/finance/commission-rates-panel";
 import { CommissionsReconciliationPanel } from "@/components/finance/commissions-reconciliation-panel";
+import { ChannelImportsPanel } from "@/components/finance/channel-imports-panel";
 import { db } from "@/lib/db";
 import { branches } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
@@ -46,6 +47,8 @@ export default async function CommissionsPage() {
       </Suspense>
 
       <CommissionsReconciliationPanel branches={branchList} />
+
+      <ChannelImportsPanel branches={branchList} />
 
       <CommissionRatesPanel canEdit={canEdit} />
     </div>

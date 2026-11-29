@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { EquipmentForm } from "@/components/equipment/equipment-form";
+import { EquipmentMaintenanceAnalyticsCard } from "@/components/equipment/equipment-maintenance-analytics-card";
 
 interface Equipment {
   id: string;
@@ -706,6 +707,8 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
           </Card>
         </TabsContent>
       </Tabs>
+
+      {equipmentId && <EquipmentMaintenanceAnalyticsCard equipmentId={equipmentId} />}
     </div>
   );
 }

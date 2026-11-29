@@ -3,6 +3,9 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { OperationsTabs } from "@/components/dashboard/operations/operations-tabs";
+import { ShiftHandoffsPanel } from "@/components/operations/shift-handoffs-panel";
+import { OilMeasurementsPanel } from "@/components/operations/oil-measurements-panel";
+import { DeliveryAvailabilityPanel } from "@/components/operations/delivery-availability-panel";
 import { useBranch } from "@/lib/branch-context";
 import { loadRecentWorkflows } from "@/lib/ui/recent-workflows";
 import type { WorkflowInstance } from "@/components/dashboard/recent-workflows-table";
@@ -46,6 +49,12 @@ export default function OperationsClient() {
       <OperationsTabs recentWorkflows={activity.key === requestKey ? activity.data : []} period={period} branchId={branchId}
         activityLoading={activity.key !== requestKey} activityError={activity.key === requestKey ? activity.error : null}
         onActivityRetry={() => setAttempt(value => value + 1)} />
+
+      <div className="space-y-4 pt-2">
+        <ShiftHandoffsPanel branchId={branchId} />
+        <OilMeasurementsPanel branchId={branchId} />
+        <DeliveryAvailabilityPanel branchId={branchId} />
+      </div>
     </div>
   );
 }

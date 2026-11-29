@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState, PageHeader, ErrorState } from "@/components/shared";
 import { ComplianceServicesList } from "@/components/equipment/compliance-services-list";
+import { CorrectivePlanLifecyclePanel } from "@/components/compliance/corrective-plan-lifecycle-panel";
 import { useBranch } from "@/lib/branch-context";
 import {
   FileText,
@@ -420,6 +421,10 @@ export function CompliancePageClient({ branches, companyId = "" }: CompliancePag
           </Card>
         </TabsContent>
       </Tabs>
+
+      <section className="pt-4">
+        <CorrectivePlanLifecyclePanel />
+      </section>
     </>
   );
 }

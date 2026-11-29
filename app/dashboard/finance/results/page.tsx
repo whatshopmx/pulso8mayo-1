@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { FinancialKpiCards } from "@/components/sales/financial-kpi-cards";
 import { PnlBranchTable } from "@/components/finance/pnl-branch-table";
+import { PnlFrozenPanel } from "@/components/finance/pnl-frozen-panel";
+import { PnlCostCenterPanel } from "@/components/finance/pnl-cost-center-panel";
+import { EconomicIndicatorsPanel } from "@/components/finance/economic-indicators-panel";
 import { PeriodSelector, getPresetRange, type DateRange } from "@/components/finance/period-selector";
 import { useBranch } from "@/lib/branch-context";
 import { BarChart3, RefreshCw, Users, Percent } from "lucide-react";
@@ -83,6 +86,21 @@ export default function FinanceResultsPage() {
       <section id="pnl">
         <h2 className="text-sm font-semibold text-foreground/80 mb-2">P&L Consolidado por Sucursal</h2>
         <PnlBranchTable key={`pnl-${refreshKey}`} dateRange={dateRange} />
+      </section>
+
+      {/* 3. Desglose por centro de costo (FIN-03.b) */}
+      <section id="cost-centers">
+        <PnlCostCenterPanel key={`cc-${refreshKey}`} branchId={selectedBranch} dateRange={dateRange} />
+      </section>
+
+      {/* 4. P&L Congelado de cierres históricos (FIN-02.b) */}
+      <section id="frozen-pnl">
+        <PnlFrozenPanel key={`frozen-${refreshKey}`} />
+      </section>
+
+      {/* 5. Indicadores económicos con fórmula y límites (FIN-07) */}
+      <section id="economic-indicators">
+        <EconomicIndicatorsPanel />
       </section>
     </div>
   );

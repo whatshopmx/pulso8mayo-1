@@ -24,6 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, Search, Wrench, Calendar, Clock, CheckCircle2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { MaintenanceForm } from "@/components/equipment/maintenance-form";
+import { MaintenanceSchedulesPanel } from "@/components/equipment/maintenance-schedules-panel";
 
 interface MaintenanceRecord {
   id: string;
@@ -253,6 +254,8 @@ export default function EquipmentMaintenancePage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      <MaintenanceSchedulesPanel />
     </div>
   );
 }
