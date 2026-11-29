@@ -26,6 +26,11 @@ import { APPROVER_ROLES_HIERARCHY, roleIsAtLeast } from "@/lib/permissions";
 
 export type ApprovalDocType = "OC" | "OS";
 
+function assertMatrixDocType(docType: string): ApprovalDocType {
+    if (docType === "OC" || docType === "OS") return docType;
+    throw new Error(`Tipo de documento "${docType}" no pertenece a la matriz de aprobación OC/OS.`);
+}
+
 export interface MatrixRuleLike {
     amountMin: number;
     amountMax: number | null;
@@ -405,10 +410,11 @@ export async function approveRequest(
         )
         .orderBy(asc(approvalRequests.level));
 
+    const docType = assertMatrixDocType(request.docType);
     const requesterId = await loadDocRequester({
         companyId: request.companyId,
         docId: request.docId,
-        docType: request.docType,
+        docType,
     });
 
     const denial = denyApproval({
@@ -435,7 +441,7 @@ export async function approveRequest(
         const ref: DocRef = {
             companyId: request.companyId,
             docId: request.docId,
-            docType: request.docType,
+            docType,
         };
         await finalizeDocument(ref, true, actorId);
         return { ok: true, denial: null, documentFinalized: true };
@@ -464,10 +470,11 @@ export async function rejectRequest(
             ),
         );
 
+    const docType = assertMatrixDocType(request.docType);
     const requesterId = await loadDocRequester({
         companyId: request.companyId,
         docId: request.docId,
-        docType: request.docType,
+        docType,
     });
 
     const denial = denyApproval({
@@ -489,7 +496,7 @@ export async function rejectRequest(
     const ref: DocRef = {
         companyId: request.companyId,
         docId: request.docId,
-        docType: request.docType,
+        docType,
     };
     await finalizeDocument(ref, false, actorId, reason);
     return { ok: true, denial: null, documentFinalized: true };
@@ -646,6 +653,7 @@ export async function listApprovalInbox(params: {
 
     const items: InboxItem[] = [];
     for (const r of pending) {
+        if (r.docType !== "OC" && r.docType !== "OS") continue;
         if (currentLevelByDoc.get(`${r.docType}:${r.docId}`) !== r.level) continue; // aún no es su turno
         if (!roleIsAtLeast(params.actorRole, r.requiredRole)) continue; // rol insuficiente
         const doc = docById.get(r.docId);
