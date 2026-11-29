@@ -1140,6 +1140,7 @@
         "V3"
       ],
       "dependsOn": [
+        "P0-04",
         "VAL-01.M01-M17",
         "VAL-01.transversal"
       ]
@@ -2135,6 +2136,22 @@
       "dependsOn": [
         "INV-01.c",
         "INV-02.schema"
+      ]
+    },
+    {
+      "id": "OPS-03.lotes-0156-0182",
+      "title": "Aplicar lotes revisados 0156-0182 al entorno operativo identificado",
+      "parent": "OPS-03",
+      "type": "A",
+      "size": "M",
+      "checks": [
+        "V2",
+        "V3"
+      ],
+      "dependsOn": [
+        "P0-04",
+        "VAL-01.M01-M17",
+        "VAL-01.transversal"
       ]
     }
   ],
@@ -8312,6 +8329,26 @@
     "VAL-01.M01-M17": {
       "state": "aceptado",
       "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-01.M01-M17/README.md", "head": "3dd1da66806e0b302ebad0385c946ae5e11bb1f3", "environment": "Windows local + Neon aislado (17 módulos M01-M17 aceptados)", "commands": [{ "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/validation/val01-modules-and-transversal-v3.test.ts", "exit": 0 }, { "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/per01-and-val01-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "OPS-03.lotes-0156-0182": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/OPS-03/README.md", "head": "19ab8f1e79e2ee82ed7b8cb8d5c77fd16c5a1617", "environment": "Neon operativo ep-twilight-shadow-behp01su-pooler.c-9.us-east-2.aws.neon.tech /neondb (27 migraciones 0156-0182 aplicadas atómicamente; 47 en __drizzle_migrations; 227 tablas, 177 con RLS)", "commands": [{ "command": "node --use-system-ca apply_ops03_migrations.mjs", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "OPS-03": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/OPS-03/README.md", "head": "19ab8f1e79e2ee82ed7b8cb8d5c77fd16c5a1617", "environment": "Neon operativo ep-twilight-shadow-behp01su-pooler.c-9.us-east-2.aws.neon.tech /neondb (27 migraciones 0156-0182 aplicadas atómicamente; 47 en __drizzle_migrations; 227 tablas, 177 con RLS)", "commands": [{ "command": "node --use-system-ca apply_ops03_migrations.mjs", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-02.configuracion": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-02/README.md", "head": "19ab8f1e79e2ee82ed7b8cb8d5c77fd16c5a1617", "environment": "Windows local + Neon aislado (8 unidades individuales, carga sintética 3/8/15 bajo objetivo de latencia y restauración transaccional)", "commands": [{ "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/val02-load-and-restore-db.test.ts", "exit": 0 }, { "command": "node node_modules/eslint/bin/eslint.js tests/integration/val02-load-and-restore-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-02": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-02/README.md", "head": "19ab8f1e79e2ee82ed7b8cb8d5c77fd16c5a1617", "environment": "Windows local + Neon aislado (VAL-02.configuracion aceptado; piloto humano y restore de branch Neon en operación)", "commands": [{ "command": "node --use-system-ca --max-old-space-size=4096 node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/val02-load-and-restore-db.test.ts", "exit": 0 }], "checks": ["V2", "V3"] }]
+    },
+    "VAL-03": {
+      "state": "aceptado",
+      "evidence": [{ "file": "tasks/evidencia/2026-11-28/VAL-03/README.md", "head": "19ab8f1e79e2ee82ed7b8cb8d5c77fd16c5a1617", "environment": "Windows local + trazabilidad completa 239 filas / 213 tareas-hijos aceptados / 0 errores", "commands": [{ "command": "node node_modules/tsx/dist/cli.mjs scripts/validate-faltantes.ts", "exit": 0 }], "checks": ["D"] }]
     }
   }
 }

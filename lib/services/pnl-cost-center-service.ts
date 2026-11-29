@@ -11,7 +11,7 @@
  * 4. NUNCA prorratea ingresos, food cost, nómina ni comisiones sin una regla
  *    explícitamente declarada (`prorationApplied: false, prorationRule: null`).
  */
-import { and, eq, gte, inArray, lte, ne } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   costCenters,
@@ -123,8 +123,8 @@ export function buildBranchPnLByCostCenter(params: {
   const sumPetty =
     assignedList.reduce((s, b) => s + b.pettyCashCents, 0) + unassigned.pettyCashCents;
 
-  // En `BranchPnL`, `operatingExpenses.amountCents` agrupa gastos operativos + caja chica.
-  const branchOpexTotal = branchPnl.operatingExpenses.amountCents;
+  // En `BranchPnL`, `operatingExpenses.cents` agrupa gastos operativos + caja chica.
+  const branchOpexTotal = branchPnl.operatingExpenses.cents;
   const discrepancyCents = sumOpex + sumPetty - branchOpexTotal;
 
   return {
@@ -183,8 +183,7 @@ export async function getPnLByCostCenter(params: {
           eq(operatingExpenses.companyId, params.companyId),
           inArray(operatingExpenses.branchId, branchIds),
           ne(operatingExpenses.status, "REJECTED"),
-          gte(operatingExpenses.expenseDate, periodStartDate),
-          lte(operatingExpenses.expenseDate, periodEndDate),
+          sql`COALESCE(${operatingExpenses.businessDate}, ${operatingExpenses.paidAt}::date, ${operatingExpenses.dueDate}, ${operatingExpenses.createdAt}::date) BETWEEN ${period.startDate}::date AND ${period.endDate}::date`,
         ),
       ),
     db
@@ -198,7 +197,7 @@ export async function getPnLByCostCenter(params: {
         and(
           eq(pettyCashFunds.companyId, params.companyId),
           inArray(pettyCashFunds.branchId, branchIds),
-          eq(pettyCashTransactions.type, "EXPENSE"),
+          eq(pettyCashTransactions.type, "OUT"),
           gte(pettyCashTransactions.createdAt, periodStartDate),
           lte(pettyCashTransactions.createdAt, periodEndDate),
         ),

@@ -14,7 +14,7 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { branches, companies, inventoryItems, recipes } from "./core";
+import { branches, companies } from "./core";
 import { users } from "./auth";
 
 export type ChannelImportSource = "pos" | "uber" | "rappi" | "didi" | "otros";
@@ -34,8 +34,8 @@ export const channelSkuMappings = pgTable(
     externalProductCode: text("external_product_code").notNull(),
     externalProductName: text("external_product_name"),
     version: integer("version").notNull(),
-    recipeId: uuid("recipe_id").references(() => recipes.id),
-    inventoryItemId: uuid("inventory_item_id").references(() => inventoryItems.id),
+    recipeId: uuid("recipe_id"),
+    inventoryItemId: uuid("inventory_item_id"),
     status: text("status").$type<ChannelMappingStatus>().notNull().default("ACTIVE"),
     effectiveFrom: timestamp("effective_from", { withTimezone: true }).notNull(),
     effectiveUntil: timestamp("effective_until", { withTimezone: true }),

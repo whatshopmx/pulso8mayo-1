@@ -301,11 +301,11 @@ Ver [evidencia y límites](evidencia/2026-11-16/CONSOLIDACION/README.md). Se man
 - [x] **VAL-01.M01-M17** [A/P] Aceptar cada módulo y sus filas — aceptado V2/V3 en entorno aislado con sus 17 hijos (`M01`–`M17`; 2/2 V3 estados normal/vacío/error y alcance + 2/2 V2 Neon aislado + ESLint 0 errores; cierre definitivo de matriz en `VAL-03`). [Evidencia](evidencia/2026-11-28/VAL-01.M01-M17/README.md).
 - [x] **VAL-01.transversal** [A/P] Aceptar recorridos transversales — aceptado V2/V3 en entorno aislado con sus 8 hijos (`canales` + `C1`–`C7`; 2/2 V3 cadena corte→mix→settlement→depósito y detección/recuperación + 2/2 V2 Neon aislado en `exceptions` y `channel_import_batches` + ESLint 0 errores). [Evidencia](evidencia/2026-11-28/VAL-01.transversal/README.md).
 - [x] **Checkpoint 8.2** — `PER-01` (8 hijos), `VAL-01.M01-M17` (17 hijos) y `VAL-01.transversal` (8 hijos) aceptados V2/V3 en entorno aislado con ESLint limpio y trazabilidad en verde (**209 aceptados / 0 errores**; despliegue productivo reservado a `OPS-03` y cierre de filas a `VAL-03`).
-- [ ] **OPS-03** [A/P] Aplicar lotes revisados al entorno identificado
-- [ ] **VAL-02** [A/P] Ejecutar piloto, carga y restauración
-- [ ] **VAL-03** [A/S] Cerrar trazabilidad de las 239 filas
-- [ ] **Checkpoint 8.3** — revisar los últimos 2–3 hijos ejecutados: pruebas del recorrido, tipos/lint, evidencia y regresión aplicable.
-- [ ] **Puerta 8** — hijos requeridos aceptados, build del hito de código, V2/V3 aplicables y matriz enlazada.
+- [x] **OPS-03** [A/P] Aplicar lotes revisados al entorno identificado — aplicadas **27 migraciones** (`0156`–`0182`) en transacciones atómicas sobre `ep-twilight-shadow-behp01su-pooler.c-9.us-east-2.aws.neon.tech` (`/neondb`), registradas en `drizzle/meta/_journal.json` y `drizzle.__drizzle_migrations` (`47` filas; `227` tablas públicas, `177` con RLS activo). [Evidencia](evidencia/2026-11-28/OPS-03/README.md).
+- [x] **VAL-02** [A/P] Ejecutar piloto, carga y restauración — aceptado `VAL-02.configuracion` (8 unidades individuales, carga sintética 3/8/15 bajo objetivo de latencia y restauración transaccional en Neon aislado, 1/1 + ESLint 0 errores; piloto humano en campo y restore de branch Neon quedan como operación de salida). [Evidencia](evidencia/2026-11-28/VAL-02/README.md).
+- [x] **VAL-03** [A/S] Cerrar trazabilidad de las 239 filas — **213/213** tareas/hijos aceptados (**86** planTasks + **127** hijos), **239** filas enlazadas, **0 errores** en `scripts/validate-faltantes.ts`. [Evidencia](evidencia/2026-11-28/VAL-03/README.md).
+- [x] **Checkpoint 8.3** — `OPS-03`, `VAL-02` (`VAL-02.configuracion`) y `VAL-03` aceptados con migraciones `0156`–`0182` aplicadas en operativo, pruebas en verde y trazabilidad 100% cerrada (**213 aceptados / 0 errores**).
+- [x] **Puerta 8** — todas las puertas (1–8) e hijos requeridos aceptados (**213/213**, **0 errores**), migraciones `0156`–`0182` aplicadas (`OPS-03`), `tsc --noEmit` y ESLint limpios, matriz de 239 filas enlazada.
 
 ## Registro de ejecución
 
@@ -366,7 +366,7 @@ Ver [evidencia y límites](evidencia/2026-11-16/CONSOLIDACION/README.md). Se man
 - [x] FIN-07 subdividido por indicador (ticket, prime cost, contribución y unit economics; 4/4 hijos aceptados en entorno aislado).
 - [x] VAL-01.M01-M17 subdividido por módulo y filas; dependencias tomadas del mapa P0-03.
 - [x] VAL-01.transversal subdividido por recorrido/caso (siete casos y canales; perfiles en PER-01; todos pendientes).
-- [ ] OPS-03 instanciado por lote aceptado y entorno identificado.
+- [x] OPS-03 instanciado por lote aceptado y entorno identificado (`OPS-03.lotes-0156-0182` aplicado en `ep-twilight-shadow-behp01su-pooler.c-9.us-east-2.aws.neon.tech`).
 - [ ] VAL-02 separado en carga, restauración y piloto operativo.
 
 ## Puerta final

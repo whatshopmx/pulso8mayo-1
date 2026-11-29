@@ -119,7 +119,7 @@ export async function recordOilMeasurement(params: {
           {
             companyId: params.companyId,
             branchId: params.branchId,
-            domain: "calidad",
+            domain: "cumplimiento",
             qsrCategory: "INOCUIDAD",
             severity: evaluation.severity,
             subjectType: OIL_QUALITY_SUBJECT_TYPE,

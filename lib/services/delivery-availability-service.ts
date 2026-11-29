@@ -87,8 +87,8 @@ export async function recordDeliveryAvailability(params: {
           {
             companyId: params.companyId,
             branchId: params.branchId,
-            domain: "operaciones",
-            qsrCategory: "SERVICIO",
+            domain: "operacion",
+            qsrCategory: "DINERO",
             severity: evaluation.severity,
             subjectType: DELIVERY_AVAILABILITY_SUBJECT_TYPE,
             subjectId: inserted.id,

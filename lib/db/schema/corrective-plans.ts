@@ -18,7 +18,7 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { branches, companies, nom035ActionPlans } from "./core";
+import { branches, companies } from "./core";
 import { users } from "./auth";
 
 export type CorrectivePlanEventType = "CLOSED" | "REOPENED";
@@ -31,9 +31,7 @@ export const correctivePlanEvents = pgTable(
       .notNull()
       .references(() => companies.id),
     branchId: uuid("branch_id").references(() => branches.id),
-    planId: uuid("plan_id")
-      .notNull()
-      .references(() => nom035ActionPlans.id, { onDelete: "cascade" }),
+    planId: uuid("plan_id").notNull(),
     eventType: text("event_type").$type<CorrectivePlanEventType>().notNull(),
     cycleNumber: integer("cycle_number").notNull().default(1),
     actionSummary: text("action_summary"),

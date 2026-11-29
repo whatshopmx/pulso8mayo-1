@@ -98,7 +98,6 @@ export async function closeCorrectivePlan(params: {
       .update(nom035ActionPlans)
       .set({
         status: "COMPLETED",
-        completedAt: now,
         evidenceUrl: ev.url,
         updatedAt: now,
       })
@@ -173,7 +172,6 @@ export async function reopenCorrectivePlan(params: {
       .update(nom035ActionPlans)
       .set({
         status: "IN_PROGRESS",
-        completedAt: null,
         updatedAt: new Date(),
       })
       .where(eq(nom035ActionPlans.id, plan.id))

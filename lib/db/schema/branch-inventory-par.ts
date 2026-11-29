@@ -17,7 +17,7 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { branches, companies, inventoryItems } from "./core";
+import { branches, companies } from "./core";
 import { users } from "./auth";
 
 export const branchInventoryParConfigs = pgTable(
@@ -30,9 +30,7 @@ export const branchInventoryParConfigs = pgTable(
     branchId: uuid("branch_id")
       .notNull()
       .references(() => branches.id),
-    itemId: uuid("item_id")
-      .notNull()
-      .references(() => inventoryItems.id),
+    itemId: uuid("item_id").notNull(),
     minLevel: numeric("min_level", { precision: 12, scale: 4 }).notNull().default("0"),
     maxLevel: numeric("max_level", { precision: 12, scale: 4 }),
     parLevel: numeric("par_level", { precision: 12, scale: 4 }),

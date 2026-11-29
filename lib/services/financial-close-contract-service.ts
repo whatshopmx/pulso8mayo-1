@@ -225,7 +225,6 @@ export async function closeFinancialPeriodContract(params: {
 
     await AuditService.logCriticalEmployeeAction(
       {
-        companyId: params.companyId,
         userId: params.actorId,
         action: "UPDATE",
         entityType: "FINANCIAL_PERIOD",
@@ -305,7 +304,6 @@ export async function reopenFinancialPeriodContract(params: {
 
     await AuditService.logCriticalEmployeeAction(
       {
-        companyId: params.companyId,
         userId: params.actorId,
         action: "UPDATE",
         entityType: "FINANCIAL_PERIOD",

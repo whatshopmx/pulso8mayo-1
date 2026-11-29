@@ -126,8 +126,8 @@ describe("FIN-03.b — P&L por centro de costo (V1 + V3 HTTP)", () => {
     const branchPnl = {
       branchId: "b-1",
       branchName: "Sucursal Centro",
-      operatingExpenses: { amountCents: 185_000, source: "MEASURED", coveragePercent: 100 },
-      commissions: { amountCents: 42_000, source: "ESTIMATED", coveragePercent: 100 },
+      operatingExpenses: { cents: 185_000, source: "MEASURED", coveragePercent: 100 },
+      commissions: { cents: 42_000, source: "ESTIMATED", coveragePercent: 100 },
     } as unknown as BranchPnL;
 
     const ccMap = new Map([
@@ -158,7 +158,7 @@ describe("FIN-03.b — P&L por centro de costo (V1 + V3 HTTP)", () => {
       pettyCashCents: 15_000,
       totalAttributedCents: 35_000,
     });
-    expect(res.branchPnl.commissions.amountCents).toBe(42_000);
+    expect(res.branchPnl.commissions.cents).toBe(42_000);
   });
 
   it("GET /api/finance/pnl/cost-centers aplica RBAC (EMPLEADO -> 403) y responde 200 a ADMIN", async () => {
