@@ -15,6 +15,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatCents } from "@/lib/utils";
+import { useBranch } from "@/lib/branch-context";
 import { Inbox, ExternalLink, RefreshCw, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -49,6 +50,7 @@ interface InboxResponse {
 }
 
 export default function ApprovalsPage() {
+    const { selectedBranchId } = useBranch();
     const [data, setData] = useState<InboxResponse | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -80,7 +82,10 @@ export default function ApprovalsPage() {
         };
     }, [refreshKey]);
 
-    const items = data?.items ?? [];
+    const allItems = data?.items ?? [];
+    const items = selectedBranchId
+        ? allItems.filter((item) => item.branchId === selectedBranchId)
+        : allItems;
     const totalCents = items.reduce(
         (acc, item) => acc + (item.amountCents ?? 0),
         0

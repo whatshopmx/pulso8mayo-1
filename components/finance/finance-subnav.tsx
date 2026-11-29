@@ -26,12 +26,19 @@ import { Button } from "@/components/ui/button";
 import { useSession } from "@/hooks/use-session";
 import { hasAccess, type UserRole } from "@/lib/rbac/permissions";
 
+interface SubTab {
+  name: string;
+  href: string;
+  exact?: boolean;
+}
+
 interface NavTab {
   name: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   exact?: boolean;
   aliases?: string[];
+  children?: SubTab[];
 }
 
 const FINANCE_CONFIG_ITEMS = [
@@ -39,6 +46,7 @@ const FINANCE_CONFIG_ITEMS = [
   { href: "/dashboard/finance/payee-bank-accounts", label: "Cuentas de contrapartes", group: "primary" },
   { href: "/dashboard/finance/supplier-bank-accounts", label: "Cuentas de proveedores", group: "primary" },
   { href: "/dashboard/finance/settings/bank-accounts", label: "Cuentas de origen (propias)", group: "primary" },
+  { href: "/dashboard/finance/settings/terminals", label: "Terminales TPV", group: "primary" },
   { href: "/dashboard/finance/settings/accounting", label: "Preparar contabilidad", group: "primary" },
   { href: "/dashboard/budgets", label: "Presupuestos operativos", group: "secondary" },
   { href: "/dashboard/company/operating-config", label: "Objetivos y semáforos de costo", group: "secondary" },
@@ -56,23 +64,42 @@ const FINANCE_TABS: NavTab[] = [
     href: "/dashboard/finance/expenses",
     icon: Receipt,
     aliases: ["/dashboard/finance/petty-cash"],
+    children: [
+      { name: "Gastos Operativos", href: "/dashboard/finance/expenses", exact: true },
+      { name: "Caja Chica", href: "/dashboard/finance/petty-cash" },
+    ],
   },
   {
     name: "Pagos",
     href: "/dashboard/finance/payables",
     icon: CreditCard,
     aliases: ["/dashboard/finance/treasury", "/dashboard/finance/bank-reconciliation"],
+    children: [
+      { name: "Cuentas por Pagar", href: "/dashboard/finance/payables", exact: true },
+      { name: "Corridas de Pago", href: "/dashboard/finance/treasury" },
+      { name: "Conciliación Bancaria", href: "/dashboard/finance/bank-reconciliation" },
+    ],
   },
   {
     name: "Caja y cobros",
     href: "/dashboard/finance/cash-flow",
     icon: TrendingUp,
+    children: [
+      { name: "Flujo de Efectivo", href: "/dashboard/finance/cash-flow", exact: true },
+      { name: "Conciliación TPV / Apps", href: "/dashboard/finance/cash-flow/reconciliation" },
+    ],
   },
   {
     name: "Resultados",
     href: "/dashboard/finance/results",
     icon: BarChart3,
     aliases: ["/dashboard/finance/labor-cost", "/dashboard/finance/commissions"],
+    children: [
+      { name: "P&L Operativo", href: "/dashboard/finance/results", exact: true },
+      { name: "Contabilidad", href: "/dashboard/finance/results/accounting" },
+      { name: "Costo Laboral", href: "/dashboard/finance/labor-cost" },
+      { name: "Comisiones", href: "/dashboard/finance/commissions" },
+    ],
   },
   {
     name: "Aprobaciones",
@@ -85,6 +112,11 @@ const FINANCE_TABS: NavTab[] = [
     href: "/dashboard/finance/control-interno",
     icon: ShieldCheck,
     aliases: ["/dashboard/finance/fiscal"],
+    children: [
+      { name: "Control Interno", href: "/dashboard/finance/control-interno", exact: true },
+      { name: "Pólizas Contables", href: "/dashboard/finance/control-interno/polizas" },
+      { name: "Fiscal (CFDI)", href: "/dashboard/finance/fiscal" },
+    ],
   },
 ];
 
@@ -114,16 +146,24 @@ export function FinanceSubnav() {
     return null;
   }
 
+  const isTabActive = (tab: NavTab) =>
+    tab.exact
+      ? pathname === tab.href
+      : pathname === tab.href ||
+        pathname.startsWith(`${tab.href}/`) ||
+        Boolean(tab.aliases?.some((a) => pathname === a || pathname.startsWith(`${a}/`)));
+
+  const activeParentTab = visibleTabs.find((tab) => isTabActive(tab));
+  const visibleSubTabs = (activeParentTab?.children ?? []).filter((sub) =>
+    hasAccess(userRole, sub.href),
+  );
+
   return (
     <div className="border-b border-border bg-card sticky top-0 z-20">
       <div className="container mx-auto px-4 sm:px-6 flex items-center justify-between overflow-x-auto no-scrollbar">
         <nav className="flex items-center gap-1 sm:gap-2 py-2" aria-label="Espacios de Finanzas">
           {visibleTabs.map((tab) => {
-            const isActive = tab.exact
-              ? pathname === tab.href
-              : pathname === tab.href ||
-                pathname.startsWith(`${tab.href}/`) ||
-                tab.aliases?.some((a) => pathname === a || pathname.startsWith(`${a}/`));
+            const isActive = isTabActive(tab);
 
             const Icon = tab.icon;
 
@@ -189,6 +229,35 @@ export function FinanceSubnav() {
           </div>
         )}
       </div>
+
+      {visibleSubTabs.length > 1 && (
+        <div className="border-t border-border/60 bg-muted/25">
+          <nav
+            className="container mx-auto px-4 sm:px-6 flex items-center gap-1 py-1.5 overflow-x-auto no-scrollbar"
+            aria-label={`Vistas de ${activeParentTab?.name ?? "Finanzas"}`}
+          >
+            {visibleSubTabs.map((sub) => {
+              const isSubActive = sub.exact
+                ? pathname === sub.href
+                : pathname === sub.href || pathname.startsWith(`${sub.href}/`);
+              return (
+                <Link
+                  key={sub.href}
+                  href={sub.href}
+                  className={cn(
+                    "px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap",
+                    isSubActive
+                      ? "bg-background text-foreground border border-border/80 font-semibold"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                  )}
+                >
+                  {sub.name}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+      )}
     </div>
   );
 }
