@@ -49,3 +49,6 @@ export * from './inventory-period-snapshots';
 
 // INV-05: per-branch PAR / min-max parameters.
 export * from './branch-inventory-par';
+
+// OPE-03.aceite: fryer oil quality measurements, replacement & evidence.
+export * from './oil-measurements';

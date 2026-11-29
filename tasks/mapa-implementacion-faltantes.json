@@ -7288,6 +7288,57 @@
           "checks": ["V1", "V2"]
         }
       ]
+    },
+    "OPE-02": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/OPE-02/README.md",
+          "head": "c2b862ba5f9fa3805263a128c9183d7b63963994",
+          "environment": "Windows local; análisis explicable de downtime, costo, reincidencia y recomendación reparar/reemplazar sin inventar ante historial vacío vía /api/equipment/[id]/maintenance/analytics",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/equipment/ope02-maintenance-analytics.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V3"]
+        }
+      ]
+    },
+    "OPE-03.aceite": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/OPE-03.aceite/README.md",
+          "head": "c2b862ba5f9fa3805263a128c9183d7b63963994",
+          "environment": "Windows local; migración candidata 0174_ope03_oil_measurements.sql, medición TPM/tiras/color con límite vigente, acción fuera de rango, recambio con responsable e historial con evidencia vía /api/operations/oil-measurements; sin despliegue operativo",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/operations/ope03-oil-measurements.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V1", "V3"]
+        }
+      ]
+    },
+    "OPE-03.cocina": {
+      "state": "aceptado",
+      "evidence": [
+        {
+          "file": "tasks/evidencia/2026-11-28/OPE-03.cocina/README.md",
+          "head": "c2b862ba5f9fa3805263a128c9183d7b63963994",
+          "environment": "Windows local; aceptación V3 de rutina de cocina exigiendo estación, responsable, ejecución completa, evidencia real y verificador independiente (plantilla sola nunca acredita cumplimiento)",
+          "commands": [
+            {
+              "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle --maxWorkers=1 --pool=threads tests/unit/operations/ope03-kitchen-routine-v3.test.ts",
+              "exit": 0
+            }
+          ],
+          "checks": ["V3"]
+        }
+      ]
     }
   }
 }
