@@ -93,6 +93,8 @@ export function TransferList({ branchId, branches = [], onRequestNewTransfer, re
     const [rejectionReason, setRejectionReason] = useState("");
     const [searchTerm, setSearchTerm] = useState("");
     const [receivedQuantities, setReceivedQuantities] = useState<Record<string, number>>({});
+    /** QSR-09 — cantidades capturadas por lote (clave: asignación). */
+    const [receivedAllocations, setReceivedAllocations] = useState<Record<string, number>>({});
     const [roleFilter, setRoleFilter] = useState<"from" | "to" | "both">("both");
     const [capability, setCapability] = useState<TransferCapability>(CAPABILITY_UNDECLARED);
     const canShip = capability.blockedActions.indexOf("ship") === -1;
@@ -117,13 +119,18 @@ export function TransferList({ branchId, branches = [], onRequestNewTransfer, re
     const handleOpenDetail = (t: Transfer) => {
         setSelectedTransfer(t);
         const initialQties: Record<string, number> = {};
+        const initialAllocations: Record<string, number> = {};
         t.items?.forEach(item => {
             const qty = item.shippedQuantity !== null && item.shippedQuantity !== undefined 
                 ? parseFloat(item.shippedQuantity) 
                 : parseFloat(item.requestedQuantity || "0");
             initialQties[item.id] = qty;
+            for (const asignacion of item.allocations ?? []) {
+                initialAllocations[asignacion.id] = Number(asignacion.receivedQuantity ?? asignacion.quantity);
+            }
         });
         setReceivedQuantities(initialQties);
+        setReceivedAllocations(initialAllocations);
         setIsDetailOpen(true);
     };
 
@@ -328,27 +335,67 @@ export function TransferList({ branchId, branches = [], onRequestNewTransfer, re
                                             </div>
                                             
                                             {transfer.status === "IN_TRANSIT" && transfer.toBranchId === branchId ? (
-                                                <div className="flex items-center gap-2 shrink-0">
-                                                    <Label htmlFor={`qty-${item.id}`} className="text-xs font-medium">Recibido:</Label>
-                                                    <Input
-                                                        id={`qty-${item.id}`}
-                                                        type="number"
-                                                        step="any"
-                                                        min="0"
-                                                        max={maxQty}
-                                                        value={receivedQuantities[item.id] ?? maxQty}
-                                                        onChange={(e) => {
-                                                            const val = parseFloat(e.target.value);
-                                                            if (!isNaN(val)) {
-                                                                const constrainedVal = Math.min(val, maxQty);
-                                                                setReceivedQuantities(prev => ({
-                                                                    ...prev,
-                                                                    [item.id]: constrainedVal
-                                                                }));
-                                                            }
-                                                        }}
-                                                        className="w-24 h-10 text-right font-mono"
-                                                    />
+                                                <div className="space-y-2 shrink-0">
+                                                    {(item.allocations?.length ?? 0) > 0 ? (
+                                                        item.allocations.map((asignacion: {
+                                                            id: string;
+                                                            quantity: string;
+                                                            lotNumber?: string | null;
+                                                            expirationDate?: string | null;
+                                                        }) => {
+                                                            const maxLote = Number(asignacion.quantity);
+                                                            return (
+                                                                <div key={asignacion.id} className="flex items-center gap-2 justify-between">
+                                                                    <Label htmlFor={`qty-${asignacion.id}`} className="text-xs font-medium">
+                                                                        Lote {asignacion.lotNumber || "s/n"}
+                                                                        {asignacion.expirationDate && ` (vence ${format(new Date(asignacion.expirationDate), "dd MMM yy", { locale: es })})`}
+                                                                    </Label>
+                                                                    <Input
+                                                                        id={`qty-${asignacion.id}`}
+                                                                        type="number"
+                                                                        step="any"
+                                                                        min="0"
+                                                                        max={maxLote}
+                                                                        aria-label={`Recibido del lote ${asignacion.lotNumber || "sin número"}`}
+                                                                        value={receivedAllocations[asignacion.id] ?? maxLote}
+                                                                        onChange={(e) => {
+                                                                            const val = parseFloat(e.target.value);
+                                                                            if (!isNaN(val)) {
+                                                                                setReceivedAllocations(prev => ({
+                                                                                    ...prev,
+                                                                                    [asignacion.id]: Math.min(Math.max(val, 0), maxLote),
+                                                                                }));
+                                                                            }
+                                                                        }}
+                                                                        className="w-24 h-10 text-right font-mono"
+                                                                    />
+                                                                </div>
+                                                            );
+                                                        })
+                                                    ) : (
+                                                        <div className="flex items-center gap-2">
+                                                            <Label htmlFor={`qty-${item.id}`} className="text-xs font-medium">Recibido:</Label>
+                                                            <Input
+                                                                id={`qty-${item.id}`}
+                                                                type="number"
+                                                                step="any"
+                                                                min="0"
+                                                                max={maxQty}
+                                                                value={receivedQuantities[item.id] ?? maxQty}
+                                                                onChange={(e) => {
+                                                                    const val = parseFloat(e.target.value);
+                                                                    if (!isNaN(val)) {
+                                                                        const constrainedVal = Math.min(val, maxQty);
+                                                                        setReceivedQuantities(prev => ({
+                                                                            ...prev,
+                                                                            [item.id]: constrainedVal
+                                                                        }));
+                                                                    }
+                                                                }}
+                                                                className="w-24 h-10 text-right font-mono"
+                                                            />
+                                                        </div>
+                                                    )}
                                                 </div>
                                             ) : (
                                                 <div className="text-sm font-medium text-right">
@@ -457,10 +504,22 @@ export function TransferList({ branchId, branches = [], onRequestNewTransfer, re
                     {transfer.status === "IN_TRANSIT" && transfer.toBranchId === branchId && (
                         <Button
                             onClick={() => {
-                                const itemsData = items?.map(item => ({
-                                    id: item.id,
-                                    receivedQuantity: receivedQuantities[item.id] ?? Number(item.shippedQuantity ?? item.requestedQuantity ?? 0)
-                                }));
+                                const itemsData = items?.map(item => {
+                                    const asignaciones = item.allocations ?? [];
+                                    if (asignaciones.length > 0) {
+                                        return {
+                                            id: item.id,
+                                            allocations: asignaciones.map((asignacion: { id: string; quantity: string }) => ({
+                                                id: asignacion.id,
+                                                receivedQuantity: receivedAllocations[asignacion.id] ?? Number(asignacion.quantity),
+                                            })),
+                                        };
+                                    }
+                                    return {
+                                        id: item.id,
+                                        receivedQuantity: receivedQuantities[item.id] ?? Number(item.shippedQuantity ?? item.requestedQuantity ?? 0),
+                                    };
+                                });
                                 handleAction(transfer.id, "receive", { items: itemsData });
                             }}
                             disabled={isProcessing || !canReceive}

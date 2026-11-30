@@ -6,6 +6,7 @@ import {
   inventoryBatches,
   inventoryItems,
   inventoryMovements,
+  inventoryTransferAllocations,
   inventoryTransfers,
   inventoryTransferItems,
 } from "@/lib/db/schema";
@@ -74,6 +75,7 @@ const TABLAS: Array<[string, unknown]> = [
   ["inventoryTransferItems", inventoryTransferItems],
   ["inventoryBatches", inventoryBatches],
   ["inventoryMovements", inventoryMovements],
+  ["inventoryTransferAllocations", inventoryTransferAllocations],
 ];
 
 /**

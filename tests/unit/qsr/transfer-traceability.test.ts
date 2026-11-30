@@ -38,13 +38,14 @@ import {
   inventoryTransferAllocations,
   inventoryTransferItems,
   inventoryTransfers,
+  inventoryWaste,
 } from '@/lib/db/schema';
 import { InventoryService } from '@/lib/services/inventory-service';
 
-const MIGRATION = readFileSync(
-  fileURLToPath(new URL('../../../drizzle/0186_inv07_transfer_allocations.sql', import.meta.url)),
-  'utf8',
-);
+const MIGRACIONES = [
+  '../../../drizzle/0186_inv07_transfer_allocations.sql',
+  '../../../drizzle/0187_inv08_transfer_allocation_receipts.sql',
+].map(ruta => readFileSync(fileURLToPath(new URL(ruta, import.meta.url)), 'utf8'));
 
 const EMPRESA = 'aaaaaaaa-0000-4000-8000-000000000001';
 const ORIGEN = 'aaaaaaaa-0000-4000-8000-000000000011';
@@ -57,7 +58,7 @@ const TARDIO = 'aaaaaaaa-0000-4000-8000-000000000102';
 const id = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 const TABLAS = [branches, inventoryItems, inventoryBatches, inventoryTransfers,
-  inventoryTransferItems, inventoryMovements] as const;
+  inventoryTransferItems, inventoryMovements, inventoryWaste] as const;
 
 beforeAll(async () => {
   for (const table of TABLAS) {
@@ -69,7 +70,7 @@ beforeAll(async () => {
     });
     await db.execute(sql.raw(`CREATE TABLE "${config.name}" (${columns.join(',')})`));
   }
-  await state.exec(MIGRATION);
+  for (const migracion of MIGRACIONES) await state.exec(migracion);
 }, 60_000);
 
 afterAll(() => state.close());
@@ -78,7 +79,7 @@ beforeEach(async () => {
   // QSR-04 mantiene contenido el envío hasta cerrar esta corrección; aquí se
   // habilita de forma explícita para probar la trazabilidad.
   vi.stubEnv('PULSO_INVENTORY_TRANSFER_TRACEABILITY', '1');
-  for (const tabla of ['inventory_transfer_allocations', 'inventory_movements', 'inventory_batches',
+  for (const tabla of ['inventory_transfer_allocations', 'inventory_waste', 'inventory_movements', 'inventory_batches',
     'inventory_transfer_items', 'inventory_transfers', 'inventory_items', 'branches']) {
     await db.execute(sql.raw(`DELETE FROM "${tabla}"`));
   }

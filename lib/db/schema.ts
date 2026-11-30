@@ -1376,6 +1376,12 @@ export const inventoryTransferAllocations = pgTable("inventory_transfer_allocati
     lotNumber: text("lot_number"),
     expirationDate: timestamp("expiration_date"),
     unitCostCents: integer("unit_cost_cents"),
+    /**
+     * QSR-09 — cantidad recibida de esta asignación. `null` mientras la
+     * transferencia no se ha recibido; `0` es una recepción válida sin
+     * mercancía (todo el lote se registra como merma en tránsito).
+     */
+    receivedQuantity: numeric("received_quantity", { precision: 12, scale: 4 }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => ({
     transferItemIdx: index("inventory_transfer_allocations_item_idx").on(table.transferItemId),

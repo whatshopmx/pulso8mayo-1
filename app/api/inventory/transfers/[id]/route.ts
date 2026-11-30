@@ -28,7 +28,13 @@ const receiveSchema = z.object({
     action: z.literal("receive"),
     items: z.array(z.object({
         id: z.string().uuid(),
-        receivedQuantity: z.number().nonnegative(),
+        /** Compatibilidad: total de la partida (sólo con una asignación). */
+        receivedQuantity: z.number().nonnegative().optional(),
+        /** QSR-09 — recepción por lote enviado. */
+        allocations: z.array(z.object({
+            id: z.string().uuid(),
+            receivedQuantity: z.number().nonnegative(),
+        })).optional(),
     })).optional(),
 });
 

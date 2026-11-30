@@ -1303,6 +1303,13 @@
       "when": 1795877816953,
       "tag": "0186_inv07_transfer_allocations",
       "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "7",
+      "when": 1795881416953,
+      "tag": "0187_inv08_transfer_allocation_receipts",
+      "breakpoints": true
     }
   ]
 }

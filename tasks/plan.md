@@ -717,8 +717,8 @@ Construir destino desde las asignaciones persistidas y permitir recepción parci
 
 **Aceptación:**
 
-- [ ] Cantidad, caducidad, identidad de origen y valor recibido son trazables por lote.
-- [ ] Recepción parcial, merma en tránsito y reintento conservan cantidades/valor; costo desconocido sigue explícitamente desconocido.
+- [x] Cantidad, caducidad, identidad de origen y valor recibido son trazables por lote.
+- [x] Recepción parcial, merma en tránsito y reintento conservan cantidades/valor; costo desconocido sigue explícitamente desconocido.
 
 **Verificación:** Repetir reproducción P0 y agregar faltantes distribuidos, recepción cero, doble clic y transacción fallida. Aplicar el contrato transversal y registrar resultado antes de cerrar.
 

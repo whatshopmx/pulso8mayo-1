@@ -579,9 +579,18 @@ export class InventoryService {
         .leftJoin(inventoryItems, eq(inventoryTransferItems.itemId, inventoryItems.id))
         .where(eq(inventoryTransferItems.transferId, id));
 
+        // QSR-09 — la pantalla captura la recepción por lote.
+        const asignaciones = await db.select()
+            .from(inventoryTransferAllocations)
+            .where(eq(inventoryTransferAllocations.transferId, id))
+            .orderBy(inventoryTransferAllocations.expirationDate, inventoryTransferAllocations.id);
+
         return {
             ...transfer,
-            items,
+            items: items.map(item => ({
+                ...item,
+                allocations: asignaciones.filter(asignacion => asignacion.transferItemId === item.id),
+            })),
         };
     }
 
@@ -623,9 +632,18 @@ export class InventoryService {
         .leftJoin(inventoryItems, eq(inventoryTransferItems.itemId, inventoryItems.id))
         .where(inArray(inventoryTransferItems.transferId, transferIds));
 
+        // QSR-09 — recepción por lote: el desglose viaja con cada partida.
+        const asignaciones = await db.select()
+            .from(inventoryTransferAllocations)
+            .where(inArray(inventoryTransferAllocations.transferId, transferIds))
+            .orderBy(inventoryTransferAllocations.expirationDate, inventoryTransferAllocations.id);
+
         return transfers.map(t => ({
             transfer: t,
-            items: items.filter(item => item.transferId === t.id)
+            items: items.filter(item => item.transferId === t.id).map(item => ({
+                ...item,
+                allocations: asignaciones.filter(asignacion => asignacion.transferItemId === item.id),
+            })),
         }));
     }
 
@@ -820,8 +838,37 @@ export class InventoryService {
   });
 }
 
-    static async receiveTransfer(transferId: string, companyId: string, receivedBy: string, items?: Array<{ id: string; receivedQuantity: number }>) {
-    // QSR-04 — la recepción crea destino con un solo lote y sin costo (P0-01).
+    /**
+     * QSR-09 — recepción por lote.
+     *
+     * El destino se construye desde las asignaciones persistidas al enviar:
+     * cada lote conserva cantidad, número, caducidad y costo. La recepción
+     * puede ser parcial por lote y el faltante se registra como merma en
+     * tránsito atribuida a ese mismo lote.
+     *
+     * Reglas explícitas (no se adivina la atribución):
+     *  - Sin `items`: se recibe todo, cada asignación completa.
+     *  - `items[].allocations`: cantidades por asignación; las asignaciones no
+     *    mencionadas se reciben completas.
+     *  - `items[].receivedQuantity` (compatibilidad con la pantalla anterior):
+     *    se acepta si la partida tiene una sola asignación o si el total es el
+     *    enviado. Con varias asignaciones y un parcial se rechaza (400) para
+     *    que se capture por lote.
+     *  - Partidas enviadas antes de 0186 (sin asignaciones) siguen el camino
+     *    anterior leyendo el lote principal; no se inventa un desglose.
+     */
+    static async receiveTransfer(
+      transferId: string,
+      companyId: string,
+      receivedBy: string,
+      items?: Array<{
+        id: string;
+        receivedQuantity?: number;
+        allocations?: Array<{ id: string; receivedQuantity: number }>;
+      }>,
+    ) {
+    // QSR-04/09 — la recepción sigue contenida hasta habilitarla de forma
+    // explícita una vez verificada la trazabilidad por lote.
     assertTransferWriteEnabled("receive");
     return await db.transaction(async (tx) => {
       // Get transfer
@@ -841,7 +888,8 @@ export class InventoryService {
       }
 
       if (transfer.status !== 'IN_TRANSIT') {
-        throw new Error("Transfer must be in transit before receiving");
+        // Antes un Error genérico llegaba como 500: es un conflicto de estado.
+        throw ApiError.conflict("La transferencia debe estar en tránsito para recibirse.");
       }
 
       // Get transfer items
@@ -852,6 +900,22 @@ export class InventoryService {
       if (items && (new Set(items.map(item => item.id)).size !== items.length
         || items.some(item => !transferItems.some(line => line.id === item.id)))) {
         throw ApiError.badRequest("Las partidas recibidas deben pertenecer a esta transferencia y no repetirse.");
+      }
+
+      // QSR-09 — el desglose del envío es la fuente de verdad de la recepción.
+      const asignaciones = await tx.select()
+        .from(inventoryTransferAllocations)
+        .where(eq(inventoryTransferAllocations.transferId, transferId))
+        .orderBy(inventoryTransferAllocations.expirationDate, inventoryTransferAllocations.id);
+      const idsAsignacion = new Set(asignaciones.map(asignacion => asignacion.id));
+      for (const linea of items ?? []) {
+        const recibidas = linea.allocations ?? [];
+        if (new Set(recibidas.map(asignacion => asignacion.id)).size !== recibidas.length) {
+          throw ApiError.badRequest("Una asignación no puede repetirse en la misma partida.");
+        }
+        if (recibidas.some(asignacion => !idsAsignacion.has(asignacion.id))) {
+          throw ApiError.badRequest("Las asignaciones recibidas deben pertenecer a esta transferencia.");
+        }
       }
 
       // Update transfer status
@@ -871,97 +935,153 @@ export class InventoryService {
           ? Number(item.shippedQuantity)
           : Number(item.requestedQuantity || 0);
 
-        const receivedQtyRaw = items
-          ? Number(items.find(i => i.id === item.id)?.receivedQuantity ?? shippedQty)
-          : shippedQty;
-
-        // QSR-07 — la cantidad recibida comparte la precisión de los lotes
-        // (numeric(12,4)). Antes se exigía entero: una recepción de 1.5 kg era
-        // imposible aunque el stock sí admite decimales.
-        const receivedQty = Number(parseTransferQuantity(receivedQtyRaw, {
-          field: "receivedQuantity",
-          allowZero: true,
-        }));
-        if (compareTransferQuantities(receivedQty, shippedQty) > 0) {
-          throw ApiError.badRequest("La cantidad recibida no puede exceder la cantidad enviada.");
+        const linea = items?.find(candidata => candidata.id === item.id);
+        const porAsignacion = new Map<string, number>();
+        for (const recibida of linea?.allocations ?? []) porAsignacion.set(recibida.id, recibida.receivedQuantity);
+        const totalDeLinea = linea?.receivedQuantity;
+        if (totalDeLinea !== undefined && porAsignacion.size > 0) {
+          throw ApiError.badRequest("Envía la cantidad recibida por lote o el total de la partida, no ambos.");
         }
 
-        const wasteQty = shippedQty - receivedQty;
+        // Una entrada por lote enviado; sin desglose se usa el lote principal
+        // (transferencias anteriores a 0186) sin inventar asignaciones.
+        const entradas: Array<{
+          allocationId: string | null;
+          sourceBatchId: string | null;
+          enviado: number;
+          lotNumber: string | null;
+          expirationDate: Date | null;
+          unitCostCents: number | null;
+        }> = asignaciones
+          .filter(asignacion => asignacion.transferItemId === item.id)
+          .map(asignacion => ({
+            allocationId: asignacion.id,
+            sourceBatchId: asignacion.sourceBatchId,
+            enviado: Number(asignacion.quantity),
+            lotNumber: asignacion.lotNumber,
+            expirationDate: asignacion.expirationDate,
+            unitCostCents: asignacion.unitCostCents,
+          }));
 
-        // Get source batch if available
-        const sourceBatch = item.batchId ? await tx.select()
-          .from(inventoryBatches)
-          .where(eq(inventoryBatches.id, item.batchId))
-          .limit(1)
-          .then(r => r[0]) : null;
-
-        if (receivedQty > 0) {
-          const [newBatch] = await tx.insert(inventoryBatches).values({
-            itemId: item.itemId,
-            branchId: transfer.toBranchId,
-            initialQuantity: String(receivedQty), // numeric(12,4): string en TS
-            currentQuantity: String(receivedQty),
-            lotNumber: sourceBatch?.lotNumber || `TRF-BATCH-${Date.now()}`,
-            expirationDate: sourceBatch?.expirationDate,
-            productionDate: sourceBatch?.productionDate,
-            status: 'AVAILABLE',
-          }).returning();
-
-          // Record movement
-          await tx.insert(inventoryMovements).values({
-            branchId: transfer.toBranchId,
-            itemId: item.itemId,
-            batchId: newBatch.id,
-            type: 'TRANSFER',
-            quantityChange: String(receivedQty), // numeric(12,4): string en TS
-            reason: `Transfer from branch ${transfer.fromBranchId}`,
-            performedBy: receivedBy,
-            referenceId: transferId,
+        if (entradas.length === 0) {
+          const lotePrincipal = item.batchId ? await tx.select()
+            .from(inventoryBatches)
+            .where(eq(inventoryBatches.id, item.batchId))
+            .limit(1)
+            .then(filas => filas[0]) : null;
+          entradas.push({
+            allocationId: null,
+            sourceBatchId: item.batchId ?? null,
+            enviado: shippedQty,
+            lotNumber: lotePrincipal?.lotNumber ?? null,
+            expirationDate: lotePrincipal?.expirationDate ?? null,
+            unitCostCents: lotePrincipal?.unitCost ?? null,
           });
         }
 
-        // If received less than shipped, record transportation waste (merma de transporte)
-        if (wasteQty > 0) {
-          const [inventoryItem] = await tx.select()
-            .from(inventoryItems)
-            .where(eq(inventoryItems.id, item.itemId))
-            .limit(1);
+        let totalRecibido = 0;
+        for (const entrada of entradas) {
+          let cruda: number | undefined = entrada.allocationId
+            ? porAsignacion.get(entrada.allocationId)
+            : undefined;
 
-          if (inventoryItem) {
-            const unitCost = sourceBatch?.unitCost || inventoryItem.lastCost || 0;
-            const totalLoss = wasteQty * unitCost;
+          if (cruda === undefined && totalDeLinea !== undefined) {
+            if (entradas.length === 1) {
+              cruda = totalDeLinea;
+            } else if (compareTransferQuantities(totalDeLinea, shippedQty) === 0) {
+              // Recibir el total de una partida partida en varios lotes equivale
+              // a recibir cada lote completo: no hay faltante que atribuir.
+              cruda = entrada.enviado;
+            } else {
+              throw ApiError.badRequest(
+                "Esta partida se envió en varios lotes: captura la cantidad recibida por lote para no atribuir el faltante a un lote equivocado.",
+              );
+            }
+          }
+          if (cruda === undefined) cruda = entrada.enviado;
 
-            await tx.insert(inventoryWaste).values({
-              companyId: inventoryItem.companyId,
-              branchId: transfer.toBranchId,
-              batchId: item.batchId || null,
+          // QSR-07/09 — misma precisión que la columna (numeric(12,4)).
+          const recibida = Number(parseTransferQuantity(cruda, {
+            field: "receivedQuantity",
+            allowZero: true,
+          }));
+          if (compareTransferQuantities(recibida, entrada.enviado) > 0) {
+            throw ApiError.badRequest("La cantidad recibida no puede exceder la cantidad enviada de ese lote.");
+          }
+          totalRecibido += recibida;
+
+          const merma = Math.round((entrada.enviado - recibida) * 10_000) / 10_000;
+
+          if (recibida > 0) {
+            const [nuevoLote] = await tx.insert(inventoryBatches).values({
               itemId: item.itemId,
-              quantity: String(wasteQty), // numeric(12,4): string en TS
-              unit: inventoryItem.unit || 'UNIT',
-              reason: 'DAMAGED',
-              costPerUnit: unitCost,
-              totalLoss: totalLoss,
-              recordedBy: receivedBy,
-              notes: `Merma de transporte en transferencia ${transfer.transferNumber}. Encontrado en recepción.`,
-            });
+              branchId: transfer.toBranchId,
+              initialQuantity: recibida.toFixed(4), // numeric(12,4): string en TS
+              currentQuantity: recibida.toFixed(4),
+              lotNumber: entrada.lotNumber || `TRF-BATCH-${Date.now()}`,
+              expirationDate: entrada.expirationDate,
+              // QSR-09 — el valor viaja con el lote; desconocido sigue siendo null.
+              unitCost: entrada.unitCostCents,
+              status: 'AVAILABLE',
+            }).returning();
 
-            // Record movement for waste
             await tx.insert(inventoryMovements).values({
               branchId: transfer.toBranchId,
               itemId: item.itemId,
-              batchId: item.batchId || null,
-              type: 'WASTE',
-              quantityChange: String(-wasteQty), // numeric(12,4): string en TS
-              reason: `Merma de transporte en transferencia ${transfer.transferNumber}`,
+              batchId: nuevoLote.id,
+              type: 'TRANSFER',
+              quantityChange: recibida.toFixed(4),
+              reason: `Transfer from branch ${transfer.fromBranchId}`,
               performedBy: receivedBy,
               referenceId: transferId,
             });
           }
+
+          // Merma de tránsito atribuida al lote que la perdió.
+          if (merma > 0) {
+            const [inventoryItem] = await tx.select()
+              .from(inventoryItems)
+              .where(eq(inventoryItems.id, item.itemId))
+              .limit(1);
+
+            if (inventoryItem) {
+              const unitCost = entrada.unitCostCents ?? inventoryItem.lastCost ?? 0;
+              await tx.insert(inventoryWaste).values({
+                companyId: inventoryItem.companyId,
+                branchId: transfer.toBranchId,
+                batchId: entrada.sourceBatchId,
+                itemId: item.itemId,
+                quantity: merma.toFixed(4),
+                unit: inventoryItem.unit || 'UNIT',
+                reason: 'DAMAGED',
+                costPerUnit: unitCost,
+                totalLoss: merma * unitCost,
+                recordedBy: receivedBy,
+                notes: `Merma de transporte en transferencia ${transfer.transferNumber}${entrada.lotNumber ? `, lote ${entrada.lotNumber}` : ''}. Encontrado en recepción.`,
+              });
+
+              await tx.insert(inventoryMovements).values({
+                branchId: transfer.toBranchId,
+                itemId: item.itemId,
+                batchId: entrada.sourceBatchId,
+                type: 'WASTE',
+                quantityChange: String(-merma),
+                reason: `Merma de transporte en transferencia ${transfer.transferNumber}`,
+                performedBy: receivedBy,
+                referenceId: transferId,
+              });
+            }
+          }
+
+          if (entrada.allocationId) {
+            await tx.update(inventoryTransferAllocations)
+              .set({ receivedQuantity: recibida.toFixed(4) })
+              .where(eq(inventoryTransferAllocations.id, entrada.allocationId));
+          }
         }
 
-        // Update received quantity in DB
         await tx.update(inventoryTransferItems)
-          .set({ receivedQuantity: String(receivedQty) })
+          .set({ receivedQuantity: totalRecibido.toFixed(4) })
           .where(eq(inventoryTransferItems.id, item.id));
       }
 

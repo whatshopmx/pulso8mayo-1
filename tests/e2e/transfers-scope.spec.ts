@@ -225,3 +225,51 @@ test("cada pestaña cuenta sólo lo que la sucursal ve", async ({ page }) => {
   await expect(page.getByText("TRF-202610-0007")).toBeVisible();
   await expect(page.getByText("TRF-202610-0008")).toHaveCount(0);
 });
+
+/** Envío repartido en dos lotes: la pantalla debe capturar la recepción por lote. */
+const envioConLotes = () => ({
+  ...transferencia("IN_TRANSIT", RAMA_A1, RAMA_A2),
+  items: [{
+    ...linea(),
+    shippedQuantity: 2,
+    allocations: [
+      { id: "asignacion-1", quantity: "0.5000", lotNumber: "LOTE-TEMPRANO", expirationDate: "2030-01-01T00:00:00.000Z" },
+      { id: "asignacion-2", quantity: "1.5000", lotNumber: "LOTE-TARDIO", expirationDate: "2030-02-01T00:00:00.000Z" },
+    ],
+  }],
+});
+
+test("QSR-09: la recepción se captura por lote cuando el envío tiene desglose", async ({ page }) => {
+  const capturado: unknown[] = [];
+  await page.route("**/api/inventory/transfers/**", async (route) => {
+    if (route.request().method() === "PATCH") {
+      capturado.push(JSON.parse(route.request().postData() ?? "{}"));
+    }
+    await route.fulfill({ json: { success: true, transfer: envioConLotes().transfer } });
+  });
+  await listar(page, [envioConLotes()], CAPACIDAD_HABILITADA);
+  await abrir(page, RAMA_A2);
+
+  await page.getByRole("tab", { name: /En Tránsito/ }).click();
+  await page.getByRole("button", { name: "Ver Detalle" }).first().click();
+
+  // Un campo por lote, con su caducidad y su cantidad enviada.
+  const temprano = page.getByLabel("Recibido del lote LOTE-TEMPRANO");
+  const tardio = page.getByLabel("Recibido del lote LOTE-TARDIO");
+  await expect(temprano).toHaveValue("0.5");
+  await expect(tardio).toHaveValue("1.5");
+
+  await temprano.fill("0.4");
+  await page.getByRole("button", { name: /Confirmar Recepción/ }).click();
+
+  expect(capturado[0]).toMatchObject({
+    action: "receive",
+    items: [{
+      id: "linea-1",
+      allocations: [
+        { id: "asignacion-1", receivedQuantity: 0.4 },
+        { id: "asignacion-2", receivedQuantity: 1.5 },
+      ],
+    }],
+  });
+});
