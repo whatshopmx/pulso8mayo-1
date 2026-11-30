@@ -5,8 +5,9 @@ import { db } from "@/lib/db";
 vi.mock("@/lib/db", () => ({ db: { select: vi.fn() } }));
 
 function rows(value: unknown[]) {
-  const chain = { from: vi.fn(), leftJoin: vi.fn(), where: vi.fn() };
+  const chain = { from: vi.fn(), innerJoin: vi.fn(), leftJoin: vi.fn(), where: vi.fn() };
   chain.from.mockReturnValue(chain);
+  chain.innerJoin.mockReturnValue(chain);
   chain.leftJoin.mockReturnValue(chain);
   chain.where.mockResolvedValue(value);
   return chain;
@@ -19,6 +20,7 @@ describe("obligaciones de una contraparte", () => {
     vi.mocked(db.select)
       .mockReturnValueOnce(rows([{ id: "invoice", total: 450000, supplierId: "supplier", payeeId: "payee", payeeName: "CFE" }]) as never)
       .mockReturnValueOnce(rows([{ id: "expense", amount: 100000, payeeId: "payee", payeeName: "CFE" }]) as never)
+      .mockReturnValueOnce(rows([]) as never)
       .mockReturnValueOnce(rows([]) as never)
       .mockReturnValueOnce(rows([]) as never)
       .mockReturnValueOnce(rows([]) as never);

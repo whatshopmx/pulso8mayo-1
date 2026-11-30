@@ -13,7 +13,7 @@ vi.mock("@/lib/services/invoice-matching-service", () => ({ InvoiceMatchingServi
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const companyId = id(1), foreignCompanyId = id(2), branchId = id(3), supplierId = id(4);
-const purchaseId = id(10), unclassifiedId = id(11), operatingId = id(12), foreignId = id(13);
+const purchaseId = id(10), unclassifiedId = id(11), operatingId = id(12), foreignId = id(13), serviceOrderInvoiceId = id(14);
 const tables = [schema.invoices, schema.suppliers, schema.purchaseOrders];
 
 let pg: PGlite;
@@ -47,6 +47,8 @@ beforeEach(async () => {
       fecha: "2026-11-02", subtotal: 50000, total: 58000, rfcEmisor: "AAA010101AAA", rfcReceptor: "BBB010101BBB" },
     { id: operatingId, companyId, branchId, supplierId, destination: "OPERATING_EXPENSE", uuid: "UUID-GASTO",
       fecha: "2026-11-03", subtotal: 20000, total: 23200, rfcEmisor: "AAA010101AAA", rfcReceptor: "BBB010101BBB" },
+    { id: serviceOrderInvoiceId, companyId, branchId, supplierId, destination: "SERVICE_ORDER", uuid: "UUID-OS",
+      fecha: "2026-11-03", subtotal: 30000, total: 34800, rfcEmisor: "AAA010101AAA", rfcReceptor: "BBB010101BBB" },
     { id: foreignId, companyId: foreignCompanyId, branchId, destination: "INVENTORY_PURCHASE", uuid: "UUID-AJENA",
       fecha: "2026-11-04", subtotal: 90000, total: 104400, rfcEmisor: "AAA010101AAA", rfcReceptor: "BBB010101BBB" },
   ] as never);
@@ -68,10 +70,11 @@ describe("T11b: la lista de Inventario separa destinos y conserva históricos", 
 
   it("filtra por cada destino bajo pedido explícito", async () => {
     expect((await list("?destination=OPERATING_EXPENSE")).body.invoices.map((i: { id: string }) => i.id)).toEqual([operatingId]);
+    expect((await list("?destination=SERVICE_ORDER")).body.invoices.map((i: { id: string }) => i.id)).toEqual([serviceOrderInvoiceId]);
     expect((await list("?destination=UNCLASSIFIED")).body.invoices.map((i: { id: string }) => i.id)).toEqual([unclassifiedId]);
     expect((await list("?destination=INVENTORY_PURCHASE")).body.invoices.map((i: { id: string }) => i.id)).toEqual([purchaseId]);
-    expect((await list("?destination=ALL")).body.invoices.map((i: { id: string }) => i.id))
-      .toEqual([operatingId, unclassifiedId, purchaseId]);
+    expect((await list("?destination=ALL")).body.invoices.map((i: { id: string }) => i.id).sort())
+      .toEqual([operatingId, purchaseId, serviceOrderInvoiceId, unclassifiedId].sort());
   });
 
   it("rechaza un destino desconocido sin devolver documentos", async () => {

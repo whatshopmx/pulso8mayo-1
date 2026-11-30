@@ -7,7 +7,7 @@ import { associatePayeeInvoice, getPayeeFinance, getPayeeInvoiceCandidates } fro
 
 const roles = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 const querySchema = z.object({ branchId: z.uuid().optional(), expenseId: z.uuid().optional(), from: z.iso.date().optional(), to: z.iso.date().optional(),
-  destination: z.enum(["UNCLASSIFIED", "INVENTORY_PURCHASE", "OPERATING_EXPENSE"]).optional(), page: z.coerce.number().int().min(0).max(10000).default(0) });
+  destination: z.enum(["UNCLASSIFIED", "INVENTORY_PURCHASE", "OPERATING_EXPENSE", "SERVICE_ORDER"]).optional(), page: z.coerce.number().int().min(0).max(10000).default(0) });
 
 export const GET = withRoleAuth([...roles], async (req, { params, auth }) => {
   try {

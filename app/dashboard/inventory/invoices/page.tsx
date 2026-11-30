@@ -15,10 +15,11 @@ import { FileText, Upload, Check, AlertTriangle, ArrowRight, Loader2, RefreshCw,
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
-/** Destinos visibles en Inventario; el gasto operativo se documenta en Finanzas. */
+/** Destinos visibles en Inventario; gastos y órdenes de servicio tienen su propio circuito. */
 const INVENTORY_DESTINATION_LABELS: Record<string, string> = {
     INVENTORY_PURCHASE: "Compra de inventario",
     OPERATING_EXPENSE: "Gasto operativo",
+    SERVICE_ORDER: "Orden de servicio",
     UNCLASSIFIED: "Por clasificar",
 };
 
@@ -675,6 +676,7 @@ export default function InvoiceUploadPage() {
                                         <SelectItem value="INVENTORY_PURCHASE">Compra de inventario</SelectItem>
                                         <SelectItem value="UNCLASSIFIED">Por clasificar</SelectItem>
                                         <SelectItem value="OPERATING_EXPENSE">Gasto operativo (documentado en Finanzas)</SelectItem>
+                                        <SelectItem value="SERVICE_ORDER">Orden de servicio (documentado en OS)</SelectItem>
                                         <SelectItem value="ALL">Todos los destinos</SelectItem>
                                     </SelectContent>
                                 </Select>

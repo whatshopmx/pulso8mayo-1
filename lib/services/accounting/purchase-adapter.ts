@@ -335,6 +335,7 @@ async function postedApplications(tx: Tx, companyId: string, invoiceId: string) 
 
 function invoiceBlocker(invoice: Awaited<ReturnType<typeof invoiceOf>>) {
   if (invoice.destination === "OPERATING_EXPENSE" || invoice.serviceExpenseBacked) return "Esta factura tiene destino de gasto operativo o respalda uno; se contabiliza y paga mediante ese gasto para evitar duplicados.";
+  if (invoice.destination === "SERVICE_ORDER") return "Esta factura pertenece a una orden de servicio; se paga mediante su orden de servicio, no como compra de inventario.";
   if (invoice.currency !== "MXN" || invoice.paymentStatus === "CANCELLED" || invoice.satStatus === "CANCELADO") {
     return "La factura está cancelada o no es una compra vigente en MXN.";
   }

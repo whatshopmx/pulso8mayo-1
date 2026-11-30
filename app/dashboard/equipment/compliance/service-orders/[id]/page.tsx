@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -46,6 +47,7 @@ import {
   Receipt,
   Search,
   Link2,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -513,9 +515,11 @@ function LinkedInvoiceSection({
   invoice: DetailData["invoice"];
   canWrite: boolean;
 }) {
+  const queryClient = useQueryClient();
   const linkMutation = useLinkInvoiceToServiceOrder(orderId);
   const [uuidInput, setUuidInput] = useState("");
   const [searching, setSearching] = useState(false);
+  const [uploadingXml, setUploadingXml] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
   if (invoice) {
@@ -544,6 +548,33 @@ function LinkedInvoiceSection({
     return <p className="text-sm text-muted-foreground">Aún no llega el CFDI de esta orden.</p>;
   }
 
+  const handleUploadXml = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingXml(true);
+    setSearchError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(`/api/service-orders/${orderId}/invoice`, {
+        method: "POST",
+        body: form,
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setSearchError(json.error || "No se pudo cargar el XML de la factura.");
+        return;
+      }
+      toast.success(`CFDI ${json.data?.folio ?? json.data?.uuid?.slice(0, 8)} cargado para esta orden de servicio.`);
+      await queryClient.invalidateQueries({ queryKey: ["service-orders"] });
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : "Error al cargar el archivo XML");
+    } finally {
+      setUploadingXml(false);
+    }
+  };
+
   const search = async () => {
     const uuid = uuidInput.trim();
     if (!uuid) return;
@@ -571,19 +602,35 @@ function LinkedInvoiceSection({
   };
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
-        Aún no llega el CFDI de esta orden. Si el proveedor ya facturó y no se ligó solo, captura
-        el folio fiscal (UUID) para enlazarla a mano.
+        Carga el XML (CFDI 4.0) directamente en esta orden de servicio para enviarla a CxP y Tesorería, o enlaza un UUID existente sin clasificar.
       </p>
-      <div className="flex flex-col sm:flex-row gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Label
+          htmlFor={`so-xml-upload-${orderId}`}
+          className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          {uploadingXml ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          {uploadingXml ? "Validando XML..." : "Cargar XML (CFDI)"}
+        </Label>
+        <input
+          id={`so-xml-upload-${orderId}`}
+          type="file"
+          accept=".xml,application/xml,text/xml"
+          disabled={uploadingXml || searching}
+          onChange={handleUploadXml}
+          className="hidden"
+        />
+      </div>
+      <div className="flex flex-col sm:flex-row gap-2 pt-1">
         <Input
           value={uuidInput}
           onChange={(e) => setUuidInput(e.target.value)}
-          placeholder="Folio fiscal (UUID) del CFDI"
+          placeholder="O enlaza por folio fiscal (UUID) existente"
           className="font-mono text-xs sm:max-w-sm"
         />
-        <Button size="sm" onClick={search} disabled={!uuidInput.trim() || searching}>
+        <Button size="sm" variant="outline" onClick={search} disabled={!uuidInput.trim() || searching || uploadingXml}>
           {searching ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Search className="h-4 w-4 mr-1.5" />}
           Buscar y enlazar
         </Button>

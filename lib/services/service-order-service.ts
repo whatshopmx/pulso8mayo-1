@@ -12,6 +12,8 @@ import {
     serviceOrders,
     approvalRequests,
     invoices,
+    operatingExpenses,
+    payees,
 } from "@/lib/db/schema";
 import { ApiError } from "@/lib/api/error";
 import type { BranchScope } from "@/lib/branch-scope";
@@ -696,20 +698,32 @@ export async function transitionOrder(
 }
 
 /**
- * Enlace manual de respaldo: cuando el auto-match al capturar el CFDI no
- * aplicó (candidato ambiguo, o la OS usa `serviceProviderId` en vez de
- * `supplierId`, que el matcher automático no cubre), alguien lo captura a
- * mano desde el detalle de la OS.
+ * Enlace manual de respaldo: asocia una factura existente (`UNCLASSIFIED` o
+ * `SERVICE_ORDER`) a la orden de servicio, impidiendo cruzar facturas de
+ * compras de inventario o de gastos operativos.
  */
 export async function linkInvoice(
     companyId: string,
     orderId: string,
     invoiceId: string,
+    actorId?: string,
 ): Promise<ServiceOrderRow> {
-    await loadCompanyOrder(companyId, orderId);
+    const order = await loadCompanyOrder(companyId, orderId);
 
     const [invoice] = await db
-        .select({ id: invoices.id, serviceOrderId: invoices.serviceOrderId })
+        .select({
+            id: invoices.id,
+            serviceOrderId: invoices.serviceOrderId,
+            purchaseOrderId: invoices.purchaseOrderId,
+            receivingReportId: invoices.receivingReportId,
+            recurringContractId: invoices.recurringContractId,
+            destination: invoices.destination,
+            branchId: invoices.branchId,
+            currency: invoices.currency,
+            payeeId: invoices.payeeId,
+            supplierId: invoices.supplierId,
+            rfcEmisor: invoices.rfcEmisor,
+        })
         .from(invoices)
         .where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, companyId)))
         .limit(1);
@@ -719,11 +733,94 @@ export async function linkInvoice(
     if (invoice.serviceOrderId && invoice.serviceOrderId !== orderId) {
         throw new ApiError("Esta factura ya está ligada a otra orden de servicio", 409);
     }
+    if (
+        invoice.destination === "INVENTORY_PURCHASE" ||
+        invoice.purchaseOrderId ||
+        invoice.receivingReportId
+    ) {
+        throw new ApiError(
+            "Esta factura pertenece a una compra de inventario y no puede ligarse a una orden de servicio.",
+            409,
+        );
+    }
+    if (invoice.destination === "OPERATING_EXPENSE" || invoice.recurringContractId) {
+        throw new ApiError(
+            "Esta factura pertenece a un gasto operativo o contrato recurrente y no puede ligarse a una orden de servicio.",
+            409,
+        );
+    }
+    const [linkedExpense] = await db
+        .select({ id: operatingExpenses.id })
+        .from(operatingExpenses)
+        .where(and(eq(operatingExpenses.companyId, companyId), eq(operatingExpenses.invoiceId, invoiceId)))
+        .limit(1);
+    if (linkedExpense) {
+        throw new ApiError(
+            "Esta factura ya respalda un gasto operativo y no puede ligarse a una orden de servicio.",
+            409,
+        );
+    }
+    if (invoice.currency !== "MXN") {
+        throw new ApiError("La factura de orden de servicio debe estar en MXN.", 400);
+    }
+    if (invoice.branchId && invoice.branchId !== order.branchId) {
+        throw new ApiError("La factura pertenece a una sucursal distinta a la de la orden de servicio.", 400);
+    }
+
+    // Resolver contraparte (payee) requerida por el constraint de SERVICE_ORDER.
+    let resolvedPayeeId = invoice.payeeId;
+    if (!resolvedPayeeId && order.serviceProviderId) {
+        const [sp] = await db
+            .select({ payeeId: serviceProviders.payeeId })
+            .from(serviceProviders)
+            .where(and(eq(serviceProviders.id, order.serviceProviderId), eq(serviceProviders.companyId, companyId)))
+            .limit(1);
+        resolvedPayeeId = sp?.payeeId ?? null;
+    }
+    if (!resolvedPayeeId && (order.supplierId || invoice.supplierId)) {
+        const [sup] = await db
+            .select({ payeeId: suppliers.payeeId })
+            .from(suppliers)
+            .where(and(eq(suppliers.id, (order.supplierId ?? invoice.supplierId)!), eq(suppliers.companyId, companyId)))
+            .limit(1);
+        resolvedPayeeId = sup?.payeeId ?? null;
+    }
+    if (!resolvedPayeeId && invoice.rfcEmisor?.trim()) {
+        const normalizedRfc = invoice.rfcEmisor.trim().toUpperCase().replace(/\s/g, "");
+        const matches = await db
+            .select({ id: payees.id })
+            .from(payees)
+            .where(
+                and(
+                    eq(payees.companyId, companyId),
+                    eq(payees.active, true),
+                    sql`regexp_replace(upper(coalesce(${payees.taxId}, '')), '[[:space:]]', '', 'g') = ${normalizedRfc}`,
+                ),
+            )
+            .limit(2);
+        if (matches.length === 1) resolvedPayeeId = matches[0].id;
+    }
+    if (!resolvedPayeeId) {
+        throw new ApiError(
+            "No se encontró contraparte (payee) para esta orden de servicio. Vincula una contraparte en Finanzas → Contrapartes antes de asociar la factura.",
+            400,
+        );
+    }
 
     await db
         .update(invoices)
-        .set({ serviceOrderId: orderId, updatedAt: new Date() })
-        .where(eq(invoices.id, invoiceId));
+        .set({
+            serviceOrderId: orderId,
+            branchId: order.branchId,
+            payeeId: resolvedPayeeId,
+            destination: "SERVICE_ORDER",
+            classifiedAt: new Date(),
+            classifiedBy: actorId ?? order.createdBy,
+            classificationReason: `Factura vinculada manualmente a orden de servicio ${order.folio}`,
+            classificationSource: "MANUAL",
+            updatedAt: new Date(),
+        })
+        .where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, companyId)));
 
     return loadCompanyOrder(companyId, orderId);
 }

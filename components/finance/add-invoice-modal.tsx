@@ -14,7 +14,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Loader2, Plus, FileCheck, Users, Receipt, Wallet, Search, X, CheckSquare, Layers } from "lucide-react";
+import { Loader2, Plus, FileCheck, Users, Receipt, Wallet, Search, X, CheckSquare, Layers, Wrench } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -40,9 +40,11 @@ export function AddPaymentRunItemModal({
   const [invoices, setInvoices] = useState<any[]>([]);
   const [payrollRuns, setPayrollRuns] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);
+  const [serviceOrders, setServiceOrders] = useState<any[]>([]);
   const [isLoadingInvoices, setIsLoadingInvoices] = useState(false);
   const [isLoadingPayroll, setIsLoadingPayroll] = useState(false);
   const [isLoadingExpenses, setIsLoadingExpenses] = useState(false);
+  const [isLoadingServiceOrders, setIsLoadingServiceOrders] = useState(false);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [isBatchAdding, setIsBatchAdding] = useState(false);
   const [activeTab, setActiveTab] = useState("invoices");
@@ -51,6 +53,7 @@ export function AddPaymentRunItemModal({
   // Selection states per tab
   const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<string[]>([]);
   const [selectedExpenseIds, setSelectedExpenseIds] = useState<string[]>([]);
+  const [selectedServiceOrderIds, setSelectedServiceOrderIds] = useState<string[]>([]);
   const [selectedPayrollIds, setSelectedPayrollIds] = useState<string[]>([]);
 
   const fetchInvoices = async () => {
@@ -110,15 +113,36 @@ export function AddPaymentRunItemModal({
     }
   };
 
+  const fetchServiceOrders = async () => {
+    setIsLoadingServiceOrders(true);
+    try {
+      const url = branchId ? `/api/finance/treasury/service-orders/unpaid?branchId=${branchId}` : "/api/finance/treasury/service-orders/unpaid";
+      const res = await fetch(url);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "No se pudieron cargar las órdenes de servicio");
+      const available: { id: string }[] = json.data || [];
+      setServiceOrders(available);
+      setSelectedServiceOrderIds((prev) => prev.filter((id) => available.some((item) => item.id === id)));
+    } catch (error: any) {
+      toast.error("Error", {
+        description: error.message || "No se pudieron cargar las órdenes de servicio pendientes.",
+      });
+    } finally {
+      setIsLoadingServiceOrders(false);
+    }
+  };
+
   const handleOpenChange = (newOpen: boolean) => {
     setOpen(newOpen);
     if (newOpen) {
       setSearchQuery("");
       setSelectedInvoiceIds([]);
       setSelectedExpenseIds([]);
+      setSelectedServiceOrderIds([]);
       setSelectedPayrollIds([]);
       if (activeTab === "invoices") fetchInvoices();
       else if (activeTab === "expenses") fetchExpenses();
+      else if (activeTab === "service-orders") fetchServiceOrders();
       else if (activeTab === "payroll") fetchPayrollRuns();
     }
   };
@@ -128,6 +152,7 @@ export function AddPaymentRunItemModal({
     setSearchQuery("");
     if (tab === "invoices") fetchInvoices();
     if (tab === "expenses") fetchExpenses();
+    if (tab === "service-orders") fetchServiceOrders();
     if (tab === "payroll") fetchPayrollRuns();
   };
 
@@ -154,6 +179,19 @@ export function AddPaymentRunItemModal({
         (exp.category && exp.category.toLowerCase().includes(q))
     );
   }, [expenses, searchQuery]);
+
+  const filteredServiceOrders = useMemo(() => {
+    if (!searchQuery.trim()) return serviceOrders;
+    const q = searchQuery.toLowerCase();
+    return serviceOrders.filter(
+      (so) =>
+        (so.folio && so.folio.toLowerCase().includes(q)) ||
+        (so.scope && so.scope.toLowerCase().includes(q)) ||
+        (so.payeeName && so.payeeName.toLowerCase().includes(q)) ||
+        (so.invoiceFolio && so.invoiceFolio.toLowerCase().includes(q)) ||
+        (so.rfcEmisor && so.rfcEmisor.toLowerCase().includes(q))
+    );
+  }, [serviceOrders, searchQuery]);
 
   const filteredPayrollRuns = useMemo(() => {
     if (!searchQuery.trim()) return payrollRuns;
@@ -209,13 +247,28 @@ export function AddPaymentRunItemModal({
     );
   };
 
+  const toggleSelectAllServiceOrders = () => {
+    if (selectedServiceOrderIds.length === filteredServiceOrders.length) {
+      setSelectedServiceOrderIds([]);
+    } else {
+      setSelectedServiceOrderIds(filteredServiceOrders.map((s) => s.id));
+    }
+  };
+
+  const toggleSelectServiceOrder = (id: string) => {
+    setSelectedServiceOrderIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
   // Active selections & totals
   const currentSelectionCount = useMemo(() => {
     if (activeTab === "invoices") return selectedInvoiceIds.length;
     if (activeTab === "expenses") return selectedExpenseIds.length;
+    if (activeTab === "service-orders") return selectedServiceOrderIds.length;
     if (activeTab === "payroll") return selectedPayrollIds.length;
     return 0;
-  }, [activeTab, selectedInvoiceIds, selectedExpenseIds, selectedPayrollIds]);
+  }, [activeTab, selectedInvoiceIds, selectedExpenseIds, selectedServiceOrderIds, selectedPayrollIds]);
 
   const currentSelectionTotalCents = useMemo(() => {
     if (activeTab === "invoices") {
@@ -228,13 +281,18 @@ export function AddPaymentRunItemModal({
         .filter((exp) => selectedExpenseIds.includes(exp.id))
         .reduce((acc, exp) => acc + (exp.amount || 0), 0);
     }
+    if (activeTab === "service-orders") {
+      return serviceOrders
+        .filter((so) => selectedServiceOrderIds.includes(so.id))
+        .reduce((acc, so) => acc + (so.totalCents || 0), 0);
+    }
     if (activeTab === "payroll") {
       return payrollRuns
         .filter((pr) => selectedPayrollIds.includes(pr.id))
         .reduce((acc, pr) => acc + (pr.totalAmountCents || 0), 0);
     }
     return 0;
-  }, [activeTab, invoices, expenses, payrollRuns, selectedInvoiceIds, selectedExpenseIds, selectedPayrollIds]);
+  }, [activeTab, invoices, expenses, serviceOrders, payrollRuns, selectedInvoiceIds, selectedExpenseIds, selectedServiceOrderIds, selectedPayrollIds]);
 
   // Single Adders
   const addInvoice = async (invoice: any) => {
@@ -301,6 +359,38 @@ export function AddPaymentRunItemModal({
     }
   };
 
+  const addServiceOrder = async (so: any) => {
+    setAddingId(so.id);
+    try {
+      const res = await fetch(`/api/finance/treasury/runs/${runId}/items`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemType: "SERVICE_ORDER",
+          referenceId: so.id,
+          notes: `${so.folio} — ${so.payeeName || so.nombreEmisor || so.rfcEmisor || "Proveedor"}`,
+        }),
+      });
+
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Error al agregar la orden de servicio a la corrida.");
+
+      toast.success("Orden de servicio agregada", {
+        description: `${so.folio} adjuntada exitosamente.`,
+      });
+
+      setServiceOrders((prev) => prev.filter((item) => item.id !== so.id));
+      setSelectedServiceOrderIds((prev) => prev.filter((id) => id !== so.id));
+      onInvoiceAdded();
+    } catch (error: any) {
+      toast.error("Error al agregar", {
+        description: error.message,
+      });
+    } finally {
+      setAddingId(null);
+    }
+  };
+
   const addPayroll = async (payroll: any) => {
     setAddingId(payroll.id);
     try {
@@ -356,6 +446,11 @@ export function AddPaymentRunItemModal({
       itemType: "OPERATING_EXPENSE", noun: "gastos", title: "Gastos adjuntados en lote",
       notes: (item: { description: string; payeeName?: string; category?: string }) => `${item.description} — ${item.payeeName || item.category}`,
       setItems: setExpenses, setSelection: setSelectedExpenseIds,
+    } : batchTab === "service-orders" ? {
+      items: serviceOrders.filter((item) => selectedServiceOrderIds.includes(item.id)),
+      itemType: "SERVICE_ORDER", noun: "órdenes de servicio", title: "Órdenes de servicio adjuntadas en lote",
+      notes: (item: { folio: string; payeeName?: string; nombreEmisor?: string }) => `${item.folio} — ${item.payeeName || item.nombreEmisor || "Proveedor"}`,
+      setItems: setServiceOrders, setSelection: setSelectedServiceOrderIds,
     } : {
       items: payrollRuns.filter((item) => selectedPayrollIds.includes(item.id)),
       itemType: "PAYROLL", noun: "nóminas", title: "Nóminas adjuntadas en lote",
@@ -425,7 +520,7 @@ export function AddPaymentRunItemModal({
               Agregar Ítems a Corrida de Pago
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-              Selecciona facturas de proveedores conciliadas (3-way match), gastos operativos autorizados o nóminas procesadas.
+              Selecciona facturas de compras conciliadas (3-way match), gastos operativos autorizados, órdenes de servicio cerradas o nóminas procesadas.
             </DialogDescription>
           </div>
           {currentSelectionCount > 0 && (
@@ -441,10 +536,10 @@ export function AddPaymentRunItemModal({
           <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full flex flex-col flex-1 overflow-hidden">
             {/* Toolbar: Tabs + Search */}
             <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between pb-2">
-              <TabsList className="bg-muted/70 p-1 grid grid-cols-3 sm:flex sm:w-auto h-auto">
+              <TabsList className="bg-muted/70 p-1 grid grid-cols-2 sm:flex sm:w-auto h-auto">
                 <TabsTrigger value="invoices" className="flex items-center gap-2 text-xs font-medium px-3 py-1.5">
                   <Receipt className="h-3.5 w-3.5 text-info" />
-                  <span>Facturas</span>
+                  <span>Compras</span>
                   <Badge variant="outline" className="ml-1 text-xs px-1.5 py-0 h-4 bg-background font-mono">
                     {invoices.length}
                   </Badge>
@@ -454,6 +549,13 @@ export function AddPaymentRunItemModal({
                   <span>Gastos</span>
                   <Badge variant="outline" className="ml-1 text-xs px-1.5 py-0 h-4 bg-background font-mono">
                     {expenses.length}
+                  </Badge>
+                </TabsTrigger>
+                <TabsTrigger value="service-orders" className="flex items-center gap-2 text-xs font-medium px-3 py-1.5">
+                  <Wrench className="h-3.5 w-3.5 text-primary" />
+                  <span>Órdenes Serv.</span>
+                  <Badge variant="outline" className="ml-1 text-xs px-1.5 py-0 h-4 bg-background font-mono">
+                    {serviceOrders.length}
                   </Badge>
                 </TabsTrigger>
                 <TabsTrigger value="payroll" className="flex items-center gap-2 text-xs font-medium px-3 py-1.5">
@@ -710,6 +812,106 @@ export function AddPaymentRunItemModal({
               </div>
             </TabsContent>
 
+            {/* Service Orders Tab Content */}
+            <TabsContent value="service-orders" className="flex-1 overflow-hidden m-0 mt-2">
+              <div className="h-[48vh] overflow-y-auto border border-border/80 rounded-lg bg-card">
+                {isLoadingServiceOrders ? (
+                  <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
+                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                    <p className="text-xs">Cargando órdenes de servicio cerradas...</p>
+                  </div>
+                ) : filteredServiceOrders.length === 0 ? (
+                  <div className="text-center py-14 text-muted-foreground bg-muted/10 rounded-lg flex flex-col items-center justify-center">
+                    <Layers className="h-10 w-10 text-muted-foreground/40 mb-2" />
+                    <p className="text-sm font-medium text-foreground">
+                      {searchQuery ? "No se encontraron órdenes coincidentes" : "No hay órdenes de servicio cerradas pendientes de pago"}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1 max-w-sm">
+                      {searchQuery
+                        ? `No hay resultados para "${searchQuery}".`
+                        : "Solo aparecen órdenes con conformidad firmada (CLOSED) y CFDI vinculado sin liquidar."}
+                    </p>
+                  </div>
+                ) : (
+                  <Table className="relative">
+                    <TableHeader className="sticky top-0 bg-muted z-10 border-b border-border">
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="w-10 text-center">
+                          <Checkbox
+                            checked={
+                              filteredServiceOrders.length > 0 &&
+                              selectedServiceOrderIds.length === filteredServiceOrders.length
+                            }
+                            onCheckedChange={toggleSelectAllServiceOrders}
+                            aria-label="Seleccionar todas las órdenes"
+                          />
+                        </TableHead>
+                        <TableHead className="w-40 text-xs font-semibold">Folio OS</TableHead>
+                        <TableHead className="text-xs font-semibold">Contraparte / CFDI</TableHead>
+                        <TableHead className="w-32 text-xs font-semibold">Sucursal</TableHead>
+                        <TableHead className="w-32 text-right text-xs font-semibold">Monto</TableHead>
+                        <TableHead className="w-24 text-right text-xs font-semibold">Acción</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredServiceOrders.map((so) => {
+                        const isSelected = selectedServiceOrderIds.includes(so.id);
+                        return (
+                          <TableRow
+                            key={so.id}
+                            className={`hover:bg-muted/40 transition-colors ${
+                              isSelected ? "bg-primary/5 dark:bg-primary/10" : ""
+                            }`}
+                          >
+                            <TableCell className="text-center">
+                              <Checkbox
+                                checked={isSelected}
+                                onCheckedChange={() => toggleSelectServiceOrder(so.id)}
+                                aria-label={`Seleccionar orden ${so.folio}`}
+                              />
+                            </TableCell>
+                            <TableCell className="font-mono text-xs font-bold text-foreground whitespace-nowrap">
+                              {so.folio}
+                            </TableCell>
+                            <TableCell className="text-xs">
+                              <div className="font-semibold text-foreground leading-snug">
+                                {so.payeeName || so.nombreEmisor || so.rfcEmisor}
+                              </div>
+                              <div className="text-muted-foreground font-mono mt-0.5">
+                                CFDI {so.invoiceSerie ? `${so.invoiceSerie}-` : ""}{so.invoiceFolio || so.invoiceUuid?.slice(0, 8)}
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {so.branchName || "—"}
+                            </TableCell>
+                            <TableCell className="text-right font-mono font-bold text-xs whitespace-nowrap">
+                              {formatCents(so.totalCents)} MXN
+                            </TableCell>
+                            <TableCell className="text-right whitespace-nowrap">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs px-2.5 gap-1 hover:bg-primary hover:text-primary-foreground transition-colors"
+                                disabled={addingId === so.id || isBatchAdding}
+                                onClick={() => addServiceOrder(so)}
+                              >
+                                {addingId === so.id ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Plus className="h-3 w-3" />
+                                )}
+                                Adjuntar
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                )}
+              </div>
+            </TabsContent>
+
             {/* Payroll Tab Content */}
             <TabsContent value="payroll" className="flex-1 overflow-hidden m-0 mt-2">
               <div className="h-[48vh] overflow-y-auto border border-border/80 rounded-lg bg-card">
@@ -823,6 +1025,7 @@ export function AddPaymentRunItemModal({
                 onClick={() => {
                   if (activeTab === "invoices") setSelectedInvoiceIds([]);
                   if (activeTab === "expenses") setSelectedExpenseIds([]);
+                  if (activeTab === "service-orders") setSelectedServiceOrderIds([]);
                   if (activeTab === "payroll") setSelectedPayrollIds([]);
                 }}
               >

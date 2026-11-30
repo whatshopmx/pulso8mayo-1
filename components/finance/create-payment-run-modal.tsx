@@ -29,7 +29,7 @@ export interface CompanyBankAccountOption {
 }
 
 export interface CreatePaymentRunInitialItem {
-  itemType: "INVOICE" | "OPERATING_EXPENSE";
+  itemType: "INVOICE" | "OPERATING_EXPENSE" | "SERVICE_ORDER";
   referenceId: string;
   amountCents: number;
   reference: string;

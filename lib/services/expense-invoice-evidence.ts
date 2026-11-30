@@ -9,7 +9,7 @@ export async function serviceInvoiceBlocker(q: Pick<typeof db, "select">, compan
   if (!expense.invoiceId) return null;
   const [invoice] = await q.select({ id: invoices.id, total: invoices.total, branchId: invoices.branchId,
     paymentStatus: invoices.paymentStatus, satStatus: invoices.satStatus, purchaseOrderId: invoices.purchaseOrderId,
-    receivingReportId: invoices.receivingReportId, payeeId: invoices.payeeId,
+    receivingReportId: invoices.receivingReportId, serviceOrderId: invoices.serviceOrderId, payeeId: invoices.payeeId,
     supplierPayeeId: suppliers.payeeId, destination: invoices.destination, currency: invoices.currency })
     .from(invoices).leftJoin(suppliers, and(eq(invoices.supplierId, suppliers.id), eq(suppliers.companyId, companyId)))
     .where(and(eq(invoices.companyId, companyId), eq(invoices.id, expense.invoiceId))).limit(1);
@@ -20,6 +20,7 @@ export async function serviceInvoiceBlocker(q: Pick<typeof db, "select">, compan
     return "La factura asociada no corresponde a la contraparte, sucursal e importe del gasto. Revisa la asociación.";
   }
   if (invoice.destination === "INVENTORY_PURCHASE" || invoice.purchaseOrderId || invoice.receivingReportId) return "La factura asociada pertenece a una compra de inventario; requiere revisión de su fuente de pago.";
+  if (invoice.destination === "SERVICE_ORDER" || invoice.serviceOrderId) return "La factura asociada pertenece a una orden de servicio; se paga desde Órdenes de Servicio, no como gasto operativo.";
   if ((invoice.currency && invoice.currency !== "MXN") || (invoice.destination === "OPERATING_EXPENSE" && invoice.currency !== "MXN")) return "La factura asociada debe estar en MXN. Revisa la moneda antes de pagar el gasto.";
   if ((invoice.paymentStatus !== "PENDING" && !(invoice.paymentStatus === "PAID" && expense.status === "PAID")) || invoice.satStatus === "CANCELADO") return "La factura asociada está pagada o cancelada. Revisa el documento antes de pagar el gasto.";
   return null;

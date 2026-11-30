@@ -114,10 +114,25 @@ export function classifyHistoricalInvoice(row: HistoricalInvoiceRow, companyId: 
   if (row.destination !== "UNCLASSIFIED") {
     return { outcome: "ALREADY_CLASSIFIED", proposedDestination: row.destination, reason: "Ya tiene destino asignado" };
   }
-  if (row.recurringContractId || row.serviceOrderId) {
+  if (row.recurringContractId) {
     return { outcome: "CONFLICT", proposedDestination: "UNCLASSIFIED",
-      reason: "Contrato recurrente u orden de servicio",
-      conflict: "Contrato recurrente u orden de servicio: revisar antes de clasificar" };
+      reason: "Contrato recurrente vinculado",
+      conflict: "Contrato recurrente: revisar antes de clasificar" };
+  }
+  if (row.serviceOrderId) {
+    if (row.purchaseOrderId || row.receivingReportId || row.expenseCount > 0) {
+      return { outcome: "CONFLICT", proposedDestination: "UNCLASSIFIED",
+        reason: "Orden de servicio con relaciones contradictorias",
+        conflict: "Orden de servicio con OC, recepción o gasto vinculado: revisar antes de clasificar" };
+    }
+    const payeeId = row.payeeId ?? row.supplierPayeeId;
+    if (!row.branchId || row.currency !== "MXN" || !payeeId) {
+      return { outcome: "CONFLICT", proposedDestination: "UNCLASSIFIED",
+        reason: "Orden de servicio incompleta",
+        conflict: "La orden de servicio exige sucursal, moneda MXN y contraparte directa (payee)" };
+    }
+    return { outcome: "PROPOSAL", proposedDestination: "SERVICE_ORDER",
+      reason: "CFDI vinculado a orden de servicio sin OC, recepción ni gasto", payeeId };
   }
   if (row.expenseCount > 1) {
     return { outcome: "CONFLICT", proposedDestination: "UNCLASSIFIED",
@@ -274,6 +289,7 @@ function buildReport(
       byDestination: {
         INVENTORY_PURCHASE: summarize(proposals, "INVENTORY_PURCHASE"),
         OPERATING_EXPENSE: summarize(proposals, "OPERATING_EXPENSE"),
+        SERVICE_ORDER: summarize(proposals, "SERVICE_ORDER"),
       },
     },
     pending: { count: pending.length, amountCents: pending.reduce((total, entry) => total + entry.amountCents, 0) },

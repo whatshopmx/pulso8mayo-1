@@ -33,7 +33,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
         const { id } = await params;
         const { invoiceId } = linkSchema.parse(await req.json());
 
-        const order = await linkInvoice(tenant.id!, id, invoiceId);
+        const order = await linkInvoice(tenant.id!, id, invoiceId, user.id);
         return NextResponse.json({ order });
     } catch (error: unknown) {
         console.error("Failed to link invoice to service order", error);

@@ -23,9 +23,9 @@
  *      (la factura llega cualquier día del mes), exacto para sub-mensuales.
  */
 
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { invoices, recurringContracts, recurringPayables, suppliers, branches } from "@/lib/db/schema";
+import { invoices, recurringContracts, recurringPayables, suppliers, branches, payees } from "@/lib/db/schema";
 import { ApiError } from "@/lib/api/error";
 import { occurrencesBetween } from "./recurring-contract-projection";
 
@@ -202,8 +202,8 @@ export async function listRecurringPayables(params: {
             label: recurringPayables.label,
             contractType: recurringPayables.contractType,
             supplierId: recurringPayables.supplierId,
-            supplierName: suppliers.name,
-            payeeId: suppliers.payeeId,
+            supplierName: sql<string | null>`coalesce(${payees.name}, ${suppliers.name})`,
+            payeeId: sql<string | null>`coalesce(${recurringContracts.payeeId}, ${suppliers.payeeId})`,
             branchId: recurringPayables.branchId,
             branchName: branches.name,
             periodKey: recurringPayables.periodKey,
@@ -214,7 +214,9 @@ export async function listRecurringPayables(params: {
             createdAt: recurringPayables.createdAt,
         })
         .from(recurringPayables)
+        .leftJoin(recurringContracts, eq(recurringContracts.id, recurringPayables.contractId))
         .leftJoin(suppliers, eq(suppliers.id, recurringPayables.supplierId))
+        .leftJoin(payees, eq(payees.id, sql`coalesce(${recurringContracts.payeeId}, ${suppliers.payeeId})`))
         .leftJoin(branches, eq(branches.id, recurringPayables.branchId))
         .where(
             and(

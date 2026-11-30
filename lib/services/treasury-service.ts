@@ -21,6 +21,8 @@ import {
   employeeProfiles,
   users,
   expensePayments,
+  serviceOrders,
+  serviceProviders,
 } from "@/lib/db/schema";
 import { eq, and, inArray, ne, sql, desc, or, ilike } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -295,7 +297,7 @@ async function assertPaymentSources(
   items: Array<{ itemType: string; referenceId: string }>,
   allowPaid = false,
 ) {
-  if (items.some(i => i.itemType === "INVOICE" || i.itemType === "OPERATING_EXPENSE")) {
+  if (items.some(i => i.itemType === "INVOICE" || i.itemType === "OPERATING_EXPENSE" || i.itemType === "SERVICE_ORDER")) {
     await setTenantContext(tx, { companyId });
   }
   const invoiceIds = [...new Set(items.filter(i => i.itemType === "INVOICE").map(i => i.referenceId))];
@@ -313,9 +315,46 @@ async function assertPaymentSources(
     if (documents.some(invoice => invoice.destination === "OPERATING_EXPENSE") || linked.length) {
       throw ApiError.conflict("Esta factura respalda un gasto operativo o tiene ese destino. Revisa la partida y programa el gasto aprobado para evitar un pago duplicado.");
     }
+    if (documents.some(invoice => invoice.destination === "SERVICE_ORDER" || Boolean(invoice.serviceOrderId))) {
+      throw ApiError.conflict("Esta factura pertenece a una orden de servicio. Programa la orden de servicio en su pestaña para evitar cruces con compras de inventario.");
+    }
     if (documents.some(invoice => (invoice.paymentStatus !== "PENDING" && !(allowPaid && invoice.paymentStatus === "PAID"))
       || invoice.satStatus === "CANCELADO")) {
       throw ApiError.conflict("La factura está pagada o cancelada. Revisa la partida antes de continuar.");
+    }
+  }
+  for (const item of items.filter(i => i.itemType === "SERVICE_ORDER")) {
+    const [order] = await tx.select().from(serviceOrders).where(and(
+      eq(serviceOrders.companyId, companyId), eq(serviceOrders.id, item.referenceId),
+    )).for("update").limit(1);
+    if (!order) throw ApiError.notFound("Orden de servicio no encontrada");
+    if (order.status !== "CLOSED") {
+      throw ApiError.conflict(
+        `La orden de servicio ${order.folio} está en estado "${order.status}"; solo una orden CLOSED (con conformidad firmada) puede pagarse.`,
+      );
+    }
+    const [soInvoice] = await tx.select().from(invoices).where(and(
+      eq(invoices.companyId, companyId),
+      eq(invoices.serviceOrderId, order.id),
+      eq(invoices.destination, "SERVICE_ORDER"),
+    )).for("update").limit(1);
+    if (!soInvoice) {
+      throw ApiError.conflict(
+        `La orden de servicio ${order.folio} no tiene un CFDI clasificado como SERVICE_ORDER.`,
+      );
+    }
+    if (soInvoice.currency !== "MXN") {
+      throw ApiError.conflict("El CFDI de la orden de servicio debe estar en MXN.");
+    }
+    if ((soInvoice.paymentStatus !== "PENDING" && !(allowPaid && soInvoice.paymentStatus === "PAID"))
+      || soInvoice.satStatus === "CANCELADO") {
+      throw ApiError.conflict("La factura de la orden de servicio está pagada o cancelada.");
+    }
+    const [linkedExpense] = await tx.select({ id: operatingExpenses.id }).from(operatingExpenses).where(and(
+      eq(operatingExpenses.companyId, companyId), eq(operatingExpenses.invoiceId, soInvoice.id),
+    )).limit(1);
+    if (linkedExpense) {
+      throw ApiError.conflict("La factura de esta orden de servicio respalda un gasto operativo; requiere revisión para evitar doble pago.");
     }
   }
   for (const item of items.filter(i => i.itemType === "OPERATING_EXPENSE")) {
@@ -391,6 +430,23 @@ async function saldarDocumentosDePartidas(
     }
   }
 
+  const serviceOrderIds = partidas
+    .filter((p) => p.itemType === "SERVICE_ORDER")
+    .map((p) => p.referenceId);
+
+  if (serviceOrderIds.length > 0) {
+    await tx
+      .update(invoices)
+      .set({ paymentStatus: "PAID", paidAt: new Date(), paidBy: userId, updatedAt: new Date() })
+      .where(
+        and(
+          eq(invoices.companyId, companyId),
+          eq(invoices.destination, "SERVICE_ORDER"),
+          inArray(invoices.serviceOrderId, serviceOrderIds),
+        ),
+      );
+  }
+
   const gastos = partidas.filter((p) => p.itemType === "OPERATING_EXPENSE");
   if (gastos.length === 0) return;
 
@@ -458,6 +514,16 @@ async function estadoDeObligacion(
       .where(and(eq(operatingExpenses.id, referenceId), eq(operatingExpenses.companyId, companyId))).for("update");
     if (!documento) throw ApiError.notFound("Gasto operativo no encontrado");
     return documento.status;
+  }
+  if (itemType === "SERVICE_ORDER") {
+    const [order] = await tx.select({ id: serviceOrders.id, status: serviceOrders.status }).from(serviceOrders)
+      .where(and(eq(serviceOrders.id, referenceId), eq(serviceOrders.companyId, companyId))).for("update");
+    if (!order) throw ApiError.notFound("Orden de servicio no encontrada");
+    if (order.status === "CANCELLED" || order.status === "REJECTED") return "CANCELLED";
+    const [inv] = await tx.select({ status: invoices.paymentStatus }).from(invoices)
+      .where(and(eq(invoices.companyId, companyId), eq(invoices.serviceOrderId, order.id), eq(invoices.destination, "SERVICE_ORDER")))
+      .for("update").limit(1);
+    return inv?.status ?? null;
   }
   if (itemType === "PAYROLL") {
     await setTenantContext(tx, { companyId });
@@ -656,6 +722,61 @@ export class TreasuryService {
   }
 
   /**
+   * Órdenes de servicio cerradas (`CLOSED`) con CFDI (`destination = 'SERVICE_ORDER'`)
+   * pendiente de pago y aún no programadas en otra corrida activa.
+   */
+  static async getUnpaidServiceOrders(companyId: string, branchId?: string | null) {
+    const conditions = [
+      eq(serviceOrders.companyId, companyId),
+      eq(serviceOrders.status, "CLOSED"),
+      eq(invoices.companyId, companyId),
+      eq(invoices.destination, "SERVICE_ORDER"),
+      eq(invoices.paymentStatus, "PENDING"),
+      sql`coalesce(${invoices.satStatus}, '') <> 'CANCELADO'`,
+    ];
+
+    if (branchId && branchId !== "ALL") {
+      conditions.push(eq(serviceOrders.branchId, branchId));
+    }
+
+    const candidatas = await db
+      .select({
+        id: serviceOrders.id,
+        folio: serviceOrders.folio,
+        type: serviceOrders.type,
+        scope: serviceOrders.scope,
+        branchId: serviceOrders.branchId,
+        branchName: branches.name,
+        invoiceId: invoices.id,
+        invoiceFolio: invoices.folio,
+        invoiceSerie: invoices.serie,
+        invoiceUuid: invoices.uuid,
+        totalCents: invoices.total,
+        dueDate: invoices.dueDate,
+        payeeId: sql<string | null>`coalesce(${invoices.payeeId}, ${serviceProviders.payeeId})`,
+        payeeName: payees.name,
+        nombreEmisor: invoices.nombreEmisor,
+        rfcEmisor: invoices.rfcEmisor,
+      })
+      .from(serviceOrders)
+      .innerJoin(invoices, eq(invoices.serviceOrderId, serviceOrders.id))
+      .leftJoin(branches, eq(serviceOrders.branchId, branches.id))
+      .leftJoin(serviceProviders, eq(serviceOrders.serviceProviderId, serviceProviders.id))
+      .leftJoin(
+        payees,
+        and(
+          sql`coalesce(${invoices.payeeId}, ${serviceProviders.payeeId}) = ${payees.id}`,
+          eq(payees.companyId, companyId),
+        ),
+      )
+      .where(and(...conditions))
+      .orderBy(sql`${invoices.dueDate} ASC NULLS LAST`, desc(serviceOrders.createdAt));
+
+    const programadas = await referenciasProgramadas(companyId, "SERVICE_ORDER");
+    return candidatas.filter((os) => !programadas.has(os.id));
+  }
+
+  /**
    * Fetch payroll runs ready to be paid in Treasury.
    */
   static async getUnpaidPayrollRuns(companyId: string, branchId?: string | null) {
@@ -742,7 +863,7 @@ export class TreasuryService {
     }
     const executor = q ?? db;
 
-    if (itemType === "INVOICE" || itemType === "OPERATING_EXPENSE") {
+    if (itemType === "INVOICE" || itemType === "OPERATING_EXPENSE" || itemType === "SERVICE_ORDER") {
       if (!q) return db.transaction(tx => TreasuryService.assertCounterpartyPayable(input, tx));
       await assertPaymentSources(q, companyId, [input]);
     }
@@ -979,6 +1100,83 @@ export class TreasuryService {
         };
       }
 
+      // Orden de servicio cerrada con CFDI (`destination = 'SERVICE_ORDER'`) y
+      // contraparte verificada en `payee_bank_accounts`.
+      case "SERVICE_ORDER": {
+        const [order] = await executor
+          .select()
+          .from(serviceOrders)
+          .where(and(eq(serviceOrders.id, referenceId), eq(serviceOrders.companyId, companyId)))
+          .limit(1);
+
+        if (!order) throw ApiError.notFound("Orden de servicio no encontrada");
+        if (order.status !== "CLOSED") {
+          throw ApiError.badRequest(
+            `La orden de servicio ${order.folio} está en estado "${order.status}"; solo una orden cerrada con conformidad firmada puede programarse para pago.`,
+          );
+        }
+
+        const [invoice] = await executor
+          .select()
+          .from(invoices)
+          .where(
+            and(
+              eq(invoices.companyId, companyId),
+              eq(invoices.serviceOrderId, order.id),
+              eq(invoices.destination, "SERVICE_ORDER"),
+            ),
+          )
+          .limit(1);
+
+        if (!invoice) {
+          throw ApiError.badRequest(
+            `La orden de servicio ${order.folio} no tiene factura CFDI asociada.`,
+          );
+        }
+
+        let resolvedPayeeId = invoice.payeeId;
+        if (!resolvedPayeeId && order.serviceProviderId) {
+          const [sp] = await executor
+            .select({ payeeId: serviceProviders.payeeId })
+            .from(serviceProviders)
+            .where(and(eq(serviceProviders.id, order.serviceProviderId), eq(serviceProviders.companyId, companyId)))
+            .limit(1);
+          resolvedPayeeId = sp?.payeeId ?? null;
+        }
+        if (!resolvedPayeeId) {
+          throw ApiError.badRequest(
+            `La orden de servicio ${order.folio} no tiene contraparte (payee) asignada.`,
+          );
+        }
+
+        const payee = await executor.query.payees.findFirst({
+          where: and(eq(payees.id, resolvedPayeeId), eq(payees.companyId, companyId)),
+        });
+        if (!payee) throw ApiError.notFound("Contraparte no encontrada en esta empresa");
+
+        const verifiedAccount = await executor.query.payeeBankAccounts.findFirst({
+          where: and(
+            eq(payeeBankAccounts.payeeId, resolvedPayeeId),
+            eq(payeeBankAccounts.companyId, companyId),
+            eq(payeeBankAccounts.status, "VERIFIED"),
+            eq(payeeBankAccounts.active, true),
+          ),
+        });
+
+        if (!verifiedAccount) {
+          throw ApiError.badRequest(
+            `La contraparte "${payee.name}" no tiene una cuenta bancaria CLABE verificada. Se requiere validación previa contra fraude.`,
+          );
+        }
+
+        return {
+          amountCents: invoice.total,
+          counterparty: payee.name,
+          payeeBankAccountId: verifiedAccount.id,
+          clabeLast4: verifiedAccount.clabeLast4,
+        };
+      }
+
       // Un cajón de sastre en un lote de pago **es** el bypass: monto libre,
       // referencia libre, sin contraparte que verificar. Si aparece un caso de
       // uso real, se le declara su propio tipo con su propia regla.
@@ -1072,6 +1270,18 @@ export class TreasuryService {
         if (expBranch?.branchId && expBranch.branchId !== run.branchId) {
           throw ApiError.badRequest(
             "Este gasto operativo pertenece a otra sucursal y no puede agregarse a esta corrida."
+          );
+        }
+      }
+      if (run.branchId && itemType === "SERVICE_ORDER") {
+        const [soBranch] = await tx
+          .select({ branchId: serviceOrders.branchId })
+          .from(serviceOrders)
+          .where(and(eq(serviceOrders.id, referenceId), eq(serviceOrders.companyId, companyId)))
+          .limit(1);
+        if (soBranch?.branchId && soBranch.branchId !== run.branchId) {
+          throw ApiError.badRequest(
+            "Esta orden de servicio pertenece a otra sucursal y no puede agregarse a esta corrida."
           );
         }
       }
@@ -1176,6 +1386,27 @@ export class TreasuryService {
             columns: { folio: true, description: true, category: true, status: true }
           });
           return { ...item, expenseDetails: exp || null };
+        }
+        if (item.itemType === 'SERVICE_ORDER') {
+          const [so] = await db
+            .select({
+              folio: serviceOrders.folio,
+              scope: serviceOrders.scope,
+              status: serviceOrders.status,
+              invoiceFolio: invoices.folio,
+              invoiceUuid: invoices.uuid,
+              nombreEmisor: invoices.nombreEmisor,
+              payeeName: payees.name,
+            })
+            .from(serviceOrders)
+            .leftJoin(
+              invoices,
+              and(eq(invoices.serviceOrderId, serviceOrders.id), eq(invoices.destination, "SERVICE_ORDER")),
+            )
+            .leftJoin(payees, eq(invoices.payeeId, payees.id))
+            .where(and(eq(serviceOrders.id, item.referenceId), eq(serviceOrders.companyId, companyId)))
+            .limit(1);
+          return { ...item, serviceOrderDetails: so || null };
         }
         return item;
       })
@@ -2102,6 +2333,107 @@ export class TreasuryService {
           beneficiario: cuentaPayee.accountHolderName || gasto.payeeName || "CONTRAPARTE",
           amountCents: item.amountCents,
           concepto: `PAGO GASTO ${etiquetaGasto}`,
+        });
+      }
+    }
+
+    // ── Órdenes de servicio ──────────────────────────────────────────────
+    const osItems = partidasVigentes.filter((i) => i.itemType === "SERVICE_ORDER");
+
+    if (osItems.length > 0) {
+      const filasOs = await db
+        .select({
+          id: serviceOrders.id,
+          folio: serviceOrders.folio,
+          payeeId: sql<string | null>`coalesce(${invoices.payeeId}, ${serviceProviders.payeeId})`,
+          payeeName: payees.name,
+        })
+        .from(serviceOrders)
+        .leftJoin(
+          invoices,
+          and(
+            eq(invoices.serviceOrderId, serviceOrders.id),
+            eq(invoices.companyId, companyId),
+            eq(invoices.destination, "SERVICE_ORDER"),
+          ),
+        )
+        .leftJoin(serviceProviders, eq(serviceOrders.serviceProviderId, serviceProviders.id))
+        .leftJoin(
+          payees,
+          and(
+            sql`coalesce(${invoices.payeeId}, ${serviceProviders.payeeId}) = ${payees.id}`,
+            eq(payees.companyId, companyId),
+          ),
+        )
+        .where(
+          and(
+            eq(serviceOrders.companyId, companyId),
+            inArray(
+              serviceOrders.id,
+              osItems.map((i) => i.referenceId),
+            ),
+          ),
+        );
+
+      const osPorId = new Map(filasOs.map((o) => [o.id, o]));
+
+      const { porPayee: osPorPayee, porId: osPorIdPayee } = await getPayeeBankAccountsForPayment({
+        companyId,
+        payeeIds: filasOs.map((o) => o.payeeId).filter(Boolean) as string[],
+        accountIds: osItems.map((i) => i.payeeBankAccountId).filter(Boolean) as string[],
+      });
+
+      for (const item of osItems) {
+        const os = osPorId.get(item.referenceId);
+
+        if (!os) {
+          excluidas.push({
+            itemId: item.id,
+            itemType: item.itemType,
+            amountCents: item.amountCents,
+            motivo:
+              "La orden de servicio referenciada no existe o no pertenece a esta empresa. Quita la partida de la corrida.",
+          });
+          continue;
+        }
+
+        if (!os.payeeId) {
+          excluidas.push({
+            itemId: item.id,
+            itemType: item.itemType,
+            amountCents: item.amountCents,
+            motivo: `La orden de servicio ${os.folio} no tiene contraparte asignada: no hay a quién transferirle.`,
+          });
+          continue;
+        }
+
+        const congeladaOs = item.payeeBankAccountId ? osPorIdPayee.get(item.payeeBankAccountId) : undefined;
+        const vigenteOs = osPorPayee.get(os.payeeId);
+        const cuentaOs = congeladaOs ?? vigenteOs;
+
+        if (!cuentaOs) {
+          excluidas.push({
+            itemId: item.id,
+            itemType: item.itemType,
+            amountCents: item.amountCents,
+            motivo: `"${os.payeeName || "La contraparte"}" no tiene cuenta CLABE verificada y activa. Verifícala antes de dispersar.`,
+          });
+          continue;
+        }
+
+        if (item.payeeBankAccountId && vigenteOs && vigenteOs.accountId !== cuentaOs.accountId) {
+          avisos.push(
+            `"${os.payeeName || "La contraparte"}" registró una cuenta distinta (••••${vigenteOs.clabeLast4}) después de que se autorizó esta corrida. El archivo se genera contra la cuenta que se firmó (••••${cuentaOs.clabeLast4}).`
+          );
+        }
+
+        renglones.push({
+          itemId: item.id,
+          clabe: cuentaOs.clabe,
+          bankName: cuentaOs.bankName,
+          beneficiario: cuentaOs.accountHolderName || os.payeeName || "CONTRAPARTE",
+          amountCents: item.amountCents,
+          concepto: `PAGO OS ${os.folio}`,
         });
       }
     }

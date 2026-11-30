@@ -5,9 +5,8 @@ import type { Role } from "@/lib/permissions";
 import { CFDIParserService } from "@/lib/services/cfdi-parser";
 import { InvoiceMatchingService } from "@/lib/services/invoice-matching-service";
 import { db } from "@/lib/db";
-import { suppliers, inventoryItems, purchaseOrders, invoices, invoiceLines, receivingReports, recurringContracts, serviceOrders } from "@/lib/db/schema";
+import { suppliers, inventoryItems, purchaseOrders, invoices, invoiceLines, receivingReports } from "@/lib/db/schema";
 import { eq, and, or, ilike, sql, inArray } from "drizzle-orm";
-import { resolveContract } from "@/lib/services/recurring-contract-variance";
 
 /**
  * Esta entrada es exclusivamente de compras de inventario. Los CFDI de gasto
@@ -85,6 +84,12 @@ export async function POST(req: NextRequest) {
             if (existingInvoice.destination === "OPERATING_EXPENSE") {
                 return NextResponse.json(
                     { error: "Este CFDI ya está registrado como gasto operativo. Documenta el gasto desde Finanzas." },
+                    { status: 400 }
+                );
+            }
+            if (existingInvoice.destination === "SERVICE_ORDER") {
+                return NextResponse.json(
+                    { error: "Este CFDI ya está registrado en una orden de servicio. Consúltalo desde Órdenes de Servicio o Finanzas." },
                     { status: 400 }
                 );
             }
@@ -223,82 +228,21 @@ export async function POST(req: NextRequest) {
             });
         }
 
-        // 3.4 Orden de servicio (control OC/OS) — espejo del match de OC.
-        //
-        // Una OS cerrada (`CLOSED`/`PENDING_CONFORMITY`) con `supplierId` no
-        // tenía dónde anclar el CFDI real del proveedor cuando llegaba. Igual
-        // que `recurringContractId` más abajo: solo se liga si el candidato es
-        // único (mismo proveedor, monto dentro de $1 centavo de tolerancia,
-        // sin factura ya asociada). Ante ambigüedad se deja `null` y no se
-        // adivina — una OS que use `serviceProviderId` en vez de `supplierId`
-        // tampoco entra aquí y se liga a mano desde su detalle.
-        let matchedServiceOrderId: string | null = null;
-        if (matchedSupplier) {
-            const amountCents = Math.round(parsedCFDI.total * 100);
-            const candidatos = await db
-                .select({ id: serviceOrders.id, amount: serviceOrders.amount })
-                .from(serviceOrders)
-                .where(
-                    and(
-                        eq(serviceOrders.companyId, session.user.companyId),
-                        eq(serviceOrders.supplierId, matchedSupplier.id),
-                        or(
-                            eq(serviceOrders.status, "CLOSED"),
-                            eq(serviceOrders.status, "PENDING_CONFORMITY"),
-                        ),
-                        sql`NOT EXISTS (SELECT 1 FROM ${invoices} i WHERE i.service_order_id = ${serviceOrders.id})`,
-                    ),
-                );
-            const coincidencias = candidatos.filter(
-                (c) => c.amount != null && Math.abs(c.amount - amountCents) <= 1,
-            );
-            matchedServiceOrderId = coincidencias.length === 1 ? coincidencias[0].id : null;
-        }
-
-        // 3.5 Contrato recurrente (V1.1)
-        //
-        // Se liga aquí, al capturar, y no al detectar desviaciones: es el único
-        // momento en que la deducción se puede congelar. Si mañana el grupo
-        // firma un segundo contrato con el mismo arrendador, esta factura ya
-        // sabe cuál era el suyo, mientras que una deducción hecha en tiempo de
-        // consulta se volvería ambigua y dejaría de compararse.
-        //
-        // Sólo se liga cuando el candidato es único; ante empate se deja en
-        // null y nadie adivina. `resolveContract` es la misma función que usa
-        // la detección, para que las dos entiendan lo mismo por "su contrato".
-        let recurringContractId: string | null = null;
-        if (matchedSupplier) {
-            const contratos = await db
-                .select({
-                    id: recurringContracts.id,
-                    supplierId: recurringContracts.supplierId,
-                    branchId: recurringContracts.branchId,
-                })
-                .from(recurringContracts)
-                .where(
-                    and(
-                        eq(recurringContracts.companyId, session.user.companyId || ""),
-                        eq(recurringContracts.supplierId, matchedSupplier.id),
-                        eq(recurringContracts.active, true)
-                    )
-                );
-            recurringContractId =
-                resolveContract(
-                    { supplierId: matchedSupplier.id, branchId: branchId ?? null, recurringContractId: null },
-                    contratos
-                )?.contract.id ?? null;
-        }
-
-        // 4. Save Invoice and Lines in DB
+        // 4. Save Invoice and Lines in DB (exclusivamente Compras de Inventario:
+        //    OS y contratos recurrentes tienen su propio flujo en Servicios/Finanzas).
         const invoiceRecord = await db.transaction(async (tx) => {
             const [inv] = await tx.insert(invoices).values({
                 companyId: session.user.companyId || "",
                 branchId: branchId ?? null,
                 supplierId: matchedSupplier ? matchedSupplier.id : null,
                 purchaseOrderId: linkedPOId,
-                serviceOrderId: matchedServiceOrderId,
-                recurringContractId,
+                serviceOrderId: null,
+                recurringContractId: null,
                 destination: INVENTORY_CAPTURE_DESTINATION,
+                classifiedAt: new Date(),
+                classifiedBy: session.user.id,
+                classificationReason: "CFDI de compra de inventario capturado desde Inventario",
+                classificationSource: "CAPTURE",
                 uuid: parsedCFDI.uuid!,
                 folio: parsedCFDI.folio || null,
                 serie: parsedCFDI.serie || null,
@@ -397,7 +341,6 @@ export async function POST(req: NextRequest) {
             purchaseOrderMatch,
             purchaseOrderId: linkedPOId,
             destination: INVENTORY_CAPTURE_DESTINATION,
-            serviceOrderId: matchedServiceOrderId,
             items: matchedItems,
             autoMatch,
         });

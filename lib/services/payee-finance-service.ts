@@ -37,7 +37,7 @@ export async function getPayeeInvoiceCandidates(companyId: string, payeeId: stri
       sql`(${invoices.payeeId}=${payeeId} or (${invoices.payeeId} is null and ${suppliers.payeeId}=${payeeId}))`,
       sql`(${invoices.supplierId} is null or ${suppliers.payeeId}=${payeeId})`,
       eq(invoices.branchId, expense.branchId), eq(invoices.total, expense.amount), eq(invoices.paymentStatus, "PENDING"),
-      sql`${invoices.destination} <> 'INVENTORY_PURCHASE' and (${invoices.currency}='MXN' or (${invoices.destination}='UNCLASSIFIED' and ${invoices.currency} is null))`,
+      sql`${invoices.destination} NOT IN ('INVENTORY_PURCHASE', 'SERVICE_ORDER') and (${invoices.currency}='MXN' or (${invoices.destination}='UNCLASSIFIED' and ${invoices.currency} is null))`,
       sql`coalesce(${invoices.satStatus}, '') <> 'CANCELADO'`,
       payee.taxId?.trim() ? sql`(nullif(trim(${invoices.rfcEmisor}), '') is null or regexp_replace(upper(${invoices.rfcEmisor}), '[[:space:]]', '', 'g')=${payee.taxId.toUpperCase().replace(/\s/g, "")})` : undefined,
       sql`${invoices.purchaseOrderId} is null and ${invoices.receivingReportId} is null and ${invoices.recurringContractId} is null and ${invoices.serviceOrderId} is null`,
@@ -86,6 +86,7 @@ export async function getPayeeFinance(companyId: string, payeeId: string, branch
       hasReceivingReport: sql<boolean>`${invoices.receivingReportId} is not null`,
       hasRecurringContract: sql<boolean>`${invoices.recurringContractId} is not null`,
       hasServiceOrder: sql<boolean>`${invoices.serviceOrderId} is not null`,
+      serviceOrderId: invoices.serviceOrderId,
       identityConflict: sql<boolean>`${invoices.supplierId} is not null and (${suppliers.id} is null
         or (${invoices.payeeId} is not null and ${suppliers.payeeId} is distinct from ${invoices.payeeId}))`,
       expenseId: sql<string | null>`(select e.id from ${operatingExpenses} e where ${linkedExpenseScope} order by e.created_at desc,e.id desc limit 1)`,
@@ -111,9 +112,11 @@ export async function getPayeeFinance(companyId: string, payeeId: string, branch
   return { payee, payables, expenses: expenses.slice(0, 50), documents: documents.slice(0, 50).map(document => ({
       ...document, requiresReview: Boolean(document.destination === "UNCLASSIFIED" || document.identityConflict
         || document.expenseCount > 1 || (document.expenseId && document.expenseAmountCents !== document.amountCents)
-        || (document.destination === "INVENTORY_PURCHASE" && document.expenseId)
+        || (document.destination === "INVENTORY_PURCHASE" && (document.expenseId || document.hasServiceOrder))
+        || (document.destination === "SERVICE_ORDER" && (!document.hasServiceOrder || Boolean(document.expenseId)
+          || document.hasPurchaseOrder || document.hasReceivingReport || document.hasRecurringContract))
         || (document.destination === "OPERATING_EXPENSE" && (!document.expenseId || document.hasPurchaseOrder
-          || document.hasReceivingReport || document.hasRecurringContract || document.hasServiceOrder))),
+          || document.hasReceivingReport || document.hasServiceOrder))),
     })),
     moreExpenses: expenses.length > 50, moreDocuments: documents.length > 50,
     pendingApprovalCents: Number(totals[0]?.pendingCents ?? 0), suppliers: linkedSuppliers, accounts, supplierAccounts };
@@ -146,7 +149,7 @@ export async function associatePayeeInvoiceIn(
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${input.companyId}, 505))`);
     if (invoice.destination === "INVENTORY_PURCHASE" || invoice.purchaseOrderId || invoice.receivingReportId) throw ApiError.badRequest(
       "Esta factura pertenece a una compra de inventario. Se paga desde Compras y no debe asociarse como gasto operativo.");
-    if (invoice.recurringContractId || invoice.serviceOrderId) throw ApiError.conflict("La factura tiene un contrato u orden de servicio vinculada; requiere revisión de su obligación antes de asociar un gasto.");
+    if (invoice.destination === "SERVICE_ORDER" || invoice.serviceOrderId || (invoice.recurringContractId && invoice.destination !== "OPERATING_EXPENSE")) throw ApiError.conflict("La factura tiene un contrato u orden de servicio vinculada; requiere revisión de su obligación antes de asociar un gasto.");
     if ((invoice.currency && invoice.currency !== "MXN") || (invoice.destination === "OPERATING_EXPENSE" && invoice.currency !== "MXN")) throw ApiError.badRequest("La factura del gasto debe estar en MXN.");
     if (!["PENDING_APPROVAL", "PENDING_OVERBUDGET_APPROVAL", "APPROVED"].includes(expense.status)
       || invoice.paymentStatus !== "PENDING" || invoice.satStatus === "CANCELADO") throw ApiError.conflict("Solo se asocian gastos vigentes y facturas pendientes de pago.");

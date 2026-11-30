@@ -24,6 +24,7 @@ export type TipoPartida =
   | "TAXES"
   | "PETTY_CASH_REIMBURSEMENT"
   | "OPERATING_EXPENSE"
+  | "SERVICE_ORDER"
   | "OTHER";
 
 /**
@@ -38,6 +39,7 @@ export const ETIQUETA_TIPO: Record<TipoPartida, string> = {
   TAXES: "El pago de impuestos",
   PETTY_CASH_REIMBURSEMENT: "La reposición de caja chica",
   OPERATING_EXPENSE: "El gasto operativo",
+  SERVICE_ORDER: "La orden de servicio",
   OTHER: "La partida",
 };
 
@@ -53,6 +55,7 @@ export const ETIQUETA_TIPO: Record<TipoPartida, string> = {
 const ESTADOS_NO_PAGABLES: Partial<Record<TipoPartida, readonly string[]>> = {
   INVOICE: ["PAID", "CANCELLED"],
   OPERATING_EXPENSE: ["PAID"],
+  SERVICE_ORDER: ["PAID", "CANCELLED"],
 };
 
 /** Una corrida que retiene la obligación. Sólo importa si no está cancelada. */

@@ -20,6 +20,8 @@ export const recurringContracts = pgTable("recurring_contracts", {
   companyId: uuid("company_id").notNull().references(() => companies.id),
   branchId: uuid("branch_id").references(() => branches.id), // Nullable for corporate contracts
   supplierId: uuid("supplier_id").notNull(), 
+  /** Contraparte (payee) directa para gastos recurrentes capturados en Finanzas. */
+  payeeId: uuid("payee_id").references(() => payees.id),
   
   contractType: text("contract_type").notNull(), // RENTA, SERVICIO_BASICO, MANTENIMIENTO, SOFTWARE
   title: text("title").notNull(),
@@ -114,6 +116,12 @@ export const paymentRunItemTypeEnum = pgEnum("payment_run_item_type", [
    * una factura requiere una en `supplier_bank_accounts`.
    */
   'OPERATING_EXPENSE',
+  /**
+   * Orden de servicio cerrada (`service_orders.status = CLOSED`) con CFDI
+   * (`invoices.destination = 'SERVICE_ORDER'`) y contraparte verificada en
+   * `payee_bank_accounts`.
+   */
+  'SERVICE_ORDER',
 ]);
 
 /**

@@ -1282,6 +1282,13 @@
       "when": 1795867016953,
       "tag": "0183_finance_folios",
       "breakpoints": true
+    },
+    {
+      "idx": 184,
+      "version": "7",
+      "when": 1795870616953,
+      "tag": "0184_service_order_invoices_and_treasury",
+      "breakpoints": true
     }
   ]
 }

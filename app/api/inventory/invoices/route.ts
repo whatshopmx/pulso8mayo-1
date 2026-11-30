@@ -7,10 +7,10 @@ import { InvoiceMatchingService } from "@/lib/services/invoice-matching-service"
 
 /**
  * Inventario muestra compras y documentos por clasificar. Los CFDI de gasto
- * operativo son obligación de Finanzas y no se listan aquí salvo que se pidan
- * de forma explícita, para no duplicar su lectura ni invadir su circuito.
+ * operativo y de órdenes de servicio pertenecen a sus propios circuitos y no
+ * se listan aquí por omisión para evitar mezclar obligaciones.
  */
-const DESTINATIONS = ["INVENTORY_PURCHASE", "UNCLASSIFIED", "OPERATING_EXPENSE"] as const;
+const DESTINATIONS = ["INVENTORY_PURCHASE", "UNCLASSIFIED", "OPERATING_EXPENSE", "SERVICE_ORDER"] as const;
 type DestinationFilter = (typeof DESTINATIONS)[number] | "ALL";
 
 export async function GET(req: NextRequest) {
@@ -88,7 +88,7 @@ export async function GET(req: NextRequest) {
         .leftJoin(purchaseOrders, eq(invoices.purchaseOrderId, purchaseOrders.id))
         .where(and(
             eq(invoices.companyId, session.user.companyId),
-            !destination ? sql`${invoices.destination} <> 'OPERATING_EXPENSE'`
+            !destination ? sql`${invoices.destination} NOT IN ('OPERATING_EXPENSE', 'SERVICE_ORDER')`
                 : destination === "ALL" ? undefined
                 : eq(invoices.destination, destination),
         ))

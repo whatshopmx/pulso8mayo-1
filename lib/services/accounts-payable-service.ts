@@ -12,7 +12,7 @@
 // total de "por pagar a proveedores" dejara de ser comparable con la realidad.
 
 import { db } from "@/lib/db";
-import { invoices, operatingExpenses, suppliers, branches, payees, supplierBankAccounts, payeeBankAccounts, recurringPayables } from "@/lib/db/schema";
+import { invoices, operatingExpenses, suppliers, branches, payees, supplierBankAccounts, payeeBankAccounts, recurringContracts, recurringPayables, serviceOrders, serviceProviders } from "@/lib/db/schema";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { expenseOutstandingCents, invoiceOutstandingCents } from "./payable-balances";
 import { invoiceCounterpartyId, isStandalonePurchaseInvoice, recurringEstimateNotReplacedByExpense } from "./invoice-financial-source";
@@ -101,10 +101,27 @@ export async function getAccountsPayable(
     recurringConditions.push(eq(recurringPayables.supplierId, filter.supplierId));
   }
   if (filter.payeeId) {
-    recurringConditions.push(eq(suppliers.payeeId, filter.payeeId));
+    recurringConditions.push(sql`coalesce(${recurringContracts.payeeId}, ${suppliers.payeeId}) = ${filter.payeeId}`);
   }
 
-  const [invoiceRows, expenseRows, recurringRows] = await Promise.all([
+  // Órdenes de servicio con CFDI (`destination = 'SERVICE_ORDER'`) pendiente de pago.
+  const serviceOrderConditions = [
+    eq(invoices.companyId, filter.companyId),
+    eq(invoices.destination, "SERVICE_ORDER"),
+    eq(invoices.paymentStatus, "PENDING"),
+    sql`coalesce(${invoices.satStatus}, '') <> 'CANCELADO'`,
+    eq(serviceOrders.companyId, filter.companyId),
+    sql`${serviceOrders.status} NOT IN ('REJECTED', 'CANCELLED')`,
+  ];
+  if (filter.branchId) serviceOrderConditions.push(eq(serviceOrders.branchId, filter.branchId));
+  if (filter.payeeId) {
+    serviceOrderConditions.push(
+      sql`coalesce(${invoices.payeeId}, ${serviceProviders.payeeId}) = ${filter.payeeId}`,
+    );
+  }
+  if (filter.supplierId) serviceOrderConditions.push(eq(serviceOrders.supplierId, filter.supplierId));
+
+  const [invoiceRows, expenseRows, serviceOrderRows, recurringRows] = await Promise.all([
     db
       .select({
         id: invoices.id,
@@ -156,6 +173,37 @@ export async function getAccountsPayable(
 
     db
       .select({
+        serviceOrderId: serviceOrders.id,
+        serviceOrderFolio: serviceOrders.folio,
+        serviceOrderStatus: serviceOrders.status,
+        serviceOrderScope: serviceOrders.scope,
+        invoiceId: invoices.id,
+        invoiceFolio: invoices.folio,
+        invoiceSerie: invoices.serie,
+        total: invoices.total,
+        dueDate: invoices.dueDate,
+        payeeId: sql<string | null>`coalesce(${invoices.payeeId}, ${serviceProviders.payeeId})`,
+        payeeName: payees.name,
+        nombreEmisor: invoices.nombreEmisor,
+        rfcEmisor: invoices.rfcEmisor,
+        branchId: serviceOrders.branchId,
+        branchName: branches.name,
+      })
+      .from(invoices)
+      .innerJoin(serviceOrders, eq(invoices.serviceOrderId, serviceOrders.id))
+      .leftJoin(serviceProviders, eq(serviceOrders.serviceProviderId, serviceProviders.id))
+      .leftJoin(
+        payees,
+        and(
+          sql`coalesce(${invoices.payeeId}, ${serviceProviders.payeeId}) = ${payees.id}`,
+          eq(payees.companyId, filter.companyId),
+        ),
+      )
+      .leftJoin(branches, eq(serviceOrders.branchId, branches.id))
+      .where(and(...serviceOrderConditions)),
+
+    db
+      .select({
         id: recurringPayables.id,
         label: recurringPayables.label,
         contractType: recurringPayables.contractType,
@@ -164,12 +212,21 @@ export async function getAccountsPayable(
         dueDate: recurringPayables.dueDate,
         supplierId: recurringPayables.supplierId,
         supplierName: suppliers.name,
-        payeeId: suppliers.payeeId,
+        payeeId: sql<string | null>`coalesce(${recurringContracts.payeeId}, ${suppliers.payeeId})`,
+        payeeName: payees.name,
         branchId: recurringPayables.branchId,
         branchName: branches.name,
       })
       .from(recurringPayables)
+      .leftJoin(recurringContracts, eq(recurringPayables.contractId, recurringContracts.id))
       .leftJoin(suppliers, eq(recurringPayables.supplierId, suppliers.id))
+      .leftJoin(
+        payees,
+        and(
+          sql`coalesce(${recurringContracts.payeeId}, ${suppliers.payeeId}) = ${payees.id}`,
+          eq(payees.companyId, filter.companyId),
+        ),
+      )
       .leftJoin(branches, eq(recurringPayables.branchId, branches.id))
       .where(and(...recurringConditions)),
   ]);
@@ -177,8 +234,11 @@ export async function getAccountsPayable(
   const supplierIds = Array.from(
     new Set(invoiceRows.map((r) => r.supplierId).filter((id): id is string => Boolean(id)))
   );
-  const expensePayeeIds = Array.from(
-    new Set(expenseRows.map((r) => r.payeeId).filter((id): id is string => Boolean(id)))
+  const allPayeeIds = Array.from(
+    new Set([
+      ...expenseRows.map((r) => r.payeeId),
+      ...serviceOrderRows.map((r) => r.payeeId),
+    ].filter((id): id is string => Boolean(id)))
   );
 
   const [supplierAccounts, payeeAccounts] = await Promise.all([
@@ -197,7 +257,7 @@ export async function getAccountsPayable(
             )
           )
       : Promise.resolve([]),
-    expensePayeeIds.length > 0
+    allPayeeIds.length > 0
       ? db
           .select({
             payeeId: payeeBankAccounts.payeeId,
@@ -207,7 +267,7 @@ export async function getAccountsPayable(
           .where(
             and(
               eq(payeeBankAccounts.companyId, filter.companyId),
-              inArray(payeeBankAccounts.payeeId, expensePayeeIds),
+              inArray(payeeBankAccounts.payeeId, allPayeeIds),
               eq(payeeBankAccounts.active, true)
             )
           )
@@ -348,6 +408,66 @@ export async function getAccountsPayable(
     });
   }
 
+  for (const row of serviceOrderRows) {
+    if (row.total <= 0) continue;
+    const due = row.dueDate ?? null;
+    if (due === null) missingDueDateCount++;
+    const days = due ? daysUntil(due, todayMs) : null;
+
+    const invoiceRef = [row.invoiceSerie, row.invoiceFolio].filter(Boolean).join("-");
+    const reference = row.serviceOrderScope
+      ? `${row.serviceOrderFolio} · ${row.serviceOrderScope}`
+      : invoiceRef
+        ? `${row.serviceOrderFolio} (CFDI ${invoiceRef})`
+        : row.serviceOrderFolio;
+
+    const counterparty = row.payeeName ?? row.nombreEmisor ?? row.rfcEmisor;
+
+    let bankAccountStatus: "VERIFIED" | "MISSING" | "UNVERIFIED" = "MISSING";
+    if (row.payeeId) {
+      bankAccountStatus = payeeAccountStatusMap.get(row.payeeId) ?? "MISSING";
+    }
+
+    let canPay = true;
+    let blockedReason: string | null = null;
+
+    if (row.serviceOrderStatus !== "CLOSED") {
+      canPay = false;
+      blockedReason = `Orden de servicio pendiente de cierre/conformidad (${row.serviceOrderStatus})`;
+    } else if (!row.payeeId) {
+      canPay = false;
+      blockedReason = "Orden de servicio sin contraparte (payee) asignada";
+    } else if (bankAccountStatus === "MISSING") {
+      canPay = false;
+      blockedReason = "Contraparte sin cuenta bancaria CLABE registrada";
+    } else if (bankAccountStatus === "UNVERIFIED") {
+      canPay = false;
+      blockedReason = "Cuenta bancaria de la contraparte pendiente de verificación CEP";
+    }
+
+    items.push({
+      id: row.serviceOrderId,
+      source: "SERVICE_ORDER",
+      invoiceDestination: "SERVICE_ORDER",
+      reference,
+      folio: row.serviceOrderFolio,
+      counterparty,
+      supplierId: null,
+      payeeId: row.payeeId ?? null,
+      branchId: row.branchId,
+      branchName: row.branchName,
+      amountCents: row.total,
+      dueDate: due,
+      daysUntilDue: days,
+      bucket: bucketFor(days),
+      matchStatus: null,
+      hasDiscrepancy: false,
+      bankAccountStatus,
+      canPay,
+      blockedReason,
+    });
+  }
+
   // La obligación estimada es deuda mientras no llegue el CFDI: el aging la
   // califica con su dueDate y agrupa por proveedor del contrato. canPay es
   // SIEMPRE false: dispersar un monto estimado viola el control de origen —
@@ -361,7 +481,7 @@ export async function getAccountsPayable(
       id: row.id,
       source: "RECURRING_ESTIMATE",
       reference: `${row.label} · ${row.periodKey}`,
-      counterparty: row.supplierName ?? row.label,
+      counterparty: row.payeeName ?? row.supplierName ?? row.label,
       supplierId: row.supplierId,
       payeeId: row.payeeId ?? null,
       branchId: row.branchId,

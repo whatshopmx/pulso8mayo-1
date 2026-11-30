@@ -62,7 +62,7 @@ export function motivoNoLiquidable(status: string): string {
  * que no verifica. La partida se marca igual; lo que no se toca es el documento.
  */
 export function aplicaEspejoDocumento(itemType: string): boolean {
-  return itemType === "INVOICE" || itemType === "OPERATING_EXPENSE";
+  return itemType === "INVOICE" || itemType === "OPERATING_EXPENSE" || itemType === "SERVICE_ORDER";
 }
 
 export type AccionLiquidacion = "CONFIRMAR" | "RECHAZAR" | "SIN_CAMBIO";

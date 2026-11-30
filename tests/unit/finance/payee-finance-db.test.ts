@@ -19,7 +19,8 @@ const companyId = id(1), payeeId = id(2), branchId = id(3), supplierId = id(4), 
 const tables = [schema.payees, schema.suppliers, schema.branches, schema.invoices, schema.operatingExpenses,
   schema.recurringPayables, schema.supplierBankAccounts, schema.payeeBankAccounts, schema.paymentRuns,
   schema.paymentRunItems, schema.expensePayments, schema.accountingJournals, schema.financialPeriods, schema.inventoryAuditLog, schema.accountingPurchaseFacts, schema.accountingEvents,
-  schema.cashFlowAssumptions, schema.dailySalesCuts, schema.purchaseOrders, schema.employeeContracts, schema.users];
+  schema.cashFlowAssumptions, schema.dailySalesCuts, schema.purchaseOrders, schema.employeeContracts, schema.users,
+  schema.serviceOrders, schema.serviceProviders, schema.recurringContracts];
 let pg: PGlite;
 let connection: ReturnType<typeof drizzle>;
 

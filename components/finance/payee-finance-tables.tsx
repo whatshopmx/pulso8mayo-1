@@ -9,7 +9,10 @@ import type { InvoiceDestination } from "@/lib/db/schema";
 
 type Data = Awaited<ReturnType<typeof getPayeeFinance>>;
 export const INVOICE_DESTINATION_LABELS: Record<InvoiceDestination, string> = {
-  INVENTORY_PURCHASE: "Compra de inventario", OPERATING_EXPENSE: "Gasto operativo", UNCLASSIFIED: "Por clasificar",
+  INVENTORY_PURCHASE: "Compra de inventario",
+  OPERATING_EXPENSE: "Gasto operativo",
+  SERVICE_ORDER: "Orden de servicio",
+  UNCLASSIFIED: "Por clasificar",
 };
 const money = (cents: number) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(cents / 100);
 const status: Record<string, string> = { PENDING: "Pendiente de pago", PAID: "Pagado", CANCELLED: "Cancelado",
@@ -34,6 +37,7 @@ export function PayeeFinanceTables({ data, view, onAssociate }: {
       {view === "pending" && data.payables.items.map(item => <TableRow key={`${item.source}:${item.id}`}>
         <TableCell className="min-w-48 max-w-80 whitespace-normal"><p className="font-medium">{item.reference}</p><p className="text-xs text-muted-foreground">{item.source === "INVOICE"
           ? item.invoiceDestination === "INVENTORY_PURCHASE" ? "Factura de compra de inventario" : item.invoiceDestination === "OPERATING_EXPENSE" ? "CFDI de gasto operativo" : "Factura por clasificar"
+          : item.source === "SERVICE_ORDER" ? "Orden de servicio"
           : item.source === "OPERATING_EXPENSE" ? "Gasto operativo" : "Estimado sin factura"}</p></TableCell>
         <TableCell>{item.branchName || "Corporativo"}</TableCell><TableCell>{item.dueDate || "Sin vencimiento"}{item.bucket === "OVERDUE" && <p className="text-xs text-destructive">Vencido</p>}</TableCell>
         <TableCell className="min-w-48 max-w-80 whitespace-normal"><span className="text-sm">{item.blockedReason || (item.canPay ? "Disponible para programar" : "No disponible para programar")}</span>
@@ -41,7 +45,9 @@ export function PayeeFinanceTables({ data, view, onAssociate }: {
         <TableCell className="text-right tabular-nums whitespace-nowrap">{money(item.amountCents)}</TableCell>
         <TableCell><Button variant="ghost" size="sm" asChild><Link href={item.source === "OPERATING_EXPENSE"
           ? `/dashboard/finance/expenses?payeeId=${data.payee.id}&focus=${item.id}`
-          : `/dashboard/finance/payables?payeeId=${data.payee.id}&focus=${item.id}`}>Revisar</Link></Button></TableCell>
+          : item.source === "SERVICE_ORDER"
+            ? `/dashboard/equipment/compliance/service-orders/${item.id}`
+            : `/dashboard/finance/payables?payeeId=${data.payee.id}&focus=${item.id}`}>Revisar</Link></Button></TableCell>
       </TableRow>)}
       {view === "movements" && data.expenses.map(expense => <TableRow key={expense.id}>
         <TableCell className="min-w-48 max-w-80 whitespace-normal font-medium">{expense.description}</TableCell><TableCell>{expense.branchName}</TableCell>
@@ -78,9 +84,13 @@ export function PayeeFinanceTables({ data, view, onAssociate }: {
 function DocumentAction({ document: doc, payeeId }: { document: Data["documents"][number]; payeeId: string }) {
   const singleExpense = Boolean(doc.expenseId && doc.expenseCount === 1);
   const expenseReview = doc.destination === "OPERATING_EXPENSE" || doc.expenseCount > 1;
-  const url = singleExpense ? `/dashboard/finance/expenses?payeeId=${payeeId}&focus=${doc.expenseId}`
+  const isServiceOrder = doc.destination === "SERVICE_ORDER" && Boolean(doc.serviceOrderId);
+  const url = isServiceOrder
+    ? `/dashboard/equipment/compliance/service-orders/${doc.serviceOrderId}`
+    : singleExpense ? `/dashboard/finance/expenses?payeeId=${payeeId}&focus=${doc.expenseId}`
     : expenseReview ? `/dashboard/finance/expenses?payeeId=${payeeId}` : `/dashboard/inventory/invoices?focus=${doc.id}`;
-  const label = singleExpense ? doc.requiresReview && doc.destination !== "UNCLASSIFIED" ? "Revisar gasto" : "Ver gasto"
+  const label = isServiceOrder ? "Ver OS"
+    : singleExpense ? doc.requiresReview && doc.destination !== "UNCLASSIFIED" ? "Revisar gasto" : "Ver gasto"
     : expenseReview ? "Revisar gastos" : doc.destination === "INVENTORY_PURCHASE" ? "Ver compra" : "Revisar factura";
   return <><Button variant="ghost" size="sm" asChild><Link href={url}>{label}</Link></Button>
     {singleExpense && <a className="block text-sm text-primary underline" href={`/api/finance/expense-invoices/${encodeURIComponent(doc.id)}/xml`}>Descargar XML</a>}</>;

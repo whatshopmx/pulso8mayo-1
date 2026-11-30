@@ -66,6 +66,14 @@ beforeAll(async () => {
   await pg.exec("alter table invoices alter column destination set default 'UNCLASSIFIED'");
   await pg.exec(`alter table invoices alter column "payment_status" set default 'PENDING'`);
   await pg.exec(`alter table invoices alter column currency set default 'MXN'`);
+  // Enforce the real 0151 classification audit constraint so missing metadata fails here too.
+  await pg.exec(`alter table invoices add constraint invoices_classification_check check (
+    (destination = 'UNCLASSIFIED' and classified_at is null and classified_by is null
+      and classification_reason is null and classification_source is null)
+    or (classified_at is not null and classified_by is not null
+      and classification_reason is not null and length(btrim(classification_reason)) between 5 and 500
+      and classification_source is not null and classification_source in ('CAPTURE','MANUAL','BACKFILL'))
+  )`);
   vi.mocked(db.select).mockImplementation(connection.select.bind(connection) as typeof db.select);
   vi.mocked(db.transaction).mockImplementation(connection.transaction.bind(connection) as typeof db.transaction);
 }, 30000);
@@ -94,7 +102,17 @@ describe("T11a: la captura de inventario es de compras y no toma la OC por ambig
     const body = await response.json();
     expect(body).toMatchObject({ success: true, destination: "INVENTORY_PURCHASE", purchaseOrderMatch: "NONE" });
     const [invoice] = await connection.select().from(schema.invoices);
-    expect(invoice).toMatchObject({ destination: "INVENTORY_PURCHASE", supplierId, branchId, total: 116000, subtotal: 100000 });
+    expect(invoice).toMatchObject({
+      destination: "INVENTORY_PURCHASE",
+      supplierId,
+      branchId,
+      total: 116000,
+      subtotal: 100000,
+      classifiedBy: "actor",
+      classificationSource: "CAPTURE",
+    });
+    expect(invoice.classifiedAt).toBeInstanceOf(Date);
+    expect(invoice.classificationReason?.trim().length).toBeGreaterThanOrEqual(5);
     expect(invoice.payeeId).toBeNull();
     const lines = await connection.select().from(schema.invoiceLines);
     expect(lines).toHaveLength(1);
@@ -103,7 +121,9 @@ describe("T11a: la captura de inventario es de compras y no toma la OC por ambig
 
   it("rechaza un CFDI ya registrado como gasto operativo y remite a Finanzas", async () => {
     await connection.insert(schema.invoices).values({ id: id(30), companyId, branchId, payeeId: id(31),
-      destination: "OPERATING_EXPENSE", currency: "MXN", uuid: "UUID-DE-PRUEBA-1", fecha: "2026-11-10",
+      destination: "OPERATING_EXPENSE", classifiedAt: new Date(), classifiedBy: "actor",
+      classificationReason: "CFDI operativo de prueba", classificationSource: "CAPTURE",
+      currency: "MXN", uuid: "UUID-DE-PRUEBA-1", fecha: "2026-11-10",
       subtotal: 100000, total: 116000, rfcEmisor: "AAA010101AAA", rfcReceptor: "BBB010101BBB" } as never);
     const response = await POST(upload());
     expect(response.status).toBe(400);
@@ -113,7 +133,9 @@ describe("T11a: la captura de inventario es de compras y no toma la OC por ambig
 
   it("rechaza un CFDI de otra empresa sin revelar su UUID", async () => {
     await connection.insert(schema.invoices).values({ id: id(32), companyId: foreignCompanyId, branchId,
-      destination: "INVENTORY_PURCHASE", uuid: "UUID-DE-PRUEBA-1", fecha: "2026-11-10", subtotal: 100000,
+      destination: "INVENTORY_PURCHASE", classifiedAt: new Date(), classifiedBy: "actor",
+      classificationReason: "CFDI de otra empresa", classificationSource: "CAPTURE",
+      uuid: "UUID-DE-PRUEBA-1", fecha: "2026-11-10", subtotal: 100000,
       total: 116000, rfcEmisor: "AAA010101AAA", rfcReceptor: "BBB010101BBB" } as never);
     const response = await POST(upload());
     expect(response.status).toBe(400);
@@ -123,7 +145,9 @@ describe("T11a: la captura de inventario es de compras y no toma la OC por ambig
   });
 
   it("detecta el duplicado del mismo CFDI sin distinguir mayúsculas", async () => {
-    await connection.insert(schema.invoices).values({ id: id(33), companyId, branchId, destination: "INVENTORY_PURCHASE",
+    await connection.insert(schema.invoices).values({ id: id(33), companyId, branchId,
+      destination: "INVENTORY_PURCHASE", classifiedAt: new Date(), classifiedBy: "actor",
+      classificationReason: "CFDI de compra de prueba", classificationSource: "CAPTURE",
       uuid: "uuid-de-prueba-1", fecha: "2026-11-10", subtotal: 100000, total: 116000,
       rfcEmisor: "AAA010101AAA", rfcReceptor: "BBB010101BBB" } as never);
     const response = await POST(upload());

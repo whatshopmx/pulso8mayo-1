@@ -83,8 +83,9 @@ const BUCKET_TONE: Record<AgingBucket, Parameters<typeof statusBadgeClasses>[0]>
 };
 
 const SOURCE_LABEL: Record<PayableItem["source"], string> = {
-  INVOICE: "Factura CFDI",
+  INVOICE: "Compra (CFDI)",
   OPERATING_EXPENSE: "Gasto operativo",
+  SERVICE_ORDER: "Orden de servicio",
   RECURRING_ESTIMATE: "Recurrente estimado",
 };
 
@@ -165,7 +166,7 @@ function PayablesContent() {
       .map((item) => ({
         // La estimación recurrente tiene canPay=false y jamás llega aquí:
         // el checkbox ni se ofrece. El cast documenta el invariante de fuente.
-        itemType: item.source as "INVOICE" | "OPERATING_EXPENSE",
+        itemType: item.source as "INVOICE" | "OPERATING_EXPENSE" | "SERVICE_ORDER",
         referenceId: item.id,
         amountCents: item.amountCents,
         reference: item.reference,
@@ -582,7 +583,7 @@ function PayablesContent() {
                             </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5 mt-1 pl-5">
-                            {item.source === "OPERATING_EXPENSE" && item.folio && (
+                            {(item.source === "OPERATING_EXPENSE" || item.source === "SERVICE_ORDER") && item.folio && (
                               <Badge variant="outline" className="font-mono text-[11px] py-0 px-1.5 bg-muted/60 text-foreground border-border">
                                 {item.folio}
                               </Badge>

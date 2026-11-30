@@ -352,6 +352,8 @@ export const serviceProviders = pgTable("service_providers", {
   name: text("name").notNull(),
   businessName: text("business_name"),
   taxId: text("tax_id"), // RFC
+  /** Contraparte (payee) vinculada para verificación de CLABE y pagos de OS en Tesorería. */
+  payeeId: uuid("payee_id"),
   providerType: serviceProviderTypeEnum("provider_type").default('EXTERNAL').notNull(),
   
   // Services offered

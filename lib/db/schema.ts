@@ -3469,7 +3469,7 @@ export const posMappingTemplates = pgTable("pos_mapping_templates", {
  */
 export const invoicePaymentStatusEnum = pgEnum("invoice_payment_status", ['PENDING', 'PAID', 'CANCELLED']);
 
-export type InvoiceDestination = "UNCLASSIFIED" | "INVENTORY_PURCHASE" | "OPERATING_EXPENSE";
+export type InvoiceDestination = "UNCLASSIFIED" | "INVENTORY_PURCHASE" | "OPERATING_EXPENSE" | "SERVICE_ORDER";
 export type InvoiceClassificationSource = "CAPTURE" | "MANUAL" | "BACKFILL";
 
 export const invoices = pgTable("invoices", {
@@ -3574,7 +3574,7 @@ export const invoices = pgTable("invoices", {
     invoicesUuidCasefoldUnique: uniqueIndex("invoices_uuid_casefold_unique").on(sql`upper(${table.uuid})`),
     invoicesPayeeCompanyFk: foreignKey({ name: "invoices_payee_company_fk", columns: [table.companyId, table.payeeId],
         foreignColumns: [payees.companyId, payees.id] }),
-    destinationCheck: check("invoices_destination_check", sql`${table.destination} IN ('UNCLASSIFIED','INVENTORY_PURCHASE','OPERATING_EXPENSE')`),
+    destinationCheck: check("invoices_destination_check", sql`${table.destination} IN ('UNCLASSIFIED','INVENTORY_PURCHASE','OPERATING_EXPENSE','SERVICE_ORDER')`),
     classificationCheck: check("invoices_classification_check", sql`
         (${table.destination} = 'UNCLASSIFIED' AND ${table.classifiedAt} IS NULL AND ${table.classifiedBy} IS NULL
             AND ${table.classificationReason} IS NULL AND ${table.classificationSource} IS NULL)
@@ -3583,7 +3583,10 @@ export const invoices = pgTable("invoices", {
             AND ${table.classificationSource} IS NOT NULL AND ${table.classificationSource} IN ('CAPTURE','MANUAL','BACKFILL'))`),
     operatingDestinationCheck: check("invoices_operating_destination_check", sql`${table.destination} <> 'OPERATING_EXPENSE'
         OR (${table.payeeId} IS NOT NULL AND ${table.branchId} IS NOT NULL AND ${table.currency} = 'MXN'
-            AND ${table.purchaseOrderId} IS NULL AND ${table.receivingReportId} IS NULL)`),
+            AND ${table.purchaseOrderId} IS NULL AND ${table.receivingReportId} IS NULL AND ${table.serviceOrderId} IS NULL)`),
+    serviceOrderDestinationCheck: check("invoices_service_order_destination_check", sql`${table.destination} <> 'SERVICE_ORDER'
+        OR (${table.serviceOrderId} IS NOT NULL AND ${table.payeeId} IS NOT NULL AND ${table.branchId} IS NOT NULL
+            AND ${table.currency} = 'MXN' AND ${table.purchaseOrderId} IS NULL AND ${table.receivingReportId} IS NULL)`),
 }));
 
 export const invoiceLines = pgTable("invoice_lines", {

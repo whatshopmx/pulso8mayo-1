@@ -572,6 +572,13 @@ export function PaymentRunDetail({ runId }: { runId: string }) {
                               >
                                 Gasto Operativo
                               </Badge>
+                            ) : item.itemType === "SERVICE_ORDER" ? (
+                              <Badge
+                                variant="outline"
+                                className="bg-primary/10 text-primary border-primary/25 font-normal"
+                              >
+                                Orden de Servicio
+                              </Badge>
                             ) : (
                               <Badge variant="outline" className="font-normal">
                                 {item.itemType}
@@ -581,14 +588,22 @@ export function PaymentRunDetail({ runId }: { runId: string }) {
                           <TableCell className="font-mono text-xs text-foreground">
                             {item.invoiceDetails?.folio
                               ? `FAC-${item.invoiceDetails.folio}`
-                              : item.expenseDetails?.folio
-                                ? item.expenseDetails.folio
-                                : item.expenseDetails?.description
-                                  ? item.expenseDetails.description
-                                  : item.referenceId.slice(0, 8)}
+                              : item.serviceOrderDetails?.folio
+                                ? item.serviceOrderDetails.folio
+                                : item.expenseDetails?.folio
+                                  ? item.expenseDetails.folio
+                                  : item.expenseDetails?.description
+                                    ? item.expenseDetails.description
+                                    : item.referenceId.slice(0, 8)}
                             {item.invoiceDetails?.nombreEmisor && (
                               <span className="block text-xs font-sans text-muted-foreground truncate max-w-[200px]">
                                 {item.invoiceDetails.nombreEmisor}
+                              </span>
+                            )}
+                            {item.serviceOrderDetails && (
+                              <span className="block text-xs font-sans text-muted-foreground truncate max-w-[200px]">
+                                {item.serviceOrderDetails.payeeName || item.serviceOrderDetails.nombreEmisor || item.serviceOrderDetails.scope}
+                                {item.serviceOrderDetails.invoiceFolio ? ` · CFDI ${item.serviceOrderDetails.invoiceFolio}` : ""}
                               </span>
                             )}
                             {item.expenseDetails?.folio && item.expenseDetails?.description && (

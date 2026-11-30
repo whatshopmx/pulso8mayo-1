@@ -2,7 +2,7 @@ import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { setTenantContext } from "@/lib/db/tenant-context";
-import { branches, companies, invoices, operatingExpenses, payees, suppliers, users } from "@/lib/db/schema";
+import { branches, companies, invoices, operatingExpenses, payees, recurringContracts, suppliers, users } from "@/lib/db/schema";
 import { ApiError } from "@/lib/api/error";
 import { isBranchScopedRole } from "@/lib/branch-scope";
 import { assertOperatingCfdiAccess, type OperatingCfdiActor } from "./operating-cfdi-preview";
@@ -82,7 +82,30 @@ export async function confirmOperatingCfdi(actor: OperatingCfdiActor, xml: strin
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${actor.companyId}, 505))`);
       let invoice = existing;
       if (!invoice) {
+        // Fase 4: resolver contrato recurrente activo desde Finanzas (nunca desde Inventario).
+        // Solo se liga cuando el candidato para esta contraparte y sucursal es único.
+        const activeContracts = await tx
+          .select({ id: recurringContracts.id, branchId: recurringContracts.branchId })
+          .from(recurringContracts)
+          .leftJoin(suppliers, and(eq(recurringContracts.supplierId, suppliers.id), eq(suppliers.companyId, actor.companyId)))
+          .where(
+            and(
+              eq(recurringContracts.companyId, actor.companyId),
+              eq(recurringContracts.active, true),
+              sql`(${recurringContracts.payeeId} = ${payee.id} or ${suppliers.payeeId} = ${payee.id})`,
+              sql`(${recurringContracts.branchId} is null or ${recurringContracts.branchId} = ${branch.id})`,
+            ),
+          );
+        const exactBranchContracts = activeContracts.filter((c) => c.branchId === branch.id);
+        const matchedRecurringContractId =
+          exactBranchContracts.length === 1
+            ? exactBranchContracts[0].id
+            : exactBranchContracts.length === 0 && activeContracts.length === 1
+              ? activeContracts[0].id
+              : null;
+
         [invoice] = await tx.insert(invoices).values({ companyId: actor.companyId, branchId: branch.id, payeeId: payee.id, supplierId: null,
+          recurringContractId: matchedRecurringContractId,
           destination: "OPERATING_EXPENSE", classifiedAt: new Date(), classifiedBy: actor.userId, classificationSource: "CAPTURE",
           classificationReason: "CFDI operativo confirmado desde Finanzas", uuid: document.uuid, folio: document.folio, serie: document.serie,
           fecha: document.fecha, subtotal: document.subtotalCents, taxAmount: document.taxCents, total: document.totalCents, currency: document.currency,

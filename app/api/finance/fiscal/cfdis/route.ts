@@ -71,14 +71,28 @@ export async function GET(req: NextRequest) {
       .limit(100);
 
     const items = rows.map((r) => {
-      const originType = r.purchaseOrderId
-        ? "OC"
-        : r.serviceOrderId
+      const originType =
+        r.destination === "SERVICE_ORDER"
           ? "OS"
-          : r.expenseId
+          : r.destination === "OPERATING_EXPENSE"
             ? "GO"
-            : "CFDI";
-      const originFolio = r.poNumber ?? r.serviceOrderFolio ?? r.expenseFolio ?? null;
+            : r.destination === "INVENTORY_PURCHASE"
+              ? "OC"
+              : r.purchaseOrderId
+                ? "OC"
+                : r.serviceOrderId
+                  ? "OS"
+                  : r.expenseId
+                    ? "GO"
+                    : "CFDI";
+      const originFolio =
+        originType === "OS"
+          ? r.serviceOrderFolio
+          : originType === "GO"
+            ? r.expenseFolio
+            : originType === "OC"
+              ? r.poNumber
+              : (r.poNumber ?? r.serviceOrderFolio ?? r.expenseFolio ?? null);
       return {
         id: r.id,
         uuid: r.uuid,
