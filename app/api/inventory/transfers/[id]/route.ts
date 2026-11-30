@@ -58,12 +58,33 @@ export async function GET(
         }
 
         const { id } = await params;
+        const userRole = (session.user as { role?: Role }).role ?? "EMPLEADO";
+        // P1-04 (QSR-10) — leer una transferencia es un permiso de inventario.
+        if (!hasPermission(userRole, "inventory", "read")) {
+            return NextResponse.json(
+                { error: "No tienes permiso para consultar transferencias de inventario" },
+                { status: 403 }
+            );
+        }
+
         // C17.3 — el detalle se buscaba sólo por id: cualquier usuario
         // autenticado con un UUID veía una transferencia de otra empresa.
         // Una transferencia ajena devuelve null y la ruta responde 404.
         const transfer = await InventoryService.getTransfer(id, session.user.companyId);
 
         if (!transfer) {
+            return NextResponse.json(
+                { error: "Transfer not found" },
+                { status: 404 }
+            );
+        }
+
+        // P1-04 (QSR-10) — dentro de la empresa, un rol con sucursal asignada
+        // sólo ve transferencias de las que su sucursal es un extremo. Se
+        // responde 404, no 403: el 404 no confirma que exista.
+        if (isBranchScopedRole(userRole)
+            && session.user.branchId !== transfer.fromBranchId
+            && session.user.branchId !== transfer.toBranchId) {
             return NextResponse.json(
                 { error: "Transfer not found" },
                 { status: 404 }
@@ -97,7 +118,10 @@ export async function PATCH(
 ) {
     try {
         const session = await getSession();
-        if (!session?.user?.id || !session?.user?.branchId || !session?.user?.companyId) {
+        // P1-03 (QSR-10) — el dueño corporativo opera sin sucursal asignada:
+        // la pertenencia a la empresa la da `getTransfer`, no un branchId. El
+        // lado que ejecuta cada acción sí se exige a los roles de sucursal.
+        if (!session?.user?.id || !session?.user?.companyId) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }

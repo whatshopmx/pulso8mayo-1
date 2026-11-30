@@ -151,7 +151,7 @@ Plan detallado: [extensión QSR](plan.md#extensión-vigente-corrección-integral
 El orden y las dependencias de cada QSR son parte del criterio de cierre. Completar contención no cierra el defecto; una capacidad deshabilitada conserva su tarea abierta. Registrar commit, tests y evidencia por tarea. QSR-39 reutiliza/amplía la Task 15 anterior.
 
 - [ ] **QSR-01 (M)** — [Trasladar las seis reproducciones a pruebas permanentes](plan.md#qsr-01) · hallazgo P2-14 · depende de ninguna.
-  - Progreso: caso de UUID fiscal trasladado a regresiones permanentes e integración real (QSR-12) y caso de lote/caducidad/costo encuadrado como contención verificada en QSR-04 (2 de 6). Siguen pendientes comunicaciones, corte multifecha y las dos de autorización de transferencias; no cerrar QSR-01 por dominios parciales.
+  - Progreso: casos de UUID fiscal (QSR-12), lote/caducidad/costo (QSR-04/08/09), dueño sin sucursal (P1-03) y lectura interna de transferencias (P1-04) ya trasladados a suites permanentes — 4 de 6. Siguen pendientes comunicaciones (QSR-16) y corte multifecha (QSR-19); no cerrar QSR-01 por dominios parciales.
 
 - [ ] **QSR-02 (S)** — [Reparar los fixtures de programación de pagos](plan.md#qsr-02) · hallazgo P2-14 · depende de QSR-01.
 
@@ -192,7 +192,10 @@ El orden y las dependencias de cada QSR son parte del criterio de cierre. Comple
   - Pruebas: `tests/unit/qsr/transfer-receipts.test.ts` (9) sobre las migraciones reales 0186+0187; `tests/unit/inventory` + `tests/unit/qsr` 39 archivos / 435 pruebas verdes (ejecución secuencial por memoria del runner); `tests/e2e/transfers-scope.spec.ts` 7/7 con el caso nuevo de captura por lote; `tsc --noEmit` (6 GB) y ESLint sin errores.
   - QSR-04 sigue conteniendo envío/recepción por defecto: habilitar el flag exige migrar 0185–0187 en el entorno y cerrar la verificación integrada (QSR-11/39/40).
 
-- [ ] **QSR-10 (M)** — [Corregir autorización del dueño y extremos de sucursal](plan.md#qsr-10) · hallazgo P1-03 / P1-04 · depende de QSR-01.
+- [x] **QSR-10 (M)** — [Corregir autorización del dueño y extremos de sucursal](plan.md#qsr-10) · hallazgo P1-03 / P1-04 · depende de QSR-01 (fixtures de ambas reproducciones portadas aquí).
+  - Verificado: `PATCH /api/inventory/transfers/[id]` ya no exige `branchId` en la sesión — la pertenencia a la empresa la da `getTransfer` y el lado se exige sólo a los roles con sucursal asignada. `GET` exige `inventory:read` y, si el rol tiene sucursal, la transferencia debe tener su sucursal como origen o destino; en caso contrario responde 404 (no confirma existencia).
+  - Pruebas: `tests/unit/qsr/transfer-authorization.test.ts` (16) sobre la ruta real con el simulador: OWNER sin sucursal aprueba y lee (P1-03), OWNER con UUID ajeno 404 sin escrituras, matriz de los 7 roles sobre aprobar (SUPER_ADMIN/OWNER/ADMIN/GERENTE/SUPERVISOR 200; EMPLEADO/READONLY 403), lado correcto (origen no aprueba, origen sí envía), GERENTE/READONLY de una tercera sucursal 404 en el detalle, extremos 200.
+  - Suites `tests/unit/inventory` + `tests/unit/qsr`: 40 archivos / 451 pruebas verdes; `tests/e2e/transfers-scope.spec.ts` 7/7; `tsc --noEmit` (6 GB) y ESLint sin errores.
 
 - [ ] **QSR-11 (M)** — [Preparar correcciones históricas trazables de transferencias](plan.md#qsr-11) · hallazgo P0-01 · depende de QSR-06, QSR-09.
 

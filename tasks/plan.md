@@ -739,8 +739,8 @@ Autorizar lectura y acciones por permiso y alcance, sin exigir branchId al dueñ
 
 **Aceptación:**
 
-- [ ] OWNER sin branchId opera transferencias de su empresa; UUID ajeno no filtra datos.
-- [ ] GERENTE sólo lee transferencias de sus extremos y ejecuta la acción del lado requerido; EMPLEADO/READONLY no escriben.
+- [x] OWNER sin branchId opera transferencias de su empresa; UUID ajeno no filtra datos.
+- [x] GERENTE sólo lee transferencias de sus extremos y ejecuta la acción del lado requerido; EMPLEADO/READONLY no escriben.
 
 **Verificación:** Matriz completa de siete roles, empresa propia/ajena, sucursal A/B/C y branchId ausente. Aplicar el contrato transversal y registrar resultado antes de cerrar.
 
