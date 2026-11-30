@@ -756,8 +756,8 @@ Reconstruir únicamente lo sustentado por evidencia y registrar correcciones/rec
 
 **Aceptación:**
 
-- [ ] Dry-run produce propuesta, impacto y evidencia; casos ambiguos requieren revisión específica.
-- [ ] Aplicar dos veces no duplica y la corrección conserva original, autor, motivo y conciliación de valor.
+- [x] Dry-run produce propuesta, impacto y evidencia; casos ambiguos requieren revisión específica.
+- [x] Aplicar dos veces no duplica y la corrección conserva original, autor, motivo y conciliación de valor.
 
 **Verificación:** SQL aislado, snapshot antes/después y prueba de reejecución; aprobación de cada lote antes de datos operativos. Aplicar el contrato transversal y registrar resultado antes de cerrar.
 
