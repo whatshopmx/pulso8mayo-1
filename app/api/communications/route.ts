@@ -1,15 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { employeeCommunications, communicationReadReceipts, messageTemplates, users } from '@/lib/db/schema';
-import { eq, and, desc, or, inArray, sql } from 'drizzle-orm';
+import { employeeCommunications, communicationReadReceipts, users } from '@/lib/db/schema';
+import { eq, and, desc, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { auth } from '@/lib/auth';
-import { headers } from 'next/headers';
+import { withTenantAuth, withRoleAuth } from '@/lib/api/with-auth';
+import { ApiError } from '@/lib/api/error';
+import { assertBranchOfCompany, enforceBranchScope } from '@/lib/branch-scope';
+import type { Role } from '@/lib/permissions';
+import type { UserRole } from '@/lib/rbac/permissions';
+import {
+  canReadCommunication,
+  communicationVisibilityCondition,
+  loadCommunicationActor,
+} from '@/lib/services/communication-access';
 
-// Validation schemas
+const MANAGEMENT_ROLES: UserRole[] = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR'];
+
+// Validation schemas — companyId y userId siempre vienen de la sesión, nunca del cliente.
 const createCommunicationSchema = z.object({
-  companyId: z.string().uuid(),
-  branchId: z.string().uuid().optional(),
+  branchId: z.string().uuid().optional().nullable(),
   communicationType: z.enum(['MESSAGE', 'ANNOUNCEMENT', 'NOTIFICATION']),
   title: z.string().min(1).max(200),
   content: z.string().min(1),
@@ -21,108 +30,127 @@ const createCommunicationSchema = z.object({
 
 const sendCommunicationSchema = z.object({
   communicationId: z.string().uuid(),
-  sentBy: z.string(),
 });
 
 const markAsReadSchema = z.object({
   communicationId: z.string().uuid(),
-  userId: z.string(),
 });
 
-// GET - List communications
-export async function GET(request: NextRequest) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const companyId = searchParams.get('companyId');
-    const communicationType = searchParams.get('communicationType');
-    const status = searchParams.get('status');
-    const userId = searchParams.get('userId');
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '20');
+// GET - List communications scoped strictly to the authenticated tenant
+export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
+  const { searchParams } = new URL(request.url);
+  const communicationType = searchParams.get('communicationType');
+  const status = searchParams.get('status');
+  const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '20', 10) || 20));
 
-    if (!companyId) {
-      return NextResponse.json(
-        { error: 'companyId is required' },
-        { status: 400 }
-      );
-    }
+  const conditions = [communicationVisibilityCondition(await loadCommunicationActor({
+    companyId: auth.tenantId,
+    userId: auth.user.id,
+    role: auth.user.role,
+    branchId: auth.branchId,
+  }))];
 
-    const conditions = [eq(employeeCommunications.companyId, companyId)];
+  if (communicationType) {
+    conditions.push(eq(employeeCommunications.communicationType, communicationType as 'MESSAGE' | 'ANNOUNCEMENT' | 'NOTIFICATION'));
+  }
+  if (status) {
+    conditions.push(eq(employeeCommunications.status, status));
+  }
 
-    if (communicationType) {
-      conditions.push(eq(employeeCommunications.communicationType, communicationType as any));
-    }
-    if (status) {
-      conditions.push(eq(employeeCommunications.status, status));
-    }
+  const [{ count }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(employeeCommunications)
+    .where(and(...conditions));
 
-    const [{ count }] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(employeeCommunications)
-      .where(and(...conditions));
+  const communications = await db
+    .select({
+      id: employeeCommunications.id,
+      companyId: employeeCommunications.companyId,
+      branchId: employeeCommunications.branchId,
+      communicationType: employeeCommunications.communicationType,
+      title: employeeCommunications.title,
+      content: employeeCommunications.content,
+      targetType: employeeCommunications.targetType,
+      targetIds: employeeCommunications.targetIds,
+      status: employeeCommunications.status,
+      isPinned: employeeCommunications.isPinned,
+      sentAt: employeeCommunications.sentAt,
+      deliveredVia: employeeCommunications.deliveredVia,
+      readCount: employeeCommunications.readCount,
+      totalRecipients: employeeCommunications.totalRecipients,
+      createdAt: employeeCommunications.createdAt,
+      createdBy: employeeCommunications.createdBy,
+      creatorName: users.name,
+    })
+    .from(employeeCommunications)
+    .leftJoin(users, eq(employeeCommunications.createdBy, users.id))
+    .where(and(...conditions))
+    .orderBy(desc(employeeCommunications.isPinned), desc(employeeCommunications.createdAt))
+    .limit(limit)
+    .offset((page - 1) * limit);
 
-    const communications = await db
-      .select({
-        id: employeeCommunications.id,
-        companyId: employeeCommunications.companyId,
-        branchId: employeeCommunications.branchId,
-        communicationType: employeeCommunications.communicationType,
-        title: employeeCommunications.title,
-        content: employeeCommunications.content,
-        targetType: employeeCommunications.targetType,
-        targetIds: employeeCommunications.targetIds,
-        status: employeeCommunications.status,
-        isPinned: employeeCommunications.isPinned,
-        sentAt: employeeCommunications.sentAt,
-        deliveredVia: employeeCommunications.deliveredVia,
-        readCount: employeeCommunications.readCount,
-        totalRecipients: employeeCommunications.totalRecipients,
-        createdAt: employeeCommunications.createdAt,
-        createdBy: employeeCommunications.createdBy,
-        creatorName: users.name,
-      })
-      .from(employeeCommunications)
-      .leftJoin(users, eq(employeeCommunications.createdBy, users.id))
-      .where(and(...conditions))
-      .orderBy(desc(employeeCommunications.isPinned), desc(employeeCommunications.createdAt))
-      .limit(limit)
-      .offset((page - 1) * limit);
+  return NextResponse.json({
+    communications,
+    pagination: {
+      page,
+      limit,
+      total: count,
+      totalPages: Math.ceil(count / limit),
+    },
+  });
+});
 
-    return NextResponse.json({
-      communications,
-      pagination: {
-        page,
-        limit,
-        total: count,
-        totalPages: Math.ceil(count / limit),
-      },
-    });
-  } catch (error) {
-    console.error('Error fetching communications:', error);
+// POST - Create a new communication (management roles only, tenant from session)
+export const POST = withRoleAuth(MANAGEMENT_ROLES, async (request: NextRequest, { auth }) => {
+  const body = await request.json();
+  const validated = createCommunicationSchema.safeParse(body);
+
+  if (!validated.success) {
     return NextResponse.json(
-      { error: 'Failed to fetch communications' },
-      { status: 500 }
+      { error: 'Invalid input', details: validated.error.issues },
+      { status: 400 }
     );
   }
-}
 
-// POST - Create a new communication
-export async function POST(request: NextRequest) {
-  try {
-    const session = await auth.api.getSession({
-      headers: await headers()
-    });
+  const data = validated.data;
+  const scopedBranchId = data.branchId
+    ? enforceBranchScope(auth.user.role as Role, auth.branchId, data.branchId)
+    : null;
 
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      );
+  if (scopedBranchId) {
+    await assertBranchOfCompany(auth.tenantId, scopedBranchId);
+  }
+
+  const [newCommunication] = await db
+    .insert(employeeCommunications)
+    .values({
+      ...data,
+      companyId: auth.tenantId,
+      branchId: scopedBranchId,
+      status: 'DRAFT',
+      createdBy: auth.user.id,
+    })
+    .returning();
+
+  return NextResponse.json(
+    { communication: newCommunication, message: 'Communication created successfully' },
+    { status: 201 }
+  );
+});
+
+// PATCH - Send communication (management roles) or mark as read (authenticated user)
+export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
+  const { searchParams } = new URL(request.url);
+  const action = searchParams.get('action'); // 'send' or 'mark-read'
+  const body = await request.json();
+
+  if (action === 'send') {
+    if (!MANAGEMENT_ROLES.includes(auth.user.role)) {
+      throw ApiError.forbidden('No tienes permiso para publicar comunicados.');
     }
 
-    const body = await request.json();
-    const validated = createCommunicationSchema.safeParse(body);
-
+    const validated = sendCommunicationSchema.safeParse(body);
     if (!validated.success) {
       return NextResponse.json(
         { error: 'Invalid input', details: validated.error.issues },
@@ -130,125 +158,160 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const data = validated.data;
-
-    const [newCommunication] = await db
-      .insert(employeeCommunications)
-      .values({
-        ...data,
-        status: 'DRAFT',
-        createdBy: session.user.id,
+    // QSR-16 — publicar exige poder leer el borrador: 404 para lo que no es de
+    // la empresa, no es del autor (ni de un administrador) o queda en otra
+    // sucursal. Así no se confirma la existencia de mensajes ajenos.
+    const actor = await loadCommunicationActor({
+      companyId: auth.tenantId,
+      userId: auth.user.id,
+      role: auth.user.role,
+      branchId: auth.branchId,
+    });
+    const [draft] = await db
+      .select({
+        id: employeeCommunications.id,
+        companyId: employeeCommunications.companyId,
+        branchId: employeeCommunications.branchId,
+        status: employeeCommunications.status,
+        targetType: employeeCommunications.targetType,
+        targetIds: employeeCommunications.targetIds,
+        targetRoles: employeeCommunications.targetRoles,
+        createdBy: employeeCommunications.createdBy,
       })
+      .from(employeeCommunications)
+      .where(
+        and(
+          eq(employeeCommunications.id, validated.data.communicationId),
+          eq(employeeCommunications.companyId, auth.tenantId)
+        )
+      )
+      .limit(1);
+
+    if (!draft || !canReadCommunication(actor, draft)) {
+      return NextResponse.json(
+        { error: 'Communication not found' },
+        { status: 404 }
+      );
+    }
+
+    // Una sucursal sólo publica lo suyo; lo corporativo lo firma la empresa.
+    if (actor.branchId && draft.branchId && draft.branchId !== actor.branchId) {
+      return NextResponse.json(
+        { error: 'Communication not found' },
+        { status: 404 }
+      );
+    }
+
+    const [updatedCommunication] = await db
+      .update(employeeCommunications)
+      .set({
+        status: 'SENT',
+        sentAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(employeeCommunications.id, validated.data.communicationId),
+          eq(employeeCommunications.companyId, auth.tenantId)
+        )
+      )
       .returning();
 
-    return NextResponse.json(
-      { communication: newCommunication, message: 'Communication created successfully' },
-      { status: 201 }
-    );
-  } catch (error) {
-    console.error('Error creating communication:', error);
-    return NextResponse.json(
-      { error: 'Failed to create communication' },
-      { status: 500 }
-    );
-  }
-}
-
-// PATCH - Send communication or mark as read
-export async function PATCH(request: NextRequest) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const action = searchParams.get('action'); // 'send' or 'mark-read'
-
-    const body = await request.json();
-
-    if (action === 'send') {
-      const validated = sendCommunicationSchema.safeParse(body);
-
-      if (!validated.success) {
-        return NextResponse.json(
-          { error: 'Invalid input', details: validated.error.issues },
-          { status: 400 }
-        );
-      }
-
-      const [updatedCommunication] = await db
-        .update(employeeCommunications)
-        .set({
-          status: 'SENT',
-          sentAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(employeeCommunications.id, validated.data.communicationId))
-        .returning();
-
-      if (!updatedCommunication) {
-        return NextResponse.json(
-          { error: 'Communication not found' },
-          { status: 404 }
-        );
-      }
-
-      // TODO: Send notifications via email, WhatsApp, etc.
-
-      return NextResponse.json({
-        communication: updatedCommunication,
-        message: 'Communication sent successfully',
-      });
-    } else if (action === 'mark-read') {
-      const validated = markAsReadSchema.safeParse(body);
-
-      if (!validated.success) {
-        return NextResponse.json(
-          { error: 'Invalid input', details: validated.error.issues },
-          { status: 400 }
-        );
-      }
-
-      // Check if already marked as read
-      const [existingReceipt] = await db
-        .select()
-        .from(communicationReadReceipts)
-        .where(
-          and(
-            eq(communicationReadReceipts.communicationId, validated.data.communicationId),
-            eq(communicationReadReceipts.userId, validated.data.userId)
-          )
-        );
-
-      if (!existingReceipt) {
-        // Create read receipt
-        await db
-          .insert(communicationReadReceipts)
-          .values({
-            communicationId: validated.data.communicationId,
-            userId: validated.data.userId,
-          });
-
-        // Update read count
-        await db
-          .update(employeeCommunications)
-          .set({
-            readCount: sql`${employeeCommunications.readCount} + 1`,
-            updatedAt: new Date(),
-          })
-          .where(eq(employeeCommunications.id, validated.data.communicationId));
-      }
-
-      return NextResponse.json({
-        message: 'Marked as read',
-      });
-    } else {
+    if (!updatedCommunication) {
       return NextResponse.json(
-        { error: 'Invalid action' },
+        { error: 'Communication not found' },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      communication: updatedCommunication,
+      message: 'Communication sent successfully',
+    });
+  } else if (action === 'mark-read') {
+    const validated = markAsReadSchema.safeParse(body);
+    if (!validated.success) {
+      return NextResponse.json(
+        { error: 'Invalid input', details: validated.error.issues },
         { status: 400 }
       );
     }
-  } catch (error) {
-    console.error('Error updating communication:', error);
+
+    // QSR-16 — sólo se registra lectura de lo publicado y dirigido al actor:
+    // un borrador, un mensaje individual ajeno o una publicación de otra
+    // sucursal responden 404 sin confirmar que existan.
+    const [comm] = await db
+      .select({
+        id: employeeCommunications.id,
+        companyId: employeeCommunications.companyId,
+        branchId: employeeCommunications.branchId,
+        status: employeeCommunications.status,
+        targetType: employeeCommunications.targetType,
+        targetIds: employeeCommunications.targetIds,
+        targetRoles: employeeCommunications.targetRoles,
+        createdBy: employeeCommunications.createdBy,
+      })
+      .from(employeeCommunications)
+      .where(
+        and(
+          eq(employeeCommunications.id, validated.data.communicationId),
+          eq(employeeCommunications.companyId, auth.tenantId)
+        )
+      )
+      .limit(1);
+
+    const actor = await loadCommunicationActor({
+      companyId: auth.tenantId,
+      userId: auth.user.id,
+      role: auth.user.role,
+      branchId: auth.branchId,
+    });
+    if (!comm || comm.status !== 'SENT' || !canReadCommunication(actor, comm)) {
+      return NextResponse.json(
+        { error: 'Communication not found' },
+        { status: 404 }
+      );
+    }
+
+    const [existingReceipt] = await db
+      .select()
+      .from(communicationReadReceipts)
+      .where(
+        and(
+          eq(communicationReadReceipts.communicationId, validated.data.communicationId),
+          eq(communicationReadReceipts.userId, auth.user.id)
+        )
+      );
+
+    if (!existingReceipt) {
+      await db
+        .insert(communicationReadReceipts)
+        .values({
+          communicationId: validated.data.communicationId,
+          userId: auth.user.id,
+        });
+
+      await db
+        .update(employeeCommunications)
+        .set({
+          readCount: sql`${employeeCommunications.readCount} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(employeeCommunications.id, validated.data.communicationId),
+            eq(employeeCommunications.companyId, auth.tenantId)
+          )
+        );
+    }
+
+    return NextResponse.json({
+      message: 'Marked as read',
+    });
+  } else {
     return NextResponse.json(
-      { error: 'Failed to update communication' },
-      { status: 500 }
+      { error: 'Invalid action' },
+      { status: 400 }
     );
   }
-}
+});

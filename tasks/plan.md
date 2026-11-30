@@ -851,8 +851,8 @@ Separar lectura de destinatarios de administración de borradores, aplicando ten
 
 **Aceptación:**
 
-- [ ] EMPLEADO sólo ve publicaciones dirigidas a él o a su audiencia válida.
-- [ ] Borradores, mensajes individuales y sucursales ajenas se deniegan en listado, detalle, conteos y recibos de lectura.
+- [x] EMPLEADO sólo ve publicaciones dirigidas a él o a su audiencia válida.
+- [x] Borradores, mensajes individuales y sucursales ajenas se deniegan en listado, detalle, conteos y recibos de lectura.
 
 **Verificación:** Casos de siete roles, audiencias individual/departamento/sucursal/empresa y estado DRAFT/SENT. Aplicar el contrato transversal y registrar resultado antes de cerrar.
 

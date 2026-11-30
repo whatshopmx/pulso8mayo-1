@@ -151,7 +151,7 @@ Plan detallado: [extensión QSR](plan.md#extensión-vigente-corrección-integral
 El orden y las dependencias de cada QSR son parte del criterio de cierre. Completar contención no cierra el defecto; una capacidad deshabilitada conserva su tarea abierta. Registrar commit, tests y evidencia por tarea. QSR-39 reutiliza/amplía la Task 15 anterior.
 
 - [ ] **QSR-01 (M)** — [Trasladar las seis reproducciones a pruebas permanentes](plan.md#qsr-01) · hallazgo P2-14 · depende de ninguna.
-  - Progreso: casos de UUID fiscal (QSR-12), lote/caducidad/costo (QSR-04/08/09), dueño sin sucursal (P1-03) y lectura interna de transferencias (P1-04) ya trasladados a suites permanentes — 4 de 6. Siguen pendientes comunicaciones (QSR-16) y corte multifecha (QSR-19); no cerrar QSR-01 por dominios parciales.
+  - Progreso: casos de UUID fiscal (QSR-12), lote/caducidad/costo (QSR-04/08/09), dueño sin sucursal (P1-03), lectura interna de transferencias (P1-04) y audiencia de comunicaciones (QSR-16) ya trasladados a suites permanentes — 5 de 6. Sigue pendiente el corte multifecha (QSR-19); no cerrar QSR-01 por dominios parciales.
 
 - [x] **QSR-02 (S)** — [Reparar los fixtures de programación de pagos](plan.md#qsr-02) · hallazgo P2-14 · depende de QSR-01.
   - Verificado: los tres `TypeError` venían del simulador, no del servicio — su `for("update")` devolvía una promesa y rompía la cadena `.for("update").limit(1)` que Drizzle sí soporta (`for()` devuelve el mismo builder). El fixture ahora es encadenable y awaitable a la vez. `lib/services/treasury-service.ts` quedó **sin cambios**: se revirtió el reordenamiento exploratorio para no mover código de pago sin motivo.
@@ -223,7 +223,11 @@ El orden y las dependencias de cada QSR son parte del criterio de cierre. Comple
 
 - [ ] **QSR-15 (M)** — [Reparar referencias fiscales históricas con evidencia](plan.md#qsr-15) · hallazgo P0-02 · depende de QSR-06, QSR-12, QSR-14.
 
-- [ ] **QSR-16 (M)** — [Restringir lectura de comunicaciones por audiencia](plan.md#qsr-16) · hallazgo P1-05 · depende de QSR-01.
+- [x] **QSR-16 (M)** — [Restringir lectura de comunicaciones por audiencia](plan.md#qsr-16) · hallazgo P1-05 · depende de QSR-01.
+  - Verificado: `lib/services/communication-access.ts` es la política única. Alcances: `TENANT` (`SUPER_ADMIN`/`OWNER`/`ADMIN`, todo lo de la empresa incluidos borradores ajenos), `BRANCH_MANAGER` (`GERENTE`/`SUPERVISOR`: sus borradores, lo dirigido a su audiencia y lo publicado para su sucursal) y `RECIPIENT` (`EMPLEADO`/`READONLY`: sólo `SENT` dirigidas a él). Reglas: empresa distinta siempre denegada; estado distinto de `SENT` sólo lo lee su autor; `targetRoles` restringe por rol; audiencia desconocida denegada. `DEPARTMENT` usa el nombre de `employeeProfiles.department`, igual que `announcements` y `announcement-broadcast`.
+  - Cableado: `GET /api/communications` (lista **y conteo**) y `GET /api/communications/announcements` filtran con `communicationVisibilityCondition`; `PATCH ?action=send` y `?action=mark-read` exigen `canReadCommunication` (404 sin confirmar existencia) y `mark-read` exige además `SENT`; `POST /api/communications/announcements/[id]/read` dejó de aceptar recibos de borradores y de mensajes individuales ajenos. La ruta de comunicaciones conserva la reescritura de tenant-auth que ya estaba en el árbol (auth de sesión, `companyId`/`userId` fuera del body).
+  - Pruebas: `tests/unit/qsr/communications-access.test.ts` (11) sobre PGlite compara, para los siete roles, la condición SQL contra la función de autorización sobre el mismo fixture —8 roles/audiencias × DRAFT/SENT, empresa ajena, `targetRoles` y audiencia inválida— más la paridad del conteo paginado; `lib/api/__tests__/communications-read-access.test.ts` (5) ejercita la ruta de recibo: 200 sólo para la audiencia propia, 404 para borrador/individual ajeno/otra sucursal sin escribir, y el 403 de otra empresa.
+  - Suites `tests/unit/qsr` + `lib/api/__tests__`: 17 archivos / 128 pruebas verdes. `tsc --noEmit` (6 GB) exit 0 y ESLint sin errores (quedan avisos previos en `announcements/route.ts` ajenos a este cambio). No se enviaron mensajes reales. QSR-17 (alcance de publicación) y QSR-18 (entrega real por canal) siguen abiertos.
 
 - [ ] **QSR-17 (M)** — [Validar alcance de publicación de comunicaciones](plan.md#qsr-17) · hallazgo P1-05 · depende de QSR-16.
 

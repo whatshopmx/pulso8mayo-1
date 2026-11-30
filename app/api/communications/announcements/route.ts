@@ -6,6 +6,10 @@ import { z } from 'zod';
 import { WhatsAppService } from '@/lib/services/whatsapp-service';
 import { withTenantAuth } from '@/lib/api/with-auth';
 import { inngest } from '@/lib/inngest/client';
+import {
+  communicationVisibilityCondition,
+  loadCommunicationActor,
+} from '@/lib/services/communication-access';
 
 const createAnnouncementSchema = z.object({
   branchId: z.string().uuid().optional().nullable(),
@@ -29,7 +33,15 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '20');
 
-    const conditions = [eq(employeeCommunications.companyId, auth.tenantId)];
+    // QSR-16 — el listado de anuncios usa la misma audiencia que
+    // /api/communications: sin esto, un EMPLEADO veía borradores y mensajes
+    // individuales ajenos por la puerta de los anuncios.
+    const conditions = [communicationVisibilityCondition(await loadCommunicationActor({
+      companyId: auth.tenantId,
+      userId: auth.user.id,
+      role: auth.user.role,
+      branchId: auth.branchId,
+    }))];
 
     if (branchId) conditions.push(eq(employeeCommunications.branchId, branchId));
     if (type) conditions.push(eq(employeeCommunications.communicationType, type));
