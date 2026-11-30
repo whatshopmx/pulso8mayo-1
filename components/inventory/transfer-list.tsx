@@ -54,6 +54,26 @@ interface TransferListProps {
     refreshKey?: number;
 }
 
+/**
+ * QSR-04 — estado de la capacidad de escritura que publica la API. Mientras
+ * QSR-08/09 corrigen la trazabilidad de lotes, «Enviar» y «Confirmar recepción»
+ * quedan cerrados en servidor; la UI no debe ofrecerlos como si funcionaran.
+ */
+interface TransferCapability {
+    enabled: boolean;
+    blockedActions: Array<"ship" | "receive">;
+    code: string;
+    reason: string;
+}
+
+const CAPABILITY_UNDECLARED: TransferCapability = {
+    enabled: false,
+    blockedActions: ["ship", "receive"],
+    code: "INVENTORY_TRANSFER_TRACEABILITY_UNDECLARED",
+    reason:
+        "La API no informó si el envío y la recepción están disponibles. Recarga la pantalla antes de intentarlo.",
+};
+
 export function TransferList({ branchId, branches = [], onRequestNewTransfer, refreshKey }: TransferListProps) {
     const [transfers, setTransfers] = useState<Transfer[]>([]);
     const [loading, setLoading] = useState(true);
@@ -64,6 +84,9 @@ export function TransferList({ branchId, branches = [], onRequestNewTransfer, re
     const [searchTerm, setSearchTerm] = useState("");
     const [receivedQuantities, setReceivedQuantities] = useState<Record<string, number>>({});
     const [roleFilter, setRoleFilter] = useState<"from" | "to" | "both">("both");
+    const [capability, setCapability] = useState<TransferCapability>(CAPABILITY_UNDECLARED);
+    const canShip = capability.blockedActions.indexOf("ship") === -1;
+    const canReceive = capability.blockedActions.indexOf("receive") === -1;
 
     // Memoize branch lookup Map to avoid O(N*B) search loops
     const branchMap = useMemo(() => {
@@ -102,6 +125,7 @@ export function TransferList({ branchId, branches = [], onRequestNewTransfer, re
 
             if (response.ok) {
                 setTransfers(result.transfers || []);
+                setCapability(result.capabilities ?? CAPABILITY_UNDECLARED);
             } else {
                 setTransfers([]);
                 toast.error(result.error || "Failed to fetch transfers");
@@ -412,7 +436,8 @@ export function TransferList({ branchId, branches = [], onRequestNewTransfer, re
                     {transfer.status === "APPROVED" && transfer.fromBranchId === branchId && (
                         <Button
                             onClick={() => handleAction(transfer.id, "ship")}
-                            disabled={isProcessing}
+                            disabled={isProcessing || !canShip}
+                            title={!canShip ? capability.reason : undefined}
                             className="min-h-[44px]"
                         >
                             <Truck className="w-4 h-4 mr-2" />
@@ -428,7 +453,8 @@ export function TransferList({ branchId, branches = [], onRequestNewTransfer, re
                                 }));
                                 handleAction(transfer.id, "receive", { items: itemsData });
                             }}
-                            disabled={isProcessing}
+                            disabled={isProcessing || !canReceive}
+                            title={!canReceive ? capability.reason : undefined}
                             className="min-h-[44px]"
                         >
                             <CheckCircle className="w-4 h-4 mr-2" />
@@ -442,6 +468,12 @@ export function TransferList({ branchId, branches = [], onRequestNewTransfer, re
 
     return (
         <div className="space-y-4">
+            {capability.blockedActions.length > 0 && (
+                <Alert>
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>{capability.reason}</AlertDescription>
+                </Alert>
+            )}
             {/* Search and Role Filter */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 <div className="relative flex-1 max-w-sm">

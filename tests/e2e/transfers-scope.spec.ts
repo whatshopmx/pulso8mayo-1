@@ -73,10 +73,26 @@ const erroresDe = (page: Page) => {
   return errores;
 };
 
+/** Estado de la capacidad que publica la API (QSR-04). */
+const CAPACIDAD_PENDIENTE = {
+  enabled: false,
+  blockedActions: ["ship", "receive"],
+  code: "INVENTORY_TRANSFER_TRACEABILITY_PENDING",
+  reason:
+    "El envío y la recepción de transferencias están deshabilitados mientras se corrige la trazabilidad de lotes, caducidades y costo (QSR-08/09). Puedes crear, aprobar y rechazar transferencias y consultar el historial.",
+};
+
+const CAPACIDAD_HABILITADA = {
+  enabled: true,
+  blockedActions: [] as string[],
+  code: "INVENTORY_TRANSFER_TRACEABILITY_ENABLED",
+  reason: "",
+};
+
 /** Enruta el listado con las transferencias que la prueba necesita. */
-async function listar(page: Page, Transfers: unknown[]) {
+async function listar(page: Page, Transfers: unknown[], capability: unknown = CAPACIDAD_PENDIENTE) {
   await page.route("**/api/inventory/transfers?*", (route) =>
-    route.fulfill({ json: { transfers: Transfers } }),
+    route.fulfill({ json: { transfers: Transfers, capabilities: capability } }),
   );
 }
 
@@ -135,7 +151,9 @@ test("el origen ve la transferencia aprobada esperando envío y la envía", asyn
   await page.route("**/api/inventory/transfers/**", (route) =>
     route.fulfill({ json: { success: true, transfer: transferencia("APPROVED", RAMA_A1, RAMA_A2).transfer } }),
   );
-  await listar(page, [transferencia("APPROVED", RAMA_A1, RAMA_A2)]);
+  // QSR-04 — el envío sólo está disponible con la trazabilidad por lote
+  // corregida; la prueba simula ese estado porque aquí se verifica la pantalla.
+  await listar(page, [transferencia("APPROVED", RAMA_A1, RAMA_A2)], CAPACIDAD_HABILITADA);
   await abrir(page, RAMA_A1);
 
   // Antes de C17.3 esto no existía: la aprobada no salía en ninguna pestaña y
@@ -148,6 +166,22 @@ test("el origen ve la transferencia aprobada esperando envío y la envía", asyn
   await page.getByRole("button", { name: /^Enviar$/ }).click();
 
   await expect(page.getByText(/Transferencia enviada exitosamente/)).toBeVisible();
+  expect(errores).toEqual([]);
+});
+
+test("con la trazabilidad pendiente, la pantalla explica y no ofrece enviar ni recibir", async ({ page }) => {
+  const errores = erroresDe(page);
+  await listar(page, [transferencia("APPROVED", RAMA_A1, RAMA_A2)]);
+  await abrir(page, RAMA_A1);
+
+  // QSR-04 — P0-01: el servidor rechaza enviar/recibir (503) mientras se
+  // corrige el lote. La pantalla debe decirlo y no dejar pulsar el botón.
+  await expect(page.getByText(/trazabilidad de lotes, caducidades y costo/)).toBeVisible();
+  await page.getByRole("tab", { name: "Por Enviar (1)" }).click();
+  await page.getByRole("button", { name: "Ver Detalle" }).first().click();
+
+  await expect(page.getByRole("button", { name: /^Enviar$/ })).toBeDisabled();
+  await expect(page.getByText(/Transferencia enviada exitosamente/)).toHaveCount(0);
   expect(errores).toEqual([]);
 });
 

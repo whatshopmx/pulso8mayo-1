@@ -28,7 +28,11 @@ let created = false, roleCreated = false;
 const ctx = { companyId, actorId, role: "OWNER" as const }, accounts: Record<string, string> = {};
 const events = { USAGE: "INVENTORY_USED", USAGE_RETURN: "INVENTORY_USAGE_RETURNED", WASTE: "INVENTORY_WASTED",
   TRANSFER_OUT: "INVENTORY_SHIPPED", TRANSFER_IN: "INVENTORY_RECEIVED", TRANSFER_WASTE: "INVENTORY_TRANSIT_WASTED" };
-beforeEach(() => { vi.stubEnv("ACCOUNTING_POSTING_ENABLED", "1"); vi.stubEnv("ACCOUNTING_INVENTORY_ENABLED", "1"); });
+beforeEach(() => { vi.stubEnv("ACCOUNTING_POSTING_ENABLED", "1"); vi.stubEnv("ACCOUNTING_INVENTORY_ENABLED", "1");
+  // QSR-04 — el envío/recepción de transferencias está contenido mientras se
+  // corrige la trazabilidad por lote; esta suite integrada ejercita el
+  // recorrido contable previo y habilita la capacidad de forma explícita.
+  vi.stubEnv("PULSO_INVENTORY_TRANSFER_TRACEABILITY", "1"); });
 afterEach(() => vi.unstubAllEnvs());
 
 beforeAll(async () => {

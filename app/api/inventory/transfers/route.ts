@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import type { Role } from "@/lib/permissions";
 import { InventoryService } from "@/lib/services/inventory-service";
+import { getTransferCapability } from "@/lib/inventory/transfer-capability";
 import { isApiError } from "@/lib/api/error";
 import { z } from "zod";
 
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
         const body = await req.json();
         const validatedData = transferRequestSchema.parse(body);
 
-        const role = (session.user as { role?: Role }).role ?? "ADMIN";
+        const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
         const fromBranchId = enforceBranchScope(
             role,
             session.user.branchId,
@@ -106,7 +107,7 @@ export async function GET(req: NextRequest) {
         const role = searchParams.get("role") as 'from' | 'to' | 'both' || 'both';
         const status = searchParams.get("status");
 
-        const userRole = (session.user as { role?: Role }).role ?? "ADMIN";
+        const userRole = (session.user as { role?: Role }).role ?? "EMPLEADO";
         const branchId = enforceBranchScope(userRole, session.user.branchId, searchParams.get("branchId"));
         if (!branchId) {
             return NextResponse.json(
@@ -134,6 +135,9 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({
             success: true,
             transfers: filteredTransfers,
+            // QSR-04 — la UI no ofrece «Enviar»/«Confirmar recepción» cuando el
+            // servidor los rechaza. Mismo estado, una sola fuente de verdad.
+            capabilities: getTransferCapability(),
         });
 
     } catch (error) {

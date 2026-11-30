@@ -4,6 +4,7 @@ import { isBranchScopedRole } from "@/lib/branch-scope";
 import { hasPermission, type Role } from "@/lib/permissions";
 import { isApiError } from "@/lib/api/error";
 import { InventoryService } from "@/lib/services/inventory-service";
+import { getTransferCapability } from "@/lib/inventory/transfer-capability";
 import { z } from "zod";
 
 const approveSchema = z.object({
@@ -97,7 +98,7 @@ export async function PATCH(
             );
         }
 
-        const userRole = (session.user as { role?: Role }).role ?? "ADMIN";
+        const userRole = (session.user as { role?: Role }).role ?? "EMPLEADO";
         // C17.3 — las transiciones son escrituras de inventario: quien sólo
         // lee (`EMPLEADO`, `READONLY`) no aprueba, envía ni recibe. Es el mismo
         // `inventory:update` que exige el resto de rutas de inventario.
@@ -111,6 +112,22 @@ export async function PATCH(
         const { id } = await params;
         const body = await req.json();
         const validatedData = actionSchema.parse(body);
+
+        // QSR-04 — contención de P0-01: enviar y recibir mueven stock y hoy
+        // pierden lote, caducidad y costo. Se rechaza antes de leer o escribir
+        // la transferencia, con el motivo y el código que la UI muestra.
+        const capability = getTransferCapability();
+        if (capability.blockedActions.includes(validatedData.action as "ship" | "receive")) {
+            return NextResponse.json(
+                {
+                    error: capability.reason,
+                    code: capability.code,
+                    action: validatedData.action,
+                    blockedActions: capability.blockedActions,
+                },
+                { status: 503 }
+            );
+        }
 
         const transfer = await InventoryService.getTransfer(id, session.user.companyId);
         if (!transfer) {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { db } from "@/lib/db";
 import {
@@ -10,6 +10,17 @@ import {
   inventoryTransferItems,
 } from "@/lib/db/schema";
 import { InventoryService } from "@/lib/services/inventory-service";
+
+// QSR-04 — el envío y la recepción están contenidos en el servicio mientras se
+// corrige la trazabilidad por lote. Esta suite describe el comportamiento
+// previo a esa corrección (QSR-08/09 lo reemplazará): se habilita la capacidad
+// de forma explícita en lugar de debilitar la guarda de producción.
+beforeEach(() => {
+  vi.stubEnv("PULSO_INVENTORY_TRANSFER_TRACEABILITY", "1");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 import { getSession } from "@/lib/auth";
 import { GET as getTransferRoute, PATCH as patchTransferRoute } from "@/app/api/inventory/transfers/[id]/route";
 import { capturarError, crearSimulador, type DbSimulado } from "../../fixtures/db-simulado";

@@ -68,10 +68,15 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.execute(sql`TRUNCATE inventory_transfers, inventory_transfer_items, inventory_batches, inventory_movements`);
   vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(now);
+  // QSR-04 — el envío y la recepción están contenidos en el servicio mientras
+  // se corrige la trazabilidad por lote. Esta suite describe el comportamiento
+  // anterior a esa corrección (QSR-08/09 lo reemplazará), así que la habilita
+  // de forma explícita en lugar de debilitar la guarda.
+  vi.stubEnv('PULSO_INVENTORY_TRANSFER_TRACEABILITY', '1');
   await db.insert(inventoryTransfers).values({ id: transferId, transferNumber: 'TRF-FEFO-TEST',
     fromBranchId: origin, toBranchId: destination, status: 'APPROVED', requestedBy: 'actor-a' });
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 afterAll(() => state.close());
 
 describe('FEFO-04B-2: envío real con asignación común', () => {

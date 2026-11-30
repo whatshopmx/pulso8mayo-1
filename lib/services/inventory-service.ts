@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { inventoryItems, inventoryBatches, inventoryMovements, suppliers, inventoryPriceHistory, inventoryTransfers, inventoryTransferItems, inventoryWaste, inventoryPeriods, companies, branches } from "@/lib/db/schema";
 import { eq, and, sql, desc, inArray, gte, lte, or, ilike, ne, isNull } from "drizzle-orm";
 import { ApiError } from "@/lib/api/error";
+import { assertTransferWriteEnabled } from "@/lib/inventory/transfer-capability";
 import { allocateScopedBatches, type DbExecutor } from "./fefo-allocator";
 
 /**
@@ -685,6 +686,9 @@ export class InventoryService {
 }
 
     static async shipTransfer(transferId: string, companyId: string, shippedBy: string) {
+  // QSR-04 — el envío pierde lote/caducidad/costo (P0-01): cerrado en el
+  // servicio, no sólo en la ruta, para que ningún otro llamador lo evada.
+  assertTransferWriteEnabled("ship");
   return await db.transaction(async (tx) => {
     // Get transfer
     const [transfer] = await tx.select()
@@ -776,6 +780,8 @@ export class InventoryService {
 }
 
     static async receiveTransfer(transferId: string, companyId: string, receivedBy: string, items?: Array<{ id: string; receivedQuantity: number }>) {
+    // QSR-04 — la recepción crea destino con un solo lote y sin costo (P0-01).
+    assertTransferWriteEnabled("receive");
     return await db.transaction(async (tx) => {
       // Get transfer
       const [transfer] = await tx.select()
