@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { inventoryItems, inventoryBatches, inventoryMovements, suppliers, inventoryPriceHistory, inventoryTransfers, inventoryTransferItems, inventoryWaste, inventoryPeriods, companies, branches } from "@/lib/db/schema";
+import { inventoryItems, inventoryBatches, inventoryMovements, suppliers, inventoryPriceHistory, inventoryTransfers, inventoryTransferItems, inventoryTransferAllocations, inventoryWaste, inventoryPeriods, companies, branches } from "@/lib/db/schema";
 import { eq, and, sql, desc, inArray, gte, lte, or, ilike, ne, isNull } from "drizzle-orm";
 import { ApiError } from "@/lib/api/error";
 import { assertTransferWriteEnabled } from "@/lib/inventory/transfer-capability";
@@ -748,7 +748,25 @@ export class InventoryService {
 
         let primaryBatchId = item.batchId;
         let primaryQty = -1;
+
+        // QSR-08 — fotografía de los lotes antes de descontarlos: la evidencia
+        // del envío no puede depender de que el lote siga vivo o sin corregir.
+        const origenIds = plan.allocations.map(alloc => alloc.batchId);
+        const snapshot = origenIds.length === 0 ? [] : await tx.select({
+            id: inventoryBatches.id,
+            lotNumber: inventoryBatches.lotNumber,
+            expirationDate: inventoryBatches.expirationDate,
+        }).from(inventoryBatches).where(inArray(inventoryBatches.id, origenIds));
+        const porLote = new Map(snapshot.map(lote => [lote.id, lote]));
+        const allocationMethod = item.batchId ? 'EXPLICIT' : 'FEFO';
+        const allocationRows: Array<typeof inventoryTransferAllocations.$inferInsert> = [];
+
         for (const alloc of plan.allocations) {
+            // numeric(12,4): la resta de cantidades puede arrastrar ruido de
+            // punto flotante; la evidencia y el kardex usan la misma cifra.
+            const cantidad = Math.round(alloc.quantity * 10_000) / 10_000;
+            const lote = porLote.get(alloc.batchId);
+
             await tx.update(inventoryBatches)
                 .set({
                     currentQuantity: sql`${inventoryBatches.currentQuantity} - ${alloc.quantity}`,
@@ -761,18 +779,35 @@ export class InventoryService {
                 itemId: item.itemId,
                 batchId: alloc.batchId,
                 type: 'TRANSFER',
-                quantityChange: String(-alloc.quantity),
+                quantityChange: String(-cantidad),
                 reason: `Transfer to branch ${transfer.toBranchId}${item.batchId ? '' : ' (FEFO)'}`,
                 performedBy: shippedBy,
                 referenceId: transferId,
             });
 
-            // Compatibilidad del lector actual: FEFO-07A/B persistirá el
-            // desglose completo y conservará cada caducidad en destino.
+            allocationRows.push({
+                transferId,
+                transferItemId: item.id,
+                itemId: item.itemId,
+                sourceBatchId: alloc.batchId,
+                allocationMethod,
+                quantity: cantidad.toFixed(4),
+                lotNumber: lote?.lotNumber ?? null,
+                expirationDate: lote?.expirationDate ?? null,
+                // `null` sigue significando costo desconocido, no cero.
+                unitCostCents: alloc.unitCost === null ? null : Math.round(alloc.unitCost),
+            });
+
+            // Compatibilidad del lector actual (lote principal); QSR-09 usa el
+            // desglose completo de `inventory_transfer_allocations`.
             if (alloc.quantity > primaryQty) {
                 primaryQty = alloc.quantity;
                 primaryBatchId = alloc.batchId;
             }
+        }
+
+        if (allocationRows.length > 0) {
+            await tx.insert(inventoryTransferAllocations).values(allocationRows);
         }
 
         // QSR-07 — numeric(12,4): la cantidad enviada viaja como string.

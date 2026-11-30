@@ -700,8 +700,8 @@ Guardar cada asignación FEFO o explícita con cantidad, lote y costo capturado 
 
 **Aceptación:**
 
-- [ ] El envío de 0.5 + 1.5 registra ambas asignaciones con su identidad y valor.
-- [ ] Envío concurrente, doble clic o faltante revierte o reutiliza el resultado sin doble descuento.
+- [x] El envío de 0.5 + 1.5 registra ambas asignaciones con su identidad y valor.
+- [x] Envío concurrente, doble clic o faltante revierte o reutiliza el resultado sin doble descuento.
 
 **Verificación:** SQL aislado con dos lotes, fechas/costos distintos, rollback y concurrencia. Aplicar el contrato transversal y registrar resultado antes de cerrar.
 

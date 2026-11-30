@@ -1346,6 +1346,46 @@ export const inventoryTransferItems = pgTable("inventory_transfer_items", {
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+/**
+ * QSR-08 — asignación por lote de cada envío de transferencia (P0-01).
+ *
+ * `shipTransfer` ya descontaba varios lotes por FEFO, pero la partida sólo
+ * conservaba el `batch_id` del lote con mayor asignación; la recepción creaba
+ * un lote con esa identidad y sin costo. Esta tabla es la evidencia del envío:
+ * una fila por (partida, lote) con la cantidad, la identidad del lote y el
+ * costo capturados en el instante del envío.
+ *
+ * `lot_number`, `expiration_date` y `unit_cost_cents` son una fotografía, no
+ * una referencia: el lote de origen puede vaciarse o corregirse después y el
+ * envío debe seguir siendo explicable. `unit_cost_cents` NULL significa que el
+ * costo se desconocía al enviar — no que fuera cero.
+ *
+ * `inventory_transfer_items.batch_id` se mantiene por compatibilidad del lector
+ * antiguo (lote principal); la fuente de verdad del desglose es esta tabla.
+ */
+export const inventoryTransferAllocations = pgTable("inventory_transfer_allocations", {
+    id: uuid("id").default(sql`gen_random_uuid()`).primaryKey().notNull(),
+    transferId: uuid("transfer_id").notNull().references(() => inventoryTransfers.id, { onDelete: "cascade" }),
+    transferItemId: uuid("transfer_item_id").notNull().references(() => inventoryTransferItems.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id").notNull(),
+    /** Lote del que salió la mercancía. */
+    sourceBatchId: uuid("source_batch_id").notNull(),
+    /** `FEFO` cuando el sistema eligió; `EXPLICIT` cuando se pidió un lote. */
+    allocationMethod: text("allocation_method").notNull(),
+    quantity: numeric("quantity", { precision: 12, scale: 4 }).notNull(),
+    lotNumber: text("lot_number"),
+    expirationDate: timestamp("expiration_date"),
+    unitCostCents: integer("unit_cost_cents"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+    transferItemIdx: index("inventory_transfer_allocations_item_idx").on(table.transferItemId),
+    // Una partida no puede asignar el mismo lote dos veces: duplicaría el envío.
+    itemBatchUnique: uniqueIndex("inventory_transfer_allocations_item_batch_unique").on(
+        table.transferItemId,
+        table.sourceBatchId,
+    ),
+}));
+
 // Relationships/Foreign Keys (Defined implicitly via standard Drizzle references if needed,
 // but often standard FK constraints are enough in 'foreignKeys' object, or inline 'references')
 

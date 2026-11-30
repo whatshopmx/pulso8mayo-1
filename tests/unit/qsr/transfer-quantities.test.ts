@@ -27,6 +27,7 @@ import {
   inventoryBatches,
   inventoryItems,
   inventoryMovements,
+  inventoryTransferAllocations,
   inventoryTransferItems,
   inventoryTransfers,
   inventoryWaste,
@@ -41,7 +42,7 @@ const ARTICULO = 'aaaaaaaa-0000-4000-8000-000000000021';
 const LOTE = 'aaaaaaaa-0000-4000-8000-000000000101';
 
 const TABLAS = [branches, inventoryItems, inventoryBatches, inventoryTransfers,
-  inventoryTransferItems, inventoryMovements, inventoryWaste] as const;
+  inventoryTransferItems, inventoryMovements, inventoryWaste, inventoryTransferAllocations] as const;
 
 beforeAll(async () => {
   for (const table of TABLAS) {
@@ -61,7 +62,7 @@ beforeEach(async () => {
   // QSR-04 mantiene contenido el envío/recepción hasta QSR-08/09; aquí se
   // habilita de forma explícita para probar el contrato decimal.
   vi.stubEnv('PULSO_INVENTORY_TRANSFER_TRACEABILITY', '1');
-  for (const tabla of ['inventory_waste', 'inventory_movements', 'inventory_batches',
+  for (const tabla of ['inventory_transfer_allocations', 'inventory_waste', 'inventory_movements', 'inventory_batches',
     'inventory_transfer_items', 'inventory_transfers', 'inventory_items', 'branches']) {
     await db.execute(sql.raw(`DELETE FROM "${tabla}"`));
   }

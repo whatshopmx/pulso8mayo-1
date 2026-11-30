@@ -3,7 +3,7 @@ import { getTableConfig } from 'drizzle-orm/pg-core';
 import { NextRequest } from 'next/server';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { branches, inventoryItems, inventoryBatches, inventoryTransfers, inventoryTransferItems, inventoryMovements } from '@/lib/db/schema';
+import { branches, inventoryItems, inventoryBatches, inventoryTransfers, inventoryTransferItems, inventoryMovements, inventoryTransferAllocations } from '@/lib/db/schema';
 import { InventoryService } from '@/lib/services/inventory-service';
 import { getSession } from '@/lib/auth';
 import { PATCH } from '@/app/api/inventory/transfers/[id]/route';
@@ -54,7 +54,7 @@ async function rejectsUnchanged(statusCode = 409) {
 beforeAll(async () => {
   // SQL/driver reales con tipos del esquema. Se relajan FK/NOT NULL para
   // sembrar relaciones corruptas; se mantienen PK y numeric(12,4)/integer.
-  for (const table of [branches, inventoryItems, inventoryBatches, inventoryTransfers, inventoryTransferItems, inventoryMovements]) {
+  for (const table of [branches, inventoryItems, inventoryBatches, inventoryTransfers, inventoryTransferItems, inventoryMovements, inventoryTransferAllocations]) {
     const config = getTableConfig(table);
     const columns = config.columns.map(column => {
       const type = column.getSQLType();
@@ -66,7 +66,7 @@ beforeAll(async () => {
   await db.execute(sql`INSERT INTO inventory_items (id,company_id,unit) VALUES (${itemA},${companyA},'KG'),(${itemA2},${companyA},'KG'),(${itemB},${companyB},'KG')`);
 }, 60_000);
 beforeEach(async () => {
-  await db.execute(sql`TRUNCATE inventory_transfers, inventory_transfer_items, inventory_batches, inventory_movements`);
+  await db.execute(sql`TRUNCATE inventory_transfer_allocations, inventory_transfers, inventory_transfer_items, inventory_batches, inventory_movements`);
   vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(now);
   // QSR-04 — el envío y la recepción están contenidos en el servicio mientras
   // se corrige la trazabilidad por lote. Esta suite describe el comportamiento

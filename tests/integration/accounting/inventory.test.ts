@@ -48,7 +48,7 @@ beforeAll(async () => {
   const tables = ["companies", "users", "cost_centers", "company_bank_accounts", "branches", "financial_periods",
     "operating_expenses", "payment_runs", "payment_run_items", "daily_sales_cuts", "gateway_transactions", "bank_transactions",
     "suppliers", "inventory_items", "inventory_batches", "inventory_movements", "receiving_reports", "receiving_report_items",
-    "invoices", "invoice_lines", "credit_notes", "inventory_transfers", "inventory_transfer_items", "inventory_waste",
+    "invoices", "invoice_lines", "credit_notes", "inventory_transfers", "inventory_transfer_items", "inventory_transfer_allocations", "inventory_waste",
     "inventory_periods", "inventory_price_history", "inventory_audit_log"];
   await pool.query(tables.map(table => `CREATE TABLE "${namespace}".${table} (LIKE public.${table} INCLUDING DEFAULTS INCLUDING CONSTRAINTS);
     ALTER TABLE "${namespace}".${table} ADD PRIMARY KEY (id);`).join("\n"));
