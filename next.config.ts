@@ -16,10 +16,69 @@ const nextConfig: NextConfig = {
   // Drizzle detecta Pool con instanceof: conservar una única identidad del
   // constructor también al reutilizar el pool global entre bundles de Next.
   serverExternalPackages: ["ws", "@neondatabase/serverless"],
+  // Avoid tracing non-runtime repo artifacts (drizzle snapshots, task evidence,
+  // docs, tests, raw TS sources, and dev-only packages) into serverless bundles
+  // such as Netlify's `___netlify-server-handler` (AWS Lambda 250 MB unzipped limit).
+  outputFileTracingExcludes: {
+    '*': [
+      './drizzle/**/*',
+      './tasks/**/*',
+      './scripts/**/*',
+      './docs/**/*',
+      './audits/**/*',
+      './plans/**/*',
+      './handoffs/**/*',
+      './scratch/**/*',
+      './playwright-report/**/*',
+      './test-results/**/*',
+      './tests/e2e/**/*',
+      './tests/integration/**/*',
+      './tests/unit/**/*',
+      './app/**/*.ts',
+      './app/**/*.tsx',
+      './components/**/*',
+      './lib/**/*.ts',
+      './lib/**/*.tsx',
+      './hooks/**/*',
+      './.git/**/*',
+      './.github/**/*',
+      './.agents/**/*',
+      './.claude/**/*',
+      './.codex/**/*',
+      './.opencode/**/*',
+      './.codegraph/**/*',
+      './.tmp/**/*',
+      './.worktrees/**/*',
+      './.next/cache/**/*',
+      './.next/server/**/*.map',
+      './tsconfig.tsbuildinfo',
+      './pnpm-lock.yaml',
+      './*.md',
+      './*.txt',
+      './*.log',
+      './*.html',
+      './*.png',
+      './*.ts',
+      './node_modules/@swc/**/*',
+      './node_modules/@esbuild/**/*',
+      './node_modules/esbuild/**/*',
+      './node_modules/typescript/**/*',
+      './node_modules/playwright/**/*',
+      './node_modules/playwright-core/**/*',
+      './node_modules/@playwright/**/*',
+      './node_modules/@electric-sql/pglite/**/*',
+      './node_modules/vitest/**/*',
+      './node_modules/eslint/**/*',
+    ],
+  },
   experimental: {
     serverActions: {
       bodySizeLimit: '2mb',
     },
+    // Turbopack emits ~157 MB of `.js.map` files under `.next/server/chunks/`
+    // by default, which bloats serverless function bundles past Lambda's 250 MB limit.
+    turbopackSourceMaps: false,
+    serverSourceMaps: false,
     // Turbopack trae su propio almacén de certificados. Detrás de un proxy que
     // intercepta TLS (antivirus corporativo, red de empresa) el build muere con
     // `Failed to fetch \`Geist\` from Google Fonts` aunque la red esté bien —

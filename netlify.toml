@@ -14,6 +14,17 @@
   # Skip secrets scanning for documentation files
   SECRETS_SCAN_OMIT_PATHS = ".opencode/**,.opencode/agents/**,.opencode/get-shit-done/**,.github/**"
 
+[functions]
+  # Keep serverless function bundles well below AWS Lambda's 250 MB unzipped limit
+  included_files = [
+    "!.next/server/**/*.map",
+    "!.next/cache/**/*",
+    "!drizzle/**/*",
+    "!tasks/**/*",
+    "!scripts/**/*",
+    "!docs/**/*",
+  ]
+
 # Headers for static assets
 [[headers]]
   for = "/_next/static/*"

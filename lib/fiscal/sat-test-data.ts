@@ -95,13 +95,17 @@ export function loadCsdForTin(tin: string): TaxCredentialPayload[] {
   const cerPath = path.join(dir, "csds.cer");
   const keyPath = path.join(dir, "csds.key");
 
-  for (const p of [cerPath, keyPath]) {
-    if (!fs.existsSync(p)) {
-      throw new Error(
-        `Falta el CSD de prueba ${p}. Extrae el zip Certificados_Pruebas de ` +
-          "https://docs.fiscalapi.com/testing-data hacia tests/fixtures/fiscalapi-certs/."
-      );
-    }
+  if (!fs.existsSync(cerPath)) {
+    throw new Error(
+      `Falta el CSD de prueba ${cerPath}. Extrae el zip Certificados_Pruebas de ` +
+        "https://docs.fiscalapi.com/testing-data hacia tests/fixtures/fiscalapi-certs/."
+    );
+  }
+  if (!fs.existsSync(keyPath)) {
+    throw new Error(
+      `Falta el CSD de prueba ${keyPath}. Extrae el zip Certificados_Pruebas de ` +
+        "https://docs.fiscalapi.com/testing-data hacia tests/fixtures/fiscalapi-certs/."
+    );
   }
 
   const creds: TaxCredentialPayload[] = [
@@ -130,13 +134,17 @@ export function loadFielForTin(tin: string): TaxCredentialPayload[] {
   const cerPath = path.join(dir, "fiel.cer");
   const keyPath = path.join(dir, "fiel.key");
 
-  for (const p of [cerPath, keyPath]) {
-    if (!fs.existsSync(p)) {
-      throw new Error(
-        `Falta la FIEL de prueba ${p}. Copia el par de la carpeta del RFC en el ` +
-          "zip Certificados_Pruebas (rfc.cer de raíz + Claveprivada_FIEL_*.key)."
-      );
-    }
+  if (!fs.existsSync(cerPath)) {
+    throw new Error(
+      `Falta la FIEL de prueba ${cerPath}. Copia el par de la carpeta del RFC en el ` +
+        "zip Certificados_Pruebas (rfc.cer de raíz + Claveprivada_FIEL_*.key)."
+    );
+  }
+  if (!fs.existsSync(keyPath)) {
+    throw new Error(
+      `Falta la FIEL de prueba ${keyPath}. Copia el par de la carpeta del RFC en el ` +
+        "zip Certificados_Pruebas (rfc.cer de raíz + Claveprivada_FIEL_*.key)."
+    );
   }
 
   // fileType de FIEL: el SDK documenta 0/1 para CSD; 2/3 son certificado/
