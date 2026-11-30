@@ -627,8 +627,8 @@ Mientras se corrige la trazabilidad, cerrar escrituras no seguras con un estado 
 
 **Aceptación:**
 
-- [ ] El control se valida en servidor y tiene prueba de bypass por API.
-- [ ] La UI explica la indisponibilidad y no marca una transferencia como enviada/recibida sin persistencia correcta.
+- [x] El control se valida en servidor y tiene prueba de bypass por API.
+- [x] La UI explica la indisponibilidad y no marca una transferencia como enviada/recibida sin persistencia correcta.
 
 **Verificación:** Prueba de API con operación no habilitada y recorrido visual; ninguna escritura real. Aplicar el contrato transversal y registrar resultado antes de cerrar.
 

@@ -151,13 +151,16 @@ Plan detallado: [extensión QSR](plan.md#extensión-vigente-corrección-integral
 El orden y las dependencias de cada QSR son parte del criterio de cierre. Completar contención no cierra el defecto; una capacidad deshabilitada conserva su tarea abierta. Registrar commit, tests y evidencia por tarea. QSR-39 reutiliza/amplía la Task 15 anterior.
 
 - [ ] **QSR-01 (M)** — [Trasladar las seis reproducciones a pruebas permanentes](plan.md#qsr-01) · hallazgo P2-14 · depende de ninguna.
-  - Progreso: caso de UUID fiscal trasladado a regresiones permanentes e integración real (QSR-12). Siguen pendientes las otras cinco reproducciones; no cerrar QSR-01 por haber completado el primer dominio.
+  - Progreso: caso de UUID fiscal trasladado a regresiones permanentes e integración real (QSR-12) y caso de lote/caducidad/costo encuadrado como contención verificada en QSR-04 (2 de 6). Siguen pendientes comunicaciones, corte multifecha y las dos de autorización de transferencias; no cerrar QSR-01 por dominios parciales.
 
 - [ ] **QSR-02 (S)** — [Reparar los fixtures de programación de pagos](plan.md#qsr-02) · hallazgo P2-14 · depende de QSR-01.
 
 - [ ] **QSR-03 (S)** — [Alinear el contrato del desglose de comisiones](plan.md#qsr-03) · hallazgo P2-14 · depende de QSR-01.
 
-- [ ] **QSR-04 (M)** — [Controlar la habilitación de transferencias afectadas](plan.md#qsr-04) · hallazgo P0-01 · depende de QSR-01.
+- [x] **QSR-04 (M)** — [Controlar la habilitación de transferencias afectadas](plan.md#qsr-04) · hallazgo P0-01 · depende de QSR-01 (fixture de contención entregado con el arreglo).
+  - Verificado: `lib/inventory/transfer-capability.ts` cierra `ship`/`receive` por defecto (`PULSO_INVENTORY_TRANSFER_TRACEABILITY` sólo habilita con `1`/`true`); guarda en `InventoryService.shipTransfer`/`receiveTransfer` (antes de abrir transacción) y en `PATCH /api/inventory/transfers/[id]` (503 con `code` accionable antes de leer la transferencia). `GET /api/inventory/transfers` publica `capabilities` y la pantalla muestra el motivo y deshabilita «Enviar»/«Confirmar recepción» (fail-closed si la API no lo informa).
+  - Lectura, creación, aprobación y rechazo siguen disponibles; nada se marca como enviado/recibido sin respuesta correcta del servidor. La capacidad sólo se habilitará al cerrar QSR-08/09.
+  - Pruebas: `tests/unit/qsr/transfer-containment.test.ts` (9), `tests/unit/qsr/transfer-service-containment.test.ts` (14), suite de inventario/qsr 34 archivos 389 passed, `tests/e2e/transfers-scope.spec.ts` 6/6 (incluye caso nuevo de indisponibilidad), `tsc --noEmit` (6 GB) y ESLint sin errores. Commit local `76fbedc`.
 
 - [x] **QSR-05 (M)** — [Separar el buzón de prueba de la sincronización productiva](plan.md#qsr-05) · hallazgo P0-02 · depende de QSR-01 (fixtures portados por incremento).
   - Verificado: 11/11 pruebas del endpoint, ESLint y build de producción con chequeo TypeScript; `NODE_OPTIONS=--max-old-space-size=6144` y acceso de red para fuentes.
