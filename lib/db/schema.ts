@@ -1330,10 +1330,14 @@ export const inventoryTransferItems = pgTable("inventory_transfer_items", {
     batchId: uuid("batch_id"), // Specific batch being transferred
     
     // Quantities
-    requestedQuantity: integer("requested_quantity").notNull(),
-    approvedQuantity: integer("approved_quantity"), // May approve less than requested
-    shippedQuantity: integer("shipped_quantity"),
-    receivedQuantity: integer("received_quantity"),
+    /**
+     * QSR-07 — `numeric(12,4)`, igual que `inventory_batches`: soporta 1.5 kg
+     * sin redondear. Antes eran `integer` y la recepción exigía enteros.
+     */
+    requestedQuantity: numeric("requested_quantity", { precision: 12, scale: 4 }).notNull(),
+    approvedQuantity: numeric("approved_quantity", { precision: 12, scale: 4 }), // May approve less than requested
+    shippedQuantity: numeric("shipped_quantity", { precision: 12, scale: 4 }),
+    receivedQuantity: numeric("received_quantity", { precision: 12, scale: 4 }),
     
     // Additional info
     notes: text("notes"),

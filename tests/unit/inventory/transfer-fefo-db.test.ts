@@ -90,7 +90,7 @@ describe('FEFO-04B-2: envío real con asignación común', () => {
     expect(movements.map(m => [m.batchId, m.quantityChange]).sort()).toEqual([[id(101), '-0.6000'], [id(102), '-0.4000']]);
     expect(movements.every(m => m.branchId === origin && m.itemId === itemA && m.referenceId === transferId && m.performedBy === 'actor-a')).toBe(true);
     expect((await db.select().from(inventoryBatches)).map(b => b.currentQuantity)).toEqual(['0.0000', '0.0000']);
-    expect((await db.select().from(inventoryTransferItems))[0]).toMatchObject({ shippedQuantity: 1, batchId: id(101) });
+    expect((await db.select().from(inventoryTransferItems))[0]).toMatchObject({ shippedQuantity: '1.0000', batchId: id(101) });
   });
 
   it('el envío automático excluye vencido AVAILABLE, sin fecha, cuarentena y reserva', async () => {
@@ -191,7 +191,7 @@ describe('FEFO-04B-2: envío real con asignación común', () => {
     await db.execute(sql.raw(`CREATE TRIGGER refresh_ship_approval BEFORE UPDATE ON inventory_transfers FOR EACH ROW EXECUTE FUNCTION refresh_ship_approval()`));
     try {
       await ship();
-      expect((await db.select().from(inventoryTransferItems))[0].shippedQuantity).toBe(2);
+      expect((await db.select().from(inventoryTransferItems))[0].shippedQuantity).toBe('2.0000');
       expect((await db.select().from(inventoryBatches))[0].currentQuantity).toBe('0.0000');
       expect((await db.select().from(inventoryMovements))[0].quantityChange).toBe('-2.0000');
     } finally {

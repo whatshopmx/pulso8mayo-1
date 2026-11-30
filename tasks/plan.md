@@ -683,8 +683,8 @@ Migrar cantidades solicitadas, aprobadas, enviadas y recibidas al contrato decim
 
 **Aceptación:**
 
-- [ ] 1.5 kg y fracciones soportadas conservan cantidad de extremo a extremo sin redondeo oculto.
-- [ ] La migración conserva enteros existentes y rechaza negativos o precisión no admitida.
+- [x] 1.5 kg y fracciones soportadas conservan cantidad de extremo a extremo sin redondeo oculto.
+- [x] La migración conserva enteros existentes y rechaza negativos o precisión no admitida.
 
 **Verificación:** Migración en copia aislada; casos 0, fracción, máximo y exceso de precisión. Usar nombre/ruta reales del migrador. Aplicar el contrato transversal y registrar resultado antes de cerrar.
 

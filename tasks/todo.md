@@ -173,7 +173,11 @@ El orden y las dependencias de cada QSR son parte del criterio de cierre. Comple
   - Pruebas: `tests/unit/qsr/data-diagnosis.test.ts` (13) sobre SQL real en PGlite — detección, alcance por empresa, clasificación, resumen y comprobación de que las filas quedan iguales. `tsc --noEmit` (6 GB) y ESLint sin errores.
   - Nota: al validar los argumentos se ejecutó una vez contra `DATABASE_URL` del `.env`; la transacción es de sólo lectura y terminó en `ROLLBACK`, así que no hubo escritura. El dry-run formal sigue pendiente sobre la base aislada con el paquete de datos reales.
 
-- [ ] **QSR-07 (M)** — [Unificar cantidades decimales en transferencias](plan.md#qsr-07) · hallazgo P1-07 · depende de QSR-04.
+- [x] **QSR-07 (M)** — [Unificar cantidades decimales en transferencias](plan.md#qsr-07) · hallazgo P1-07 · depende de QSR-04.
+  - Verificado: `inventory_transfer_items.{requested,approved,shipped,received}_quantity` pasan de `integer` a `numeric(12,4)` en `lib/db/schema.ts` y `drizzle/0185_inv06_transfer_quantities_decimal.sql` (journal idx 185). Migración ampliante (`::numeric`), sin pérdida de enteros, con CHECK de no negatividad en las cuatro columnas.
+  - Contrato único en `lib/inventory/transfer-quantity.ts`: canonicaliza a 4 decimales, rechaza negativos, cero donde no corresponde, más de 4 decimales y valores fuera de rango. La recepción ya no exige `Number.isSafeInteger`; compara contra lo enviado con la precisión de la columna. La UI muestra `1.5` en lugar de `1.5000`.
+  - Pruebas: `tests/unit/qsr/transfer-quantities.test.ts` (9, servicio real sobre PGlite: 1.5 kg de punta a punta, recepción parcial 1.25 + merma 0.25, recepción cero, aprobada ≠ solicitada, rechazos 400) y `tests/unit/qsr/transfer-quantities-migration.test.ts` (6: enteros preservados, tipo/precisión, fracciones, negativos rechazados por CHECK, redondeo documentado). `tests/unit/inventory/` actualizado al contrato string: 96 pruebas verdes en total. `tsc --noEmit` (6 GB) y ESLint sin errores.
+  - Nota: la migración se ensayó sobre la forma previa de la tabla en Postgres embebido (misma convención que `tests/integration/invoice-destination-migration.test.ts`), no sobre `TEST_DATABASE_URL`; el ensayo contra base aislada con datos reales queda para QSR-39/40.
 
 - [ ] **QSR-08 (M)** — [Persistir las asignaciones de lote al enviar](plan.md#qsr-08) · hallazgo P0-01 · depende de QSR-07.
 

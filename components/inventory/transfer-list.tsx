@@ -47,6 +47,16 @@ interface Transfer {
     items?: any[];
 }
 
+/**
+ * QSR-07 — las cantidades llegan como `numeric(12,4)` ("1.5000"). Se muestran
+ * sin ceros de relleno, con la unidad que declara el artículo.
+ */
+const formatQuantity = (value: unknown): string => {
+    if (value === null || value === undefined || value === "") return "—";
+    const numero = Number(value);
+    return Number.isFinite(numero) ? String(numero) : String(value);
+};
+
 interface TransferListProps {
     branchId: string;
     branches?: Array<{ id: string; name: string }>;
@@ -312,8 +322,8 @@ export function TransferList({ branchId, branches = [], onRequestNewTransfer, re
                                                     <span className="text-sm font-semibold">{item.itemName || "Producto"}</span>
                                                 </div>
                                                 <div className="text-xs text-muted-foreground">
-                                                    SKU: {item.itemSku || 'N/A'} • Solicitado: {item.requestedQuantity} {item.itemUnit || 'U'}
-                                                    {item.shippedQuantity !== null && item.shippedQuantity !== undefined && ` • Enviado: ${item.shippedQuantity}`}
+                                                    SKU: {item.itemSku || 'N/A'} • Solicitado: {formatQuantity(item.requestedQuantity)} {item.itemUnit || 'U'}
+                                                    {item.shippedQuantity !== null && item.shippedQuantity !== undefined && ` • Enviado: ${formatQuantity(item.shippedQuantity)}`}
                                                 </div>
                                             </div>
                                             
@@ -344,10 +354,10 @@ export function TransferList({ branchId, branches = [], onRequestNewTransfer, re
                                                 <div className="text-sm font-medium text-right">
                                                     {transfer.status === "COMPLETED" ? (
                                                         <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                                                            Recibido: {item.receivedQuantity}
+                                                            Recibido: {formatQuantity(item.receivedQuantity)}
                                                         </span>
                                                     ) : (
-                                                        <span>Cantidad: {item.requestedQuantity}</span>
+                                                        <span>Cantidad: {formatQuantity(item.requestedQuantity)}</span>
                                                     )}
                                                 </div>
                                             )}
@@ -449,7 +459,7 @@ export function TransferList({ branchId, branches = [], onRequestNewTransfer, re
                             onClick={() => {
                                 const itemsData = items?.map(item => ({
                                     id: item.id,
-                                    receivedQuantity: receivedQuantities[item.id] ?? (item.shippedQuantity || item.requestedQuantity)
+                                    receivedQuantity: receivedQuantities[item.id] ?? Number(item.shippedQuantity ?? item.requestedQuantity ?? 0)
                                 }));
                                 handleAction(transfer.id, "receive", { items: itemsData });
                             }}

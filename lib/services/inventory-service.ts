@@ -3,6 +3,7 @@ import { inventoryItems, inventoryBatches, inventoryMovements, suppliers, invent
 import { eq, and, sql, desc, inArray, gte, lte, or, ilike, ne, isNull } from "drizzle-orm";
 import { ApiError } from "@/lib/api/error";
 import { assertTransferWriteEnabled } from "@/lib/inventory/transfer-capability";
+import { compareTransferQuantities, parseTransferQuantity } from "@/lib/inventory/transfer-quantity";
 import { allocateScopedBatches, type DbExecutor } from "./fefo-allocator";
 
 /**
@@ -533,11 +534,13 @@ export class InventoryService {
             }).returning();
 
             // Create transfer items
+            // QSR-07 — la cantidad se valida y canonicaliza a numeric(12,4):
+            // 1.5 kg viaja sin redondeo; más de 4 decimales se rechaza.
             const transferItemsData = data.items.map(item => ({
                 transferId: transfer.id,
                 itemId: item.itemId,
                 batchId: item.batchId,
-                requestedQuantity: item.requestedQuantity,
+                requestedQuantity: parseTransferQuantity(item.requestedQuantity, { field: "requestedQuantity" }),
                 notes: item.notes,
             }));
 
@@ -648,8 +651,10 @@ export class InventoryService {
             // Update item quantities if provided
             if (items && items.length > 0) {
                 for (const item of items) {
+                    // QSR-07 — misma precisión que la solicitud y el envío.
+                    const approved = parseTransferQuantity(item.approvedQuantity, { field: "approvedQuantity" });
                     await tx.update(inventoryTransferItems)
-                        .set({ approvedQuantity: item.approvedQuantity })
+                        .set({ approvedQuantity: approved })
                         .where(
                             and(
                                 eq(inventoryTransferItems.transferId, transferId),
@@ -770,8 +775,9 @@ export class InventoryService {
             }
         }
 
+        // QSR-07 — numeric(12,4): la cantidad enviada viaja como string.
         await tx.update(inventoryTransferItems)
-            .set({ shippedQuantity: plan.requestedQuantity, batchId: primaryBatchId })
+            .set({ shippedQuantity: String(plan.requestedQuantity), batchId: primaryBatchId })
             .where(eq(inventoryTransferItems.id, item.id));
     }
 
@@ -834,14 +840,18 @@ export class InventoryService {
           ? Number(items.find(i => i.id === item.id)?.receivedQuantity ?? shippedQty)
           : shippedQty;
 
-        // Transfer line quantities are integer columns. Reject unsupported
-        // fractions instead of silently rounding physical inventory.
-        if (!Number.isSafeInteger(receivedQtyRaw) || receivedQtyRaw < 0 || receivedQtyRaw > shippedQty) {
-          throw ApiError.badRequest("La cantidad recibida debe ser un entero entre cero y la cantidad enviada.");
+        // QSR-07 — la cantidad recibida comparte la precisión de los lotes
+        // (numeric(12,4)). Antes se exigía entero: una recepción de 1.5 kg era
+        // imposible aunque el stock sí admite decimales.
+        const receivedQty = Number(parseTransferQuantity(receivedQtyRaw, {
+          field: "receivedQuantity",
+          allowZero: true,
+        }));
+        if (compareTransferQuantities(receivedQty, shippedQty) > 0) {
+          throw ApiError.badRequest("La cantidad recibida no puede exceder la cantidad enviada.");
         }
 
-        const wasteQty = shippedQty - receivedQtyRaw;
-        const receivedQty = receivedQtyRaw;
+        const wasteQty = shippedQty - receivedQty;
 
         // Get source batch if available
         const sourceBatch = item.batchId ? await tx.select()
@@ -916,7 +926,7 @@ export class InventoryService {
 
         // Update received quantity in DB
         await tx.update(inventoryTransferItems)
-          .set({ receivedQuantity: receivedQty })
+          .set({ receivedQuantity: String(receivedQty) })
           .where(eq(inventoryTransferItems.id, item.id));
       }
 
