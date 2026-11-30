@@ -146,7 +146,7 @@ Reglas transversales: una sola política (`lib/permissions.ts` + `lib/rbac/*`) �
 
 ## Corrección integral QSR — 2026-11-30
 
-Plan detallado: [extensión QSR](plan.md#extensión-vigente-corrección-integral-para-piloto-qsr--2026-11-30). Estado: **planificado, sin implementar**. Preserva las Tasks 14–15 pendientes; no se reinician ni se dan por cumplidas.
+Plan detallado: [extensión QSR](plan.md#extensión-vigente-corrección-integral-para-piloto-qsr--2026-11-30). Estado: **ejecución incremental iniciada**. Preserva las Tasks 14–15 pendientes; no se reinician ni se dan por cumplidas.
 
 El orden y las dependencias de cada QSR son parte del criterio de cierre. Completar contención no cierra el defecto; una capacidad deshabilitada conserva su tarea abierta. Registrar commit, tests y evidencia por tarea. QSR-39 reutiliza/amplía la Task 15 anterior.
 
@@ -158,7 +158,10 @@ El orden y las dependencias de cada QSR son parte del criterio de cierre. Comple
 
 - [ ] **QSR-04 (M)** — [Controlar la habilitación de transferencias afectadas](plan.md#qsr-04) · hallazgo P0-01 · depende de QSR-01.
 
-- [ ] **QSR-05 (M)** — [Separar el buzón de prueba de la sincronización productiva](plan.md#qsr-05) · hallazgo P0-02 · depende de QSR-01.
+- [x] **QSR-05 (M)** — [Separar el buzón de prueba de la sincronización productiva](plan.md#qsr-05) · hallazgo P0-02 · depende de QSR-01 (fixtures portados por incremento).
+  - Verificado: 11/11 pruebas del endpoint, ESLint y build de producción con chequeo TypeScript; `NODE_OPTIONS=--max-old-space-size=6144` y acceso de red para fuentes.
+  - El receptor global sólo se admite para sandbox local explícito y empresa de pruebas configurada; producción queda bloqueada. No se habilitó el buzón productivo ni se reparó historial (QSR-12–15 pendientes).
+  - Evidencia local: `.tmp/qsr-05-red.log`, `.tmp/qsr-05-green.log`, `.tmp/qsr-05-build-6gb.log`. Las cinco fallas financieras de la auditoría siguen asignadas a QSR-02/03; no se declara toda la suite verde.
 
 - [ ] **QSR-06 (S)** — [Diagnosticar registros históricos afectados](plan.md#qsr-06) · hallazgo P0-01 / P0-02 / P1-06 · depende de QSR-04, QSR-05.
 
@@ -241,6 +244,14 @@ El orden y las dependencias de cada QSR son parte del criterio de cierre. Comple
 - [ ] Cada hallazgo tiene evidencia de cierre o queda abierto con capacidad deshabilitada; no se presenta una dependencia externa como trabajo terminado.
 
 ### Primer bloque recomendado
+
+**Ejecución iniciada (2026-11-30):** rama `fix/qsr-fiscal-containment`.
+Plan guardado en `87ddc5f`. QSR-05 verificado: 8 casos rojos iniciales; luego
+11/11 pruebas del endpoint verdes, ESLint y build de producción con TypeScript
+correctos. Build completado con `NODE_OPTIONS=--max-old-space-size=6144` tras
+problemas de conexión a fuentes y memoria. Commit de cierre local: buscar
+`QSR-05` en el historial. No se ha desplegado ni habilitado el buzón productivo;
+los demás cambios locales se conservan separados.
 
 1. QSR-01: fixtures permanentes de los seis defectos.
 2. QSR-04–05: contención inmediata en servidor de transferencias y sincronización fiscal.

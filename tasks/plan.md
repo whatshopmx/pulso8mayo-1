@@ -497,7 +497,7 @@ Phase 4 — Pulido y verificación automatizada multi-rol
 
 # Extensión vigente: Corrección integral para piloto QSR — 2026-11-30
 
-**Estado:** plan preparado; implementación pendiente. **Fuente:** [auditoría técnica y operativa](../.tmp/auditoria-qsr-2026-11-30.txt). **Seguimiento:** [checklist QSR](todo.md#corrección-integral-qsr--2026-11-30).
+**Estado:** ejecución incremental iniciada; consultar el checklist para entregas y verificaciones. **Fuente:** [auditoría técnica y operativa](../.tmp/auditoria-qsr-2026-11-30.txt). **Seguimiento:** [checklist QSR](todo.md#corrección-integral-qsr--2026-11-30).
 **Cliente:** una marca con 3–15 sucursales, dueño/operador y administración central, Monterrey/Nuevo León.
 
 Esta extensión continúa el cierre de permisos y agrega integridad operacional, datos y capacidad de piloto. Conserva las Tasks 1–15 y su estado: Tasks 14–15 siguen pendientes hasta verificación. Los IDs QSR son distintos para evitar confundir el nuevo trabajo con lo ya entregado. Las decisiones cerradas del checklist anterior prevalecen sobre las antiguas preguntas abiertas; no se reabre acceso financiero a SUPERVISOR.
@@ -644,8 +644,8 @@ Impedir que la ruta productiva utilice el receptor/FIEL de fixtures y exponer ca
 
 **Aceptación:**
 
-- [ ] Sin identidad fiscal propia, sincronizar responde con estado accionable sin llamar al proveedor.
-- [ ] El modo de pruebas es explícito y no puede guardar datos en una empresa operativa.
+- [x] Sin identidad fiscal propia, sincronizar responde con estado accionable sin llamar al proveedor.
+- [x] El modo de pruebas es explícito y no puede guardar datos en una empresa operativa.
 
 **Verificación:** Mocks de proveedor con contador de cero llamadas en falta de configuración. Aplicar el contrato transversal y registrar resultado antes de cerrar.
 

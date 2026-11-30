@@ -13,6 +13,7 @@
 import { withRoleAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
+import { assertFiscalBuzonAvailable } from "@/lib/fiscal/buzon-access";
 import {
   asegurarFiel,
   asegurarPersonaReceptora,
@@ -28,6 +29,9 @@ const ROLES_FINANZAS = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as cons
 const POLL_TIMEOUT_SEG = 60; // acotado: es un request HTTP, no un worker
 
 export const POST = withRoleAuth([...ROLES_FINANZAS], async (req, { auth }) => {
+  // QSR-05: el receptor/FIEL global de prueba nunca representa un buzón productivo.
+  assertFiscalBuzonAvailable(auth.tenantId);
+
   let dias = 7;
   try {
     const body = await req.json().catch(() => ({}));
