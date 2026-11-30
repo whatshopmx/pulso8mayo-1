@@ -1,5 +1,7 @@
 # TODO: Cierre de Brechas RBAC, Alcance por Sucursal y Vistas por Rol
 
+> Seguimiento nuevo: [Corrección integral QSR](#corrección-integral-qsr--2026-11-30), 40 tareas adicionales con IDs propios y trazabilidad a los 14 hallazgos.
+
 Plan detallado: `tasks/plan.md` · Auditoría en vivo: `rbac-roles-audit.md` (2026-11-27)
 Reglas transversales: una sola política (`lib/permissions.ts` + `lib/rbac/*`) · fail-closed en rutas y APIs · defensa en profundidad (proxy + RSC + API) · cero `pinCode`/tokens de invitación expuestos · usar siempre `pnpm` · preservar cambios ajenos en `components/labor/` y `app/dashboard/labor/`.
 
@@ -138,3 +140,110 @@ Reglas transversales: una sola política (`lib/permissions.ts` + `lib/rbac/*`) �
 - [x] **Q1 (`SUPERVISOR` en Finanzas):** Restringido a operación de piso (**Caja Chica** + **Cortes de Ventas**); Finanzas corporativas desde `GERENTE`.
 - [x] **Q2 (`EMPLEADO` post-login y autoservicio):** Redirige directo a `/dashboard/workflows` y expone en sidebar **Flujos** (`Dashboard`, `Mis Tareas`, `Ejecución Rápida`, `Incidentes`, `Evidencias`) + **Personal** (`Cambios de Turno`, `Vacaciones`, `Permisos y Ausencias`).
 - [x] **Q3 (Ejecutivo y Nómina):** Exclusivo para `SUPER_ADMIN` / `OWNER` / `ADMIN`.
+
+
+---
+
+## Corrección integral QSR — 2026-11-30
+
+Plan detallado: [extensión QSR](plan.md#extensión-vigente-corrección-integral-para-piloto-qsr--2026-11-30). Estado: **planificado, sin implementar**. Preserva las Tasks 14–15 pendientes; no se reinician ni se dan por cumplidas.
+
+El orden y las dependencias de cada QSR son parte del criterio de cierre. Completar contención no cierra el defecto; una capacidad deshabilitada conserva su tarea abierta. Registrar commit, tests y evidencia por tarea. QSR-39 reutiliza/amplía la Task 15 anterior.
+
+- [ ] **QSR-01 (M)** — [Trasladar las seis reproducciones a pruebas permanentes](plan.md#qsr-01) · hallazgo P2-14 · depende de ninguna.
+
+- [ ] **QSR-02 (S)** — [Reparar los fixtures de programación de pagos](plan.md#qsr-02) · hallazgo P2-14 · depende de QSR-01.
+
+- [ ] **QSR-03 (S)** — [Alinear el contrato del desglose de comisiones](plan.md#qsr-03) · hallazgo P2-14 · depende de QSR-01.
+
+- [ ] **QSR-04 (M)** — [Controlar la habilitación de transferencias afectadas](plan.md#qsr-04) · hallazgo P0-01 · depende de QSR-01.
+
+- [ ] **QSR-05 (M)** — [Separar el buzón de prueba de la sincronización productiva](plan.md#qsr-05) · hallazgo P0-02 · depende de QSR-01.
+
+- [ ] **QSR-06 (S)** — [Diagnosticar registros históricos afectados](plan.md#qsr-06) · hallazgo P0-01 / P0-02 / P1-06 · depende de QSR-04, QSR-05.
+
+- [ ] **QSR-07 (M)** — [Unificar cantidades decimales en transferencias](plan.md#qsr-07) · hallazgo P1-07 · depende de QSR-04.
+
+- [ ] **QSR-08 (M)** — [Persistir las asignaciones de lote al enviar](plan.md#qsr-08) · hallazgo P0-01 · depende de QSR-07.
+
+- [ ] **QSR-09 (M)** — [Recibir por lote conservando valor y caducidad](plan.md#qsr-09) · hallazgo P0-01 · depende de QSR-08.
+
+- [ ] **QSR-10 (M)** — [Corregir autorización del dueño y extremos de sucursal](plan.md#qsr-10) · hallazgo P1-03 / P1-04 · depende de QSR-01.
+
+- [ ] **QSR-11 (M)** — [Preparar correcciones históricas trazables de transferencias](plan.md#qsr-11) · hallazgo P0-01 · depende de QSR-06, QSR-09.
+
+- [ ] **QSR-12 (M)** — [Rechazar colisiones de CFDI entre empresas](plan.md#qsr-12) · hallazgo P0-02 · depende de QSR-05.
+
+- [ ] **QSR-13 (M)** — [Definir identidad fiscal y credenciales por razón social](plan.md#qsr-13) · hallazgo P0-02 · depende de QSR-12.
+
+- [ ] **QSR-14 (M)** — [Sincronizar CFDI con receptor verificado del tenant](plan.md#qsr-14) · hallazgo P0-02 · depende de QSR-13.
+
+- [ ] **QSR-15 (M)** — [Reparar referencias fiscales históricas con evidencia](plan.md#qsr-15) · hallazgo P0-02 · depende de QSR-06, QSR-12, QSR-14.
+
+- [ ] **QSR-16 (M)** — [Restringir lectura de comunicaciones por audiencia](plan.md#qsr-16) · hallazgo P1-05 · depende de QSR-01.
+
+- [ ] **QSR-17 (M)** — [Validar alcance de publicación de comunicaciones](plan.md#qsr-17) · hallazgo P1-05 · depende de QSR-16.
+
+- [ ] **QSR-18 (M)** — [Registrar entrega real de comunicaciones por canal](plan.md#qsr-18) · hallazgo P1-05 · depende de QSR-17.
+
+- [ ] **QSR-19 (M)** — [Rechazar cortes multifecha ambiguos como contención](plan.md#qsr-19) · hallazgo P1-06 · depende de QSR-01.
+
+- [ ] **QSR-20 (M)** — [Previsualizar archivos diarios agrupados sin perder fechas](plan.md#qsr-20) · hallazgo P1-06 · depende de QSR-19.
+
+- [ ] **QSR-21 (M)** — [Persistir grupos diarios y controlar solapamientos](plan.md#qsr-21) · hallazgo P1-06 · depende de QSR-20.
+
+- [ ] **QSR-22 (M)** — [Representar reportes acumulados sin inventar desglose](plan.md#qsr-22) · hallazgo P1-06 · depende de QSR-21.
+
+- [ ] **QSR-23 (M)** — [Completar la tarea por ventas validadas y cobertura](plan.md#qsr-23) · hallazgo P1-06 / producto POS · depende de QSR-21, QSR-22.
+
+- [ ] **QSR-24 (M)** — [Definir fecha civil y día operativo por sucursal](plan.md#qsr-24) · hallazgo P1-08 · depende de QSR-01.
+
+- [ ] **QSR-25 (M)** — [Alinear ventanas de costos y reportes con su contrato temporal](plan.md#qsr-25) · hallazgo P1-08 · depende de QSR-24.
+
+- [ ] **QSR-26 (M)** — [Mostrar NOM-035 como información hasta validar metodología](plan.md#qsr-26) · hallazgo P1-09 · depende de QSR-01.
+
+- [ ] **QSR-27 (M)** — [Versionar y validar metodología NOM-035](plan.md#qsr-27) · hallazgo P1-09 · depende de QSR-26.
+
+- [ ] **QSR-28 (M)** — [Unificar el alta de empleados](plan.md#qsr-28) · hallazgo P2-10 · depende de QSR-01.
+
+- [ ] **QSR-29 (M)** — [Conectar asistencia en la ficha del empleado](plan.md#qsr-29) · hallazgo P2-10 · depende de QSR-24, QSR-28.
+
+- [ ] **QSR-30 (M)** — [Distinguir registro directo de autorización independiente](plan.md#qsr-30) · hallazgo P2-11 · depende de QSR-01.
+
+- [ ] **QSR-31 (M)** — [Presentar el estado real de autorización y conciliación](plan.md#qsr-31) · hallazgo P2-11 · depende de QSR-30.
+
+- [ ] **QSR-32 (S)** — [Fijar contrato del primer layout bancario del piloto](plan.md#qsr-32) · hallazgo P2-12 · depende de QSR-02, QSR-03.
+
+- [ ] **QSR-33 (M)** — [Implementar y comprobar el primer layout real](plan.md#qsr-33) · hallazgo P2-12 · depende de QSR-32.
+
+- [ ] **QSR-34 (M)** — [Modelar asignación de varias sucursales por operador](plan.md#qsr-34) · hallazgo P2-13 · depende de QSR-10, QSR-16.
+
+- [ ] **QSR-35 (M)** — [Resolver lecturas con alcance de varias sucursales](plan.md#qsr-35) · hallazgo P2-13 · depende de QSR-34.
+
+- [ ] **QSR-36 (M)** — [Aplicar el alcance regional en escrituras operativas](plan.md#qsr-36) · hallazgo P2-13 · depende de QSR-35.
+
+- [ ] **QSR-37 (M)** — [Exponer selector y administración regional](plan.md#qsr-37) · hallazgo P2-13 · depende de QSR-36.
+
+- [ ] **QSR-38 (M)** — [Priorizar la rutina del dueño y cerrar pulido pendiente](plan.md#qsr-38) · hallazgo P2-13 / Task 14 existente · depende de QSR-23, QSR-29, QSR-31.
+
+- [ ] **QSR-39 (M)** — [Ejecutar matriz autenticada y recorridos integrados del piloto](plan.md#qsr-39) · hallazgo P2-14 / Task 15 existente · depende de QSR-02, QSR-03, QSR-09, QSR-10, QSR-12, QSR-17, QSR-21, QSR-25, QSR-26, QSR-28, QSR-29, QSR-31.
+
+- [ ] **QSR-40 (S)** — [Liberar piloto con capacidades y recuperación verificadas](plan.md#qsr-40) · hallazgo Todos / producto · depende de QSR-06, QSR-11, QSR-15, QSR-18, QSR-22, QSR-23, QSR-27, QSR-38, QSR-39.
+
+### Puertas de aceptación QSR
+
+- [ ] E0: base y contención QSR-01–06, diagnóstico histórico preparado.
+- [ ] E1: transferencias QSR-07–11 con cantidades, lotes, costo y alcance comprobados.
+- [ ] E2: fiscal QSR-12–15 seguro por tenant/receptor; proveedor productivo validado o capacidad fuera del piloto.
+- [ ] E3: comunicaciones QSR-16–18, ventas QSR-19–23, fechas QSR-24–25 y reportes QSR-26–27 según capacidad habilitada.
+- [ ] E4: personal QSR-28–29 y caja QSR-30–31; banco QSR-32–33 y regional QSR-34–37 sólo al completar sus criterios; rutina QSR-38 y Task 14 antigua verificadas.
+- [ ] E5: QSR-39–40 + Task 15 anterior, pruebas/typecheck/lint/build, restauración y recorridos autenticados.
+- [ ] Cada hallazgo tiene evidencia de cierre o queda abierto con capacidad deshabilitada; no se presenta una dependencia externa como trabajo terminado.
+
+### Primer bloque recomendado
+
+1. QSR-01: fixtures permanentes de los seis defectos.
+2. QSR-04–05: contención inmediata en servidor de transferencias y sincronización fiscal.
+3. QSR-06: diagnóstico histórico de sólo lectura; QSR-12: cerrar la colisión fiscal.
+4. QSR-07–10: corregir cantidades, lotes, recepción y autorización de transferencias.
+5. QSR-02–03: resolver los cinco fallos financieros sin debilitar pruebas, antes de habilitar finanzas; continuar las dependencias del plan.
