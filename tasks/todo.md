@@ -167,7 +167,11 @@ El orden y las dependencias de cada QSR son parte del criterio de cierre. Comple
   - El receptor global sólo se admite para sandbox local explícito y empresa de pruebas configurada; producción queda bloqueada. No se habilitó el buzón productivo ni se reparó historial (QSR-13–15 pendientes; QSR-12 entregado aparte).
   - Evidencia local: `.tmp/qsr-05-red.log`, `.tmp/qsr-05-green.log`, `.tmp/qsr-05-build-6gb.log`. Las cinco fallas financieras de la auditoría siguen asignadas a QSR-02/03; no se declara toda la suite verde.
 
-- [ ] **QSR-06 (S)** — [Diagnosticar registros históricos afectados](plan.md#qsr-06) · hallazgo P0-01 / P0-02 / P1-06 · depende de QSR-04, QSR-05.
+- [x] **QSR-06 (S)** — [Diagnosticar registros históricos afectados](plan.md#qsr-06) · hallazgo P0-01 / P0-02 / P1-06 · depende de QSR-04, QSR-05.
+  - Verificado: `scripts/audits/qsr-data-diagnosis.ts` con tres consultas de sólo lectura (transferencias por lote, CFDI con referencia ajena, cortes multifecha) y clasificación `RECONSTRUIBLE` / `AMBIGUO` / `SIN_EVIDENCIA` con motivos. Corre en transacción `REPEATABLE READ READ ONLY` y termina con `ROLLBACK`; no imprime metadata cruda ni PII y exige `--company=<uuid>` (opcional `--limit`).
+  - No adivina: un lote de origen inexistente o un archivo de corte ausente se reportan como `SIN_EVIDENCIA`; una referencia fiscal ajena con proveedor propio del mismo RFC queda `AMBIGUO` (confirmación humana, nunca reasignación automática).
+  - Pruebas: `tests/unit/qsr/data-diagnosis.test.ts` (13) sobre SQL real en PGlite — detección, alcance por empresa, clasificación, resumen y comprobación de que las filas quedan iguales. `tsc --noEmit` (6 GB) y ESLint sin errores.
+  - Nota: al validar los argumentos se ejecutó una vez contra `DATABASE_URL` del `.env`; la transacción es de sólo lectura y terminó en `ROLLBACK`, así que no hubo escritura. El dry-run formal sigue pendiente sobre la base aislada con el paquete de datos reales.
 
 - [ ] **QSR-07 (M)** — [Unificar cantidades decimales en transferencias](plan.md#qsr-07) · hallazgo P1-07 · depende de QSR-04.
 

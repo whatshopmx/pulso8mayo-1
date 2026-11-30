@@ -661,8 +661,8 @@ Preparar consultas de solo lectura para transferencias mezcladas, CFDI con refer
 
 **Aceptación:**
 
-- [ ] El reporte identifica IDs, alcance, evidencia disponible y nivel de certeza sin modificar datos.
-- [ ] Separa casos reconstruibles, ambiguos y sin evidencia; no adivina lotes, costos, RFC o fechas.
+- [x] El reporte identifica IDs, alcance, evidencia disponible y nivel de certeza sin modificar datos.
+- [x] Separa casos reconstruibles, ambiguos y sin evidencia; no adivina lotes, costos, RFC o fechas.
 
 **Verificación:** Fixtures de diagnóstico más dry-run autorizado en entorno de prueba; salida sin credenciales/PII innecesaria. Aplicar el contrato transversal y registrar resultado antes de cerrar.
 
