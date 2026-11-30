@@ -13,6 +13,7 @@
 
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { ApiError } from "@/lib/api/error";
 import {
   cfdiRecibidos,
   operatingExpenses,
@@ -76,13 +77,14 @@ export async function persistirYConciliar(
       updatedAt: new Date(),
     };
 
-    // Upsert por folio SAT: re-bajar la misma ventana no duplica filas; el
-    // dueño original conserva companyId (un CFDI tiene un solo receptor).
+    // La condición del UPDATE es atómica: un UUID ajeno no cambia de referencias
+    // aunque dos empresas intenten insertarlo al mismo tiempo.
     const r = await db
       .insert(cfdiRecibidos)
       .values(values)
       .onConflictDoUpdate({
         target: cfdiRecibidos.invoiceUuid,
+        setWhere: eq(cfdiRecibidos.companyId, companyId),
         set: {
           issuerName: values.issuerName,
           amountCents: values.amountCents,
@@ -98,6 +100,12 @@ export async function persistirYConciliar(
         },
       })
       .returning({ createdAt: cfdiRecibidos.createdAt, updatedAt: cfdiRecibidos.updatedAt });
+
+    if (r.length === 0) {
+      throw ApiError.conflict("No se pudo registrar el comprobante en esta empresa.", {
+        code: "CFDI_SYNC_CONFLICT",
+      });
+    }
 
     if (r[0] && r[0].createdAt.getTime() === r[0].updatedAt.getTime()) resumen.nuevas++;
     else resumen.actualizadas++;
@@ -141,7 +149,7 @@ async function conciliarContraparte(
     const ocs = await db
       .select({ id: purchaseOrders.id, totalAmount: purchaseOrders.totalAmount })
       .from(purchaseOrders)
-      .where(eq(purchaseOrders.supplierId, supplier.id))
+      .where(and(eq(purchaseOrders.supplierId, supplier.id), eq(purchaseOrders.companyId, companyId)))
       .orderBy(desc(purchaseOrders.createdAt));
     const oc = ocs.find((o) => Math.abs((o.totalAmount ?? Number.NaN) - amountCents) <= 1);
     return oc
@@ -159,7 +167,7 @@ async function conciliarContraparte(
     const gastos = await db
       .select({ id: operatingExpenses.id, amount: operatingExpenses.amount })
       .from(operatingExpenses)
-      .where(eq(operatingExpenses.payeeId, payee.id));
+      .where(and(eq(operatingExpenses.payeeId, payee.id), eq(operatingExpenses.companyId, companyId)));
     const gasto = gastos.find((g) => Math.abs((g.amount ?? Number.NaN) - amountCents) <= 1);
     return gasto
       ? { conciliada: true, supplierId: null, payeeId: payee.id, purchaseOrderId: null, expenseId: gasto.id }
@@ -204,10 +212,11 @@ export async function listarRecibidos(companyId: string, filtros: FiltrosRecibid
       createdAt: cfdiRecibidos.createdAt,
     })
     .from(cfdiRecibidos)
-    .leftJoin(suppliers, eq(cfdiRecibidos.matchedSupplierId, suppliers.id))
-    .leftJoin(payees, eq(cfdiRecibidos.matchedPayeeId, payees.id))
-    .leftJoin(purchaseOrders, eq(cfdiRecibidos.matchedPurchaseOrderId, purchaseOrders.id))
-    .leftJoin(operatingExpenses, eq(cfdiRecibidos.matchedExpenseId, operatingExpenses.id))
+    // Una FK por id no prueba pertenencia: aislar también referencias legacy.
+    .leftJoin(suppliers, and(eq(cfdiRecibidos.matchedSupplierId, suppliers.id), eq(suppliers.companyId, companyId)))
+    .leftJoin(payees, and(eq(cfdiRecibidos.matchedPayeeId, payees.id), eq(payees.companyId, companyId)))
+    .leftJoin(purchaseOrders, and(eq(cfdiRecibidos.matchedPurchaseOrderId, purchaseOrders.id), eq(purchaseOrders.companyId, companyId)))
+    .leftJoin(operatingExpenses, and(eq(cfdiRecibidos.matchedExpenseId, operatingExpenses.id), eq(operatingExpenses.companyId, companyId)))
     .where(and(...condiciones))
     .orderBy(desc(sql`coalesce(${cfdiRecibidos.invoiceDate}, ${cfdiRecibidos.createdAt})`))
     .limit(limit)

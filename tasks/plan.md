@@ -773,8 +773,8 @@ Asegurar que un conflicto por UUID no actualice ni revele datos de otro propieta
 
 **Aceptación:**
 
-- [ ] Procesar desde B un UUID de A deja intactas la factura y todas sus referencias.
-- [ ] La lectura valida pertenencia de referencias; el resultado no expone proveedor, gasto o solicitud ajenos.
+- [x] Procesar desde B un UUID de A deja intactas la factura y todas sus referencias.
+- [x] La lectura valida pertenencia de referencias; el resultado no expone proveedor, gasto o solicitud ajenos.
 
 **Verificación:** Reproducción SQL P0 invertida al comportamiento seguro y dos sincronizaciones concurrentes con rol runtime real. Aplicar el contrato transversal y registrar resultado antes de cerrar.
 

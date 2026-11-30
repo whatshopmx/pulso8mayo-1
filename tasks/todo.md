@@ -151,6 +151,7 @@ Plan detallado: [extensión QSR](plan.md#extensión-vigente-corrección-integral
 El orden y las dependencias de cada QSR son parte del criterio de cierre. Completar contención no cierra el defecto; una capacidad deshabilitada conserva su tarea abierta. Registrar commit, tests y evidencia por tarea. QSR-39 reutiliza/amplía la Task 15 anterior.
 
 - [ ] **QSR-01 (M)** — [Trasladar las seis reproducciones a pruebas permanentes](plan.md#qsr-01) · hallazgo P2-14 · depende de ninguna.
+  - Progreso: caso de UUID fiscal trasladado a regresiones permanentes e integración real (QSR-12). Siguen pendientes las otras cinco reproducciones; no cerrar QSR-01 por haber completado el primer dominio.
 
 - [ ] **QSR-02 (S)** — [Reparar los fixtures de programación de pagos](plan.md#qsr-02) · hallazgo P2-14 · depende de QSR-01.
 
@@ -160,7 +161,7 @@ El orden y las dependencias de cada QSR son parte del criterio de cierre. Comple
 
 - [x] **QSR-05 (M)** — [Separar el buzón de prueba de la sincronización productiva](plan.md#qsr-05) · hallazgo P0-02 · depende de QSR-01 (fixtures portados por incremento).
   - Verificado: 11/11 pruebas del endpoint, ESLint y build de producción con chequeo TypeScript; `NODE_OPTIONS=--max-old-space-size=6144` y acceso de red para fuentes.
-  - El receptor global sólo se admite para sandbox local explícito y empresa de pruebas configurada; producción queda bloqueada. No se habilitó el buzón productivo ni se reparó historial (QSR-12–15 pendientes).
+  - El receptor global sólo se admite para sandbox local explícito y empresa de pruebas configurada; producción queda bloqueada. No se habilitó el buzón productivo ni se reparó historial (QSR-13–15 pendientes; QSR-12 entregado aparte).
   - Evidencia local: `.tmp/qsr-05-red.log`, `.tmp/qsr-05-green.log`, `.tmp/qsr-05-build-6gb.log`. Las cinco fallas financieras de la auditoría siguen asignadas a QSR-02/03; no se declara toda la suite verde.
 
 - [ ] **QSR-06 (S)** — [Diagnosticar registros históricos afectados](plan.md#qsr-06) · hallazgo P0-01 / P0-02 / P1-06 · depende de QSR-04, QSR-05.
@@ -175,7 +176,11 @@ El orden y las dependencias de cada QSR son parte del criterio de cierre. Comple
 
 - [ ] **QSR-11 (M)** — [Preparar correcciones históricas trazables de transferencias](plan.md#qsr-11) · hallazgo P0-01 · depende de QSR-06, QSR-09.
 
-- [ ] **QSR-12 (M)** — [Rechazar colisiones de CFDI entre empresas](plan.md#qsr-12) · hallazgo P0-02 · depende de QSR-05.
+- [x] **QSR-12 (M)** — [Rechazar colisiones de CFDI entre empresas](plan.md#qsr-12) · hallazgo P0-02 · depende de QSR-05.
+  - Verificado: condición atómica del upsert, pertenencia de OC/gasto y cuatro joins de lectura protegidos. 19/19 pruebas locales, 2/2 pruebas PostgreSQL con rol runtime, ESLint y build completo con TypeScript verdes (6 GB).
+  - Integración: conflicto secuencial y dos transacciones concurrentes reales, rol `pulso_app` sin bypass/superusuario; un único propietario coherente. Fixtures revertidos por rollback o limpieza acotada a IDs del caso.
+  - La integración usa TCP en la misma base aislada porque WebSocket no funciona en este entorno. No se modifica el driver de la aplicación. No se reparan referencias históricas ni se habilita sincronización productiva.
+  - Evidencia local: `.tmp/qsr-12-red.log`, `.tmp/qsr-12-unit-final.log`, `.tmp/qsr-12-integration-tcp.log`, `.tmp/qsr-12-build.log`. Commit local: buscar `QSR-12` en historial. La suite financiera previa sigue asignada a QSR-02/03.
 
 - [ ] **QSR-13 (M)** — [Definir identidad fiscal y credenciales por razón social](plan.md#qsr-13) · hallazgo P0-02 · depende de QSR-12.
 
@@ -251,7 +256,10 @@ Plan guardado en `87ddc5f`. QSR-05 verificado: 8 casos rojos iniciales; luego
 correctos. Build completado con `NODE_OPTIONS=--max-old-space-size=6144` tras
 problemas de conexión a fuentes y memoria. Commit de cierre local: buscar
 `QSR-05` en el historial. No se ha desplegado ni habilitado el buzón productivo;
-los demás cambios locales se conservan separados.
+los demás cambios locales se conservan separados. QSR-12 también completó sus
+regresiones y dos casos en PostgreSQL real (incluida concurrencia), con ESLint y
+build de producción correctos. Siguen pendientes identidad fiscal por razón
+social, reparación histórica y el resto de los dominios del plan.
 
 1. QSR-01: fixtures permanentes de los seis defectos.
 2. QSR-04–05: contención inmediata en servidor de transferencias y sincronización fiscal.
