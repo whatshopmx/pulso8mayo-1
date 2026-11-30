@@ -17,7 +17,10 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")
 const companyId = id(1), branchId = id(2), payeeId = id(3), costCenterId = id(4);
 const tables = [schema.operatingExpenses, schema.payees, schema.branches, schema.costCenters, schema.financialPeriods,
   schema.expenseAuthorizationRules, schema.branchBudgets, schema.serviceOrders, schema.purchaseOrders,
-  schema.pettyCashFunds, schema.pettyCashTransactions, schema.users];
+  schema.pettyCashFunds, schema.pettyCashTransactions, schema.users,
+  // `createOperatingExpenseIn` genera folio con un upsert atómico; sin esta
+  // tabla el alta fallaba en el harness con "relation does not exist".
+  schema.folioCounters];
 let pg: PGlite, connection: ReturnType<typeof drizzle>;
 beforeAll(async () => {
   pg = new PGlite(); connection = drizzle(pg); const dialect = new PgDialect();
@@ -30,6 +33,9 @@ beforeAll(async () => {
     });
     await pg.exec(`create table "${config.name}" (${columns.join(",")})`);
   }
+  // El folio usa `on conflict (company_id, scope_key, doc_type, year)`: el
+  // índice único de 0183 tiene que existir también en el harness.
+  await pg.exec(`create unique index "folio_counters_unique" on "folio_counters" ("company_id", "scope_key", "doc_type", "year")`);
   vi.mocked(db.select).mockImplementation(connection.select.bind(connection) as typeof db.select);
   vi.mocked(db.insert).mockImplementation(connection.insert.bind(connection) as typeof db.insert);
 }, 30000);

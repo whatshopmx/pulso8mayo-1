@@ -588,8 +588,8 @@ Ajustar el simulador transaccional a las consultas reales y diagnosticar el list
 
 **Aceptación:**
 
-- [ ] Los cuatro casos fallidos de payment-scheduling quedan explicados y verdes.
-- [ ] Se prueban contraparte ajena, cuenta ajena, obligación libre y obligación retenida, incluyendo rollback.
+- [x] Los cuatro casos fallidos de payment-scheduling quedan explicados y verdes.
+- [x] Se prueban contraparte ajena, cuenta ajena, obligación libre y obligación retenida, incluyendo rollback.
 
 **Verificación:** Ejecutar payment-scheduling y confirmar con SQL aislado cualquier cambio en lógica de pagos. Aplicar el contrato transversal y registrar resultado antes de cerrar.
 
@@ -605,8 +605,8 @@ Resolver la diferencia entre el detalle de P&L y su expectativa de prueba; prese
 
 **Aceptación:**
 
-- [ ] El caso fallido de pnl-detail pasa por una expectativa de negocio explícita.
-- [ ] Los importes suman el renglón publicado y una cobertura cambiada no se presenta como conciliada.
+- [x] El caso fallido de pnl-detail pasa por una expectativa de negocio explícita.
+- [x] Los importes suman el renglón publicado y una cobertura cambiada no se presenta como conciliada.
 
 **Verificación:** Suite de detalle de P&L y comparación de totales/procedencia; no sustituir igualdad por assertions débiles. Aplicar el contrato transversal y registrar resultado antes de cerrar.
 

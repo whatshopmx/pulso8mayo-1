@@ -75,7 +75,30 @@ function databaseFixture() {
       const included = values.includes(valueOf(context, match[1], match[2]) as never);
       if (match[3] ? included : !included) return false;
     }
-    if (/\b(?:exists|select)\b/i.test(sql)) throw new Error(`Subconsulta no soportada por fixture: ${sql}`);
+    for (const match of sql.matchAll(/"([\w]+)"\s*\.\s*"([\w]+)"\s+is\s+(not\s+)?null/gi)) {
+      const actual = valueOf(context, match[1], match[2]);
+      const ausente = actual === null || actual === undefined;
+      if (match[3] ? ausente : !ausente) return false;
+    }
+    // Anti-join real de `isStandalonePurchaseInvoice`: una factura ligada a un
+    // gasto operativo no es deuda de compra. El simulador evalúa la subconsulta
+    // correlacionada con las mismas columnas en vez de ignorarla — ignorarla
+    // listaba obligaciones que el servicio excluye a propósito.
+    for (const match of sql.matchAll(/not\s+exists\s*\(\s*select\s+1\s+from\s+"([\w]+)"\s+(\w+)\s+where\s+([\s\S]*?)\)\s*\)/gi)) {
+      const [, tabla, alias, predicado] = match;
+      const correlaciones = [...predicado.matchAll(new RegExp(`${alias}\\.([\\w]+)\\s*=\\s*"([\\w]+)"\\."([\\w]+)"`, 'gi'))]
+        .map(correlacion => [correlacion[1], valueOf(context, correlacion[2], correlacion[3])]);
+      const literales = [...predicado.matchAll(new RegExp(`${alias}\\.([\\w]+)\\s*=\\s*\\$(\\d+)`, 'gi'))]
+        .map(literal => [literal[1], params[Number(literal[2]) - 1]]);
+      if (correlaciones.length === 0 && literales.length === 0) {
+        throw new Error(`Subconsulta NOT EXISTS no soportada por fixture: ${predicado}`);
+      }
+      const coincide = rows[tabla].some(row => correlaciones.every(([columna, valor]) => row[columna as string] === valor)
+        && literales.every(([columna, valor]) => row[columna as string] === valor));
+      if (coincide) return false;
+    }
+    const sinSubconsultas = sql.replace(/not\s+exists\s*\([\s\S]*$/i, '');
+    if (/\b(?:exists|select)\b/i.test(sinSubconsultas)) throw new Error(`Subconsulta no soportada por fixture: ${sql}`);
     return true;
   };
 
@@ -109,13 +132,22 @@ function databaseFixture() {
         leftJoin: (other: unknown, on: unknown) => { joins.push({ table: other, on, left: true }); return chain; },
         orderBy: () => chain,
         limit: async (count: number) => results().slice(0, count),
-        for: async (strength: string) => {
+        /**
+         * Drizzle devuelve el mismo builder: `.for("update").limit(1)` y
+         * `.limit(1).for("update")` son válidos. El simulador devolvía una
+         * promesa y rompía la primera forma, que es la que usa el servicio.
+         */
+        for: (strength: string) => {
           if (strength !== "update" || !releaseAtEnd) throw new Error("El bloqueo exige una transacción y FOR UPDATE");
-          for (const context of contexts()) {
-            const key = `${getTableName(table as never)}:${context[getTableName(table as never)].id}`;
-            await acquire(key, releaseAtEnd);
-          }
-          return results();
+          const cerrojo = (async () => {
+            for (const context of contexts()) {
+              const key = `${getTableName(table as never)}:${context[getTableName(table as never)].id}`;
+              await acquire(key, releaseAtEnd);
+            }
+          })();
+          return Object.assign(cerrojo.then(() => results()), {
+            limit: (count: number) => cerrojo.then(() => results().slice(0, count)),
+          });
         },
         then: (resolve: (value: Row[]) => unknown, reject: (error: unknown) => unknown) => Promise.resolve().then(results).then(resolve, reject),
       };
@@ -387,7 +419,7 @@ describe("C19: listados de obligaciones disponibles", () => {
     it(`${candidate.label}: excluye corridas vivas propias y permite canceladas/ajenas`, async () => {
       fixture.data(candidate.table).splice(0);
       for (const id of ["live", "cancelled", "foreign", "free"]) {
-        fixture.data(candidate.table).push({ id, companyId: "10000000-0000-4000-8000-000000000001", paymentStatus: "PENDING", matchStatus: "MATCHED", status: candidate.type === "PAYROLL" ? "COMPLETED" : "APPROVED", amount: 100, total: 100 });
+        fixture.data(candidate.table).push({ id, companyId: "10000000-0000-4000-8000-000000000001", paymentStatus: "PENDING", matchStatus: "MATCHED", status: candidate.type === "PAYROLL" ? "COMPLETED" : "APPROVED", amount: 100, total: 100, destination: "INVENTORY_PURCHASE", serviceOrderId: null, fecha: "2026-11-01" });
         if (candidate.type === "PAYROLL") fixture.data(payrollPayslips).push({ runId: id, totalPercepcionesCents: 100, totalDeduccionesCents: 0 });
       }
       retain(candidate.type, "live", "DRAFT", "10000000-0000-4000-8000-000000000001", "live-run");

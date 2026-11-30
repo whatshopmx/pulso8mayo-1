@@ -182,15 +182,32 @@ describe("P&L derived detail (labor, commissions, profit)", () => {
   it("explains commissions per channel with base, rate and measured part", async () => {
     pnl([branch({ commissions: row(3_355, "ESTIMATED", 95),
       commissionsByChannel: [{ channel: "rappi", cents: 3_355, rateBps: 2_750, measured: false }] })]);
+    // Contrato real de FIN-06.a: el canal declara de dónde sale el importe y su
+    // estado de conciliación. Una tarifa aplicada nunca se presenta como
+    // conciliada ni como cobrada.
     commissionMock.mockResolvedValue([{ branchId, totalCommissionCents: 3_355, coveredSalesCents: 10_000,
       uncoveredSalesCents: 500, source: "ESTIMATED", coveragePercent: 95, note: "tarifa vigente",
+      amountSource: "RATE_ESTIMATE", reconciliationStatus: "PENDING", documentedZero: false,
       channels: [{ channel: "rappi", baseSalesCents: 10_000, commissionCents: 3_355, measuredCents: 0,
-        estimatedCents: 3_355, rateBps: 2_750, vatBps: 1_600, source: "ESTIMATED", cutsCount: 3 }] }]);
+        reportedCents: 0, reconciledCents: 0, estimatedCents: 3_355, discrepancyCents: 0,
+        rateBps: 2_750, vatBps: 1_600, source: "ESTIMATED", cutsCount: 3,
+        amountSource: "RATE_ESTIMATE", reconciliationStatus: "PENDING", documentedZero: false,
+        amountSourceLabel: "Tarifa estimada", reconciliationStatusLabel: "Pendiente de conciliar" }] }]);
     const detail = await derived("commissions");
     expect(detail).toMatchObject({ totalCents: 3_355, source: "ESTIMATED", totalCount: 0, items: [],
       calculation: { kind: "COMMISSIONS", cents: 3_355, coveredSalesCents: 10_000, uncoveredSalesCents: 500 } });
-    expect(detail.calculation.components).toEqual([{ key: "rappi", label: "Rappi", cents: 3_355,
-      source: "ESTIMATED", baseCents: 10_000, rateBps: 2_750, vatBps: 1_600, measuredCents: 0 }]);
+    // Expectativa de negocio: cada componente explica base, tarifa, IVA, parte
+    // medida/estimada y procedencia; la suma sigue siendo el renglón publicado.
+    expect(detail.calculation.components).toMatchObject([{ key: "rappi", label: "Rappi", cents: 3_355,
+      source: "ESTIMATED", baseCents: 10_000, rateBps: 2_750, vatBps: 1_600, measuredCents: 0,
+      reportedCents: 0, reconciledCents: 0, estimatedCents: 3_355, discrepancyCents: 0,
+      amountSource: "RATE_ESTIMATE", reconciliationStatus: "PENDING",
+      amountSourceLabel: "Tarifa estimada", reconciliationStatusLabel: "Pendiente de conciliar",
+      documentedZero: false }]);
+    const [component] = detail.calculation.components;
+    expect(component.measuredCents + component.estimatedCents + component.reportedCents
+      + component.reconciledCents).toBe(component.cents);
+    expect(component.reconciliationStatus).not.toBe("CONFIRMED");
     expect(sum(detail.calculation.components)).toBe(detail.totalCents);
   });
 
