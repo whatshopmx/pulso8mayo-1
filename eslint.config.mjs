@@ -16,6 +16,13 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-require-imports": "warn",
       // Entidades HTML en texto JSX: cosmético, 37 casos preexistentes.
       "react/no-unescaped-entities": "off",
+    },
+  },
+  {
+    // Mismo alcance donde eslint-config-next registra el plugin react-hooks.
+    // Los .cjs también se revisan, pero no usan ese plugin.
+    files: ["**/*.{js,jsx,mjs,ts,tsx,mts,cts}"],
+    rules: {
       // Reglas nuevas del plugin react-hooks v6 (era compiler): requieren
       // refactors que no caben en Task 4. Se mantienen visibles como warning.
       "react-hooks/static-components": "warn",

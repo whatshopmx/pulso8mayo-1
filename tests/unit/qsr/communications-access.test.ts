@@ -125,6 +125,42 @@ function idsVisiblesPorPolitica(who: CommunicationActor) {
 }
 
 describe('QSR-16: alcance de lectura por rol', () => {
+  it.each(['GERENTE', 'SUPERVISOR', 'EMPLEADO', 'READONLY'])(
+    '%s de otra sucursal no lee un comunicado del mismo departamento', role => {
+      const otraSucursal = actor({ userId: 'cocina-a2', role, branchId: A2, department: 'COCINA' });
+      expect(canReadCommunication(otraSucursal, FILAS.find(fila => fila.label === 'dept-cocina')!)).toBe(false);
+    },
+  );
+
+  it.each(['GERENTE', 'SUPERVISOR', 'EMPLEADO', 'READONLY'])(
+    'el listado y conteo SQL de %s también excluyen el departamento de otra sucursal', async role => {
+      const otraSucursal = actor({ userId: 'cocina-a2', role, branchId: A2, department: 'COCINA' });
+      expect(await idsVisiblesPorSql(otraSucursal)).not.toContain('dept-cocina');
+      const [{ total }] = await db.select({ total: sql<number>`count(*)::int` })
+        .from(employeeCommunications).where(communicationVisibilityCondition(otraSucursal));
+      expect(total).toBe(idsVisiblesPorPolitica(otraSucursal).length);
+    },
+  );
+
+  it('sin sucursal no se accede al departamento de una sucursal concreta', async () => {
+    const sinSucursal = { ...EMPLEADO_A1, branchId: null };
+    expect(canReadCommunication(sinSucursal, FILAS.find(fila => fila.label === 'dept-cocina')!)).toBe(false);
+    expect(await idsVisiblesPorSql(sinSucursal)).not.toContain('dept-cocina');
+  });
+
+  it('un comunicado departamental corporativo conserva acceso desde cualquier sucursal', async () => {
+    const departamento = FILAS.find(fila => fila.label === 'dept-cocina')!;
+    await db.update(employeeCommunications).set({ branchId: null }).where(eq(employeeCommunications.id, departamento.id));
+    for (const branchId of [A1, A2, null]) {
+      const destinatario = actor({ userId: 'cocina', role: 'EMPLEADO', branchId, department: 'COCINA' });
+      expect(canReadCommunication(destinatario, { ...departamento, branchId: null })).toBe(true);
+      expect(await idsVisiblesPorSql(destinatario)).toContain('dept-cocina');
+    }
+    const otroDepartamento = { ...EMPLEADO_A2, department: 'SALON' };
+    expect(canReadCommunication(otroDepartamento, { ...departamento, branchId: null })).toBe(false);
+    expect(await idsVisiblesPorSql(otroDepartamento)).not.toContain('dept-cocina');
+  });
+
   it('ADMIN y OWNER leen todo lo de su empresa, incluidos borradores ajenos', async () => {
     const esperado = FILAS.filter(fila => fila.companyId === EMPRESA).map(fila => fila.label).sort();
     expect(await idsVisiblesPorSql(ADMIN)).toEqual(esperado);

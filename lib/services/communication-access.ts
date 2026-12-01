@@ -31,7 +31,7 @@
  * recibo de lectura. `tests/unit/qsr/communications-access.test.ts` compara
  * ambas sobre el mismo fixture para que no diverjan.
  */
-import { and, eq, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { employeeCommunications, employeeProfiles } from '@/lib/db/schema';
 
@@ -88,7 +88,8 @@ function audienceAllows(row: CommunicationRowLike, actor: CommunicationActor, sc
       // Supervisión de sucursal: el gerente ve lo publicado para su sucursal.
       return scope === 'BRANCH_MANAGER' && Boolean(actor.branchId) && row.branchId === actor.branchId;
     case 'DEPARTMENT':
-      return Boolean(actor.department) && ids.includes(actor.department as string);
+      return (!row.branchId || row.branchId === actor.branchId)
+        && Boolean(actor.department) && ids.includes(actor.department as string);
     case 'INDIVIDUAL':
       return ids.includes(actor.userId);
     default:
@@ -141,6 +142,8 @@ export function communicationVisibilityCondition(actor: CommunicationActor): SQL
     and(eq(employeeCommunications.targetType, 'BRANCH'),
       branchClauses.length > 0 ? or(...branchClauses) : sql`false`),
     and(eq(employeeCommunications.targetType, 'DEPARTMENT'),
+      or(isNull(employeeCommunications.branchId),
+        actor.branchId ? eq(employeeCommunications.branchId, actor.branchId) : sql`false`),
       actor.department ? includes(actor.department) : sql`false`),
     and(eq(employeeCommunications.targetType, 'INDIVIDUAL'), includes(actor.userId)),
   ) as SQL;

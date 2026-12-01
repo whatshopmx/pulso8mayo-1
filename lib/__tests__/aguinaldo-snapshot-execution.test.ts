@@ -59,6 +59,7 @@ describe("AGU-03B.3 — ejecución real de snapshots en PGlite, proveedor simula
       CREATE FUNCTION reject_test_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fallo DB simulado'; END $$;
     `);
     await pg.exec(readFileSync("drizzle/0122_aguinaldo_snapshot.sql", "utf8"));
+    await pg.exec(readFileSync("drizzle/0166_nom03_payroll_snapshot.sql", "utf8"));
   }, 60000);
   afterAll(async () => pg.close());
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
