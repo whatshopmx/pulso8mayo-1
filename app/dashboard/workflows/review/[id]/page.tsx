@@ -14,6 +14,7 @@ export default function WorkflowReviewPage() {
   const [workflow, setWorkflow] = React.useState<WorkflowReviewData | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [canReview, setCanReview] = React.useState(false);
 
   // Extraída fuera del efecto para que "Reintentar" pueda re-ejecutar la
   // misma carga; un fallo de fetch no debe dejar la página en un callejón
@@ -30,6 +31,7 @@ export default function WorkflowReviewPage() {
       }
 
       const execution = await response.json();
+      setCanReview(execution.canReview === true);
 
       // La instancia guarda la respuesta; la plantilla, la pregunta. Unirlas es
       // lo que convierte "Step <uuid>" en un paso legible — ver
@@ -143,8 +145,8 @@ export default function WorkflowReviewPage() {
 
       <WorkflowReview
         workflow={workflow}
-        onApprove={handleApprove}
-        onReject={handleReject}
+        onApprove={canReview ? handleApprove : undefined}
+        onReject={canReview ? handleReject : undefined}
       />
     </div>
   );

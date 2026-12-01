@@ -12,6 +12,7 @@ test('muestra números desde data incluidos ceros', async ({ page }) => {
   await expect(page.getByText('71', { exact: true })).toBeVisible();
   await expect(page.getByText('Pendientes', { exact: true })).toBeVisible();
   await expect(page.getByText('0', { exact: true })).toHaveCount(2);
+  await page.screenshot({ path: '.tmp/seed-audit-2026-12-01/stats-fixed.png' });
 });
 test('un payload inválido o fallo no se presenta como cero y puede reintentarse', async ({ page }) => {
   let broken = true;

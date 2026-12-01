@@ -330,6 +330,8 @@ export function WorkflowReview({
               </span>
             )}
           </div>
+        ) : !onApprove || !onReject ? (
+          <p className="text-sm text-muted-foreground shrink-0">Sólo lectura</p>
         ) : !isCompleted ? (
           <p className="text-sm text-muted-foreground shrink-0">
             Podrás revisarla cuando la ejecución termine.

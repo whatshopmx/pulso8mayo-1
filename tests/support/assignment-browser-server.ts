@@ -15,12 +15,14 @@ export async function startAssignmentBrowserServer() {
   const styles = css.map(file => readFileSync(path.join(chunks, file), 'utf8')).join('\n');
   const virtual: Record<string, string> = {
     '\0assignment-style.css': styles,
-    '\0assignment-router': 'export const useRouter=()=>({push:(url)=>history.pushState({},"",url)});',
+    '\0assignment-router': 'export const useRouter=()=>({push:(url)=>history.pushState({},"",url),back:()=>history.back()}); export const useParams=()=>({id:"execution-a"});',
     '\0assignment-link': 'import React from "react"; export default function Link({href,children,...props}) {return React.createElement("a",{href,...props},children)}',
     '\0assignment-entry.tsx': `import '/assignment-style.css'; import React from 'react'; import {createRoot} from 'react-dom/client';
       import {AssignmentStats} from '@/components/assignments/assignment-stats';
       import Page from '@/app/dashboard/my-tasks/page';
-      createRoot(document.getElementById('root')).render(new URLSearchParams(location.search).has('tasks') ? React.createElement(Page) : React.createElement('main',{className:'p-6'},React.createElement(AssignmentStats)));`,
+      import ReviewPage from '@/app/dashboard/workflows/review/[id]/page';
+      const query=new URLSearchParams(location.search);
+      createRoot(document.getElementById('root')).render(query.has('review') ? React.createElement(ReviewPage) : query.has('tasks') ? React.createElement(Page) : React.createElement('main',{className:'p-6'},React.createElement(AssignmentStats)));`,
   };
   const server = await createServer({ configFile: false, root, appType: 'custom',
     cacheDir: path.join(root, '.tmp', `assignment-vite-${process.pid}`),
