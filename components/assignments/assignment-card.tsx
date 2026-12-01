@@ -102,11 +102,11 @@ export function AssignmentCard({
                         <Button
                             size="sm"
                             variant="default"
-                            onClick={() => onStatusChange('COMPLETED')}
+                            onClick={onViewDetails}
                             className="flex-1 sm:flex-none"
                         >
                             <CheckCircle2 className="h-4 w-4 mr-2" />
-                            Completar
+                            Continuar tarea
                         </Button>
                         <Button
                             size="sm"
@@ -137,11 +137,11 @@ export function AssignmentCard({
                     <Button
                         size="sm"
                         variant="destructive"
-                        onClick={() => onStatusChange('COMPLETED')}
+                        onClick={onViewDetails}
                         className="w-full sm:w-auto"
                     >
                         <CheckCircle2 className="h-4 w-4 mr-2" />
-                        Completar Ahora
+                        Atender tarea
                     </Button>
                 );
 

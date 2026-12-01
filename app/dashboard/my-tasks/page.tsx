@@ -17,21 +17,26 @@ import { toast } from 'sonner';
 
 export default function MyTasksPage() {
     const router = useRouter();
+    const [refreshKey, setRefreshKey] = useState(0);
     const [filters, setFilters] = useState<{
         status?: string;
         priority?: string;
         isOverdue?: boolean;
     }>({});
 
-    const handleStatusChange = (_assignmentId: string, _status: string) => {
+    const handleStatusChange = (_assignmentId: string, status: string, instanceId: string) => {
         // The list applies the change; confirm it visibly (was console.log).
         toast.success('Tarea actualizada');
+        setRefreshKey(key => key + 1);
+        if (status === 'STARTED') router.push(`/dashboard/workflows/${instanceId}/execute`);
     };
 
-    const handleViewDetails = (assignmentId: string) => {
+    const handleViewDetails = (instanceId: string, status: string) => {
         // Client-side nav (was window.location full reload) to the execution
         // page — /dashboard/workflows/[id] has no route, only [id]/execute.
-        router.push(`/dashboard/workflows/${assignmentId}/execute`);
+        router.push(status === 'COMPLETED'
+            ? `/dashboard/workflows/review/${instanceId}`
+            : `/dashboard/workflows/${instanceId}/execute`);
     };
 
     const clearFilters = () => {
@@ -52,7 +57,7 @@ export default function MyTasksPage() {
             </div>
 
             {/* Stats */}
-            <AssignmentStats />
+            <AssignmentStats refreshKey={refreshKey} />
 
             {/* Filters */}
             <div className="flex flex-wrap gap-4 items-center">

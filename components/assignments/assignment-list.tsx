@@ -39,8 +39,8 @@ interface AssignmentFilters {
 interface AssignmentListProps {
     userId?: string;
     filters?: AssignmentFilters;
-    onStatusChange: (assignmentId: string, status: Assignment['status']) => void;
-    onViewDetails: (assignmentId: string) => void;
+    onStatusChange: (assignmentId: string, status: Assignment['status'], instanceId: string) => void;
+    onViewDetails: (instanceId: string, status: Assignment['status']) => void;
 }
 
 export function AssignmentList({
@@ -52,6 +52,7 @@ export function AssignmentList({
     const [assignments, setAssignments] = useState<AssignmentWithInstance[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [mutationError, setMutationError] = useState<string | null>(null);
 
     useEffect(() => {
         const fetchAssignments = async () => {
@@ -95,6 +96,7 @@ export function AssignmentList({
     }, [userId, filters]);
 
     const handleStatusChange = async (assignmentId: string, newStatus: Assignment['status']) => {
+        setMutationError(null);
         try {
             const response = await fetch(`/api/workflows/assignments/${assignmentId}/status`, {
                 method: 'PATCH',
@@ -107,7 +109,13 @@ export function AssignmentList({
                 throw new Error('Failed to update assignment status');
             }
 
-            const updated = await response.json();
+            const payload = await response.json();
+            const updated = payload.data;
+            if (payload.success !== true || updated?.id !== assignmentId || updated.status !== newStatus) {
+                throw new Error('Invalid assignment response');
+            }
+            const current = assignments.find(item => item.assignment.id === assignmentId);
+            if (!current?.instance) throw new Error('Instance unavailable');
 
             setAssignments(assignments.map(item =>
                 item.assignment.id === assignmentId
@@ -115,9 +123,9 @@ export function AssignmentList({
                     : item
             ));
 
-            onStatusChange(assignmentId, newStatus);
-        } catch (err) {
-            alert('Error al actualizar el estado de la tarea');
+            onStatusChange(assignmentId, newStatus, current.instance.id);
+        } catch {
+            setMutationError('No pudimos actualizar la tarea. Vuelve a intentarlo.');
         }
     };
 
@@ -158,6 +166,7 @@ export function AssignmentList({
 
     return (
         <div className="space-y-6">
+            {mutationError && <p role="alert" className="text-destructive">{mutationError}</p>}
             {groupedAssignments.overdue.length > 0 && (
                 <div>
                     <h3 className="text-lg font-semibold mb-3 text-red-600">Vencidas ({groupedAssignments.overdue.length})</h3>
@@ -168,7 +177,7 @@ export function AssignmentList({
                                 assignment={assignment}
                                 instance={instance}
                                 onStatusChange={(status) => handleStatusChange(assignment.id, status)}
-                                onViewDetails={() => onViewDetails(assignment.id)}
+                                onViewDetails={() => onViewDetails(instance.id, assignment.status)}
                             />
                         ))}
                     </div>
@@ -185,7 +194,7 @@ export function AssignmentList({
                                 assignment={assignment}
                                 instance={instance}
                                 onStatusChange={(status) => handleStatusChange(assignment.id, status)}
-                                onViewDetails={() => onViewDetails(assignment.id)}
+                                onViewDetails={() => onViewDetails(instance.id, assignment.status)}
                             />
                         ))}
                     </div>
@@ -202,7 +211,7 @@ export function AssignmentList({
                                 assignment={assignment}
                                 instance={instance}
                                 onStatusChange={(status) => handleStatusChange(assignment.id, status)}
-                                onViewDetails={() => onViewDetails(assignment.id)}
+                                onViewDetails={() => onViewDetails(instance.id, assignment.status)}
                             />
                         ))}
                     </div>
@@ -219,7 +228,7 @@ export function AssignmentList({
                                 assignment={assignment}
                                 instance={instance}
                                 onStatusChange={(status) => handleStatusChange(assignment.id, status)}
-                                onViewDetails={() => onViewDetails(assignment.id)}
+                                onViewDetails={() => onViewDetails(instance.id, assignment.status)}
                             />
                         ))}
                     </div>
