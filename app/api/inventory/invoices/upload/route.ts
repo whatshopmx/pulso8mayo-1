@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        const role = (session.user as { role?: Role }).role ?? "ADMIN";
+        const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
         const branchId = enforceBranchScope(
             role,
             session.user.branchId,

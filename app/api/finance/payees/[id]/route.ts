@@ -4,7 +4,7 @@ import { ApiHandler } from "@/lib/api/response";
 import { deactivatePayee, updatePayee } from "@/lib/services/payee-service";
 
 /** Ver la justificación completa en `app/api/finance/payees/route.ts`. */
-const ROLES_FINANZAS = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
+const ROLES_FINANZAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 
 /**
  * PATCH /api/finance/payees/[id] — actualiza campos de contacto de la contraparte.

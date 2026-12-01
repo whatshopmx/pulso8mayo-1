@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
         }
 
         const { searchParams } = new URL(req.url);
-        const role = (session.user as { role?: Role }).role ?? "ADMIN";
+        const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
         const branchId = enforceBranchScope(role, session.user.branchId, searchParams.get("branchId"));
 
         if (!branchId) {
@@ -179,7 +179,7 @@ export async function POST(req: NextRequest) {
 
         const body = await req.json();
         const { action, branchId: requestedBranchId } = body;
-        const role = (session.user as { role?: Role }).role ?? "ADMIN";
+        const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
         const branchId = enforceBranchScope(role, session.user.branchId, requestedBranchId ?? null);
 
         if (!branchId) {

@@ -87,11 +87,13 @@ export async function proxy(request: NextRequest) {
                         request.nextUrl.pathname.startsWith("/sign-up");
 
     if (isApiRoute && !request.nextUrl.pathname.startsWith("/api/auth")) {
-        const authData = await verifySession(request);
-
-        const identifier = authData?.user?.id ||
-            request.headers.get("x-forwarded-for")?.split(",")[0] ||
-            "anonymous";
+        // Evitar un roundtrip HTTP extra a /api/auth/get-session en cada API call:
+        // las rutas API validan la sesión directamente; para rate limiting basta
+        // con un identificador determinista derivado de la cookie de sesión o la IP.
+        const sessionCookie = getSessionCookie(request);
+        const identifier = sessionCookie
+            ? `session:${sessionCookie.slice(0, 24)}`
+            : request.headers.get("x-forwarded-for")?.split(",")[0] || "anonymous";
 
         const rateLimitResult = await checkRateLimit(identifier, request.nextUrl.pathname);
         const { headers: rateLimitHeaders, shouldBlock, retryAfter } = createRateLimitHeaders(rateLimitResult);
@@ -134,27 +136,23 @@ export async function proxy(request: NextRequest) {
     if (isDashboardRoute || isOnboardingRoute) {
         const sessionCookie = getSessionCookie(request);
 
-        let authData = null;
-        
-    if (!sessionCookie) {
-      authData = await verifySession(request);
-    } else {
-      try {
-        authData = await verifySession(request);
-      } catch (error) {
-        if (isDev) {
-          logger.debug({ error }, "Session verification error, allowing with cookie");
-        }
-      }
-    }
-
-        if (!authData && !sessionCookie) {
+        if (!sessionCookie) {
             const redirectUrl = new URL("/sign-in", request.url);
             redirectUrl.searchParams.set("callbackUrl", request.nextUrl.pathname);
             return NextResponse.redirect(redirectUrl);
         }
 
-    if (authData) {
+        const authData = await verifySession(request);
+
+        // Fail closed: una cookie expirada, manipulada o no verificable nunca
+        // debe saltarse el control RBAC del dashboard.
+        if (!authData?.user) {
+            const redirectUrl = new URL("/sign-in", request.url);
+            redirectUrl.searchParams.set("callbackUrl", request.nextUrl.pathname);
+            return NextResponse.redirect(redirectUrl);
+        }
+
+        {
       const user = authData.user;
       const isOnboarding = request.nextUrl.pathname.startsWith("/onboarding");
 
@@ -200,8 +198,6 @@ export async function proxy(request: NextRequest) {
                 }
             });
         }
-
-        return NextResponse.next();
     }
 
     return NextResponse.next();

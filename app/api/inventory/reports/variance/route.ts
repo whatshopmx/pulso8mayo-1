@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { enforceBranchScope } from "@/lib/branch-scope";
+import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
 import type { Role } from "@/lib/permissions";
 import { ReportsService } from "@/lib/services/reports-service";
 import { z } from "zod";
@@ -13,7 +14,7 @@ const querySchema = z.object({
 export async function GET(req: NextRequest) {
     try {
         const session = await getSession();
-        if (!session?.user?.id) {
+        if (!session?.user?.id || !session?.user?.companyId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
@@ -23,7 +24,7 @@ export async function GET(req: NextRequest) {
             endDate: url.searchParams.get("endDate") || undefined,
         });
 
-        const role = (session.user as { role?: Role }).role ?? "ADMIN";
+        const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
         const branchId = enforceBranchScope(role, session.user.branchId, url.searchParams.get("branchId"));
         if (!branchId) {
             return NextResponse.json(
@@ -31,6 +32,7 @@ export async function GET(req: NextRequest) {
                 { status: 400 }
             );
         }
+        await assertBranchOfCompany(session.user.companyId, branchId);
 
         // Default to last 30 days if not provided
         const endDate = validated.endDate ? new Date(validated.endDate) : new Date();
@@ -52,6 +54,9 @@ export async function GET(req: NextRequest) {
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Variance report error:", error);
         return NextResponse.json(
             { error: error instanceof Error ? error.message : "Failed to load variance report" },

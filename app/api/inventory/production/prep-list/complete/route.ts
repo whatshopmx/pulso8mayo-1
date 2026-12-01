@@ -27,7 +27,7 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
     if (!orderId) throw ApiError.badRequest("Falta la línea a completar", { code: "ORDER_REQUIRED" });
 
     const alcance = resolveBranchScope(
-        ((auth.user as { role?: string }).role ?? "ADMIN") as never,
+        ((auth.user as { role?: string }).role ?? "EMPLEADO") as never,
         auth.user.branchId ?? null,
         typeof body.branchId === "string" ? body.branchId : null
     );

@@ -23,7 +23,7 @@ const bodySchema = z.object({
 });
 
 export const POST = withRoleAuth(
-  ["SUPER_ADMIN", "ADMIN", "GERENTE"],
+  ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE"],
   async (req, { auth, params }) => {
     const { id } = await (params as unknown as Promise<{ id: string }>);
     if (!id) throw ApiError.badRequest("Falta el identificador del gasto.");

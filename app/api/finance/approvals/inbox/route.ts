@@ -13,7 +13,7 @@ import { listUnifiedApprovalInbox } from "@/lib/services/unified-approval-inbox-
  * hoy" y enlaza al lugar de resolución.
  */
 export const GET = withRoleAuth(
-  ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"],
+  ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"],
   async (_req, { auth }) => {
     // Alcance de sesión, nunca del query: un GERENTE fijado a una sucursal
     // ve su bandeja y nada más (el `NONE` de un rol acotado sin sucursal

@@ -14,7 +14,7 @@ import { getBudgetConsumption } from "@/lib/services/budget-service";
  * sin clasificar. Misma lista de roles que `/api/expenses`: quien no puede ver
  * los gastos tampoco debe ver contra qué presupuesto corren.
  */
-const ROLES_FINANZAS = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
+const ROLES_FINANZAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 

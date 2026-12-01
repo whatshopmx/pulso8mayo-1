@@ -29,10 +29,10 @@ const log = createChildLogger("api:reports:execute");
  * validaba `companyId`, así que cualquiera con acceso a la pantalla podía bajar
  * la nómina completa de la empresa en CSV.
  */
-const ROLES_CON_REPORTES: UserRole[] = ["SUPER_ADMIN", "ADMIN", "GERENTE"];
+const ROLES_CON_REPORTES: UserRole[] = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE"];
 
 /** Sólo la dirección ve sueldos y datos personales identificables. */
-const ROLES_CON_DATOS_SENSIBLES: UserRole[] = ["SUPER_ADMIN", "ADMIN"];
+const ROLES_CON_DATOS_SENSIBLES: UserRole[] = ["SUPER_ADMIN", "OWNER", "ADMIN"];
 
 /**
  * Campos expuestos por fuente. La clave es el id que usa el cliente; `column`

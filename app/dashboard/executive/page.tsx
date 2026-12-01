@@ -95,15 +95,15 @@ export default async function ExecutiveDashboardPage(props: PageProps) {
   const hayVentasMedidas = ranking.branches.some((b) => b.quality?.sales === "MEASURED");
 
   const vitalSigns = {
-    healthScore: twin?.healthScore ?? 88,
-    driftScore: twin?.driftScore ?? 12,
+    healthScore: twin?.healthScore ?? null,
+    driftScore: twin?.driftScore ?? null,
     salesMonthMxn: hayVentasMedidas ? totalSalesMxn : null,
-    salesTargetPercent: 96,
+    salesTargetPercent: null,
     primeCostPercent: ranking.networkAveragePrimeCost,
     foodCostPercent: ranking.networkAverageFoodCost,
     laborCostPercent: ranking.networkAverageLaborCost,
-    freeCash14dCents: twin?.projectedCashFlowCents ?? 64800000,
-    liquidityRisk: twin?.liquidityRisk ?? 22,
+    freeCash14dCents: twin?.projectedCashFlowCents ?? null,
+    liquidityRisk: twin?.liquidityRisk ?? null,
     pendingDecisionsCount: Math.max(
       0,
       (brief?.brief?.priorities?.length ?? 0) + (ranking.anomalies?.length ?? 0) - resolvedDecisionCount

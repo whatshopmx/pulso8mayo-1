@@ -11,7 +11,7 @@ import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { listarRecibidos } from "@/lib/services/cfdi-recibidos-service";
 
-const ROLES_FINANZAS = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
+const ROLES_FINANZAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 
 export const GET = withRoleAuth([...ROLES_FINANZAS], async (req, { auth }) => {
   const url = new URL(req.url);

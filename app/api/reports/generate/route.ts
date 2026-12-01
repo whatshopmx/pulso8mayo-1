@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
-import { workflowInstances, workflowTemplates, branches, users, workflowInstanceSteps, incidents, inventoryItems, inventoryBatches, shiftSessions, reportExecutionHistory } from "@/lib/db/schema";
-import { eq, and, gte, lte, sql, desc, isNotNull } from "drizzle-orm";
+import { workflowInstances, workflowTemplates, branches, users, workflowInstanceSteps, incidents, inventoryItems, inventoryBatches, shiftSessions, reportExecutionHistory, psychosocialSurveys } from "@/lib/db/schema";
+import { eq, and, or, gte, lte, sql, desc, isNotNull } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -669,6 +669,10 @@ async function getEvidenceReportData(companyId: string, dateFrom?: string, dateT
 async function getNOM251ReportData(companyId: string, dateFrom?: string, dateTo?: string, branchId?: string, companyName?: string) {
   const conditions = [
     eq(branches.companyId, companyId),
+    or(
+      eq(workflowTemplates.complianceType, "NOM-251"),
+      sql`${workflowTemplates.cumplimientoNormativo}::jsonb ? 'NOM-251'`
+    )!,
   ];
 
   if (dateFrom) conditions.push(gte(workflowInstances.createdAt, new Date(dateFrom + "T00:00:00")));
@@ -686,7 +690,7 @@ async function getNOM251ReportData(companyId: string, dateFrom?: string, dateTo?
   })
     .from(workflowInstances)
     .innerJoin(branches, eq(workflowInstances.branchId, branches.id))
-    .leftJoin(workflowTemplates, eq(workflowInstances.workflowTemplateId, sql`cast(${workflowTemplates.id} as text)`))
+    .innerJoin(workflowTemplates, eq(workflowInstances.workflowTemplateId, sql`cast(${workflowTemplates.id} as text)`))
     .where(and(...conditions))
     .orderBy(desc(workflowInstances.createdAt));
 
@@ -708,29 +712,99 @@ async function getNOM251ReportData(companyId: string, dateFrom?: string, dateTo?
   };
 }
 
+function classifyNom035Risk(avgScore: number): "MINIMO" | "BAJO" | "MEDIO" | "ALTO" | "MUY_ALTO" {
+  if (avgScore < 20) return "MINIMO";
+  if (avgScore < 40) return "BAJO";
+  if (avgScore < 60) return "MEDIO";
+  if (avgScore < 80) return "ALTO";
+  return "MUY_ALTO";
+}
+
 async function getNOM035ReportData(companyId: string, dateFrom?: string, dateTo?: string, branchId?: string, companyName?: string) {
+  const conditions = [
+    eq(psychosocialSurveys.companyId, companyId),
+    eq(psychosocialSurveys.isComplete, true),
+  ];
+
+  if (branchId) conditions.push(eq(psychosocialSurveys.branchId, branchId));
+  if (dateFrom) conditions.push(gte(psychosocialSurveys.completedAt, new Date(dateFrom + "T00:00:00")));
+  if (dateTo) conditions.push(lte(psychosocialSurveys.completedAt, new Date(dateTo + "T23:59:59")));
+
+  const surveys = await db.select({
+    entornoOrganizacional: psychosocialSurveys.entornoOrganizacional,
+    cargasTrabajo: psychosocialSurveys.cargasTrabajo,
+    liderazgo: psychosocialSurveys.liderazgo,
+    comunicacion: psychosocialSurveys.comunicacion,
+    desarrolloProfesional: psychosocialSurveys.desarrolloProfesional,
+    climaLaboral: psychosocialSurveys.climaLaboral,
+    overallScore: psychosocialSurveys.overallScore,
+  })
+    .from(psychosocialSurveys)
+    .where(and(...conditions));
+
+  if (surveys.length === 0) {
+    return {
+      title: "Cumplimiento NOM-035 (Factores de Riesgo Psicosocial)",
+      company: companyName || "Empresa",
+      generatedAt: new Date(),
+      dateRange: { from: dateFrom, to: dateTo },
+      records: [],
+      summary: {
+        totalEvaluados: 0,
+        nivelRiesgoGlobal: "SIN_DATOS",
+        estadoNormativo: "PENDIENTE_EVALUACION",
+      },
+    };
+  }
+
+  const domains: Array<{ label: string; key: keyof (typeof surveys)[number] }> = [
+    { label: "Entorno Organizacional", key: "entornoOrganizacional" },
+    { label: "Cargas de Trabajo", key: "cargasTrabajo" },
+    { label: "Liderazgo y Relaciones Laborales", key: "liderazgo" },
+    { label: "Comunicación y Participación", key: "comunicacion" },
+    { label: "Desarrollo Profesional", key: "desarrolloProfesional" },
+    { label: "Clima Laboral", key: "climaLaboral" },
+  ];
+
+  const records = domains.map(({ label, key }) => {
+    const avg = surveys.reduce((sum, s) => sum + Number(s[key] || 0), 0) / surveys.length;
+    const riskLevel = classifyNom035Risk(avg);
+    const status = riskLevel === "MINIMO" || riskLevel === "BAJO"
+      ? "CONFORME"
+      : riskLevel === "MEDIO"
+        ? "EN_SEGUIMIENTO"
+        : "REQUIERE_ACCION";
+    return {
+      category: label,
+      riskLevel,
+      employeeCount: surveys.length,
+      status,
+    };
+  });
+
+  const avgGlobal = surveys.reduce((sum, s) => sum + Number(s.overallScore || 0), 0) / surveys.length;
+  const globalRisk = classifyNom035Risk(avgGlobal);
+  const estadoNormativo = globalRisk === "MINIMO" || globalRisk === "BAJO"
+    ? "CONFORME"
+    : globalRisk === "MEDIO"
+      ? "EN_SEGUIMIENTO"
+      : "REQUIERE_PLAN_ACCION";
+
   return {
     title: "Cumplimiento NOM-035 (Factores de Riesgo Psicosocial)",
     company: companyName || "Empresa",
     generatedAt: new Date(),
     dateRange: { from: dateFrom, to: dateTo },
-    records: [
-      { category: "Ambiente de Trabajo", riskLevel: "BAJO", employeeCount: 12, status: "CONFORME" },
-      { category: "Factores de la Actividad", riskLevel: "MEDIO", employeeCount: 8, status: "EN_SEGUIMIENTO" },
-      { category: "Organización de Jornada y Turnos", riskLevel: "BAJO", employeeCount: 15, status: "CONFORME" },
-      { category: "Liderazgo y Relaciones Laborales", riskLevel: "BAJO", employeeCount: 14, status: "CONFORME" },
-    ],
+    records,
     summary: {
-      totalEvaluados: 15,
-      nivelRiesgoGlobal: "BAJO",
-      estadoNormativo: "CUMPLIDO"
-    }
+      totalEvaluados: surveys.length,
+      nivelRiesgoGlobal: globalRisk,
+      estadoNormativo,
+    },
   };
 }
 
 async function getInventoryReportData(companyId: string, branchId?: string, companyName?: string) {
-  const itemConditions = [eq(inventoryItems.companyId, companyId)];
-
   const items = await db.select({
     id: inventoryItems.id,
     name: inventoryItems.name,
@@ -740,19 +814,27 @@ async function getInventoryReportData(companyId: string, branchId?: string, comp
     minLevel: inventoryItems.minLevel,
   })
     .from(inventoryItems)
-    .where(and(...itemConditions));
+    .where(and(eq(inventoryItems.companyId, companyId), eq(inventoryItems.active, true)));
 
-  const itemsWithStock = await Promise.all(items.map(async (item) => {
-    const batchConditions = [eq(inventoryBatches.itemId, item.id)];
-    if (branchId) batchConditions.push(eq(inventoryBatches.branchId, branchId));
+  const batchConditions = [
+    eq(branches.companyId, companyId),
+    eq(inventoryBatches.status, "AVAILABLE"),
+  ];
+  if (branchId) batchConditions.push(eq(inventoryBatches.branchId, branchId));
 
-    const batches = await db.select({
-      currentQuantity: inventoryBatches.currentQuantity
-    })
-      .from(inventoryBatches)
-      .where(and(...batchConditions));
+  const stockRows = await db.select({
+    itemId: inventoryBatches.itemId,
+    currentStock: sql<number>`coalesce(sum(${inventoryBatches.currentQuantity}), 0)`,
+  })
+    .from(inventoryBatches)
+    .innerJoin(branches, eq(inventoryBatches.branchId, branches.id))
+    .where(and(...batchConditions))
+    .groupBy(inventoryBatches.itemId);
 
-    const currentStock = batches.reduce((sum, b) => sum + Number(b.currentQuantity || 0), 0);
+  const stockMap = new Map(stockRows.map((r) => [r.itemId, Number(r.currentStock || 0)]));
+
+  const itemsWithStock = items.map((item) => {
+    const currentStock = stockMap.get(item.id) ?? 0;
     const minLevel = item.minLevel || 0;
 
     let stockStatus = "OK";
@@ -764,7 +846,7 @@ async function getInventoryReportData(companyId: string, branchId?: string, comp
       currentStock,
       stockStatus,
     };
-  }));
+  });
 
   const lowStock = itemsWithStock.filter(i => i.stockStatus === "STOCK_BAJO");
   const outOfStock = itemsWithStock.filter(i => i.stockStatus === "SIN_STOCK");

@@ -10,7 +10,7 @@ import {
  * Mismos roles que el resto de Ventas y Finanzas: `EMPLEADO` y `READONLY`
  * quedan fuera. La razón está escrita en `app/api/sales/cuts/route.ts`.
  */
-const ROLES_VENTAS = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
+const ROLES_VENTAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 
 export const GET = withRoleAuth([...ROLES_VENTAS], async (req, { auth }) => {
   try {

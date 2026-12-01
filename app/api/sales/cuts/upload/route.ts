@@ -16,7 +16,7 @@ import {
 } from "@/lib/services/sales-ingestion-service";
 
 /** Mismos roles que la captura y la lectura del módulo de ventas. */
-const ROLES_VENTAS = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
+const ROLES_VENTAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 
 const SHIFTS = ["MATUTINO", "VESPERTINO", "COMPLETO"] as const;
 

@@ -30,7 +30,7 @@ import type { CashFlowDay, Obligation } from "@/lib/services/intelligence/types"
 interface CashRunwayCardProps {
   projectionData?: CashFlowDay[];
   obligations?: Obligation[];
-  liquidityRisk: number;
+  liquidityRisk: number | null;
   /**
    * Fecha de referencia (ISO, yyyy-mm-dd) resuelta en el servidor. Hace
    * determinista la proyección preliminar entre SSR e hidratación.
@@ -141,7 +141,8 @@ export function CashRunwayCard({
       ? [...displaySeries].sort((a, b) => a.projectedCents - b.projectedCents)[0]
       : null;
 
-  const isLowCashRisk = liquidityRisk > LIQUIDITY_RISK_ALERT;
+  const hasLiquidityRisk = liquidityRisk !== null;
+  const isLowCashRisk = hasLiquidityRisk && liquidityRisk > LIQUIDITY_RISK_ALERT;
 
   return (
     <div className="space-y-4">
@@ -178,13 +179,19 @@ export function CashRunwayCard({
               <div className="flex items-center gap-2">
                 <span className={cn(
                   "text-xl font-bold",
-                  isLowCashRisk ? "text-destructive" : "text-success-text"
+                  !hasLiquidityRisk
+                    ? "text-muted-foreground"
+                    : isLowCashRisk
+                      ? "text-destructive"
+                      : "text-success-text"
                 )}>
-                  {liquidityRisk}/100
+                  {hasLiquidityRisk ? `${liquidityRisk}/100` : "Sin datos"}
                 </span>
-                <Badge variant={isLowCashRisk ? "destructive" : "outline"} className="text-xs">
-                  {isLowCashRisk ? "Riesgo Activo" : "Controlado"}
-                </Badge>
+                {hasLiquidityRisk && (
+                  <Badge variant={isLowCashRisk ? "destructive" : "outline"} className="text-xs">
+                    {isLowCashRisk ? "Riesgo Activo" : "Controlado"}
+                  </Badge>
+                )}
               </div>
               <p className="text-xs text-muted-foreground">
                 Basado en saldo inicial y compromisos

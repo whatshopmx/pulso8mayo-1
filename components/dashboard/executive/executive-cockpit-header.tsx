@@ -11,17 +11,17 @@ export type ExecutiveViewMode = "cockpit" | "economics" | "liquidity";
 
 /** Signos vitales consolidados que alimentan la cabecera y las pestañas. */
 export interface VitalSignsData {
-  healthScore: number;
-  driftScore: number;
+  healthScore: number | null;
+  driftScore: number | null;
   /** `null` si la red no tiene ventas medidas en el período (C30). */
   salesMonthMxn: number | null;
-  salesTargetPercent: number;
+  salesTargetPercent: number | null;
   /** `null` si la red no tiene food cost o nómina medidos (C30). */
   primeCostPercent: number | null;
   foodCostPercent: number | null;
   laborCostPercent: number | null;
-  freeCash14dCents: number;
-  liquidityRisk: number;
+  freeCash14dCents: number | null;
+  liquidityRisk: number | null;
   pendingDecisionsCount: number;
 }
 
@@ -97,22 +97,32 @@ export function ExecutiveCockpitHeader({ companyName, data }: ExecutiveCockpitHe
           <CardContent className="p-4 flex flex-col justify-between h-full">
             <div className="flex items-center justify-between text-muted-foreground text-xs font-medium">
               <span>Salud de Red (Twin)</span>
-              <Activity className={cn("h-4 w-4", data.healthScore >= 80 ? "text-success" : "text-warning")} />
+              <Activity className={cn("h-4 w-4", data.healthScore === null ? "text-muted-foreground" : data.healthScore >= 80 ? "text-success" : "text-warning")} />
             </div>
             <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold tracking-tight text-foreground">
-                {data.healthScore}
-                <span className="text-sm font-normal text-muted-foreground">/100</span>
+              <span className={cn("text-2xl font-bold tracking-tight", data.healthScore === null ? "text-muted-foreground" : "text-foreground")}>
+                {data.healthScore === null ? "Sin datos" : (
+                  <>
+                    {data.healthScore}
+                    <span className="text-sm font-normal text-muted-foreground">/100</span>
+                  </>
+                )}
               </span>
-              <span className={cn(
-                "text-xs font-semibold px-1.5 py-0.5 rounded",
-                data.driftScore <= 15 ? "bg-success/10 text-success-text" : "bg-warning/10 text-warning-text"
-              )}>
-                {data.driftScore <= 15 ? "Alineado" : `Desv. ${data.driftScore}`}
-              </span>
+              {data.driftScore !== null && (
+                <span className={cn(
+                  "text-xs font-semibold px-1.5 py-0.5 rounded",
+                  data.driftScore <= 15 ? "bg-success/10 text-success-text" : "bg-warning/10 text-warning-text"
+                )}>
+                  {data.driftScore <= 15 ? "Alineado" : `Desv. ${data.driftScore}`}
+                </span>
+              )}
             </div>
             <p className="text-xs text-muted-foreground mt-1 truncate">
-              {data.driftScore <= 15 ? "Disciplinas operativas estables" : "Variación entre sucursales detectada"}
+              {data.driftScore === null
+                ? "Pendiente de sincronizar Executive Twin"
+                : data.driftScore <= 15
+                  ? "Disciplinas operativas estables"
+                  : "Variación entre sucursales detectada"}
             </p>
           </CardContent>
         </Card>
@@ -128,7 +138,7 @@ export function ExecutiveCockpitHeader({ companyName, data }: ExecutiveCockpitHe
               <span className="text-2xl font-bold tracking-tight text-foreground">
                 {hayVentas ? fmtMxnCompact((data.salesMonthMxn as number) * 100) : "Sin datos"}
               </span>
-              {hayVentas && (
+              {hayVentas && data.salesTargetPercent !== null && (
                 <span className={cn(
                   "text-xs font-semibold px-1.5 py-0.5 rounded",
                   data.salesTargetPercent >= 95 ? "bg-success/10 text-success-text" : "bg-warning/10 text-warning-text"
@@ -203,23 +213,31 @@ export function ExecutiveCockpitHeader({ companyName, data }: ExecutiveCockpitHe
               <Wallet
                 className={cn(
                   "h-4 w-4",
-                  data.liquidityRisk <= LIQUIDITY_RISK_LIMIT ? "text-success" : "text-warning"
+                  data.liquidityRisk === null
+                    ? "text-muted-foreground"
+                    : data.liquidityRisk <= LIQUIDITY_RISK_LIMIT
+                      ? "text-success"
+                      : "text-warning"
                 )}
               />
             </div>
             <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold tracking-tight text-foreground">
-                {fmtMxnCompact(data.freeCash14dCents)}
+              <span className={cn("text-2xl font-bold tracking-tight", data.freeCash14dCents === null ? "text-muted-foreground" : "text-foreground")}>
+                {data.freeCash14dCents === null ? "Sin datos" : fmtMxnCompact(data.freeCash14dCents)}
               </span>
-              <span className={cn(
-                "text-xs font-semibold px-1.5 py-0.5 rounded",
-                data.liquidityRisk <= LIQUIDITY_RISK_LIMIT ? "bg-success/10 text-success-text" : "bg-warning/10 text-warning-text"
-              )}>
-                {data.liquidityRisk <= LIQUIDITY_RISK_LIMIT ? "Holgado" : "Alerta de Flujo"}
-              </span>
+              {data.liquidityRisk !== null && (
+                <span className={cn(
+                  "text-xs font-semibold px-1.5 py-0.5 rounded",
+                  data.liquidityRisk <= LIQUIDITY_RISK_LIMIT ? "bg-success/10 text-success-text" : "bg-warning/10 text-warning-text"
+                )}>
+                  {data.liquidityRisk <= LIQUIDITY_RISK_LIMIT ? "Holgado" : "Alerta de Flujo"}
+                </span>
+              )}
             </div>
             <p className="text-xs text-muted-foreground mt-1 truncate">
-              Descontando nómina e IMSS confirmados
+              {data.freeCash14dCents === null
+                ? "Captura saldo inicial o sincroniza Twin"
+                : "Descontando nómina e IMSS confirmados"}
             </p>
           </CardContent>
         </Card>
@@ -267,7 +285,7 @@ export function ExecutiveCockpitHeader({ companyName, data }: ExecutiveCockpitHe
           className="h-9 flex-none gap-2 px-3 text-sm text-muted-foreground group-data-[orientation=horizontal]/tabs:after:bottom-0 after:bg-primary data-[state=active]:text-foreground"
         >
           <span>3. Oxígeno & Flujo 14D</span>
-          {data.liquidityRisk > LIQUIDITY_RISK_LIMIT && (
+          {data.liquidityRisk !== null && data.liquidityRisk > LIQUIDITY_RISK_LIMIT && (
             <span className="rounded-full bg-destructive/10 px-1.5 py-0.5 text-xs font-bold leading-none tabular-nums text-destructive">
               {data.liquidityRisk}
             </span>

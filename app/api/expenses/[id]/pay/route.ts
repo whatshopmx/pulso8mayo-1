@@ -35,7 +35,7 @@ const bodySchema = z.object({
 });
 
 export const POST = withRoleAuth(
-  ["SUPER_ADMIN", "ADMIN", "GERENTE"],
+  ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE"],
   async (req, { auth, params }) => {
     // Mismo cast que el resto de rutas dinámicas del repo (ver
     // `app/api/incidents/[id]/escalate/route.ts`): en Next 16 `params` es Promise.

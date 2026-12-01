@@ -4,12 +4,21 @@ import { employeeCommunications, communicationReadReceipts, users, employeeProfi
 import { eq, and, desc, or, sql, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { WhatsAppService } from '@/lib/services/whatsapp-service';
-import { withTenantAuth } from '@/lib/api/with-auth';
+import { withTenantAuth, withRoleAuth } from '@/lib/api/with-auth';
+import { assertBranchOfCompany, enforceBranchScope } from '@/lib/branch-scope';
+import type { Role } from '@/lib/permissions';
+import type { UserRole } from '@/lib/rbac/permissions';
 import { inngest } from '@/lib/inngest/client';
 import {
+  canReadCommunication,
   communicationVisibilityCondition,
   loadCommunicationActor,
+  pickEditableCommunicationFields,
+  validateAnnouncementScope,
 } from '@/lib/services/communication-access';
+
+// QSR-17 — publicar es de mando; el alcance se resuelve desde la sesión.
+const MANAGEMENT_ROLES: UserRole[] = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR'];
 
 const createAnnouncementSchema = z.object({
   branchId: z.string().uuid().optional().nullable(),
@@ -91,7 +100,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 });
 
 // POST - Create announcement
-export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
+export const POST = withRoleAuth(MANAGEMENT_ROLES, async (request: NextRequest, { auth }) => {
   try {
     const body = await request.json();
     const validated = createAnnouncementSchema.safeParse(body);
@@ -105,22 +114,57 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
 
     const data = validated.data;
 
+    // QSR-17 — sucursal y audiencia desde la sesión. Un gerente no publica en
+    // otra sucursal ni para toda la empresa omitiendo `branchId`.
+    const scopedBranchId = enforceBranchScope(auth.user.role as Role, auth.branchId, data.branchId ?? null);
+    const actor = await loadCommunicationActor({
+      companyId: auth.tenantId,
+      userId: auth.user.id,
+      role: auth.user.role,
+      branchId: auth.branchId,
+    });
+    const scope = validateAnnouncementScope(actor, {
+      branchId: scopedBranchId,
+      audience: {
+        targetType: data.targetType,
+        targetIds: data.targetIds ?? null,
+        targetRoles: data.targetRoles ?? null,
+      },
+    });
+    if (!scope.ok) {
+      const status = scope.code === 'BRANCH_SCOPE' || scope.code === 'INSUFFICIENT_ROLE' ? 403 : 400;
+      return NextResponse.json({ error: scope.message, code: scope.code }, { status });
+    }
+    if (scope.branchId) {
+      await assertBranchOfCompany(auth.tenantId, scope.branchId);
+    }
+
+    // Audiencia efectiva: sin ids, una publicación de sucursal es para su sucursal.
+    const audienceIds = (data.targetIds && data.targetIds.length > 0)
+      ? data.targetIds
+      : (data.targetType === 'BRANCH' && scope.branchId ? [scope.branchId] : []);
+
     // 1. Resolve Target Users to calculate totalRecipients — scoped to authenticated tenant
     const userConditions = [eq(users.companyId, auth.tenantId), isNull(users.deletedAt)];
-    
+
+    // La sucursal del actor acota los destinatarios aunque la audiencia sea nominal.
+    if (scope.branchId) {
+      userConditions.push(eq(users.branchId, scope.branchId));
+    }
+
     // Role filtering
     if (data.targetRoles && data.targetRoles.length > 0) {
-      userConditions.push(inArray(users.role, data.targetRoles as any));
+      userConditions.push(inArray(users.role, data.targetRoles as never));
     }
 
     // Branch filtering
-    if (data.targetType === 'BRANCH' && data.targetIds && data.targetIds.length > 0) {
-      userConditions.push(inArray(users.branchId, data.targetIds));
+    if (data.targetType === 'BRANCH' && audienceIds.length > 0) {
+      userConditions.push(inArray(users.branchId, audienceIds));
     }
 
     // Individual targeting
-    if (data.targetType === 'INDIVIDUAL' && data.targetIds && data.targetIds.length > 0) {
-      userConditions.push(inArray(users.id, data.targetIds));
+    if (data.targetType === 'INDIVIDUAL' && audienceIds.length > 0) {
+      userConditions.push(inArray(users.id, audienceIds));
     }
 
     let query = db.select({
@@ -131,10 +175,10 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
     }).from(users);
 
     // Department filtering requires join with employeeProfiles
-    if (data.targetType === 'DEPARTMENT' && data.targetIds && data.targetIds.length > 0) {
+    if (data.targetType === 'DEPARTMENT' && audienceIds.length > 0) {
       // @ts-ignore - leftJoin might type weird in some versions but works
       query = query.leftJoin(employeeProfiles, eq(users.id, employeeProfiles.userId));
-      userConditions.push(inArray(employeeProfiles.department, data.targetIds));
+      userConditions.push(inArray(employeeProfiles.department, audienceIds));
     }
 
     const targetUsers = await query.where(and(...userConditions));
@@ -144,7 +188,9 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
       .insert(employeeCommunications)
       .values({
         ...data,
+        targetIds: audienceIds.length > 0 ? audienceIds : null,
         companyId: auth.tenantId,
+        branchId: scope.branchId,
         createdBy: auth.user.id,
         status: 'SENT',
         sentAt: new Date(),
@@ -178,7 +224,7 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
 });
 
 // PATCH - Update announcement (pin/unpin, edit, archive)
-export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
+export const PATCH = withRoleAuth(MANAGEMENT_ROLES, async (request: NextRequest, { auth }) => {
   try {
     const { searchParams } = new URL(request.url);
     const announcementId = searchParams.get('id');
@@ -189,15 +235,51 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
 
     const body = await request.json();
 
-    const updateData: any = {
-      ...body,
-      updatedAt: new Date(),
-    };
+    // QSR-17 — la transición no acepta estado, autor, empresa, sucursal,
+    // audiencia ni métricas desde el cuerpo: sólo contenido, fijado y canales.
+    const editable = pickEditableCommunicationFields(body as Record<string, unknown>);
+    if (Object.keys(editable).length === 0) {
+      return NextResponse.json({ error: 'Sin campos editables', code: 'INVALID_INPUT' }, { status: 400 });
+    }
+
+    const actor = await loadCommunicationActor({
+      companyId: auth.tenantId,
+      userId: auth.user.id,
+      role: auth.user.role,
+      branchId: auth.branchId,
+    });
+    const [existing] = await db
+      .select({
+        id: employeeCommunications.id,
+        companyId: employeeCommunications.companyId,
+        branchId: employeeCommunications.branchId,
+        status: employeeCommunications.status,
+        targetType: employeeCommunications.targetType,
+        targetIds: employeeCommunications.targetIds,
+        targetRoles: employeeCommunications.targetRoles,
+        createdBy: employeeCommunications.createdBy,
+      })
+      .from(employeeCommunications)
+      .where(and(
+        eq(employeeCommunications.id, announcementId),
+        eq(employeeCommunications.companyId, auth.tenantId)
+      ))
+      .limit(1);
+
+    if (!existing || !canReadCommunication(actor, existing)) {
+      return NextResponse.json({ error: 'Announcement not found' }, { status: 404 });
+    }
+    if (actor.branchId && existing.branchId && existing.branchId !== actor.branchId) {
+      return NextResponse.json({ error: 'Announcement not found' }, { status: 404 });
+    }
 
     const [updated] = await db
       .update(employeeCommunications)
-      .set(updateData)
-      .where(eq(employeeCommunications.id, announcementId))
+      .set({ ...editable, updatedAt: new Date() })
+      .where(and(
+        eq(employeeCommunications.id, announcementId),
+        eq(employeeCommunications.companyId, auth.tenantId)
+      ))
       .returning();
 
     if (!updated) {
@@ -212,7 +294,7 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
 });
 
 // DELETE - Delete announcement
-export const DELETE = withTenantAuth(async (request: NextRequest, { auth }) => {
+export const DELETE = withRoleAuth(MANAGEMENT_ROLES, async (request: NextRequest, { auth }) => {
   try {
     const { searchParams } = new URL(request.url);
     const announcementId = searchParams.get('id');
@@ -221,9 +303,45 @@ export const DELETE = withTenantAuth(async (request: NextRequest, { auth }) => {
       return NextResponse.json({ error: 'ID is required' }, { status: 400 });
     }
 
+    // QSR-17 — borrar exige poder leer y pertenecer a la empresa; el WHERE
+    // lleva company_id para que un id ajeno no alcance otra empresa.
+    const actor = await loadCommunicationActor({
+      companyId: auth.tenantId,
+      userId: auth.user.id,
+      role: auth.user.role,
+      branchId: auth.branchId,
+    });
+    const [existing] = await db
+      .select({
+        id: employeeCommunications.id,
+        companyId: employeeCommunications.companyId,
+        branchId: employeeCommunications.branchId,
+        status: employeeCommunications.status,
+        targetType: employeeCommunications.targetType,
+        targetIds: employeeCommunications.targetIds,
+        targetRoles: employeeCommunications.targetRoles,
+        createdBy: employeeCommunications.createdBy,
+      })
+      .from(employeeCommunications)
+      .where(and(
+        eq(employeeCommunications.id, announcementId),
+        eq(employeeCommunications.companyId, auth.tenantId)
+      ))
+      .limit(1);
+
+    if (!existing || !canReadCommunication(actor, existing)) {
+      return NextResponse.json({ error: 'Announcement not found' }, { status: 404 });
+    }
+    if (actor.branchId && existing.branchId && existing.branchId !== actor.branchId) {
+      return NextResponse.json({ error: 'Announcement not found' }, { status: 404 });
+    }
+
     const deleted = await db
       .delete(employeeCommunications)
-      .where(eq(employeeCommunications.id, announcementId))
+      .where(and(
+        eq(employeeCommunications.id, announcementId),
+        eq(employeeCommunications.companyId, auth.tenantId)
+      ))
       .returning();
 
     if (deleted.length === 0) {

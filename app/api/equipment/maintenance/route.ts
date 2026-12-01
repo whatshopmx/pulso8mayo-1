@@ -31,6 +31,7 @@ import { equipmentService } from "@/lib/services/equipment-service";
 /** Sólo mandos programan mantenimiento. Mismo criterio que el resto de Equipos. */
 const ROLES_PROGRAMAR: Role[] = [
   "SUPER_ADMIN",
+  "OWNER",
   "ADMIN",
   "GERENTE",
   "SUPERVISOR",

@@ -33,7 +33,7 @@ const bodySchema = z.object({
 });
 
 export const PUT = withRoleAuth(
-  ["SUPER_ADMIN", "ADMIN", "GERENTE"],
+  ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE"],
   async (req, { auth }) => {
     const parsed = bodySchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) {

@@ -15,7 +15,7 @@ import {
  * gerencia con costo asociado, no una acción de piso. De ahí el filtro de rol.
  */
 export const POST = withRoleAuth(
-  ["SUPER_ADMIN", "ADMIN", "GERENTE"],
+  ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE"],
   async (req, { params, auth }) => {
     const { id } = await params;
     const body = await req.json();

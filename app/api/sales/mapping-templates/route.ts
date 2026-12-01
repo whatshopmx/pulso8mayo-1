@@ -9,7 +9,7 @@ import { eq, desc } from "drizzle-orm";
  * Mismos roles que el resto de Ventas y Finanzas: `EMPLEADO` y `READONLY`
  * quedan fuera. La razón está escrita en `app/api/sales/cuts/route.ts`.
  */
-const ROLES_VENTAS = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
+const ROLES_VENTAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 
 const createTemplateSchema = z.object({
   name: z.string().min(1, "El nombre de la plantilla es requerido."),

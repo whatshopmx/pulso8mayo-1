@@ -123,7 +123,7 @@ export const PATCH = withTenantAuth(async (
  * Descarta un incidente sin borrarlo: es evidencia de cumplimiento
  * (NOM-251 / NOM-035) y el registro debe sobrevivir a la auditoría.
  */
-export const DELETE = withRoleAuth(['SUPER_ADMIN', 'ADMIN'], async (
+export const DELETE = withRoleAuth(['SUPER_ADMIN', 'OWNER', 'ADMIN'], async (
     request: NextRequest,
     { params, auth }
 ) => {

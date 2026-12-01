@@ -76,7 +76,7 @@ export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
     const { searchParams } = new URL(req.url);
     const branchId = await resolveBranch(
         auth.tenantId,
-        (auth.user as { role?: string }).role ?? "ADMIN",
+        (auth.user as { role?: string }).role ?? "EMPLEADO",
         auth.user.branchId ?? null,
         searchParams.get("branchId")
     );
@@ -108,7 +108,7 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
 
     const branchId = await resolveBranch(
         auth.tenantId,
-        (auth.user as { role?: string }).role ?? "ADMIN",
+        (auth.user as { role?: string }).role ?? "EMPLEADO",
         auth.user.branchId ?? null,
         typeof body.branchId === "string" ? body.branchId : null
     );
@@ -166,7 +166,7 @@ export const PATCH = withTenantAuth(async (req: NextRequest, { auth }) => {
 
     const branchId = await resolveBranch(
         auth.tenantId,
-        (auth.user as { role?: string }).role ?? "ADMIN",
+        (auth.user as { role?: string }).role ?? "EMPLEADO",
         auth.user.branchId ?? null,
         typeof body.branchId === "string" ? body.branchId : null
     );

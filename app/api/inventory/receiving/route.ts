@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { enforceBranchScope } from "@/lib/branch-scope";
+import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import type { Role } from "@/lib/permissions";
 import { isApiError } from "@/lib/api/error";
 import { processReceiving } from "@/lib/services/receiving-service";
 import { db } from "@/lib/db";
 import { inventoryBatches, inventoryItems, suppliers } from "@/lib/db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, desc } from "drizzle-orm";
 import { z } from "zod";
 
 /**
@@ -18,7 +18,7 @@ import { z } from "zod";
 export async function POST(req: NextRequest) {
     try {
         const session = await getSession();
-        if (!session?.user?.id) {
+        if (!session?.user?.id || !session?.user?.companyId) {
             return NextResponse.json(
                 { error: "Unauthorized - User must be logged in" },
                 { status: 401 }
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
         }
 
         const body = await req.json();
-        const role = (session.user as { role?: Role }).role ?? "ADMIN";
+        const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
         const branchId = enforceBranchScope(
             role,
             session.user.branchId,
@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
                 { status: 400 }
             );
         }
+        await assertBranchOfCompany(session.user.companyId, branchId);
 
         const receiving = await processReceiving(
             {
@@ -84,7 +85,7 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
     try {
         const session = await getSession();
-        if (!session?.user?.id) {
+        if (!session?.user?.id || !session?.user?.companyId) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
@@ -94,7 +95,7 @@ export async function GET(req: NextRequest) {
         const { searchParams } = new URL(req.url);
         const limit = parseInt(searchParams.get("limit") || "50");
 
-        const role = (session.user as { role?: Role }).role ?? "ADMIN";
+        const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
         const branchId = enforceBranchScope(role, session.user.branchId, searchParams.get("branchId"));
         if (!branchId) {
             return NextResponse.json(
@@ -102,6 +103,7 @@ export async function GET(req: NextRequest) {
                 { status: 400 }
             );
         }
+        await assertBranchOfCompany(session.user.companyId, branchId);
 
         const recentBatches = await db.select({
             id: inventoryBatches.id,
@@ -132,7 +134,7 @@ export async function GET(req: NextRequest) {
                 eq(inventoryBatches.branchId, branchId),
             )
         )
-        .orderBy((t) => t.receivedAt)
+        .orderBy(desc(inventoryBatches.receivedAt))
         .limit(limit);
 
         return NextResponse.json({
@@ -142,6 +144,12 @@ export async function GET(req: NextRequest) {
 
     } catch (error) {
         console.error("Get receiving error:", error);
+        if (isApiError(error)) {
+            return NextResponse.json(
+                { error: error.message, details: error.details },
+                { status: error.statusCode }
+            );
+        }
         return NextResponse.json(
             { error: "Failed to fetch receiving data" },
             { status: 500 }

@@ -180,3 +180,91 @@ export async function loadCommunicationActor(input: {
     department: profile?.department ?? null,
   };
 }
+
+/**
+ * QSR-17 — alcance de publicación.
+ *
+ * La lectura por audiencia (QSR-16) no basta: si al crear o publicar se acepta
+ * lo que el cliente declare, un gerente de sucursal obtiene alcance corporativo
+ * omitiendo `branchId` o cambiando `targetType`. Esta validación es pura y se
+ * aplica antes de escribir, con la sucursal resuelta desde la sesión.
+ *
+ * Reglas:
+ *  - Un rol de sucursal nunca publica para toda la empresa (`COMPANY`).
+ *  - Su `branchId` es siempre el suyo; pedir otro se rechaza y omitirlo no
+ *    amplía el alcance (la ruta persiste el de la sesión).
+ *  - `BRANCH` con ids debe ser su sucursal; sin ids significa la suya.
+ *  - `INDIVIDUAL` y `DEPARTMENT` exigen al menos un destinatario: una
+ *    publicación sin audiencia no se marca como enviada.
+ *  - Roles sin mando no publican.
+ */
+export interface AnnouncementAudienceInput {
+  targetType: CommunicationAudience;
+  targetIds?: string[] | null;
+  targetRoles?: string[] | null;
+}
+
+export type AnnouncementScopeResult =
+  | { ok: true; branchId: string | null }
+  | { ok: false; code: 'INSUFFICIENT_ROLE' | 'BRANCH_SCOPE' | 'AUDIENCE_REQUIRED' | 'INVALID_AUDIENCE'; message: string };
+
+export function validateAnnouncementScope(
+  actor: CommunicationActor,
+  input: { branchId?: string | null; audience: AnnouncementAudienceInput },
+): AnnouncementScopeResult {
+  const scope = resolveCommunicationScope(actor.role);
+  if (scope === 'RECIPIENT') {
+    return { ok: false, code: 'INSUFFICIENT_ROLE', message: 'Tu rol no puede publicar comunicaciones.' };
+  }
+
+  const requestedBranch = input.branchId ?? null;
+  let branchId: string | null = requestedBranch;
+  if (scope === 'BRANCH_MANAGER') {
+    if (!actor.branchId) {
+      return { ok: false, code: 'BRANCH_SCOPE', message: 'Tu usuario no tiene una sucursal asignada.' };
+    }
+    if (requestedBranch && requestedBranch !== actor.branchId) {
+      return { ok: false, code: 'BRANCH_SCOPE', message: 'Sólo puedes publicar en tu propia sucursal.' };
+    }
+    branchId = actor.branchId;
+  }
+
+  const ids = idList(input.audience.targetIds);
+  switch (input.audience.targetType) {
+    case 'COMPANY':
+      if (scope === 'BRANCH_MANAGER') {
+        return { ok: false, code: 'BRANCH_SCOPE', message: 'Un rol de sucursal no publica para toda la empresa.' };
+      }
+      return { ok: true, branchId };
+    case 'BRANCH':
+      if (scope === 'BRANCH_MANAGER') {
+        if (ids.some(id => id !== actor.branchId)) {
+          return { ok: false, code: 'BRANCH_SCOPE', message: 'La audiencia incluye otra sucursal.' };
+        }
+        return { ok: true, branchId };
+      }
+      if (ids.length === 0) {
+        return { ok: false, code: 'AUDIENCE_REQUIRED', message: 'Selecciona al menos una sucursal destinataria.' };
+      }
+      return { ok: true, branchId };
+    case 'DEPARTMENT':
+    case 'INDIVIDUAL':
+      if (ids.length === 0) {
+        return { ok: false, code: 'AUDIENCE_REQUIRED', message: 'Selecciona al menos un destinatario.' };
+      }
+      return { ok: true, branchId };
+    default:
+      return { ok: false, code: 'INVALID_AUDIENCE', message: 'Tipo de audiencia no soportado.' };
+  }
+}
+
+/** Campos editables de una comunicación: estado, autor, empresa y métricas no se tocan. */
+export const EDITABLE_COMMUNICATION_FIELDS = ['title', 'content', 'isPinned', 'deliveredVia'] as const;
+
+export function pickEditableCommunicationFields(body: Record<string, unknown>): Record<string, unknown> {
+  const picked: Record<string, unknown> = {};
+  for (const field of EDITABLE_COMMUNICATION_FIELDS) {
+    if (body[field] !== undefined) picked[field] = body[field];
+  }
+  return picked;
+}

@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api/error";
 import { resolveBranchScope } from "@/lib/branch-scope";
 import { associatePayeeInvoice, getPayeeFinance, getPayeeInvoiceCandidates } from "@/lib/services/payee-finance-service";
 
-const roles = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
+const roles = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 const querySchema = z.object({ branchId: z.uuid().optional(), expenseId: z.uuid().optional(), from: z.iso.date().optional(), to: z.iso.date().optional(),
   destination: z.enum(["UNCLASSIFIED", "INVENTORY_PURCHASE", "OPERATING_EXPENSE", "SERVICE_ORDER"]).optional(), page: z.coerce.number().int().min(0).max(10000).default(0) });
 

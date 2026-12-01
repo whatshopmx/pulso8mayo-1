@@ -17,7 +17,7 @@ import { createPayee, listPayees } from "@/lib/services/payee-service";
  * Contrapartes y el formulario de gasto— viven bajo `/dashboard/finance`, que
  * admite exactamente estos cuatro roles, así que nadie legítimo se queda fuera.
  */
-const ROLES_FINANZAS = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
+const ROLES_FINANZAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 
 /**
  * GET /api/finance/payees — catálogo de contrapartes de la empresa.

@@ -19,7 +19,7 @@ import { COMMISSION_CHANNELS, MAX_RATE_BPS } from "@/lib/services/commission-typ
  * multiplica el volumen del mes de TODAS las sucursales, así que cambiarla
  * mueve el P&L del grupo entero. Es una decisión de dirección, no de piso.
  */
-const ROLES_LECTURA = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
+const ROLES_LECTURA = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 
 export const GET = withRoleAuth([...ROLES_LECTURA], async (_req, { auth }) => {
   const rates = await listCommissionRates(auth.tenantId);
@@ -63,7 +63,7 @@ const createSchema = z.object({
 export const POST = withTenantAuth(async (req, { auth }) => {
   // El rol se comprueba aquí y no con `withRoleAuth` para poder dar el motivo:
   // "no tienes permiso" sobre una pantalla que sí puedes leer es desconcertante.
-  if (auth.user.role !== "SUPER_ADMIN" && auth.user.role !== "ADMIN") {
+  if (auth.user.role !== "SUPER_ADMIN" && auth.user.role !== "OWNER" && auth.user.role !== "ADMIN") {
     throw ApiError.forbidden(
       "Sólo dirección puede cambiar las tarifas de comisión: la tasa afecta el margen de todas las sucursales.",
     );
@@ -89,7 +89,7 @@ export const POST = withTenantAuth(async (req, { auth }) => {
 });
 
 export const DELETE = withTenantAuth(async (req, { auth }) => {
-  if (auth.user.role !== "SUPER_ADMIN" && auth.user.role !== "ADMIN") {
+  if (auth.user.role !== "SUPER_ADMIN" && auth.user.role !== "OWNER" && auth.user.role !== "ADMIN") {
     throw ApiError.forbidden(
       "Sólo dirección puede borrar tarifas de comisión.",
     );

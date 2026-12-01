@@ -1,17 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { enforceBranchScope } from "@/lib/branch-scope";
+import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
 import type { Role } from "@/lib/permissions";
 import { SuggestedOrderService } from "@/lib/services/suggested-order-service";
 
 export async function GET(req: NextRequest) {
   try {
     const session = await getSession();
-    if (!session?.user?.id) {
+    if (!session?.user?.id || !session?.user?.companyId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const role = (session.user as { role?: Role }).role ?? "ADMIN";
+    const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
     const branchId = enforceBranchScope(
       role,
       session.user.branchId,
@@ -24,13 +25,18 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    await assertBranchOfCompany(session.user.companyId, branchId);
+
     const suggestions = await SuggestedOrderService.calculate(
-      session.user.companyId || "",
+      session.user.companyId,
       branchId
     );
 
     return NextResponse.json({ suggestions });
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("Suggested orders error:", error);
     return NextResponse.json(
       { error: "Failed to calculate suggested orders" },
@@ -42,7 +48,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await getSession();
-    if (!session?.user?.id) {
+    if (!session?.user?.id || !session?.user?.companyId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -56,7 +62,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No items provided" }, { status: 400 });
     }
 
-    const role = (session.user as { role?: Role }).role ?? "ADMIN";
+    const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
     const branchId = enforceBranchScope(role, session.user.branchId, requestedBranchId ?? null);
     if (!branchId) {
       return NextResponse.json(
@@ -65,8 +71,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    await assertBranchOfCompany(session.user.companyId, branchId);
+
     const orders = await SuggestedOrderService.generatePurchaseOrders(
-      session.user.companyId || "",
+      session.user.companyId,
       branchId,
       items,
       session.user.id,
@@ -77,6 +85,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ orders, count: orders.length });
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("Generate POs from suggested orders error:", error);
     return NextResponse.json(
       { error: "Failed to generate purchase orders" },

@@ -19,7 +19,7 @@ import {
  * compromete el pago. Cerrar sólo la ruta del dashboard no bastaba — un `fetch`
  * a la API no pasa por el mismo camino que el navegador.
  */
-const ROLES_FINANZAS = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
+const ROLES_FINANZAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 
 const createExpenseSchema = z.object({
   branchId: z.string().uuid("La sucursal es inválida."),

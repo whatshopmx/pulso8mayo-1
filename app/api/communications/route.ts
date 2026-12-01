@@ -12,6 +12,7 @@ import {
   canReadCommunication,
   communicationVisibilityCondition,
   loadCommunicationActor,
+  validateAnnouncementScope,
 } from '@/lib/services/communication-access';
 
 const MANAGEMENT_ROLES: UserRole[] = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR'];
@@ -114,12 +115,28 @@ export const POST = withRoleAuth(MANAGEMENT_ROLES, async (request: NextRequest, 
   }
 
   const data = validated.data;
-  const scopedBranchId = data.branchId
-    ? enforceBranchScope(auth.user.role as Role, auth.branchId, data.branchId)
-    : null;
+  // QSR-17 — la sucursal se resuelve desde la sesión: omitir `branchId` no
+  // amplía el alcance de un rol de sucursal.
+  const scopedBranchId = enforceBranchScope(auth.user.role as Role, auth.branchId, data.branchId ?? null);
+  const actor = await loadCommunicationActor({
+    companyId: auth.tenantId,
+    userId: auth.user.id,
+    role: auth.user.role,
+    branchId: auth.branchId,
+  });
+  const scope = validateAnnouncementScope(actor, {
+    branchId: scopedBranchId,
+    audience: { targetType: data.targetType, targetIds: data.targetIds, targetRoles: data.targetRoles },
+  });
+  if (!scope.ok) {
+    if (scope.code === 'INSUFFICIENT_ROLE' || scope.code === 'BRANCH_SCOPE') {
+      throw ApiError.forbidden(scope.message);
+    }
+    throw ApiError.badRequest(scope.message);
+  }
 
-  if (scopedBranchId) {
-    await assertBranchOfCompany(auth.tenantId, scopedBranchId);
+  if (scope.branchId) {
+    await assertBranchOfCompany(auth.tenantId, scope.branchId);
   }
 
   const [newCommunication] = await db
@@ -127,7 +144,7 @@ export const POST = withRoleAuth(MANAGEMENT_ROLES, async (request: NextRequest, 
     .values({
       ...data,
       companyId: auth.tenantId,
-      branchId: scopedBranchId,
+      branchId: scope.branchId,
       status: 'DRAFT',
       createdBy: auth.user.id,
     })
@@ -199,6 +216,23 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
       return NextResponse.json(
         { error: 'Communication not found' },
         { status: 404 }
+      );
+    }
+
+    // QSR-17 — la transición conserva el alcance de la sesión: un rol de
+    // sucursal no publica un borrador corporativo ni de otra sucursal.
+    const scope = validateAnnouncementScope(actor, {
+      branchId: draft.branchId,
+      audience: {
+        targetType: draft.targetType as 'INDIVIDUAL' | 'DEPARTMENT' | 'BRANCH' | 'COMPANY',
+        targetIds: Array.isArray(draft.targetIds) ? draft.targetIds as string[] : null,
+        targetRoles: Array.isArray(draft.targetRoles) ? draft.targetRoles as string[] : null,
+      },
+    });
+    if (!scope.ok) {
+      return NextResponse.json(
+        { error: scope.message },
+        { status: scope.code === 'BRANCH_SCOPE' || scope.code === 'INSUFFICIENT_ROLE' ? 403 : 400 }
       );
     }
 

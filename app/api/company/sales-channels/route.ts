@@ -19,7 +19,7 @@ import { localDateString } from "@/lib/workflows/today";
  * opera su sucursal. No se expone escritura: las tarifas se capturan en
  * `/api/finance/commission-rates` (sólo ADMIN).
  */
-const ROLES_LECTURA = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
+const ROLES_LECTURA = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 
 export const GET = withRoleAuth([...ROLES_LECTURA], async (_req, { auth }) => {
   const rates = await listCommissionRates(auth.tenantId);

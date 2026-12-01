@@ -18,7 +18,7 @@ import type { UserRole } from "@/lib/rbac/permissions";
  * sucursal de los selectores y de las consultas de alcance. Se protege con el
  * mismo criterio porque el hueco era el mismo.
  */
-const BRANCH_WRITE_ROLES: UserRole[] = ['SUPER_ADMIN', 'ADMIN'];
+const BRANCH_WRITE_ROLES: UserRole[] = ['SUPER_ADMIN', 'OWNER', 'ADMIN'];
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     try {

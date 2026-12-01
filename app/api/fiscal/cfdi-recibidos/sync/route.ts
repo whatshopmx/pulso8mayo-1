@@ -25,7 +25,7 @@ import {
 } from "@/lib/services/fiscal-buzon-service";
 import { persistirYConciliar } from "@/lib/services/cfdi-recibidos-service";
 
-const ROLES_FINANZAS = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
+const ROLES_FINANZAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 const POLL_TIMEOUT_SEG = 60; // acotado: es un request HTTP, no un worker
 
 export const POST = withRoleAuth([...ROLES_FINANZAS], async (req, { auth }) => {

@@ -1,14 +1,19 @@
 import { z } from "zod";
-import { withTenantAuth } from "@/lib/api/with-auth";
+import { withRoleAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
-import { assertBranchOfCompany } from "@/lib/branch-scope";
+import { assertBranchOfCompany, enforceBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
+import type { UserRole } from "@/lib/rbac/permissions";
 import {
   getFund,
   openFund,
   registerOutflow,
   replenishFund,
 } from "@/lib/services/petty-cash-service";
+
+const PETTY_CASH_ROLES: UserRole[] = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"];
+const PETTY_CASH_FUND_ADMIN_ROLES: UserRole[] = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE"];
 
 const registerOutflowSchema = z.object({
   branchId: z.string().uuid("La sucursal es inválida."),
@@ -46,34 +51,40 @@ const replenishSchema = z.object({
   notes: z.string().optional().nullable(),
 });
 
-export const GET = withTenantAuth(async (req, { auth }) => {
+export const GET = withRoleAuth(PETTY_CASH_ROLES, async (req, { auth }) => {
   const { searchParams } = new URL(req.url);
-  const branchId = searchParams.get("branchId");
+  const requestedBranchId = searchParams.get("branchId");
+
+  const branchId = enforceBranchScope(
+    auth.user.role as Role,
+    auth.branchId,
+    requestedBranchId
+  );
 
   if (!branchId) {
     throw ApiError.badRequest("El parámetro branchId es requerido.");
   }
 
-  // La guarda de sucursal va en la ruta, no en `getFund`: la lectura se queda
-  // pura, que es todo el punto de A1. `getFund` ya filtra por `company_id`, así
-  // que una sucursal ajena devolvía `null` sin filtrarse nada; se rechaza de
-  // todos modos para no responder "sin fondo" a una pregunta que no es tuya.
   await assertBranchOfCompany(auth.tenantId, branchId);
 
-  // Lectura pura: `null` cuando la sucursal no tiene fondo abierto. Este GET
-  // creaba el fondo, así que abrir la pantalla con alcance "todas" escribía
-  // una fila por sucursal con $5,000 que nadie entregó.
   const fund = await getFund(auth.tenantId, branchId);
   return ApiHandler.success(fund);
 });
 
-export const POST = withTenantAuth(async (req, { auth }) => {
+export const POST = withRoleAuth(PETTY_CASH_ROLES, async (req, { auth }) => {
   const body = await req.json();
 
   if (body.type === "OPEN") {
+    if (!PETTY_CASH_FUND_ADMIN_ROLES.includes(auth.user.role)) {
+      throw ApiError.forbidden("Sólo gerencia o dirección puede abrir un fondo de caja chica.");
+    }
     const data = openFundSchema.parse(body);
-    // Un umbral por encima del fondo nace en alerta y pide reposición desde el
-    // primer día; es un error de captura, no un estado válido.
+    const branchId = enforceBranchScope(auth.user.role as Role, auth.branchId, data.branchId);
+    if (!branchId) {
+      throw ApiError.badRequest("La sucursal es inválida.");
+    }
+    await assertBranchOfCompany(auth.tenantId, branchId);
+
     if (
       data.lowThresholdCents != null &&
       data.lowThresholdCents > data.fundAmountCents
@@ -84,7 +95,7 @@ export const POST = withTenantAuth(async (req, { auth }) => {
     }
     const fund = await openFund({
       companyId: auth.tenantId,
-      branchId: data.branchId,
+      branchId,
       fundAmountCents: data.fundAmountCents,
       lowThresholdCents: data.lowThresholdCents ?? undefined,
       openedBy: auth.user.id,
@@ -92,10 +103,19 @@ export const POST = withTenantAuth(async (req, { auth }) => {
     });
     return ApiHandler.success(fund, 201);
   } else if (body.type === "REPLENISHMENT") {
+    if (!PETTY_CASH_FUND_ADMIN_ROLES.includes(auth.user.role)) {
+      throw ApiError.forbidden("Sólo gerencia o dirección puede reponer un fondo de caja chica.");
+    }
     const data = replenishSchema.parse(body);
+    const branchId = enforceBranchScope(auth.user.role as Role, auth.branchId, data.branchId);
+    if (!branchId) {
+      throw ApiError.badRequest("La sucursal es inválida.");
+    }
+    await assertBranchOfCompany(auth.tenantId, branchId);
+
     const result = await replenishFund({
       companyId: auth.tenantId,
-      branchId: data.branchId,
+      branchId,
       amountCents: data.amountCents,
       registeredBy: auth.user.id,
       notes: data.notes || undefined,
@@ -103,9 +123,15 @@ export const POST = withTenantAuth(async (req, { auth }) => {
     return ApiHandler.success(result);
   } else {
     const data = registerOutflowSchema.parse(body);
+    const branchId = enforceBranchScope(auth.user.role as Role, auth.branchId, data.branchId);
+    if (!branchId) {
+      throw ApiError.badRequest("La sucursal es inválida.");
+    }
+    await assertBranchOfCompany(auth.tenantId, branchId);
+
     const result = await registerOutflow({
       companyId: auth.tenantId,
-      branchId: data.branchId,
+      branchId,
       amountCents: data.amountCents,
       concept: data.concept,
       category: data.category,
@@ -113,7 +139,8 @@ export const POST = withTenantAuth(async (req, { auth }) => {
       evidenceUrl: data.evidenceUrl || undefined,
       workflowInstanceId: data.workflowInstanceId || undefined,
       registeredBy: auth.user.id,
-      approvedBy: data.approvedBy || auth.user.id,
+      // Siempre de la sesión autenticada, nunca del body del cliente.
+      approvedBy: auth.user.id,
       authorizationNotes: data.authorizationNotes || undefined,
     });
     return ApiHandler.success(result);

@@ -17,7 +17,7 @@ import { eq, and } from "drizzle-orm";
  * Misma lista que `ROLES_VENTAS` en `app/api/sales/cuts/route.ts`, donde está la
  * justificación completa.
  */
-const ROLES_VENTAS = ["SUPER_ADMIN", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
+const ROLES_VENTAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 
 const updateTemplateSchema = z.object({
   name: z.string().min(1, "El nombre de la plantilla es requerido.").optional(),
