@@ -11,12 +11,15 @@ const state = vi.hoisted(() => ({
   signedIn: true,
   predicate: null as SQL | null,
   list: vi.fn(async () => []), stats: vi.fn(async () => ({ total: 0 })), branchStats: vi.fn(async () => ({ totalAssignments: 0 })),
+  current: { assignment: { id: 'a', assignedTo: 'pedro' }, instance: { id: 'i', branchId: 'condesa', assigneeId: 'pedro', status: 'PENDING' } },
+  update: vi.fn(async () => ({ id: 'a', status: 'STARTED' })),
 }));
 vi.mock('@/lib/auth', () => ({ auth: { api: { getSession: async () => state.signedIn ? { user: { id: state.actor.userId, ...state.actor } } : null } } }));
 vi.mock('@/lib/rbac/abac', async () => {
   const { ApiError } = await import('@/lib/api/error');
-  return { requirePermissionApi: async () => {
+  return { requirePermissionApi: async (_resource: string, action: string) => {
     if (!state.signedIn) throw ApiError.unauthorized();
+    if (action === 'update' && state.actor.role === 'READONLY') throw ApiError.forbidden('Sólo lectura');
     return { user: { id: state.actor.userId, ...state.actor } };
   } };
 });
@@ -38,15 +41,18 @@ vi.mock('@/lib/branch-scope', async (original) => ({
 }));
 vi.mock('@/lib/services/workflow-assignment-service', () => ({ WorkflowAssignmentService: {
   getUserAssignments: state.list, getAssignmentStats: state.stats, getBranchAssignmentStats: state.branchStats,
+  getAssignmentById: vi.fn(async () => state.current), updateAssignmentStatus: state.update,
 } }));
 import { GET as list } from '@/app/api/workflows/assignments/route';
 import { GET as stats } from '@/app/api/workflows/assignments/stats/route';
+import { PATCH } from '@/app/api/workflows/assignments/[id]/status/route';
 
 const request = (query = '') => new NextRequest(`http://localhost/api/workflows/assignments${query}`);
 beforeEach(() => {
   vi.clearAllMocks(); state.signedIn = true;
   state.actor = { userId: 'pedro', role: 'EMPLEADO', companyId: 'company-a', branchId: 'condesa' };
   state.target = { companyId: 'company-a', branchId: 'condesa' };
+  state.current = { assignment: { id: 'a', assignedTo: 'pedro' }, instance: { id: 'i', branchId: 'condesa', assigneeId: 'pedro', status: 'PENDING' } };
 });
 describe('alcance de lecturas de asignaciones', () => {
   it.each([list, stats])('rechaza otro usuario antes de consultar asignaciones', async (handler) => {
@@ -100,5 +106,29 @@ describe('alcance de lecturas de asignaciones', () => {
     expect(query.sql).toContain('"branches"."company_id"');
     expect(query.sql).toContain('"workflow_instances"."branch_id"');
     expect(query.params).toEqual(expect.arrayContaining(['company-a', 'condesa', 'pedro', 'luisa']));
+  });
+});
+
+const patch = (status = 'STARTED') => PATCH(new NextRequest('http://localhost/api/workflows/assignments/a/status', {
+  method: 'PATCH', body: JSON.stringify({ status }), headers: { 'Content-Type': 'application/json' },
+}), { params: Promise.resolve({ id: 'a' }) });
+describe('escritura de asignaciones', () => {
+  it('rechaza modificar una tarea ajena aunque el ID sea válido', async () => {
+    state.current.assignment.assignedTo = 'luisa'; state.current.instance.assigneeId = 'luisa';
+    expect((await patch()).status).toBe(403);
+    expect(state.update).not.toHaveBeenCalled();
+  });
+  it('no puede completar una asignación cuya ejecución sigue pendiente', async () => {
+    expect((await patch('COMPLETED')).status).toBe(409);
+    expect(state.update).not.toHaveBeenCalled();
+  });
+  it('READONLY no puede escribir por URL directa', async () => {
+    state.actor.role = 'READONLY';
+    expect((await patch()).status).toBe(403);
+    expect(state.update).not.toHaveBeenCalled();
+  });
+  it('inicia trabajo propio autorizado', async () => {
+    expect((await patch()).status).toBe(200);
+    expect(state.update).toHaveBeenCalledWith('a', 'STARTED');
   });
 });
