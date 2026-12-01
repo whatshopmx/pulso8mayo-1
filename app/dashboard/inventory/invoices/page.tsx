@@ -396,16 +396,16 @@ export default function InvoiceUploadPage() {
     const getMatchStatusBadge = (status: string) => {
         switch (status) {
             case "MATCHED":
-                return <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 flex items-center gap-1 w-fit"><Check className="w-3 h-3" /> Conciliada</Badge>;
+                return <Badge className="bg-success/10 text-success-text hover:bg-success/10 flex items-center gap-1 w-fit"><Check className="w-3 h-3" /> Conciliada</Badge>;
             case "DISCREPANCY":
-                return <Badge className="bg-rose-100 text-rose-800 hover:bg-rose-100 flex items-center gap-1 w-fit"><AlertTriangle className="w-3 h-3" /> Discrepancia</Badge>;
+                return <Badge className="bg-destructive/15 text-destructive hover:bg-destructive/15 flex items-center gap-1 w-fit"><AlertTriangle className="w-3 h-3" /> Discrepancia</Badge>;
             default:
-                return <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 flex items-center gap-1 w-fit"><RefreshCw className="w-3 h-3 animate-spin" /> Pendiente</Badge>;
+                return <Badge className="bg-warning/10 text-warning-text hover:bg-warning/10 flex items-center gap-1 w-fit"><RefreshCw className="w-3 h-3 animate-spin" /> Pendiente</Badge>;
         }
     };
 
     return (
-        <PageContainer>
+        <PageContainer className="[&_button]:min-h-11 [&_button[data-size=icon]]:min-w-11 [&_[data-slot=select-trigger]]:shadow-none">
             <PageHeader
                 title="Conciliación de Facturas"
                 description="Gestión y cotejo automático entre facturas (XML CFDI), órdenes de compra y recepciones físicas."
@@ -413,7 +413,7 @@ export default function InvoiceUploadPage() {
             />
 
             <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-6">
-                <TabsList className="grid w-full max-w-lg grid-cols-3">
+                <TabsList className="grid w-full grid-cols-1 h-auto! sm:grid-cols-3 sm:max-w-2xl [&_[data-slot=tabs-trigger]]:whitespace-normal [&_[data-slot=tabs-trigger]]:min-h-11 [&_[data-slot=tabs-trigger]]:data-[state=active]:shadow-none">
                     <TabsTrigger value="upload" className="gap-2">
                         <Upload className="w-4 h-4" /> Cargar Factura (XML)
                     </TabsTrigger>
@@ -443,7 +443,7 @@ export default function InvoiceUploadPage() {
                                 </CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <div className="flex flex-col items-center justify-center border-2 border-dashed rounded-lg p-12 bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer relative focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2">
+                                <div className="flex flex-col items-center justify-center border-2 border-dashed rounded-lg p-12 bg-muted/50 hover:bg-muted transition-colors cursor-pointer relative focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2">
                                     <input
                                         aria-label="Seleccionar archivo XML de factura"
                                         type="file"
@@ -454,7 +454,7 @@ export default function InvoiceUploadPage() {
                                     <Upload className="w-10 h-10 text-muted-foreground mb-4" />
                                     {file ? (
                                         <div className="text-center">
-                                            <p className="font-semibold text-foreground">{file.name}</p>
+                                            <p className="font-semibold text-foreground break-all">{file.name}</p>
                                             <p className="text-xs text-muted-foreground mt-1">
                                                 {(file.size / 1024).toFixed(2)} KB
                                             </p>
@@ -514,9 +514,9 @@ export default function InvoiceUploadPage() {
                                             <span className="text-muted-foreground">Proveedor del Sistema:</span>
                                             <span className="font-medium text-right">
                                                 {parsedData.supplier ? (
-                                                    <span className="text-emerald-700 font-semibold">{parsedData.supplier.name}</span>
+                                                    <span className="text-success-text font-semibold">{parsedData.supplier.name}</span>
                                                 ) : (
-                                                    <span className="text-amber-700 flex items-center gap-1 justify-end">
+                                                    <span className="text-warning-text flex items-center gap-1 justify-end">
                                                         <AlertTriangle className="w-3.5 h-3.5" /> No registrado
                                                     </span>
                                                 )}
@@ -534,7 +534,7 @@ export default function InvoiceUploadPage() {
 
                                         <div className="grid grid-cols-2 gap-2 pt-2 text-base font-semibold">
                                             <span>Total Factura:</span>
-                                            <span className="text-right text-emerald-600">
+                                            <span className="text-right text-success-text">
                                                 ${parsedData.invoice.total.toLocaleString('es-MX', { minimumFractionDigits: 2 })}
                                             </span>
                                         </div>
@@ -572,7 +572,7 @@ export default function InvoiceUploadPage() {
                                     </CardContent>
                                 </Card>
 
-                                <div className="flex gap-3">
+                                <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-3">
                                     <Button
                                         variant="outline"
                                         onClick={() => {
@@ -621,7 +621,7 @@ export default function InvoiceUploadPage() {
                                                         key={index}
                                                         className={cn(
                                                             "p-4 border rounded-lg flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors",
-                                                            currentMappedId ? "border-emerald-100 bg-emerald-50/10" : "border-amber-100 bg-amber-50/10"
+                                                            currentMappedId ? "border-success/25 bg-success/5" : "border-warning/25 bg-warning/5"
                                                         )}
                                                     >
                                                         {/* Concepto Info */}
@@ -647,11 +647,11 @@ export default function InvoiceUploadPage() {
                                                             <div className="flex items-center justify-between">
                                                                 <Label htmlFor={`invoice-item-${index}`} className="text-xs text-muted-foreground">Vincular a:</Label>
                                                                 {currentMappedId ? (
-                                                                    <span className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
+                                                                    <span className="text-xs text-success-text font-semibold flex items-center gap-1">
                                                                         <Check className="w-3.5 h-3.5" /> Vinculado
                                                                     </span>
                                                                 ) : (
-                                                                    <span className="text-xs text-amber-600 font-semibold flex items-center gap-1">
+                                                                    <span className="text-xs text-warning-text font-semibold flex items-center gap-1">
                                                                         <AlertTriangle className="w-3.5 h-3.5" /> Requiere mapeo
                                                                     </span>
                                                                 )}
@@ -854,17 +854,17 @@ export default function InvoiceUploadPage() {
 
             {/* DETALLADO DIALOG (3-WAY MATCH COMPARE) */}
             <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
-                <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-4xl max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-none [&_button]:min-h-11 [&_[data-slot=dialog-close]]:min-w-11 [&_[data-slot=select-trigger]]:min-h-11 [&_[data-slot=select-trigger]]:shadow-none">
                     {selectedInvoiceDetail && (
                         <div className="space-y-6">
                             <DialogHeader>
-                                <DialogTitle className="flex items-center justify-between border-b pb-4">
-                                    <div className="space-y-1">
+                                <DialogTitle className="flex flex-col sm:flex-row items-start sm:justify-between gap-3 border-b pb-4 pr-10">
+                                    <div className="space-y-1 min-w-0 max-w-full">
                                         <span className="text-xl font-bold">
                                             Factura: {selectedInvoiceDetail.invoice.serie && `${selectedInvoiceDetail.invoice.serie}-`}
                                             {selectedInvoiceDetail.invoice.folio || 'Sin Folio'}
                                         </span>
-                                        <p className="text-xs text-muted-foreground font-mono">UUID: {selectedInvoiceDetail.invoice.uuid}</p>
+                                        <p className="text-xs text-muted-foreground font-mono break-all">UUID: {selectedInvoiceDetail.invoice.uuid}</p>
                                     </div>
                                     <div className="mr-6">
                                         {getMatchStatusBadge(selectedInvoiceDetail.invoice.matchStatus)}
@@ -891,7 +891,7 @@ export default function InvoiceUploadPage() {
                                 </div>
                                 <div>
                                     <span className="text-muted-foreground block">Recepción</span>
-                                    <span className="font-semibold text-slate-700">
+                                    <span className="font-semibold text-foreground">
                                         {selectedInvoiceDetail.receivingReport ? `Reporte #${selectedInvoiceDetail.receivingReport.id.slice(-6).toUpperCase()}` : 'N/A'}
                                     </span>
                                 </div>
@@ -899,7 +899,7 @@ export default function InvoiceUploadPage() {
 
                             {/* Associate existing receiving (invoice arrived after goods) */}
                             {!selectedInvoiceDetail.receivingReport && (
-                                <div className="border border-dashed rounded-lg p-4 bg-slate-50/50 space-y-3">
+                                <div className="border border-dashed rounded-lg p-4 bg-muted/50 space-y-3">
                                     <div className="flex items-start gap-2">
                                         <Link2 className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
                                         <div>
@@ -934,7 +934,7 @@ export default function InvoiceUploadPage() {
                                         </Button>
                                     </div>
                                     {(!selectedInvoiceDetail.receivingCandidates || selectedInvoiceDetail.receivingCandidates.length === 0) && (
-                                        <p className="text-xs text-amber-600">
+                                        <p className="text-xs text-warning-text">
                                             No hay recepciones sin conciliar para este proveedor.
                                         </p>
                                     )}
@@ -943,11 +943,11 @@ export default function InvoiceUploadPage() {
 
                             {/* Discrepancy Alerts */}
                             {selectedInvoiceDetail.invoice.matchStatus === "DISCREPANCY" && selectedInvoiceDetail.matchDetails && (
-                                <div className="p-4 bg-rose-50 border border-rose-100 rounded-lg flex gap-3 text-rose-800 text-sm">
-                                    <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
+                                <div className="p-4 bg-destructive/10 border border-destructive/25 rounded-lg flex gap-3 text-destructive text-sm">
+                                    <AlertCircle className="w-5 h-5 shrink-0 text-destructive" />
                                     <div className="space-y-1">
                                         <p className="font-semibold">Discrepancias detectadas en la conciliación:</p>
-                                        <ul className="list-disc list-inside space-y-1 text-rose-700 text-xs">
+                                        <ul className="list-disc list-inside space-y-1 text-destructive text-xs">
                                             {selectedInvoiceDetail.matchDetails.discrepancies.map((dis: any, idx: number) => (
                                                 <li key={idx}>
                                                     {dis.description}
@@ -959,11 +959,11 @@ export default function InvoiceUploadPage() {
                             )}
 
                             {selectedInvoiceDetail.invoice.matchStatus === "MATCHED" && (
-                                <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-lg flex gap-3 text-emerald-800 text-sm">
-                                    <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
+                                <div className="p-4 bg-success/10 border border-success/25 rounded-lg flex gap-3 text-success-text text-sm">
+                                    <CheckCircle2 className="w-5 h-5 shrink-0 text-success-text" />
                                     <div>
                                         <p className="font-semibold">Conciliación Perfecta</p>
-                                        <p className="text-xs text-emerald-700 mt-0.5">Las cantidades y costos unitarios coinciden perfectamente entre la Factura XML, la Orden de Compra y la Recepción en Sucursal.</p>
+                                        <p className="text-xs text-success-text mt-0.5">Las cantidades y costos unitarios coinciden perfectamente entre la Factura XML, la Orden de Compra y la Recepción en Sucursal.</p>
                                     </div>
                                 </div>
                             )}
@@ -992,22 +992,22 @@ export default function InvoiceUploadPage() {
                                                             <div className="font-semibold">{comp.itemName}</div>
                                                             <div className="text-xs text-muted-foreground font-mono">SKU: {comp.sku || 'N/A'}</div>
                                                         </TableCell>
-                                                        <TableCell className={cn("text-center", !comp.qtyMatches && "text-rose-600 font-semibold bg-rose-50/20")}>
+                                                        <TableCell className={cn("text-center", !comp.qtyMatches && "text-destructive font-semibold bg-destructive/5")}>
                                                             {comp.invoiceQty}
                                                         </TableCell>
                                                         <TableCell className="text-center text-muted-foreground">
                                                             {comp.poQty}
                                                         </TableCell>
-                                                        <TableCell className={cn("text-center", !comp.qtyMatches && "text-rose-600 font-semibold bg-rose-50/20")}>
+                                                        <TableCell className={cn("text-center", !comp.qtyMatches && "text-destructive font-semibold bg-destructive/5")}>
                                                             {comp.receivedQty}
                                                         </TableCell>
-                                                        <TableCell className={cn("text-right font-medium", !comp.priceMatches && "text-rose-600 font-semibold bg-rose-50/20")}>
+                                                        <TableCell className={cn("text-right font-medium", !comp.priceMatches && "text-destructive font-semibold bg-destructive/5")}>
                                                             ${comp.invoicePrice.toLocaleString('es-MX', { minimumFractionDigits: 2 })}
                                                         </TableCell>
                                                         <TableCell className="text-right text-muted-foreground">
                                                             ${comp.poPrice.toLocaleString('es-MX', { minimumFractionDigits: 2 })}
                                                         </TableCell>
-                                                        <TableCell className={cn("text-right font-medium", !comp.priceMatches && "text-rose-600 font-semibold bg-rose-50/20")}>
+                                                        <TableCell className={cn("text-right font-medium", !comp.priceMatches && "text-destructive font-semibold bg-destructive/5")}>
                                                             ${comp.receivedPrice.toLocaleString('es-MX', { minimumFractionDigits: 2 })}
                                                         </TableCell>
                                                     </TableRow>
@@ -1039,19 +1039,19 @@ export default function InvoiceUploadPage() {
                             </div>
 
                             {/* Total summary / Actions */}
-                            <div className="flex justify-between items-center pt-4 border-t print:hidden">
+                            <div className="flex flex-col sm:flex-row gap-4 sm:justify-between sm:items-center pt-4 border-t print:hidden">
                                 <div>
                                     {selectedInvoiceDetail.invoice.matchStatus === "DISCREPANCY" && (
                                         <Button 
                                             variant="outline" 
-                                            className="gap-2 text-rose-700 border-rose-200 bg-rose-50/50 hover:bg-rose-100" 
+                                            className="gap-2 text-destructive border-destructive/25 bg-destructive/5 hover:bg-destructive/15"
                                             onClick={handleOpenClaimDialog}
                                         >
                                             <AlertTriangle className="w-4 h-4" /> Generar Reclamo a Proveedor
                                         </Button>
                                     )}
                                 </div>
-                                <div className="flex gap-6 text-sm">
+                                <div className="flex flex-wrap gap-6 text-sm">
                                     <div className="text-right">
                                         <span className="text-muted-foreground block">Subtotal</span>
                                         <span className="font-semibold text-base">${(selectedInvoiceDetail.invoice.subtotal / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span>
@@ -1061,8 +1061,8 @@ export default function InvoiceUploadPage() {
                                         <span className="font-semibold text-base">${(selectedInvoiceDetail.invoice.taxAmount / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span>
                                     </div>
                                     <div className="text-right">
-                                        <span className="text-muted-foreground block text-emerald-700 font-semibold">Total Factura</span>
-                                        <span className="font-bold text-lg text-emerald-600">${(selectedInvoiceDetail.invoice.total / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span>
+                                        <span className="text-muted-foreground block text-success-text font-semibold">Total Factura</span>
+                                        <span className="font-bold text-lg text-success-text">${(selectedInvoiceDetail.invoice.total / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span>
                                     </div>
                                 </div>
                             </div>
@@ -1073,7 +1073,7 @@ export default function InvoiceUploadPage() {
 
             {/* CLAIM DIALOG */}
             <Dialog open={isClaimOpen} onOpenChange={setIsClaimOpen}>
-                <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto print-claim-container">
+                <DialogContent className="sm:max-w-3xl max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-none print-claim-container [&_button]:min-h-11 [&_[data-slot=dialog-close]]:min-w-11">
                     <DialogTitle className="sr-only">Reclamo formal a proveedor</DialogTitle>
                     <DialogDescription className="sr-only">Revisa las discrepancias antes de imprimir, generar una nota de crédito o compartir el reclamo.</DialogDescription>
                     <style>{`
@@ -1101,7 +1101,7 @@ export default function InvoiceUploadPage() {
                     `}</style>
                     {selectedInvoiceDetail && (
                         <div className="space-y-6 p-4">
-                            <div className="flex justify-between items-start border-b pb-4">
+                            <div className="flex flex-col sm:flex-row sm:justify-between items-start gap-4 border-b pb-4 pr-8">
                                 <div>
                                     <h1 className="text-2xl font-bold text-foreground">RECLAMO FORMAL A PROVEEDOR</h1>
                                     <p className="text-sm text-muted-foreground mt-1">Pulso HORECA - Control de Calidad</p>
@@ -1180,7 +1180,7 @@ export default function InvoiceUploadPage() {
                             <div className="text-sm text-foreground leading-relaxed space-y-4 pt-4">
                                 <p>Solicitamos atentamente su apoyo para realizar la revisión de los puntos anteriores y proceder con la emisión de la nota de crédito correspondiente o la reposición física del producto a la brevedad posible.</p>
                                 <p>Agradecemos de antemano su colaboración.</p>
-                                <div className="pt-8 flex justify-between">
+                                <div className="pt-8 flex flex-col sm:flex-row gap-8 justify-between">
                                     <div className="border-t border-border w-48 text-center pt-2">
                                         <p className="font-semibold text-xs">Firma Sucursal</p>
                                         <p className="text-xs text-muted-foreground">Recibido de Almacén</p>
@@ -1192,7 +1192,7 @@ export default function InvoiceUploadPage() {
                                 </div>
                             </div>
 
-                            <div className="flex justify-end gap-3 pt-6 border-t print:hidden">
+                            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:justify-end gap-3 pt-6 border-t print:hidden">
                                 <Button variant="outline" onClick={() => setIsClaimOpen(false)}>
                                     Cerrar
                                 </Button>
@@ -1207,8 +1207,8 @@ export default function InvoiceUploadPage() {
                                     )}
                                     {isCreatingCreditNote ? "Generando..." : "Generar Nota de Crédito"}
                                 </Button>
-                                <Button onClick={handleShareClaimWhatsApp} className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white">
-                                    <svg className="h-4 w-4 fill-white" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                <Button onClick={handleShareClaimWhatsApp} className="gap-2 bg-success hover:bg-success/90 text-success-foreground">
+                                    <svg className="h-4 w-4 fill-current" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                                         <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.514 2.266 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.713-1.458L0 24zM6.59 19.842c1.617.959 3.01 1.458 4.887 1.458 5.48 0 9.943-4.444 9.947-9.913.002-2.65-1.02-5.14-2.88-7.006C16.68 2.516 14.19 1.49 11.54 1.49 6.06 1.49 1.597 5.936 1.594 11.405c-.001 1.83.483 3.197 1.42 4.793L2.012 21.8l5.885-1.543a9.88 9.88 0 0 0-1.307-.415z"/>
                                     </svg>
                                     Compartir por WhatsApp
