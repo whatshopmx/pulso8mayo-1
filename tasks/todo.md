@@ -317,7 +317,7 @@ social, reparación histórica y el resto de los dominios del plan.
 - [x] Validar la copia limpia correspondiente al código de `418bde4`: 358 archivos / 3935 pruebas verdes, lint sin errores, build con TypeScript y 7 recorridos de transferencias en navegador.
 - [x] Ensayar SQL real de 0185–0187 en esquema aislado con rollback; enteros preservados, fracciones y restricciones comprobadas.
 - [x] Revisar sólo lectura de base operativa: journal en 0184; 5 partidas, 0 negativas y 0 fuera del rango destino. El rol de migraciones apunta a la misma base.
-- [ ] Aplicar 0185–0187 en base operativa tras aprobación final; conservar las contenciones y no reparar datos históricos durante esta entrega.
+- [x] Aplicar 0185–0187 en base operativa tras aprobación final: migrador del repositorio, hashes del ensayo aprobados, journal en 0187, 5 partidas y cantidades preservadas, seis columnas `numeric(12,4)` y lectura runtime de asignaciones comprobada. Sin cambios de flags ni correcciones históricas.
 - [ ] Integrar/publicar tras aprobación; `origin/main` sigue siendo antecesor y el trabajo local ajeno se preserva separado.
 
 Paquete revisable: [qsr-merge-readiness.json](qsr-merge-readiness.json). No cierra QSR-39/40 ni las Tasks 14–15 pendientes.

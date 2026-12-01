@@ -2,10 +2,10 @@
   "branch": "fix/qsr-fiscal-containment",
   "reviewDate": "2026-12-01",
   "scope": "Committed QSR changes plus merge-check fixes, excluding pre-existing uncommitted work",
-  "codeStatus": "READY_FOR_MIGRATION_APPROVAL",
+  "codeStatus": "APPROVED_OPERATIONAL_MIGRATIONS_APPLIED",
   "checkedCodeCommit": "418bde4",
   "originMainAncestor": "d193edaf8df5bdeb68e7c6fdd3a6d54340457905",
-  "mergeStrategy": "fast-forward after approval; preserve the unrelated dirty working tree",
+  "mergeStrategy": "User-approved fast-forward through isolated main worktree; preserve the unrelated dirty working tree",
   "snapshotMatchesCommittedFiles": 9,
   "commits": ["1190168", "bc1bec0", "418bde4"],
   "checks": {
@@ -22,9 +22,10 @@
     "completeUnitSuite": { "status": "PASS", "filesPassed": 358, "testsPassed": 3935, "skipped": 1, "todo": 1 }
   },
   "database": {
-    "operationalLatestMigration": "0184_service_order_invoices_and_treasury",
+    "operationalLatestMigration": "0187_inv08_transfer_allocation_receipts",
     "migrationRoleTargetsOperationalDatabase": true,
-    "pending": [
+    "pending": [],
+    "appliedAfterUserApproval": [
       "0185_inv06_transfer_quantities_decimal",
       "0186_inv07_transfer_allocations",
       "0187_inv08_transfer_allocation_receipts"
@@ -39,12 +40,15 @@
       "allocationQuantity": "0.5000",
       "receivedQuantity": "0.2500"
     },
-    "migrationCommandAfterApproval": "pnpm db:migrate",
-    "operationalWritesPerformed": false,
-    "requirement": "Apply reviewed migrations before deploying code; transfer reads already require the allocations table. Keep transfer writes and productive fiscal sync contained."
+    "migrationCommandExecuted": "node node_modules/drizzle-kit/bin.cjs migrate (repository db:migrate entrypoint)",
+    "operationalWritesPerformed": true,
+    "operationalVerification": { "existingRowsPreserved": 5, "quantitiesUnchanged": true, "sixColumnsNumeric12_4": true, "runtimeAllocationsReadable": true, "approvedSqlHashesMatched": true },
+    "productionFlagsChanged": false,
+    "historicalCorrectionsPerformed": false,
+    "requirement": "Migration prerequisite satisfied. Keep transfer writes and productive fiscal sync contained."
   },
   "limitations": [
-    "Remote CI has not been run; no push or merge performed.",
+    "No remote CI result is claimed in this readiness snapshot; verify publication and checks on main.",
     "Pre-existing uncommitted changes are excluded and still require their own checks.",
     "Pilot acceptance, integrated transfer concurrency/runtime validation, and data repairs remain in QSR-39/40."
   ],
@@ -55,6 +59,7 @@
     "browser": ".tmp/qsr-merge-ready-e2e.log",
     "databaseMetadata": ".tmp/qsr-merge-ready-database.log",
     "operationalPreflight": ".tmp/qsr-merge-ready-preflight.log",
+    "operationalMigrationResult": ".tmp/qsr-approved-migration-result.json",
     "migrationTrial": ".tmp/qsr-merge-ready-migration.log"
   }
 }
