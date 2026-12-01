@@ -335,9 +335,9 @@ Paquete revisable: [qsr-merge-readiness.json](qsr-merge-readiness.json). No cier
 
 - [x] **CF-01 (S)** — Actualizar la línea base. Dep.: ninguna. [Evidencia y límites](evidencia/2026-12-01/CIERRE-FALTANTES/baseline.md); validador documental exit 0, sin nueva aceptación operativa.
 - [x] **CF-02 (M)** — Fijar el contrato de aceptación. Dep.: CF-01. [Contrato e inventario de 239 filas](evidencia/2026-12-01/CIERRE-FALTANTES/contrato.md); separación funcional confirmada por el usuario; sin aceptar filas operativas.
-- [x] **CF-03 (M)** — Verificar el runtime restringido. Dep.: CF-01. [5/5 nativas y diagnóstico](evidencia/2026-12-01/CIERRE-FALTANTES/runtime.md); destino local operativo sigue con dueño/bypass, sin pulso_app. Corrección operativa pendiente CF-40.
+- [x] **CF-03 (M)** — Verificar el runtime restringido. Dep.: CF-01. [6/6 nativas y diagnóstico](evidencia/2026-12-01/CIERRE-FALTANTES/runtime.md), incluido rechazo de URI dueña en ventas; destino local operativo sigue con dueño/bypass, sin pulso_app. Corrección operativa pendiente CF-40.
 
-- [x] **Checkpoint CF-01–03** — CF-01/02 documentales y CF-03 aislado con evidencia versionada; 11/11 trazabilidad y 5/5 nativas, lint focal limpio. Runtime operativo y permisos funcionales siguen pendientes. Sin cambios de código de aplicación que requieran build nuevo.
+- [x] **Checkpoint CF-01–03** — CF-01/02 documentales y CF-03 aislado con evidencia versionada; 11/11 trazabilidad y 6/6 nativas, lint focal limpio. Runtime operativo y permisos funcionales siguen pendientes. Sin cambios de código de aplicación que requieran build nuevo.
 
 - [ ] **CF-04 (M)** — Preparar el entorno E2E integrado. Dep.: CF-02, CF-03.
 - [ ] **CF-05 (S)** — Aceptar perfiles corporativos. Dep.: CF-04 y CF-05.a–g.

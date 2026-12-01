@@ -1,6 +1,6 @@
 {
   "date": "2026-12-01",
-  "codeHead": "68853c1f",
+  "codeHead": "68853c1f74d24f83a4e7c01e05d7fc1d178b5303",
   "operation": "catalog read in BEGIN READ ONLY followed by ROLLBACK",
   "credentialSource": "DATABASE_URL from process or local .env/.env.local; not deployed environment inspection",
   "localApplicationTarget": {
@@ -34,8 +34,8 @@
     "latestMigration": "0139_inv01b_application_scope"
   },
   "acceptanceFixture": {
-    "databaseName": "inv_sales_next_49daf529d0a64e188faf8f70f6819def",
-    "roleName": "inv_sales_role_de03c299545f45f8ba38e35e526e018f",
+    "databaseName": "inv_sales_next_7084960657154f69b8b446a8ddcae84d",
+    "roleName": "inv_sales_role_090b92b63e5b484984d0ed1f873f667c",
     "baseline": "0158 snapshot plus checked-in 0181 policy migration",
     "runtimeHasIndependentLogin": true,
     "runtimeMemberships": 0,

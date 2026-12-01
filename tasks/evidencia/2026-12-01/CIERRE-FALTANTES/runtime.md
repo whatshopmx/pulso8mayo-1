@@ -19,6 +19,7 @@ La conexión runtime usa **Neon WebSocket + Drizzle**, igual que `lib/db/index.t
 | Caso nativo | Resultado |
 |---|---|
 | LOGIN independiente sin bypass/superuser/CREATEROLE/CREATEDB, sin membresías ni objetos públicos propios; elevarse a neondb_owner falla 42501 | PASS |
+| Escritor especializado de ventas rechaza URI dueña, devuelve error público y no ejecuta callback ni fallback | PASS |
 | Sin contexto no ve datos; empresa A ve A1/A2; A1 ve solo A1; empresa B ve solo B | PASS |
 | INSERT propio durable tras commit; INSERT en sucursal hermana o empresa ajena falla 42501 y no deja filas | PASS |
 | UPDATE/DELETE con IDs ajenos conocidos afecta cero filas; oráculo dueño confirma nombres y existencia | PASS |
@@ -30,7 +31,7 @@ La conexión runtime usa **Neon WebSocket + Drizzle**, igual que `lib/db/index.t
 node --use-system-ca node_modules/vitest/vitest.mjs run --configLoader bundle --config vitest.integration.config.ts --maxWorkers=1 --pool=threads tests/integration/cierre-runtime-db.test.ts
 ```
 
-**Resultado:** exit 0, **5/5**, 1 archivo, 19.26 s (15.69 s de pruebas). El primer incremento de lectura/rol había pasado 2/2 en 14.75 s; no sumar ambos como siete casos distintos.
+**Resultado final ampliado:** exit 0, **6/6**, 1 archivo, 24.14 s (19.53 s de pruebas). Los incrementos previos pasaron 2/2 y luego 5/5; no sumar corridas solapadas como casos distintos. La ampliación final añade el rechazo de URI dueña exigido por el contrato del escritor especializado de ventas.
 
 **Lint:** `pnpm.cmd exec eslint tests/integration/cierre-runtime-db.test.ts` exit 0. Los intentos con workers por defecto fallaron en certificado antes de ejecutar casos. `--use-system-ca` con `--pool=threads`, patrón ya usado por las pruebas nativas del repositorio, resolvió el fallo; TLS no se deshabilitó.
 
@@ -40,7 +41,7 @@ node --use-system-ca node_modules/vitest/vitest.mjs run --configLoader bundle --
 
 `lib/db/index.ts` conecta directamente con DATABASE_URL. No comprueba por sí mismo que el usuario sea NOBYPASSRLS. `withCompanyContext` fija contexto dentro de una transacción con `set_config(..., true)`; la prueba demuestra limpieza entre transacciones sobre una conexión compartida. No demuestra todos los usos de `db` directo ni funciones/jobs de todos los dominios.
 
-Donde un runtime especializado exige rechazar una URI dueña debe conservarse y repetirse su prueba específica; esta prueba genérica no suplanta vacaciones, ventas o POS. No se endurece globalmente el pool a ciegas, porque Better Auth y otros lectores iniciales requieren un contrato de acceso antes de disponer del contexto de empresa.
+Se repitió el rechazo de URI dueña de `withSalesWriterTransaction`, sin ejecutar el callback; otros runtimes especializados conservan sus pruebas propias. Esto no suplanta la aceptación integral de vacaciones, ventas o POS. No se endurece globalmente el pool a ciegas, porque Better Auth y otros lectores iniciales requieren un contrato de acceso antes de disponer del contexto de empresa.
 
 ## Cambio operativo preparado para CF-40
 

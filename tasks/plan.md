@@ -1456,8 +1456,8 @@ Checkpoints específicos tras CF-03 (contrato/runtime), CF-06 (perfiles parciale
 **Aceptación:**
 
 - [x] Comprobar rol de conexión, BYPASSRLS, propiedad y membresías; no concluir seguridad solo por tablas con RLS. Destino local operativo: dueño con bypass; rol pulso_app ausente.
-- [x] Con dos empresas y tres sucursales, LOGIN independiente y helper reales aíslan SELECT/INSERT/UPDATE/DELETE. No se atribuye rechazo de URI dueña al pool genérico: sigue pendiente en el paquete operativo y contratos especializados correspondientes.
-- [x] Documentar pool/contexto transaccional, limpieza y diferencias frente al operativo; diagnóstico, cinco pruebas nativas y propuesta CF-40 en runtime.md. No se rotaron credenciales ni se crearon roles operativos.
+- [x] Con dos empresas y tres sucursales, LOGIN independiente y helper reales aíslan SELECT/INSERT/UPDATE/DELETE. El escritor especializado de ventas rechaza URI dueña sin callback ni fallback; el pool genérico no promete ese rechazo y su configuración operativa sigue pendiente.
+- [x] Documentar pool/contexto transaccional, limpieza y diferencias frente al operativo; diagnóstico, seis pruebas nativas y propuesta CF-40 en runtime.md. No se rotaron credenciales ni se crearon roles operativos.
 
 **Verificación:** Prueba PostgreSQL nativa con LOGIN independiente, oráculos SQL tras commit y prueba negativa de aislamiento; registrar sin secretos.
 

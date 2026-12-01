@@ -3,9 +3,10 @@ import { readFileSync } from "node:fs";
 import { Pool } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as schema from "@/lib/db/schema";
 import { withCompanyContext } from "@/lib/db/tenant-context";
+import { withSalesWriterTransaction } from "@/lib/db/sales-runtime";
 import { createSalesRuntimeDatabase } from "./helpers/sales-runtime-database";
 
 let fixture: Awaited<ReturnType<typeof createSalesRuntimeDatabase>> | undefined;
@@ -43,6 +44,16 @@ afterAll(async () => {
 }, 90_000);
 
 describe("CF-03: LOGIN independiente y contexto transaccional sobre 0181 real", () => {
+  it("rechaza la URI duena en el escritor especializado sin ejecutar el callback ni fallback", async () => {
+    vi.stubEnv("DATABASE_URL", fixture!.ownerUrl);
+    vi.stubEnv("SALES_RUNTIME_DATABASE_URL", fixture!.ownerUrl);
+    const callback = vi.fn();
+    try {
+      await expect(withSalesWriterTransaction(callback)).rejects.toThrow("No se pudo habilitar el registro de ventas");
+      expect(callback).not.toHaveBeenCalled();
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it("el rol runtime no tiene bypass, propiedad, membresias ni capacidad de elevarse", async () => {
     const role = await runtime.execute(sql`SELECT current_user, session_user, rolbypassrls, rolsuper, rolcreaterole, rolcreatedb
       FROM pg_roles WHERE rolname=current_user`);
