@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-01",
+  "codeHead": "68853c1f",
+  "operation": "catalog read in BEGIN READ ONLY followed by ROLLBACK",
+  "credentialSource": "DATABASE_URL from process or local .env/.env.local; not deployed environment inspection",
+  "localApplicationTarget": {
+    "host": "ep-twilight-shadow-behp01su-pooler.c-9.us-east-2.aws.neon.tech",
+    "database": "neondb",
+    "currentUser": "neondb_owner",
+    "sessionUser": "neondb_owner",
+    "superuser": false,
+    "bypassRls": true,
+    "createRole": true,
+    "createDatabase": true,
+    "membership": ["neon_superuser"],
+    "publicTables": 228,
+    "rlsTables": 177,
+    "ownedPublicTables": 228,
+    "pulsoAppExists": false,
+    "latestMigration": "0187_inv08_transfer_allocation_receipts"
+  },
+  "isolatedTestTarget": {
+    "host": "ep-cold-morning-bewqoz3o.c-9.us-east-2.aws.neon.tech",
+    "database": "neondb",
+    "currentUser": "neondb_owner",
+    "bypassRls": true,
+    "publicTables": 197,
+    "rlsTables": 32,
+    "ownedPublicTables": 197,
+    "pulsoAppExists": true,
+    "pulsoAppBypassRls": false,
+    "pulsoAppCanCreateRole": false,
+    "pulsoAppCanCreateDatabase": false,
+    "latestMigration": "0139_inv01b_application_scope"
+  },
+  "acceptanceFixture": {
+    "databaseName": "inv_sales_next_49daf529d0a64e188faf8f70f6819def",
+    "roleName": "inv_sales_role_de03c299545f45f8ba38e35e526e018f",
+    "baseline": "0158 snapshot plus checked-in 0181 policy migration",
+    "runtimeHasIndependentLogin": true,
+    "runtimeMemberships": 0,
+    "runtimeOwnedPublicObjects": 0,
+    "databaseRemoved": true,
+    "roleRemoved": true,
+    "sourceAltered": false
+  },
+  "scope": "Isolated generic transaction and storage_locations policy; not global RLS acceptance or deployed runtime certification"
+}

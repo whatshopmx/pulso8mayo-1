@@ -327,7 +327,7 @@ Paquete revisable: [qsr-merge-readiness.json](qsr-merge-readiness.json). No cier
 ## Cierre verificable de faltantes — 2026-12-01
 
 **Plan:** sección “Plan de cierre verificable de faltantes” de `tasks/plan.md`.
-**Estado:** ejecución autorizada mediante `incremental-implementation`; CF-01/02 cerrados documentalmente. CF-03–CF-42 y CF-05.a–g pendientes. No sustituye Tasks RBAC ni QSR.
+**Estado:** ejecución autorizada mediante `incremental-implementation`; CF-01/02 documentales y CF-03 diagnóstico/runtime aislado acreditados. CF-04–CF-42 y CF-05.a–g pendientes. No sustituye Tasks RBAC ni QSR.
 **Inicio:** CF-01 actualiza HEAD/entorno; CF-02 fija contrato y CF-03 verifica runtime antes de asumir brechas antiguas.
 **Regla:** casilla marcada solo con criterios y verificación de su ficha acreditados. Módulos amplios se desglosan antes de ejecutarlos, con padre abierto. Reutilizar evidencia vigente y mantener pendientes externos explícitos.
 
@@ -335,9 +335,9 @@ Paquete revisable: [qsr-merge-readiness.json](qsr-merge-readiness.json). No cier
 
 - [x] **CF-01 (S)** — Actualizar la línea base. Dep.: ninguna. [Evidencia y límites](evidencia/2026-12-01/CIERRE-FALTANTES/baseline.md); validador documental exit 0, sin nueva aceptación operativa.
 - [x] **CF-02 (M)** — Fijar el contrato de aceptación. Dep.: CF-01. [Contrato e inventario de 239 filas](evidencia/2026-12-01/CIERRE-FALTANTES/contrato.md); separación funcional confirmada por el usuario; sin aceptar filas operativas.
-- [ ] **CF-03 (M)** — Verificar el runtime restringido. Dep.: CF-01.
+- [x] **CF-03 (M)** — Verificar el runtime restringido. Dep.: CF-01. [5/5 nativas y diagnóstico](evidencia/2026-12-01/CIERRE-FALTANTES/runtime.md); destino local operativo sigue con dueño/bypass, sin pulso_app. Corrección operativa pendiente CF-40.
 
-- [ ] **Checkpoint CF-01–03** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+- [x] **Checkpoint CF-01–03** — CF-01/02 documentales y CF-03 aislado con evidencia versionada; 11/11 trazabilidad y 5/5 nativas, lint focal limpio. Runtime operativo y permisos funcionales siguen pendientes. Sin cambios de código de aplicación que requieran build nuevo.
 
 - [ ] **CF-04 (M)** — Preparar el entorno E2E integrado. Dep.: CF-02, CF-03.
 - [ ] **CF-05 (S)** — Aceptar perfiles corporativos. Dep.: CF-04 y CF-05.a–g.

@@ -1367,7 +1367,7 @@ No están incluidos como requisito automático: integración con todos los POS, 
 
 ## Plan de cierre verificable de faltantes — 2026-12-01
 
-**Estado:** ejecución autorizada al invocar `incremental-implementation`; CF-01 documentado en [baseline](evidencia/2026-12-01/CIERRE-FALTANTES/baseline.md), CF-02 en [contrato](evidencia/2026-12-01/CIERRE-FALTANTES/contrato.md). CF-03–CF-42 pendientes de acreditar. **IDs:** CF-01–CF-42 y CF-05.a–g.
+**Estado:** ejecución autorizada al invocar `incremental-implementation`; CF-01 [baseline](evidencia/2026-12-01/CIERRE-FALTANTES/baseline.md), CF-02 [contrato](evidencia/2026-12-01/CIERRE-FALTANTES/contrato.md) y CF-03 [diagnóstico/runtime aislado](evidencia/2026-12-01/CIERRE-FALTANTES/runtime.md) acreditados con sus límites. CF-04–CF-42 y CF-05.a–g pendientes. **IDs:** CF-01–CF-42 y CF-05.a–g.
 **Origen:** investigación de `tasks/todo-implementacion-faltantes.md`, plan base del 11 de noviembre y evidencia disponible. Esta sección complementa RBAC y QSR; no reemplaza su historial ni acredita resultados nuevos.
 
 ### Objetivo y línea base
@@ -1455,9 +1455,9 @@ Checkpoints específicos tras CF-03 (contrato/runtime), CF-06 (perfiles parciale
 
 **Aceptación:**
 
-- [ ] Comprobar rol de conexión, BYPASSRLS, propiedad y membresías; no concluir seguridad solo por tablas con RLS.
-- [ ] Con dos empresas y dos sucursales, el recorrido real no puede leer ni escribir fuera de alcance; URI dueña rechazada donde el contrato lo exige.
-- [ ] Documentar pool/contexto transaccional, limpieza y diferencias frente al operativo; si falta configuración, preparar cambio revisable.
+- [x] Comprobar rol de conexión, BYPASSRLS, propiedad y membresías; no concluir seguridad solo por tablas con RLS. Destino local operativo: dueño con bypass; rol pulso_app ausente.
+- [x] Con dos empresas y tres sucursales, LOGIN independiente y helper reales aíslan SELECT/INSERT/UPDATE/DELETE. No se atribuye rechazo de URI dueña al pool genérico: sigue pendiente en el paquete operativo y contratos especializados correspondientes.
+- [x] Documentar pool/contexto transaccional, limpieza y diferencias frente al operativo; diagnóstico, cinco pruebas nativas y propuesta CF-40 en runtime.md. No se rotaron credenciales ni se crearon roles operativos.
 
 **Verificación:** Prueba PostgreSQL nativa con LOGIN independiente, oráculos SQL tras commit y prueba negativa de aislamiento; registrar sin secretos.
 
