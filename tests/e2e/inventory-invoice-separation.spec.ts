@@ -21,6 +21,7 @@ test("T11 el historial de Inventario distingue compras, pendientes y gastos oper
   await expect(page.getByText("F-125", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Compra de inventario", { exact: true })).toBeVisible();
   await expect(page.getByText("Por clasificar", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ver detalle de factura F 123" })).toBeVisible();
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -53,10 +54,11 @@ test("T11 la captura de Inventario declara compra y no elige la OC por ambigüed
   });
   await page.goto(`${harness.url}/inventory-invoices`);
   await expect(page.getByText(/compras de inventario/i)).toBeVisible();
-  await page.locator('input[type="file"]').setInputFiles({ name: "cfdi.xml", mimeType: "application/xml", buffer: Buffer.from(xml) });
+  await page.getByLabel("Seleccionar archivo XML de factura").setInputFiles({ name: "cfdi.xml", mimeType: "application/xml", buffer: Buffer.from(xml) });
   await page.getByRole("button", { name: /Analizar Factura/i }).click();
   await expect(page.getByText(/No se vinculó ninguna automáticamente/i)).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Orden de compra a cerrar" })).toContainText("Sin orden");
+  await expect(page.getByRole("combobox", { name: "Insumo para Harina" })).toBeVisible();
   expect(bodies.at(-1)).toContain("INVENTORY_PURCHASE");
 
   purchaseOrders = [{ id: "oc-1", poNumber: "OC-1", status: "APPROVED", total: 116000 }];

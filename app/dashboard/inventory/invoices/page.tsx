@@ -417,8 +417,9 @@ export default function InvoiceUploadPage() {
                                 </CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <div className="flex flex-col items-center justify-center border-2 border-dashed rounded-lg p-12 bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer relative">
+                                <div className="flex flex-col items-center justify-center border-2 border-dashed rounded-lg p-12 bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer relative focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2">
                                     <input
+                                        aria-label="Seleccionar archivo XML de factura"
                                         type="file"
                                         accept=".xml"
                                         onChange={handleFileChange}
@@ -618,7 +619,7 @@ export default function InvoiceUploadPage() {
                                                         {/* System Match Action */}
                                                         <div className="flex flex-col md:w-72 shrink-0 space-y-1.5">
                                                             <div className="flex items-center justify-between">
-                                                                <Label className="text-xs text-muted-foreground">Vincular a:</Label>
+                                                                <Label htmlFor={`invoice-item-${index}`} className="text-xs text-muted-foreground">Vincular a:</Label>
                                                                 {currentMappedId ? (
                                                                     <span className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
                                                                         <Check className="w-3.5 h-3.5" /> Vinculado
@@ -634,7 +635,7 @@ export default function InvoiceUploadPage() {
                                                                 value={currentMappedId}
                                                                 onValueChange={(val) => handleItemMapChange(index, val)}
                                                             >
-                                                                <SelectTrigger className="h-9">
+                                                            <SelectTrigger id={`invoice-item-${index}`} aria-label={`Insumo para ${item.concepto.descripcion}`} className="h-9">
                                                                     <SelectValue placeholder="Seleccionar insumo de inventario" />
                                                                 </SelectTrigger>
                                                                 <SelectContent>
@@ -738,6 +739,7 @@ export default function InvoiceUploadPage() {
                                                         <Button
                                                             variant="ghost"
                                                             size="icon"
+                                                            aria-label={`Ver detalle de factura ${invoice.serie || ''} ${invoice.folio || 'sin folio'}`}
                                                             onClick={() => handleViewInvoiceDetail(invoice.id)}
                                                             disabled={isLoadingDetail}
                                                         >
@@ -831,7 +833,7 @@ export default function InvoiceUploadPage() {
                                         {getMatchStatusBadge(selectedInvoiceDetail.invoice.matchStatus)}
                                     </div>
                                 </DialogTitle>
-                                <DialogDescription className="hidden" />
+                                <DialogDescription className="sr-only">Detalle de factura y cotejo con la orden de compra y recepción de mercancía.</DialogDescription>
                             </DialogHeader>
 
                             {/* Summary Metadata */}
@@ -873,7 +875,7 @@ export default function InvoiceUploadPage() {
                                     </div>
                                     <div className="flex flex-col sm:flex-row gap-2">
                                         <Select value={selectedReceivingReportId} onValueChange={setSelectedReceivingReportId}>
-                                            <SelectTrigger className="flex-1">
+                                            <SelectTrigger aria-label="Recepción de mercancía a conciliar" className="flex-1">
                                                 <SelectValue placeholder="Seleccionar recepción..." />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -1035,6 +1037,8 @@ export default function InvoiceUploadPage() {
             {/* CLAIM DIALOG */}
             <Dialog open={isClaimOpen} onOpenChange={setIsClaimOpen}>
                 <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto print-claim-container">
+                    <DialogTitle className="sr-only">Reclamo formal a proveedor</DialogTitle>
+                    <DialogDescription className="sr-only">Revisa las discrepancias antes de imprimir, generar una nota de crédito o compartir el reclamo.</DialogDescription>
                     <style>{`
                         @media print {
                             body * {
