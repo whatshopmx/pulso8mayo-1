@@ -1,5 +1,7 @@
 # TODO: Cierre de Brechas RBAC, Alcance por Sucursal y Vistas por Rol
 
+> Checklist adicional 2026-12-01: [Cierre verificable de faltantes](#cierre-verificable-de-faltantes--2026-12-01), CF-01–CF-42 pendientes.
+
 > Seguimiento nuevo: [Corrección integral QSR](#corrección-integral-qsr--2026-11-30), 40 tareas adicionales con IDs propios y trazabilidad a los 14 hallazgos.
 
 Plan detallado: `tasks/plan.md` · Auditoría en vivo: `rbac-roles-audit.md` (2026-11-27)
@@ -321,3 +323,99 @@ social, reparación histórica y el resto de los dominios del plan.
 - [ ] Integrar/publicar tras aprobación; `origin/main` sigue siendo antecesor y el trabajo local ajeno se preserva separado.
 
 Paquete revisable: [qsr-merge-readiness.json](qsr-merge-readiness.json). No cierra QSR-39/40 ni las Tasks 14–15 pendientes.
+
+## Cierre verificable de faltantes — 2026-12-01
+
+**Plan:** sección “Plan de cierre verificable de faltantes” de `tasks/plan.md`.
+**Estado:** ejecución autorizada mediante `incremental-implementation`; CF-01 cerrado documentalmente. CF-02–CF-42 pendientes. No sustituye Tasks RBAC ni QSR.
+**Inicio:** CF-01 actualiza HEAD/entorno; CF-02 fija contrato y CF-03 verifica runtime antes de asumir brechas antiguas.
+**Regla:** casilla marcada solo con criterios y verificación de su ficha acreditados. Módulos amplios se desglosan antes de ejecutarlos, con padre abierto. Reutilizar evidencia vigente y mantener pendientes externos explícitos.
+
+- [x] Usuario autorizó iniciar el plan mediante la invocación de `incremental-implementation` tras su entrega.
+
+- [x] **CF-01 (S)** — Actualizar la línea base. Dep.: ninguna. [Evidencia y límites](evidencia/2026-12-01/CIERRE-FALTANTES/baseline.md); validador documental exit 0, sin nueva aceptación operativa.
+- [ ] **CF-02 (M)** — Fijar el contrato de aceptación. Dep.: CF-01.
+- [ ] **CF-03 (M)** — Verificar el runtime restringido. Dep.: CF-01.
+
+- [ ] **Checkpoint CF-01–03** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+- [ ] **CF-04 (M)** — Preparar el entorno E2E integrado. Dep.: CF-02, CF-03.
+- [ ] **CF-05 (S)** — Aceptar perfiles corporativos. Dep.: CF-04.
+- [ ] **CF-06 (S)** — Aceptar perfiles de sucursal. Dep.: CF-04.
+
+- [ ] **Checkpoint CF-04–06** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+- [ ] **CF-07 (S)** — Aceptar autoservicio. Dep.: CF-04.
+- [ ] **CF-08 (S–M)** — Aceptar M01: Organización y configuración del grupo. Dep.: CF-05, CF-06, CF-07.
+- [ ] **CF-09 (S–M)** — Aceptar M02: Centro de Control del Grupo. Dep.: CF-05, CF-06, CF-07, CF-08, CF-12.
+
+- [ ] **Checkpoint CF-07–09** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+- [ ] **CF-10 (S–M)** — Aceptar M03: Workflows y ejecución operativa. Dep.: CF-05, CF-06, CF-07, CF-08.
+- [ ] **CF-11 (S–M)** — Aceptar M04: Evidencia y verificación. Dep.: CF-05, CF-06, CF-07, CF-10.
+- [ ] **CF-12 (S–M)** — Aceptar M05: Excepciones, incidentes y acciones correctivas. Dep.: CF-05, CF-06, CF-07, CF-10, CF-11.
+
+- [ ] **Checkpoint CF-10–12** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+- [ ] **CF-13 (S–M)** — Aceptar M06: Operación diaria de sucursal. Dep.: CF-05, CF-06, CF-07, CF-10.
+- [ ] **CF-14 (S–M)** — Aceptar M07: Food Safety, calidad y cumplimiento. Dep.: CF-05, CF-06, CF-07, CF-11, CF-12, CF-13.
+- [ ] **CF-15 (S–M)** — Aceptar M08: Equipos y mantenimiento. Dep.: CF-05, CF-06, CF-07, CF-10, CF-12.
+
+- [ ] **Checkpoint CF-13–15** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+- [ ] **CF-16 (S–M)** — Aceptar M09: People / Workforce. Dep.: CF-05, CF-06, CF-07, CF-08.
+- [ ] **CF-17 (S–M)** — Aceptar M10: Nómina. Dep.: CF-05, CF-06, CF-07, CF-16.
+- [ ] **CF-18 (S–M)** — Aceptar M11: Catálogo, recetas y food cost. Dep.: CF-05, CF-06, CF-07, CF-08.
+
+- [ ] **Checkpoint CF-16–18** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+- [ ] **CF-19 (S–M)** — Aceptar M12: Producción de alimentos. Dep.: CF-05, CF-06, CF-07, CF-18.
+- [ ] **CF-20 (S–M)** — Aceptar M13: Inventarios. Dep.: CF-05, CF-06, CF-07, CF-18, CF-19.
+- [ ] **CF-21 (S–M)** — Aceptar M14: Compras y proveedores. Dep.: CF-05, CF-06, CF-07, CF-18.
+
+- [ ] **Checkpoint CF-19–21** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+- [ ] **CF-22 (S–M)** — Aceptar M15: Recepción de mercancía. Dep.: CF-05, CF-06, CF-07, CF-20, CF-21.
+- [ ] **CF-23 (S–M)** — Aceptar M16: Administración y cuentas por pagar. Dep.: CF-05, CF-06, CF-07, CF-21, CF-22.
+- [ ] **CF-24 (S–M)** — Aceptar M17: Finanzas, tesorería y control económico. Dep.: CF-05, CF-06, CF-07, CF-17, CF-20, CF-23.
+
+- [ ] **Checkpoint CF-22–24** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+- [ ] **CF-25 (M)** — Aceptar C1: Temperatura incorrecta. Dep.: CF-12, CF-14.
+- [ ] **CF-26 (M)** — Aceptar C2: Merma alta. Dep.: CF-12, CF-20.
+- [ ] **CF-27 (M)** — Aceptar C3: Factura con diferencia. Dep.: CF-12, CF-21, CF-23.
+
+- [ ] **Checkpoint CF-25–27** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+- [ ] **CF-28 (M)** — Aceptar C4: Gasto fuera de presupuesto. Dep.: CF-12, CF-23, CF-24.
+- [ ] **CF-29 (M)** — Aceptar C5: Falta de empleado. Dep.: CF-12, CF-16, CF-17.
+- [ ] **CF-30 (M)** — Aceptar C6: Equipo averiado. Dep.: CF-12, CF-15.
+
+- [ ] **Checkpoint CF-28–30** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+- [ ] **CF-31 (M)** — Aceptar C7: Pago sin conciliar. Dep.: CF-12, CF-23, CF-24.
+- [ ] **CF-32 (M)** — Aceptar paneles operativos. Dep.: CF-13, CF-14, CF-15.
+- [ ] **CF-33 (M)** — Aceptar paneles financieros. Dep.: CF-23, CF-24.
+
+- [ ] **Checkpoint CF-31–33** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+- [ ] **CF-34 (M)** — Aceptar la cadena de canales. Dep.: CF-24, CF-33.
+- [ ] **CF-35 (M)** — Validar un archivo bancario real. Dep.: CF-24.
+- [ ] **CF-36 (M)** — Validar FiscalAPI remoto. Dep.: CF-17.
+
+- [ ] **Checkpoint CF-34–36** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+- [ ] **CF-37 (S)** — Definir la carga representativa. Dep.: CF-02, CF-04.
+- [ ] **CF-38 (M)** — Ejecutar la carga integrada. Dep.: CF-32, CF-33, CF-34, CF-37.
+- [ ] **CF-39 (M)** — Ensayar restauración de rama. Dep.: CF-03, CF-04.
+
+- [ ] **Checkpoint CF-37–39** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+- [ ] **CF-40 (S)** — Preparar la habilitación operativa. Dep.: CF-38, CF-39.
+- [ ] **CF-41 (S)** — Realizar el piloto humano. Dep.: CF-40, CF-08, CF-09, CF-10, CF-11, CF-12, CF-13, CF-14, CF-15, CF-16, CF-17, CF-18, CF-19, CF-20, CF-21, CF-22, CF-23, CF-24, CF-25, CF-26, CF-27, CF-28, CF-29, CF-30, CF-31, CF-35, CF-36.
+- [ ] **CF-42 (M)** — Reconciliar el cierre final. Dep.: CF-41.
+
+- [ ] **Checkpoint CF-40–42** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
+
+
+**Puerta final:** CF-42 conserva como pendientes las filas no demostradas. El piloto requiere también prerrequisitos QSR de las capacidades habilitadas. No equiparar 214 registros aceptados con 239 filas operativamente aceptadas.

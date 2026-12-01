@@ -1,5 +1,7 @@
 # Implementation Plan: Cierre de Brechas RBAC, Alcance por Sucursal y Vistas por Rol
 
+> Plan adicional 2026-12-01: [Cierre verificable de faltantes](#plan-de-cierre-verificable-de-faltantes--2026-12-01), CF-01–CF-42; ejecución incremental autorizada.
+
 > Extensión actual: [Corrección integral QSR, 2026-11-30](#extensión-vigente-corrección-integral-para-piloto-qsr--2026-11-30). Conserva el plan previo; la secuencia de contención y los IDs QSR complementan su alcance.
 
 **Fecha:** 2026-11-27
@@ -1362,3 +1364,756 @@ Estas dependencias se resuelven al preparar el cambio correspondiente, sin deten
 - [ ] Publicación y aplicación de correcciones operativas reciben aprobación final sobre archivos/resultados concretos; este plan no autoriza ejecutarlas ahora.
 
 No están incluidos como requisito automático: integración con todos los POS, layouts de todos los bancos, kiosco nuevo o rediseño completo de CEDIS. El piloto comprobará primero los flujos existentes; se crea trabajo adicional si se demuestra una brecha.
+
+## Plan de cierre verificable de faltantes — 2026-12-01
+
+**Estado:** ejecución autorizada al invocar `incremental-implementation`; CF-01 documentado en [baseline](evidencia/2026-12-01/CIERRE-FALTANTES/baseline.md). CF-02–CF-42 pendientes de acreditar. **IDs:** CF-01–CF-42.
+**Origen:** investigación de `tasks/todo-implementacion-faltantes.md`, plan base del 11 de noviembre y evidencia disponible. Esta sección complementa RBAC y QSR; no reemplaza su historial ni acredita resultados nuevos.
+
+### Objetivo y línea base
+
+Cerrar la diferencia entre implementación, aceptación aislada y aceptación operativa. El validador ejecutado durante la investigación devolvió 239 filas, 86 tareas base, 128 hijos, 214 aceptados y cero errores documentales. La matriz conservaba cero filas en estado Aceptado. Estos conteos no miden porcentaje de funcionalidad y deben actualizarse en CF-01.
+
+La evidencia de OPS-03 del 29 de noviembre declaraba rol dueño con bypass y runtime pendiente. El paquete `tasks/qsr-merge-readiness.json` del 1 de diciembre documenta avances posteriores, migraciones hasta 0187 y lecturas runtime. **El estado actual del rol de producción no se ha comprobado en esta planificación:** CF-03 verificará la brecha antes de proponer cambios. El archivo E2E de cinco roles no cubre por sí solo los ocho perfiles del plan.
+
+### Decisiones y límites
+
+- Conservar aceptaciones históricas con su alcance y distinguir evidencia documental, contrato unitario, PostgreSQL nativo, HTTP con sesión simulada, navegador con APIs simuladas y recorrido integrado real.
+- Reutilizar runtime, políticas, fixtures y suites existentes cuando satisfagan el criterio; no crear una matriz de permisos paralela. Compartir ADMIN entre funciones no constituye por sí solo un defecto: CF-02 resolverá el contrato funcional sin inventar ocho roles nuevos.
+- Usar Next de producción, Better Auth y Neon aislado en aceptación integrada; R2/Inngest reales de prueba cuando intervengan. SQL directo sirve para fixtures/oráculos, no sustituye las acciones del negocio.
+- Cada unidad de ejecución es S/M, máximo cinco archivos y una sesión. Los nombres nuevos indicados son destinos propuestos. Si una ficha de módulo/panel excede ese límite, materializar hijos por recorrido y sus dependencias **antes** de comenzar; no declarar aceptado el padre por un smoke.
+- Las correcciones funcionales descubiertas se abren como hijos separados con RED/GREEN y alcance acotado. Este plan no presupone que solo falten pruebas ni engloba reparaciones no investigadas.
+- Toda evidencia incluye HEAD/diff, entorno, rol efectivo, IDs de fixtures, comandos/resultados, oráculo y limpieza. Datos y secretos saneados.
+- El piloto depende de QSR-39/40 y de los P0/P1 de capacidades habilitadas. Una exclusión funcional debe ser explícita y conservar las filas pendientes.
+- Este turno solo guarda planificación. No cambia permisos, migraciones, datos operativos, flags ni estados de aceptación.
+
+### Dependencias y orden
+
+```text
+CF-01 → CF-02 (contrato)
+      → CF-03 (runtime aislado)
+CF-02 + CF-03 → CF-04 (harness) → CF-05/06/07 (perfiles)
+Perfiles → CF-08..24 (módulos, dependencias específicas en cada ficha)
+Módulos → CF-25..31 (casos C1..C7) y CF-32/33 (paneles)
+CF-24 + CF-33 → CF-34 (canales)
+CF-24 → CF-35 (banco); CF-17 → CF-36 (FiscalAPI)
+CF-02 + CF-04 → CF-37 (protocolo)
+CF-32/33/34 + CF-37 → CF-38 (carga)
+CF-03 + CF-04 → CF-39 (restore)
+CF-38 + CF-39 → CF-40 (paquete de habilitación)
+CF-40 + módulos + C1..C7 + banco + FiscalAPI → CF-41 (piloto)
+CF-41 → CF-42 (reconciliación)
+```
+
+El orden numérico es una ejecución secuencial válida. La carga, restore y recopilación de muestras pueden prepararse antes una vez satisfechas sus dependencias. La dependencia de piloto incluye prerrequisitos QSR de capacidades habilitadas; si no se cumplen, se conserva pendiente o se acuerda una exclusión concreta con su impacto.
+
+### Verificación común y checkpoints
+
+Después de cada tres tareas terminadas: revisar evidencia y efectos, ejecutar suites focales y el validador documental; no marcar trabajo por el mero exit 0 del validador. Si se modificó código: lint focal, tipos y build en el checkpoint de código estable. No repetir builds por cambios exclusivamente documentales.
+
+Comandos base: `pnpm.cmd exec tsx scripts/validate-faltantes.ts`; `pnpm.cmd test:unit <archivo>`; `pnpm.cmd test:integration <archivo>`; `pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium <spec>`. La configuración dedicada es una entrega de CF-04, no existe por escribir este plan. Las integraciones necesitan un destino aislado explícito; no heredar la base operativa.
+
+Checkpoints específicos tras CF-03 (contrato/runtime), CF-06 (perfiles parciales), CF-09/12/15/18/21/24 (cobertura modular), CF-27/30/33/36 (casos/paneles/externos), CF-39 (carga/restore), CF-42 (acta final). CF-07 completa perfiles antes de módulos; CF-31 completa casos antes del piloto. Revisión humana del plan previa a implementación y revisión del paquete concreto cuando corresponda aplicar/publicar.
+
+### Fichas ejecutables
+
+#### CF-01 — Actualizar la línea base
+
+**Descripción:** Contrastar el HEAD vigente con la evidencia de noviembre y el paquete QSR de diciembre mediante lecturas y comandos locales.
+
+**Aceptación:**
+
+- [x] Registrar HEAD, árbol, build acreditado y entorno por evidencia; separar comprobado hoy de histórico.
+- [x] Identificar diferencias entre 214 aceptaciones documentales, 239 filas y estado operativo, sin asumir que 0182 sigue siendo la última migración.
+- [x] Reutilizar los cierres QSR existentes; señalar qué resultados necesitan repetición.
+
+**Verificación:** pnpm.cmd exec tsx scripts/validate-faltantes.ts; git rev-parse HEAD; git status --short; revisión de qsr-merge-readiness.json.
+
+**Dependencias:** Ninguna. **Tamaño:** S; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/baseline.md`; `tasks/qsr-merge-readiness.json`.
+
+#### CF-02 — Fijar el contrato de aceptación
+
+**Descripción:** Construir un inventario verificable de evidencia requerida por fila, perfil y recorrido, conservando las aceptaciones históricas con su alcance.
+
+**Aceptación:**
+
+- [ ] Las 239 filas tienen responsable de aceptación, evidencia existente y brecha explícita, incluyendo módulos 18–20 y requisitos transversales.
+- [ ] Resolver declaraciones contradictorias de cierre y conteos; toda aceptación conserva entorno, HEAD, comando y límite.
+- [ ] Confirmar si ADMIN compartido satisface el perfil funcional aprobado; registrar decisión sin inventar roles ni exigir separación no especificada.
+
+**Verificación:** Validador documental exit 0 y comparación manual de matriz, mapa y checklist; generar pendientes, nunca inferir funcionamiento por existencia de archivos.
+
+**Dependencias:** CF-01. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tasks/todo-implementacion-faltantes.md`; `tasks/mapa-implementacion-faltantes.json`; `docs/matriz-cumplimiento-sistema-2026-11-11.csv`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/contrato.md`.
+
+#### CF-03 — Verificar el runtime restringido
+
+**Descripción:** Leer la configuración efectiva y reproducir el recorrido de autorización con el mismo patrón de conexión que usará la aplicación, primero en entorno aislado.
+
+**Aceptación:**
+
+- [ ] Comprobar rol de conexión, BYPASSRLS, propiedad y membresías; no concluir seguridad solo por tablas con RLS.
+- [ ] Con dos empresas y dos sucursales, el recorrido real no puede leer ni escribir fuera de alcance; URI dueña rechazada donde el contrato lo exige.
+- [ ] Documentar pool/contexto transaccional, limpieza y diferencias frente al operativo; si falta configuración, preparar cambio revisable.
+
+**Verificación:** Prueba PostgreSQL nativa con LOGIN independiente, oráculos SQL tras commit y prueba negativa de aislamiento; registrar sin secretos.
+
+**Dependencias:** CF-01. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `lib/db/index.ts`; `lib/db/tenant-context.ts`; `tests/integration/helpers/runtime-role.ts`; `tests/integration/cierre-runtime-db.test.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/runtime.md`.
+
+#### CF-04 — Preparar el entorno E2E integrado
+
+**Descripción:** Crear una configuración dedicada que arranque Next de producción y use Better Auth, Neon aislado y procesos auxiliares necesarios.
+
+**Aceptación:**
+
+- [ ] Fixtures identificadas de dos empresas, sucursales y usuarios; creación idempotente y limpieza comprobada.
+- [ ] Config dedicada no hereda el setup ni las cookies administrativas del Playwright general; fixtures no escriben en operativo.
+- [ ] Smoke de login → API → lectura SQL → logout pasa sin mock de auth ni de API interna; Inngest disponible en recorridos que lo requieren.
+
+**Verificación:** pnpm.cmd run build; pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium --grep smoke.
+
+**Dependencias:** CF-02, CF-03. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `playwright.faltantes.config.ts`; `tests/support/faltantes-fixtures.ts`; `tests/support/faltantes-auth.ts`; `tests/e2e/faltantes-smoke.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/harness.md`.
+
+#### CF-05 — Aceptar perfiles corporativos
+
+**Descripción:** Ejecutar acciones permitidas y denegadas para owner, operaciones, finanzas, compras y RH con usuarios independientes.
+
+**Aceptación:**
+
+- [ ] Sesión independiente por perfil, coherencia menú/URL/API y bloqueo entre empresas.
+- [ ] Cubrir acciones reales por función; si comparten ADMIN, evidenciar expresamente las facultades compartidas conforme a CF-02.
+- [ ] Registrar resultados por perfil; fallos de política abren corrección propia antes de cerrar.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-corporativos.spec.ts.
+
+**Dependencias:** CF-04. **Tamaño:** S; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-corporativos.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-corporativos.md`.
+
+#### CF-06 — Aceptar perfiles de sucursal
+
+**Descripción:** Probar gerente y supervisor con sesiones reales y sucursales distintas.
+
+**Aceptación:**
+
+- [ ] Acceso positivo en sucursal propia y rechazo de lectura/escritura en sucursal ajena.
+- [ ] Verificar redacción de salarios/tokens y acciones de ambos perfiles sin respuestas vacías que hagan pasar aserciones por omisión.
+- [ ] Logout, acceso revocado y errores recuperables dejan cero efectos indebidos.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-sucursal.spec.ts.
+
+**Dependencias:** CF-04. **Tamaño:** S; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-sucursal.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-sucursal.md`.
+
+#### CF-07 — Aceptar autoservicio
+
+**Descripción:** Ejecutar el recorrido de colaborador sobre recursos propios y contrastar denegaciones con otro colaborador.
+
+**Aceptación:**
+
+- [ ] Recurso propio accesible y datos de compañeros inaccesibles con la misma sucursal.
+- [ ] Menú, URL y API coinciden para nómina y otras funciones sensibles según política vigente.
+- [ ] Sesión expirada y logout producen respuesta controlada sin datos residuales.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-autoservicio.spec.ts.
+
+**Dependencias:** CF-04. **Tamaño:** S; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-autoservicio.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-autoservicio.md`.
+
+#### CF-08 — Aceptar M01: Organización y configuración del grupo
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M01; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m01.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m01.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M01.md`.
+
+#### CF-09 — Aceptar M02: Centro de Control del Grupo
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M02; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m02.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-08, CF-12. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m02.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M02.md`.
+
+#### CF-10 — Aceptar M03: Workflows y ejecución operativa
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M03; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m03.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-08. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m03.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M03.md`.
+
+#### CF-11 — Aceptar M04: Evidencia y verificación
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M04; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m04.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-10. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m04.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M04.md`.
+
+#### CF-12 — Aceptar M05: Excepciones, incidentes y acciones correctivas
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M05; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m05.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-10, CF-11. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m05.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M05.md`.
+
+#### CF-13 — Aceptar M06: Operación diaria de sucursal
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M06; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m06.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-10. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m06.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M06.md`.
+
+#### CF-14 — Aceptar M07: Food Safety, calidad y cumplimiento
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M07; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m07.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-11, CF-12, CF-13. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m07.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M07.md`.
+
+#### CF-15 — Aceptar M08: Equipos y mantenimiento
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M08; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m08.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-10, CF-12. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m08.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M08.md`.
+
+#### CF-16 — Aceptar M09: People / Workforce
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M09; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m09.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-08. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m09.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M09.md`.
+
+#### CF-17 — Aceptar M10: Nómina
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M10; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m10.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-16. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m10.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M10.md`.
+
+#### CF-18 — Aceptar M11: Catálogo, recetas y food cost
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M11; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m11.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-08. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m11.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M11.md`.
+
+#### CF-19 — Aceptar M12: Producción de alimentos
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M12; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m12.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-18. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m12.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M12.md`.
+
+#### CF-20 — Aceptar M13: Inventarios
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M13; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m13.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-18, CF-19. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m13.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M13.md`.
+
+#### CF-21 — Aceptar M14: Compras y proveedores
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M14; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m14.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-18. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m14.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M14.md`.
+
+#### CF-22 — Aceptar M15: Recepción de mercancía
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M15; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m15.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-20, CF-21. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m15.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M15.md`.
+
+#### CF-23 — Aceptar M16: Administración y cuentas por pagar
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M16; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m16.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-21, CF-22. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m16.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M16.md`.
+
+#### CF-24 — Aceptar M17: Finanzas, tesorería y control económico
+
+**Descripción:** Revisar y completar la evidencia individual de VAL-01.M01-M17.M17; reutilizar pruebas existentes válidas y cerrar cada fila con oráculos del módulo.
+
+**Aceptación:**
+
+- [ ] Cada fila asignada a este módulo tiene caso normal/vacío/error y alcance aplicable, o pendiente individual; ninguna pasa solo por estar enlazada.
+- [ ] Ejecutar un recorrido vertical real con persistencia, recuperación e idempotencia aplicables; evidencia existente solo se reutiliza si coincide con el contrato y versión.
+- [ ] Si la cobertura restante supera una sesión o cinco archivos, descomponer por recorrido antes de ejecutar; el padre permanece abierto hasta reunir todas las fichas.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-m17.spec.ts; revisar ficha por fila y oráculos SQL; validar trazabilidad.
+
+**Dependencias:** CF-05, CF-06, CF-07, CF-17, CF-20, CF-23. **Tamaño:** S–M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-m17.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/M17.md`.
+
+#### CF-25 — Aceptar C1: Temperatura incorrecta
+
+**Descripción:** Sustituir la suficiencia atribuida a INSERT/UPDATE directos por un recorrido integrado del caso 05.C1. SQL directo se reserva para fixtures y oráculos.
+
+**Aceptación:**
+
+- [ ] Disparador operativo real crea la excepción correcta una sola vez y conserva sujeto, empresa y responsable.
+- [ ] Resolución por actor autorizado exige evidencia y auditoría; rechaza acción cruzada o transición inválida.
+- [ ] Repetición, concurrencia o caída/reintento no duplican efectos; verificación posterior confirma recuperación por el servicio real.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-c1.spec.ts; PostgreSQL nativo para carrera si aplica.
+
+**Dependencias:** CF-12, CF-14. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-c1.spec.ts`; `tests/integration/faltantes-c1-db.test.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/C1.md`.
+
+#### CF-26 — Aceptar C2: Merma alta
+
+**Descripción:** Sustituir la suficiencia atribuida a INSERT/UPDATE directos por un recorrido integrado del caso 05.C2. SQL directo se reserva para fixtures y oráculos.
+
+**Aceptación:**
+
+- [ ] Disparador operativo real crea la excepción correcta una sola vez y conserva sujeto, empresa y responsable.
+- [ ] Resolución por actor autorizado exige evidencia y auditoría; rechaza acción cruzada o transición inválida.
+- [ ] Repetición, concurrencia o caída/reintento no duplican efectos; verificación posterior confirma recuperación por el servicio real.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-c2.spec.ts; PostgreSQL nativo para carrera si aplica.
+
+**Dependencias:** CF-12, CF-20. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-c2.spec.ts`; `tests/integration/faltantes-c2-db.test.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/C2.md`.
+
+#### CF-27 — Aceptar C3: Factura con diferencia
+
+**Descripción:** Sustituir la suficiencia atribuida a INSERT/UPDATE directos por un recorrido integrado del caso 05.C3. SQL directo se reserva para fixtures y oráculos.
+
+**Aceptación:**
+
+- [ ] Disparador operativo real crea la excepción correcta una sola vez y conserva sujeto, empresa y responsable.
+- [ ] Resolución por actor autorizado exige evidencia y auditoría; rechaza acción cruzada o transición inválida.
+- [ ] Repetición, concurrencia o caída/reintento no duplican efectos; verificación posterior confirma recuperación por el servicio real.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-c3.spec.ts; PostgreSQL nativo para carrera si aplica.
+
+**Dependencias:** CF-12, CF-21, CF-23. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-c3.spec.ts`; `tests/integration/faltantes-c3-db.test.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/C3.md`.
+
+#### CF-28 — Aceptar C4: Gasto fuera de presupuesto
+
+**Descripción:** Sustituir la suficiencia atribuida a INSERT/UPDATE directos por un recorrido integrado del caso 05.C4. SQL directo se reserva para fixtures y oráculos.
+
+**Aceptación:**
+
+- [ ] Disparador operativo real crea la excepción correcta una sola vez y conserva sujeto, empresa y responsable.
+- [ ] Resolución por actor autorizado exige evidencia y auditoría; rechaza acción cruzada o transición inválida.
+- [ ] Repetición, concurrencia o caída/reintento no duplican efectos; verificación posterior confirma recuperación por el servicio real.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-c4.spec.ts; PostgreSQL nativo para carrera si aplica.
+
+**Dependencias:** CF-12, CF-23, CF-24. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-c4.spec.ts`; `tests/integration/faltantes-c4-db.test.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/C4.md`.
+
+#### CF-29 — Aceptar C5: Falta de empleado
+
+**Descripción:** Sustituir la suficiencia atribuida a INSERT/UPDATE directos por un recorrido integrado del caso 05.C5. SQL directo se reserva para fixtures y oráculos.
+
+**Aceptación:**
+
+- [ ] Disparador operativo real crea la excepción correcta una sola vez y conserva sujeto, empresa y responsable.
+- [ ] Resolución por actor autorizado exige evidencia y auditoría; rechaza acción cruzada o transición inválida.
+- [ ] Repetición, concurrencia o caída/reintento no duplican efectos; verificación posterior confirma recuperación por el servicio real.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-c5.spec.ts; PostgreSQL nativo para carrera si aplica.
+
+**Dependencias:** CF-12, CF-16, CF-17. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-c5.spec.ts`; `tests/integration/faltantes-c5-db.test.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/C5.md`.
+
+#### CF-30 — Aceptar C6: Equipo averiado
+
+**Descripción:** Sustituir la suficiencia atribuida a INSERT/UPDATE directos por un recorrido integrado del caso 05.C6. SQL directo se reserva para fixtures y oráculos.
+
+**Aceptación:**
+
+- [ ] Disparador operativo real crea la excepción correcta una sola vez y conserva sujeto, empresa y responsable.
+- [ ] Resolución por actor autorizado exige evidencia y auditoría; rechaza acción cruzada o transición inválida.
+- [ ] Repetición, concurrencia o caída/reintento no duplican efectos; verificación posterior confirma recuperación por el servicio real.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-c6.spec.ts; PostgreSQL nativo para carrera si aplica.
+
+**Dependencias:** CF-12, CF-15. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-c6.spec.ts`; `tests/integration/faltantes-c6-db.test.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/C6.md`.
+
+#### CF-31 — Aceptar C7: Pago sin conciliar
+
+**Descripción:** Sustituir la suficiencia atribuida a INSERT/UPDATE directos por un recorrido integrado del caso 05.C7. SQL directo se reserva para fixtures y oráculos.
+
+**Aceptación:**
+
+- [ ] Disparador operativo real crea la excepción correcta una sola vez y conserva sujeto, empresa y responsable.
+- [ ] Resolución por actor autorizado exige evidencia y auditoría; rechaza acción cruzada o transición inválida.
+- [ ] Repetición, concurrencia o caída/reintento no duplican efectos; verificación posterior confirma recuperación por el servicio real.
+
+**Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-c7.spec.ts; PostgreSQL nativo para carrera si aplica.
+
+**Dependencias:** CF-12, CF-23, CF-24. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-c7.spec.ts`; `tests/integration/faltantes-c7-db.test.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/C7.md`.
+
+#### CF-32 — Aceptar paneles operativos
+
+**Descripción:** Repetir las acciones de los seis paneles operativos de Puerta 6 contra Next y APIs reales, aprovechando la prueba controlada como regresión de UI.
+
+**Aceptación:**
+
+- [ ] Captura, recarga y persistencia de cada panel verificadas en su contexto autorizado.
+- [ ] Estados vacío/error y permisos comprobados; ninguna API interna se sustituye por route.fulfill.
+- [ ] Ficha enumera qué paneles cubre cada caso; subdividir antes de ejecutar si supera una sesión.
+
+**Verificación:** Suite dedicada tests/e2e/faltantes-paneles-operacion.spec.ts en playwright.faltantes.config.ts, proyecto chromium.
+
+**Dependencias:** CF-13, CF-14, CF-15. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-paneles-operacion.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/paneles-operacion.md`.
+
+#### CF-33 — Aceptar paneles financieros
+
+**Descripción:** Repetir los cinco paneles financieros de Puerta 7 contra servicios persistentes reales.
+
+**Aceptación:**
+
+- [ ] Centros de costo, P&L congelado, indicadores, pagos e importaciones conservan coherencia UI/API/DB.
+- [ ] Probar error recuperable, rechazo por permiso y recarga sin pérdida o duplicación.
+- [ ] Reutilizar fichas M16/M17; solo completar huecos y dividir antes de ejecutar si excede una sesión.
+
+**Verificación:** Suite dedicada tests/e2e/faltantes-paneles-finanzas.spec.ts en playwright.faltantes.config.ts, proyecto chromium.
+
+**Dependencias:** CF-23, CF-24. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-paneles-finanzas.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/paneles-finanzas.md`.
+
+#### CF-34 — Aceptar la cadena de canales
+
+**Descripción:** Seguir corte → mix → settlement → depósito con identidades persistidas en vez de una evaluación pura aislada.
+
+**Aceptación:**
+
+- [ ] Trazar identidad, fecha, bruto/comisión/neto y cuenta destino entre etapas; diferencia y ambigüedad permanecen visibles.
+- [ ] Importar/repetir/corregir/anular no duplica ventas, ingreso ni conciliación.
+- [ ] Documentar por fuente qué archivo real o sintético se utilizó; sin muestra real queda pendiente externo explícito.
+
+**Verificación:** tests/e2e/faltantes-canales.spec.ts contra Next real y consulta SQL de saldos/vínculos; validar filas de VAL-01.transversal.canales.
+
+**Dependencias:** CF-24, CF-33. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/e2e/faltantes-canales.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/canales.md`.
+
+#### CF-35 — Validar un archivo bancario real
+
+**Descripción:** Contrastar BAN-01 con un archivo anonimizado del banco/layout usado en el piloto.
+
+**Aceptación:**
+
+- [ ] Archivo autorizado y anonimizado conserva layout, hash y procedencia sin datos sensibles en repositorio.
+- [ ] Fechas, signos, importes y errores por fila contrastados con un oráculo; reimportar no duplica.
+- [ ] Falta de muestra queda como bloqueo de esta tarea; no inventar compatibilidad con todos los bancos.
+
+**Verificación:** Prueba focal del parser con fixture sanitizada y recorrido integrado importar → repetir → revisar errores.
+
+**Dependencias:** CF-24. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/fixtures/bank/piloto-anonimizado.csv`; `tests/integration/faltantes-bank-layout.test.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/banco.md`.
+
+#### CF-36 — Validar FiscalAPI remoto
+
+**Descripción:** Ejecutar timbrado sobre un snapshot aprobado contra el sandbox remoto del proveedor usando la integración existente.
+
+**Aceptación:**
+
+- [ ] Confirmar sandbox y credenciales disponibles sin exponerlas; bloquear destino productivo en la prueba.
+- [ ] Guardar solicitud saneada, respuesta, UUID/estado y vínculo con snapshot; probar rechazo y reintento sin doble timbrado.
+- [ ] Sin acceso al sandbox, conservar pendiente externo; pruebas con stampFn inyectada no lo sustituyen.
+
+**Verificación:** Recorrido focal de /api/finance/fiscal/timbrar-nomina con HTTP remoto real y lectura SQL; usar proveedor de prueba.
+
+**Dependencias:** CF-17. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tests/integration/faltantes-fiscalapi-sandbox.test.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/fiscalapi.md`.
+
+#### CF-37 — Definir la carga representativa
+
+**Descripción:** Fijar antes de medir la mezcla de operaciones y umbrales para 3/8/15 sucursales.
+
+**Aceptación:**
+
+- [ ] Definir dataset, usuarios concurrentes, duración, calentamiento y combinación lectura/escritura por escala.
+- [ ] Acordar p95, tasa de error, throughput e invariantes; sin umbrales aprobados no se declara rendimiento aceptado.
+- [ ] Separar datos sintéticos del piloto y fijar entorno, limpieza y repetibilidad.
+
+**Verificación:** Revisión del protocolo contra operaciones habilitadas y criterios VAL-02; umbrales explícitos y medibles.
+
+**Dependencias:** CF-02, CF-04. **Tamaño:** S; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/carga-protocolo.md`.
+
+#### CF-38 — Ejecutar la carga integrada
+
+**Descripción:** Medir operaciones concurrentes sobre Next y el runtime restringido en cada escala definida.
+
+**Aceptación:**
+
+- [ ] Ejecutar 3/8/15 sucursales con el protocolo CF-37; conservar métricas crudas y entorno.
+- [ ] Oráculos posteriores verifican aislamiento, conteos y ausencia de duplicaciones durante errores/reintentos.
+- [ ] Cualquier incumplimiento abre corrección focal; repetir solo escenarios afectados tras corregir.
+
+**Verificación:** Runner de carga a concretar en CF-37; reporte p95/errores/throughput por escala y verificación SQL posterior.
+
+**Dependencias:** CF-32, CF-33, CF-34, CF-37. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `scripts/faltantes-load.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/carga-results.json`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/carga.md`.
+
+#### CF-39 — Ensayar restauración de rama
+
+**Descripción:** Restaurar una copia aislada desde un respaldo o punto temporal real de Neon.
+
+**Aceptación:**
+
+- [ ] Registrar origen, punto de recuperación y destino independiente con datos de control previos y posteriores.
+- [ ] Arrancar la app contra la restauración y comparar integridad, relaciones, auditoría y permisos con el punto esperado.
+- [ ] Medir RPO/RTO respecto al objetivo acordado y documentar limpieza; SAVEPOINT no acredita esta tarea.
+
+**Verificación:** Restauración real a rama aislada y smoke autenticado; acta con IDs saneados, tiempos y oráculos.
+
+**Dependencias:** CF-03, CF-04. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `scripts/faltantes-restore-verify.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/restauracion.md`.
+
+#### CF-40 — Preparar la habilitación operativa
+
+**Descripción:** Construir el paquete revisable para usar en el entorno destino el build y las credenciales runtime verificadas.
+
+**Aceptación:**
+
+- [ ] Preflight de solo lectura compara versión desplegada, migraciones reales, runtime y flags con el manifiesto aprobado.
+- [ ] Entregar cambios mínimos, respaldo, reversión de configuración y smoke posterior; no reaplicar 0156–0182 ni 0185–0187 por asumir pendientes.
+- [ ] Si se requiere cambio externo, ejecutarlo únicamente con autorización aplicable al paquete concreto; si ya coincide, documentar no-op.
+
+**Verificación:** Build final con pnpm.cmd run build; pnpm.cmd exec tsc --noEmit; lint focal; preflight y smoke del paquete real.
+
+**Dependencias:** CF-38, CF-39. **Tamaño:** S; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/habilitacion.md`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/manifiesto.json`.
+
+#### CF-41 — Realizar el piloto humano
+
+**Descripción:** Ejecutar con responsables reales los recorridos habilitados y recoger incidencias y aceptación funcional.
+
+**Aceptación:**
+
+- [ ] Identificar cliente, unidades disponibles, responsables, fechas y capacidades habilitadas; no suponer ocho sucursales reales.
+- [ ] Medir captura/revisión, atrasos, errores y diferencias; incidencia reproducible abre tarea y responsable.
+- [ ] Acta distingue aceptado, rechazado y fuera de alcance; excepciones externas requieren exclusión explícita de la capacidad, no cierre ficticio.
+
+**Verificación:** Sesiones humanas con evidencia saneada y oráculos de resultados; contraste con QSR-39/40 para evitar doble aceptación.
+
+**Dependencias:** CF-40, CF-08, CF-09, CF-10, CF-11, CF-12, CF-13, CF-14, CF-15, CF-16, CF-17, CF-18, CF-19, CF-20, CF-21, CF-22, CF-23, CF-24, CF-25, CF-26, CF-27, CF-28, CF-29, CF-30, CF-31, CF-35, CF-36. **Tamaño:** S; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/piloto.md`.
+
+#### CF-42 — Reconciliar el cierre final
+
+**Descripción:** Sincronizar las 239 filas y las declaraciones de cierre usando únicamente evidencia acreditada.
+
+**Aceptación:**
+
+- [ ] Cada fila queda aceptada con evidencia suficiente o pendiente explícito, incluidos módulos 18–20; no convertir todos los estados en Aceptado automáticamente.
+- [ ] Checklist, mapa y matriz coinciden en conteos, entorno y alcance; no hay ciclos, huérfanos ni pendientes externos contados como completos.
+- [ ] Publicar acta final con límites reales, correcciones abiertas y trabajo QSR reutilizado; puerta global solo cierra si cumple su contrato.
+
+**Verificación:** pnpm.cmd exec tsx scripts/validate-faltantes.ts; pnpm.cmd test:unit tests/unit/faltantes-traceability.test.ts; revisión cruzada del acta.
+
+**Dependencias:** CF-41. **Tamaño:** M; máximo cinco archivos por unidad.
+
+**Archivos probables:** `tasks/todo-implementacion-faltantes.md`; `tasks/mapa-implementacion-faltantes.json`; `docs/matriz-cumplimiento-sistema-2026-11-11.csv`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/cierre.md`.
+
+### Riesgos y dependencias externas
+
+| Riesgo | Impacto | Tratamiento |
+|---|---|---|
+| Evidencia antigua no representa el runtime actual | Alto | CF-01/03 comparan versión y permisos efectivos; no repetir migraciones aplicadas |
+| Aceptaciones generales con pruebas parciales | Alto | CF-02 y fichas por fila; subdividir cobertura extensa antes de ejecutar |
+| Perfiles funcionales comparten rol amplio | Alto si contradice política | Confirmar contrato en CF-02 y demostrar permisos positivos/negativos |
+| Carga no representativa o restore aparente | Alto | Protocolo previo y restore real en rama aislada |
+| Suites mutan fixtures compartidas | Medio | Config dedicada, datos identificados y limpieza; ejecución serial por defecto |
+| Faltan CSV real, sandbox, responsable o unidades piloto | Alto para esas tareas | Mantener CF-35/36/41 pendientes; avanzar tareas independientes |
+| QSR pendiente altera los recorridos habilitados | Alto | Reutilizar su evidencia y exigir cierre de P0/P1 antes del piloto |
+
+### Decisiones que se resuelven en ejecución
+
+- CF-02: política funcional esperada para finanzas/compras/RH con ADMIN y cobertura exacta de requisitos 18–20.
+- CF-03/40: rol/configuración efectiva del destino; cualquier intervención se prepara después del diagnóstico.
+- CF-35/36: disponibilidad del archivo anonimizado y acceso al sandbox FiscalAPI.
+- CF-37/39: objetivos p95/errores/throughput y RPO/RTO aprobados antes de medir.
+- CF-41: responsables, calendario, unidades reales y exclusiones expresas del piloto.
+
+La referencia opcional `references/definition-of-done.md` del skill no está presente en su directorio local ni apareció en la búsqueda realizada. Se usan como barra explícita los criterios anteriores y los del plan base; no se infiere una aprobación inexistente.
+
+### Salida
+
+- [ ] Todas las fichas tienen criterio, verificación, dependencia y alcance S/M; los desgloses adicionales están materializados antes de ejecución.
+- [x] El usuario autorizó iniciar este plan al invocar `incremental-implementation` después de su entrega.
+- [ ] Las 239 filas terminan con evidencia suficiente o pendientes explícitos coherentes en mapa/matriz/checklist.
+- [ ] El acta diferencia cierre documental, aislado, operativo y capacidades excluidas.
