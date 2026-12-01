@@ -12,6 +12,7 @@ import {
     assertExecutionInScope,
     requireExecutionAccess,
     requireReviewAccess,
+    canReviewExecution,
 } from "@/lib/workflows/execution-access";
 
 const reviewSchema = z.object({
@@ -56,6 +57,7 @@ export async function GET(
         return NextResponse.json({
             ...execution,
             canRetryCompletionEffects: hasPermission(actor.role, 'workflows', 'update'),
+            canReview: canReviewExecution(actor),
         });
     } catch (error) {
         if (isApiError(error)) {

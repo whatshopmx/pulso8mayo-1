@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { db } from "@/lib/db";
 import { requirePermissionApi } from "@/lib/rbac/abac";
 import { hayExcepcionVigente } from "@/lib/security/policy-overrides";
-import { requireReviewAccess } from "@/lib/workflows/execution-access";
+import { requireReviewAccess, canReviewExecution } from "@/lib/workflows/execution-access";
 import { PATCH as updateStepRoute } from "@/app/api/workflows/executions/[id]/steps/[stepId]/route";
 import { PATCH as reviewRoute } from "@/app/api/workflows/executions/[id]/route";
 import { WorkflowExecutionService, WorkflowReviewError } from "@/lib/services/workflow-execution-service";
@@ -273,6 +273,11 @@ describe("PATCH /steps/[stepId] — la ruta", () => {
 });
 
 describe("requireReviewAccess — revisar no es ejecutar", () => {
+  it('la capacidad de lectura no concede decisión a READONLY o EMPLEADO', () => {
+    expect(canReviewExecution(actor(readonlyA))).toBe(false);
+    expect(canReviewExecution(actor(empleadoA1))).toBe(false);
+    expect(canReviewExecution(actor(supervisorA2))).toBe(true);
+  });
   it("SUPERVISOR y gerencia pueden revisar", async () => {
     for (const sesionDe of [supervisorA2, gerenteA1, adminA]) {
       sesion(sesionDe);

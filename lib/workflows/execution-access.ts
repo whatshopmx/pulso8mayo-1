@@ -32,7 +32,7 @@ import { eq } from "drizzle-orm";
 import { ApiError } from "@/lib/api/error";
 import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
 import { requirePermissionApi } from "@/lib/rbac/abac";
-import type { Role } from "@/lib/permissions";
+import { hasPermission, type Role } from "@/lib/permissions";
 
 /** Verbos de autorización sobre `workflows`. */
 export type ExecutionAction = "read" | "create" | "update";
@@ -147,6 +147,11 @@ export async function assertAssigneeAutorizado(
  */
 const ROLES_REVISION: Role[] = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"];
 
+/** The read response advertises the same capability used by the write gate. */
+export function canReviewExecution(actor: ExecutionActor): boolean {
+  return ROLES_REVISION.includes(actor.role) && hasPermission(actor.role, 'workflows', 'update');
+}
+
 /**
  * Puerta de revisión: permiso de `workflows` **y** rol de supervisory.
  *
@@ -157,7 +162,7 @@ const ROLES_REVISION: Role[] = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUP
 export async function requireReviewAccess(): Promise<ExecutionActor> {
   const actor = await requireExecutionAccess("update");
 
-  if (!ROLES_REVISION.includes(actor.role)) {
+  if (!canReviewExecution(actor)) {
     throw ApiError.forbidden("Tu rol no puede revisar ejecuciones.");
   }
 

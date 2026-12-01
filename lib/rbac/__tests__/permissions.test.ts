@@ -37,6 +37,10 @@ afterEach(() => {
 });
 
 describe('ROUTE_PERMISSIONS (sanidad del catálogo)', () => {
+    it('READONLY abre el detalle de lectura sin acceder al ejecutor', () => {
+        expect(hasAccess('READONLY', '/dashboard/workflows/review/execution-a')).toBe(true);
+        expect(hasAccess('READONLY', '/dashboard/workflows/execution-a/execute')).toBe(false);
+    });
     it('cada ruta tiene al menos un rol permitido y path absoluto', () => {
         for (const route of ROUTE_PERMISSIONS) {
             expect(route.path.startsWith('/'), route.path).toBe(true);

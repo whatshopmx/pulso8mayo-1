@@ -261,6 +261,11 @@ export const ROUTE_PERMISSIONS: RoutePermission[] = [
 
   // === Workflows - History (management + readonly), Execution (all except readonly) ===
   {
+    path: '/dashboard/workflows/review',
+    allowedRoles: ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR', 'EMPLEADO', 'READONLY'],
+    description: 'Read execution details within server-authorized scope; review actions are separate'
+  },
+  {
     path: '/dashboard/workflows/history',
     allowedRoles: ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR', 'READONLY'],
     description: 'Workflow execution history across branch/company'
