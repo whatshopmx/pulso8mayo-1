@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -86,6 +86,13 @@ export default function InvoiceUploadPage() {
     } | null>(null);
 
     const [dbItems, setDbItems] = useState<InventoryProduct[]>([]);
+    const [productSearch, setProductSearch] = useState("");
+    const productById = useMemo(() => new Map(dbItems.map(item => [item.id, item])), [dbItems]);
+    const matchingProducts = useMemo(() => {
+        const query = productSearch.trim().toLocaleLowerCase("es-MX");
+        return dbItems.filter(item => `${item.name} ${item.sku || ""}`.toLocaleLowerCase("es-MX").includes(query));
+    }, [dbItems, productSearch]);
+    const visibleProducts = useMemo(() => matchingProducts.slice(0, 50), [matchingProducts]);
     const [productsError, setProductsError] = useState(false);
     const [isLoadingProducts, setIsLoadingProducts] = useState(true);
     const [selectedPOId, setSelectedPOId] = useState<string>("none");
@@ -181,6 +188,7 @@ export default function InvoiceUploadPage() {
             setFile(e.target.files[0]);
             setParsedData(null);
             setMappedItems({});
+            setProductSearch("");
         }
     };
 
@@ -612,9 +620,22 @@ export default function InvoiceUploadPage() {
                                         </CardDescription>
                                     </CardHeader>
                                     <CardContent className="flex-1 space-y-4">
+                                        <div className="space-y-2">
+                                            <Label htmlFor="invoice-product-search">Buscar insumos por nombre o SKU</Label>
+                                            <Input id="invoice-product-search" type="search" value={productSearch}
+                                                onChange={event => setProductSearch(event.target.value)}
+                                                placeholder="Nombre o SKU del insumo" aria-describedby="invoice-product-results" />
+                                            <p id="invoice-product-results" role="status" className="text-xs text-muted-foreground">
+                                                {isLoadingProducts ? "Cargando catálogo…" : productsError ? "Catálogo no disponible." :
+                                                    `${matchingProducts.length} insumos encontrados. Se muestran hasta 50 por selector; afina la búsqueda para ver otros insumos.`}
+                                            </p>
+                                        </div>
                                         <div className="space-y-4">
                                             {parsedData.items.map((item, index) => {
                                                 const currentMappedId = mappedItems[index] || "";
+                                                const selectedProduct = productById.get(currentMappedId);
+                                                const options = selectedProduct && !visibleProducts.some(product => product.id === currentMappedId)
+                                                    ? [selectedProduct, ...visibleProducts] : visibleProducts;
 
                                                 return (
                                                     <div
@@ -666,7 +687,7 @@ export default function InvoiceUploadPage() {
                                                                     <SelectValue placeholder="Seleccionar insumo de inventario" />
                                                                 </SelectTrigger>
                                                                 <SelectContent>
-                                                                    {dbItems.map(dbItem => (
+                                                                    {options.map(dbItem => (
                                                                         <SelectItem key={dbItem.id} value={dbItem.id}>
                                                                             {dbItem.name} {dbItem.sku && `(${dbItem.sku})`}
                                                                         </SelectItem>
@@ -856,20 +877,20 @@ export default function InvoiceUploadPage() {
             <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
                 <DialogContent className="sm:max-w-4xl max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-none [&_button]:min-h-11 [&_[data-slot=dialog-close]]:min-w-11 [&_[data-slot=select-trigger]]:min-h-11 [&_[data-slot=select-trigger]]:shadow-none">
                     {selectedInvoiceDetail && (
-                        <div className="space-y-6">
+                        <div className="min-w-0 space-y-6">
                             <DialogHeader>
-                                <DialogTitle className="flex flex-col sm:flex-row items-start sm:justify-between gap-3 border-b pb-4 pr-10">
+                                <div className="flex flex-col sm:flex-row items-start sm:justify-between gap-3 border-b pb-4 pr-10">
                                     <div className="space-y-1 min-w-0 max-w-full">
-                                        <span className="text-xl font-bold">
+                                        <DialogTitle className="text-xl font-bold">
                                             Factura: {selectedInvoiceDetail.invoice.serie && `${selectedInvoiceDetail.invoice.serie}-`}
                                             {selectedInvoiceDetail.invoice.folio || 'Sin Folio'}
-                                        </span>
+                                        </DialogTitle>
                                         <p className="text-xs text-muted-foreground font-mono break-all">UUID: {selectedInvoiceDetail.invoice.uuid}</p>
                                     </div>
                                     <div className="mr-6">
                                         {getMatchStatusBadge(selectedInvoiceDetail.invoice.matchStatus)}
                                     </div>
-                                </DialogTitle>
+                                </div>
                                 <DialogDescription className="sr-only">Detalle de factura y cotejo con la orden de compra y recepción de mercancía.</DialogDescription>
                             </DialogHeader>
 
@@ -1100,7 +1121,7 @@ export default function InvoiceUploadPage() {
                         }
                     `}</style>
                     {selectedInvoiceDetail && (
-                        <div className="space-y-6 p-4">
+                        <div className="min-w-0 space-y-6 p-2 sm:p-4">
                             <div className="flex flex-col sm:flex-row sm:justify-between items-start gap-4 border-b pb-4 pr-8">
                                 <div>
                                     <h1 className="text-2xl font-bold text-foreground">RECLAMO FORMAL A PROVEEDOR</h1>
@@ -1181,11 +1202,11 @@ export default function InvoiceUploadPage() {
                                 <p>Solicitamos atentamente su apoyo para realizar la revisión de los puntos anteriores y proceder con la emisión de la nota de crédito correspondiente o la reposición física del producto a la brevedad posible.</p>
                                 <p>Agradecemos de antemano su colaboración.</p>
                                 <div className="pt-8 flex flex-col sm:flex-row gap-8 justify-between">
-                                    <div className="border-t border-border w-48 text-center pt-2">
+                                    <div className="border-t border-border w-48 max-w-full text-center pt-2">
                                         <p className="font-semibold text-xs">Firma Sucursal</p>
                                         <p className="text-xs text-muted-foreground">Recibido de Almacén</p>
                                     </div>
-                                    <div className="border-t border-border w-48 text-center pt-2">
+                                    <div className="border-t border-border w-48 max-w-full text-center pt-2">
                                         <p className="font-semibold text-xs">Firma Autorizada</p>
                                         <p className="text-xs text-muted-foreground">Control de Inventarios</p>
                                     </div>
