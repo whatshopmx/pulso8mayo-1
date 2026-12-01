@@ -298,9 +298,4 @@ export async function main() {
   console.log("Phase 12 complete!");
 }
 
-if (require.main === module) {
-  main().then(() => process.exit(0)).catch((err) => {
-    console.error("Error in Phase 12:", err);
-    process.exit(1);
-  });
-}
+// Run phases through seed-full/seed-phase, which validate the demo database before writing.

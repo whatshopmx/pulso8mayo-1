@@ -429,9 +429,4 @@ export async function main() {
   console.log("Phase 6 complete!");
 }
 
-if (process.argv[1]?.includes("seed-06-labor")) {
-  main().then(() => process.exit(0)).catch((err) => {
-    console.error("Labor seed failed:", err);
-    process.exit(1);
-  });
-}
+// Run phases through seed-full/seed-phase, which validate the demo database before writing.
