@@ -22,7 +22,6 @@ import {
   createOrGetPaymentRequest,
   recordPaymentRequestExecution,
 } from "@/lib/services/payment-request-service";
-import { seedFiscalApiCfdis } from "./seed-fiscalapi-cfdis";
 import { COMPANY_ID, DEMO_BRANCHES, USER_ADMIN, USER_SUPER_ADMIN } from "./seed-constants";
 
 // Comisiones demo: mismas tarifas que seed-15 sembró en channelCommissionRates
@@ -636,9 +635,6 @@ export async function main() {
   }
   console.log(`Contabilidad demo configurada: ${accountByCode.size} cuentas, apertura y pólizas publicadas.`);
 
-  // --------------------------------------------------------------------
-  // 7. Timbrado CFDI 4.0 real en FiscalAPI sandbox para OC, OS y GO
-  //    (solo cuando FISCALAPI_API_KEY/FISCALAPI_TENANT están configurados).
-  // --------------------------------------------------------------------
-  await seedFiscalApiCfdis(COMPANY_ID);
+  // Timbrar requiere una acción explícita con seed-fiscalapi-cfdis.
+  // Tener credenciales configuradas nunca autoriza efectos externos en el seed demo.
 }

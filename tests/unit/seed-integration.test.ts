@@ -10,9 +10,13 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { readFile } from "node:fs/promises";
 import { COMPANY_ID } from "../../scripts/seed-constants";
 import { timbrarNomina } from "@/lib/services/fiscal-service";
+import { seedFiscalApiCfdis } from "@/scripts/seed-fiscalapi-cfdis";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/db", () => ({ get db() { return state.db; } }));
+vi.mock("@/scripts/seed-fiscalapi-cfdis", () => ({
+  seedFiscalApiCfdis: vi.fn(async () => { throw new Error("El seed no puede timbrar facturas externas"); }),
+}));
 vi.mock("@/lib/inngest/client", () => ({ inngest: { send: vi.fn(async () => ({ ids: [] })) } }));
 vi.mock("@/lib/services/fiscal-service", async (original) => ({
   ...await original<typeof import("@/lib/services/fiscal-service")>(),
@@ -195,6 +199,7 @@ describe("seed sobre el esquema actual en Postgres aislado", () => {
       }
       expect(inngest.send).not.toHaveBeenCalled();
       expect(timbrarNomina).not.toHaveBeenCalled();
+      expect(seedFiscalApiCfdis).not.toHaveBeenCalled();
       const { cleanupAll } = await import("../../scripts/seed-cleanup");
       // Runtime real (sin bypass): rechazo por defecto, lectura con contexto y
       // rechazo del reset ANTES de TRUNCATE; después volvemos al rol dueño.
