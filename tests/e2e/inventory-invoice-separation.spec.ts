@@ -4,6 +4,29 @@ let harness: Awaited<ReturnType<typeof startInventoryBrowserServer>>;
 test.beforeAll(async () => { harness = await startInventoryBrowserServer(); });
 test.afterAll(async () => { await harness?.server.close(); });
 
+for (const scenario of [
+  { endpoint: "credit-notes", tab: "Notas de Crédito", empty: "No hay notas de crédito registradas" },
+  { endpoint: "invoices", tab: "Historial y Conciliación", empty: "No hay facturas cargadas" },
+  { endpoint: "products", tab: "Cargar Factura (XML)", empty: "" },
+]) {
+  test(`recupera ${scenario.endpoint} después de una falla sin mostrar un vacío falso`, async ({ page }) => {
+    let failed = true;
+    await page.route(`**/api/inventory/${scenario.endpoint}`, async route => {
+      if (failed) return route.fulfill({ status: 503, json: { error: "Servicio no disponible" } });
+      return route.continue();
+    });
+    await page.goto(`${harness.url}/inventory-invoices`);
+    await page.getByRole("tab", { name: scenario.tab, exact: true }).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    if (scenario.empty) await expect(page.getByText(scenario.empty, { exact: true })).toHaveCount(0);
+    failed = false;
+    await page.getByRole("button", { name: "Reintentar" }).click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    if (scenario.endpoint === "invoices") await expect(page.getByText("F-123", { exact: true })).toBeVisible();
+    if (scenario.endpoint === "credit-notes") await expect(page.getByText(scenario.empty, { exact: true })).toBeVisible();
+  });
+}
+
 const xml = `<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" Version="4.0" Serie="F" Folio="123"
   Fecha="2026-11-10T10:00:00" SubTotal="1000.00" Total="1160.00" Moneda="MXN">
   <cfdi:Emisor Rfc="AAA010101AAA" Nombre="Harina del Centro"/><cfdi:Receptor Rfc="BBB010101BBB" Nombre="Empresa"/>

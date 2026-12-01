@@ -86,12 +86,15 @@ export default function InvoiceUploadPage() {
     } | null>(null);
 
     const [dbItems, setDbItems] = useState<InventoryProduct[]>([]);
+    const [productsError, setProductsError] = useState(false);
+    const [isLoadingProducts, setIsLoadingProducts] = useState(true);
     const [selectedPOId, setSelectedPOId] = useState<string>("none");
     const [mappedItems, setMappedItems] = useState<Record<number, string>>({}); // index -> inventoryItemId
 
     // History State
     const [invoicesList, setInvoicesList] = useState<any[]>([]);
     const [isLoadingInvoices, setIsLoadingInvoices] = useState(false);
+    const [invoicesError, setInvoicesError] = useState(false);
     const [destinationFilter, setDestinationFilter] = useState<string>("DEFAULT");
     const [selectedInvoiceDetail, setSelectedInvoiceDetail] = useState<any | null>(null);
     const [isLoadingDetail, setIsLoadingDetail] = useState(false);
@@ -103,18 +106,30 @@ export default function InvoiceUploadPage() {
     // Credit Notes State
     const [creditNotesList, setCreditNotesList] = useState<any[]>([]);
     const [isLoadingCreditNotes, setIsLoadingCreditNotes] = useState(false);
+    const [creditNotesError, setCreditNotesError] = useState(false);
     const [isCreatingCreditNote, setIsCreatingCreditNote] = useState(false);
 
-    useEffect(() => {
-        // Fetch inventory products for manual mapping dropdown
-        fetch("/api/inventory/products")
-            .then(res => res.ok && res.json())
-            .then(data => setDbItems(data || []))
-            .catch(err => console.error("Error loading products:", err));
+    const fetchProducts = useCallback(async () => {
+        setIsLoadingProducts(true);
+        setProductsError(false);
+        try {
+            const res = await fetch("/api/inventory/products");
+            if (!res.ok) throw new Error("Error al cargar catálogo");
+            const data = await res.json();
+            if (!Array.isArray(data)) throw new Error("Catálogo inválido");
+            setDbItems(data);
+        } catch {
+            setProductsError(true);
+        } finally {
+            setIsLoadingProducts(false);
+        }
     }, []);
 
-    const fetchInvoices = async (destination = destinationFilter) => {
+    useEffect(() => { void fetchProducts(); }, [fetchProducts]);
+
+    const fetchInvoices = useCallback(async (destination = destinationFilter) => {
         setIsLoadingInvoices(true);
+        setInvoicesError(false);
         try {
             const query = destination && destination !== "DEFAULT" ? `?destination=${destination}` : "";
             const res = await fetch(`/api/inventory/invoices${query}`);
@@ -125,27 +140,32 @@ export default function InvoiceUploadPage() {
                 throw new Error(data.error || "Error al cargar facturas");
             }
         } catch (err: any) {
+            setInvoicesError(true);
             console.error(err);
             toast.error(err.message || "Error al cargar historial de facturas");
         } finally {
             setIsLoadingInvoices(false);
         }
-    };
+    }, [destinationFilter]);
 
-    const fetchCreditNotes = async () => {
+    const fetchCreditNotes = useCallback(async () => {
         setIsLoadingCreditNotes(true);
+        setCreditNotesError(false);
         try {
             const res = await fetch("/api/inventory/credit-notes");
             const data = await res.json();
             if (res.ok && data.success) {
                 setCreditNotesList(data.data);
+            } else {
+                throw new Error("Error al cargar notas de crédito");
             }
         } catch (err) {
+            setCreditNotesError(true);
             console.error(err);
         } finally {
             setIsLoadingCreditNotes(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         if (activeTab === "history") {
@@ -154,7 +174,7 @@ export default function InvoiceUploadPage() {
         if (activeTab === "credit-notes") {
             fetchCreditNotes();
         }
-    }, [activeTab, destinationFilter]);
+    }, [activeTab, destinationFilter, fetchInvoices, fetchCreditNotes]);
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
@@ -407,6 +427,12 @@ export default function InvoiceUploadPage() {
 
                 {/* TAB 1: UPLOAD AND MAP */}
                 <TabsContent value="upload" className="space-y-6 mt-6">
+                    {productsError && (
+                        <div role="alert" className="rounded-lg border border-destructive/30 p-4 space-y-2">
+                            <p>No se pudo cargar el catálogo de insumos. Reintenta para vincular los conceptos de la factura.</p>
+                            <Button variant="outline" onClick={fetchProducts}>Reintentar</Button>
+                        </div>
+                    )}
                     {!parsedData ? (
                         <Card className="max-w-2xl mx-auto">
                             <CardHeader>
@@ -633,6 +659,7 @@ export default function InvoiceUploadPage() {
 
                                                             <Select
                                                                 value={currentMappedId}
+                                                                disabled={isLoadingProducts || productsError}
                                                                 onValueChange={(val) => handleItemMapChange(index, val)}
                                                             >
                                                             <SelectTrigger id={`invoice-item-${index}`} aria-label={`Insumo para ${item.concepto.descripcion}`} className="h-9">
@@ -684,7 +711,12 @@ export default function InvoiceUploadPage() {
                             </div>
                         </CardHeader>
                         <CardContent>
-                            {isLoadingInvoices ? (
+                            {invoicesError ? (
+                                <div role="alert" className="rounded-lg border border-destructive/30 p-4 space-y-2">
+                                    <p>No se pudo cargar el historial de facturas.</p>
+                                    <Button variant="outline" onClick={() => fetchInvoices()}>Reintentar</Button>
+                                </div>
+                            ) : isLoadingInvoices ? (
                                 <div className="flex items-center justify-center p-8">
                                     <Loader2 className="w-8 h-8 animate-spin text-primary" />
                                 </div>
@@ -766,7 +798,12 @@ export default function InvoiceUploadPage() {
                             </CardDescription>
                         </CardHeader>
                         <CardContent>
-                            {isLoadingCreditNotes ? (
+                            {creditNotesError ? (
+                                <div role="alert" className="rounded-lg border border-destructive/30 p-4 space-y-2">
+                                    <p>No se pudieron cargar las notas de crédito.</p>
+                                    <Button variant="outline" onClick={fetchCreditNotes}>Reintentar</Button>
+                                </div>
+                            ) : isLoadingCreditNotes ? (
                                 <div className="flex items-center justify-center p-8">
                                     <Loader2 className="w-8 h-8 animate-spin text-primary" />
                                 </div>
