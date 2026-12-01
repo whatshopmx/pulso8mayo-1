@@ -1,4 +1,5 @@
 import { seedRandom } from "./seed-scenarios";
+import { isAssignmentOverdue } from "@/lib/workflows/assignment-state";
 import "dotenv/config";
 import { db } from "@/lib/db";
 import {
@@ -390,6 +391,7 @@ export async function main() {
       assignedBy: USER_ADMIN,
       assignmentType: "AUTO",
       status: isCompleted ? "COMPLETED" : source.dueDate < now ? "OVERDUE" : "PENDING",
+      isOverdue: isAssignmentOverdue({ status: isCompleted ? "COMPLETED" : "PENDING", dueDate: source.dueDate }, now),
       notifiedAt: isCompleted ? source.startedAt : null,
       startedAt: source.startedAt,
       completedAt: source.completedAt,

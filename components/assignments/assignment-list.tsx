@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { AssignmentCard } from './assignment-card';
 import { Loader2 } from 'lucide-react';
+import { assignmentGroup } from '@/lib/workflows/assignment-state';
 
 interface Assignment {
     id: string;
@@ -147,11 +148,12 @@ export function AssignmentList({
     }
 
     // Group assignments by status
+    const now = new Date();
     const groupedAssignments = {
-        overdue: assignments.filter(a => a.assignment.isOverdue),
-        pending: assignments.filter(a => !a.assignment.isOverdue && (a.assignment.status === 'PENDING' || a.assignment.status === 'NOTIFIED')),
-        started: assignments.filter(a => a.assignment.status === 'STARTED'),
-        completed: assignments.filter(a => a.assignment.status === 'COMPLETED'),
+        overdue: assignments.filter(a => assignmentGroup(a.assignment, now) === 'overdue'),
+        pending: assignments.filter(a => assignmentGroup(a.assignment, now) === 'pending'),
+        started: assignments.filter(a => assignmentGroup(a.assignment, now) === 'started'),
+        completed: assignments.filter(a => assignmentGroup(a.assignment, now) === 'completed'),
     };
 
     return (

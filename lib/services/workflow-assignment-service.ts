@@ -1,10 +1,12 @@
 import { db } from '@/lib/db';
 import { workflowAssignments, workflowInstances, workflowSchedules, users, workflowTemplates, branches } from '@/lib/db/schema';
-import { eq, and, lte, gte, or, isNull, sql } from 'drizzle-orm';
+import { eq, ne, not, and, lte, gte, or, isNull, sql } from 'drizzle-orm';
 import { emitWorkflowEvent } from '@/lib/websocket/workflow-handlers';
 import { NotificationDispatcher } from '@/lib/services/notification-dispatcher';
 import type { ExecutionActor } from '@/lib/workflows/execution-access';
 import { resolveBranchScope } from '@/lib/branch-scope';
+import { assignmentGroup, normalizeAssignment } from '@/lib/workflows/assignment-state';
+import { localDateString } from '@/lib/workflows/today';
 
 /** Error tipado para el caso "no hay destinatario elegible" (plan 5.2): el cron
  * lo detecta por identidad y avisa al gerente de la sucursal. */
@@ -218,9 +220,12 @@ export class WorkflowAssignmentService {
     static async getUserAssignments(userId: string, filters?: AssignmentFilters, actor?: ExecutionActor) {
         const conditions = [eq(workflowAssignments.assignedTo, userId)];
         if (actor) conditions.push(...this.readScopeConditions(actor));
+        const now = new Date();
+        const overdue = this.overdueCondition(now);
 
         if (filters?.status) {
-            conditions.push(eq(workflowAssignments.status, filters.status));
+            conditions.push(filters.status === 'OVERDUE' ? overdue : eq(workflowAssignments.status, filters.status));
+            if (filters.status !== 'OVERDUE' && filters.status !== 'COMPLETED') conditions.push(not(overdue));
         }
 
         if (filters?.priority) {
@@ -228,7 +233,7 @@ export class WorkflowAssignmentService {
         }
 
         if (filters?.isOverdue !== undefined) {
-            conditions.push(eq(workflowAssignments.isOverdue, filters.isOverdue));
+            conditions.push(filters.isOverdue ? overdue : not(overdue));
         }
 
         if (filters?.dueBefore) {
@@ -239,16 +244,18 @@ export class WorkflowAssignmentService {
             conditions.push(gte(workflowAssignments.dueDate, filters.dueAfter));
         }
 
-        return await db
+        const rows = await db
             .select({
                 assignment: workflowAssignments,
                 instance: workflowInstances,
+                branchTimezone: branches.timezone,
             })
             .from(workflowAssignments)
             .leftJoin(workflowInstances, eq(workflowAssignments.instanceId, workflowInstances.id))
             .innerJoin(branches, eq(branches.id, workflowInstances.branchId))
             .where(and(...conditions))
             .orderBy(workflowAssignments.dueDate);
+        return rows.map(row => ({ ...row, assignment: normalizeAssignment(row.assignment, now) }));
     }
 
     /**
@@ -280,6 +287,7 @@ export class WorkflowAssignmentService {
 
         if (status === 'COMPLETED' && !updates.completedAt) {
             updates.completedAt = new Date();
+            updates.isOverdue = false;
         }
 
         const [updated] = await db
@@ -467,22 +475,19 @@ export class WorkflowAssignmentService {
     static async getAssignmentStats(userId: string, actor?: ExecutionActor): Promise<AssignmentStats> {
         const assignments = await this.getUserAssignments(userId, undefined, actor);
 
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const tomorrow = new Date(today);
-        tomorrow.setDate(tomorrow.getDate() + 1);
+        const now = new Date();
 
         const stats: AssignmentStats = {
             total: assignments.length,
-            pending: assignments.filter(a => a.assignment.status === 'PENDING').length,
-            started: assignments.filter(a => a.assignment.status === 'STARTED').length,
-            completed: assignments.filter(a => a.assignment.status === 'COMPLETED').length,
-            overdue: assignments.filter(a => a.assignment.isOverdue).length,
+            pending: assignments.filter(a => assignmentGroup(a.assignment, now) === 'pending').length,
+            started: assignments.filter(a => assignmentGroup(a.assignment, now) === 'started').length,
+            completed: assignments.filter(a => assignmentGroup(a.assignment, now) === 'completed').length,
+            overdue: assignments.filter(a => assignmentGroup(a.assignment, now) === 'overdue').length,
             completedToday: assignments.filter(a =>
                 a.assignment.status === 'COMPLETED' &&
                 a.assignment.completedAt &&
-                a.assignment.completedAt >= today &&
-                a.assignment.completedAt < tomorrow
+                localDateString(a.assignment.completedAt, a.branchTimezone ?? 'America/Mexico_City') ===
+                localDateString(now, a.branchTimezone ?? 'America/Mexico_City')
             ).length,
         };
 
@@ -505,10 +510,9 @@ export class WorkflowAssignmentService {
             .where(and(eq(workflowInstances.branchId, branchId), ...(actor ? this.readScopeConditions(actor) : [])));
 
         const totalAssignments = assignments.length;
-        const pendingAssignments = assignments.filter(a =>
-            a.assignment.status === 'PENDING' || a.assignment.status === 'NOTIFIED'
-        ).length;
-        const overdueAssignments = assignments.filter(a => a.assignment.isOverdue).length;
+        const now = new Date();
+        const pendingAssignments = assignments.filter(a => assignmentGroup(a.assignment, now) === 'pending').length;
+        const overdueAssignments = assignments.filter(a => assignmentGroup(a.assignment, now) === 'overdue').length;
         const completedAssignments = assignments.filter(a => a.assignment.status === 'COMPLETED');
 
         const completionRate = totalAssignments > 0
@@ -543,6 +547,11 @@ export class WorkflowAssignmentService {
     /**
      * Helper: Find user by role in a branch
      */
+    private static overdueCondition(now: Date) {
+        return and(ne(workflowAssignments.status, 'COMPLETED'),
+            or(eq(workflowAssignments.status, 'OVERDUE'), lte(workflowAssignments.dueDate, now)))!;
+    }
+
     private static readScopeConditions(actor: ExecutionActor) {
         const scope = resolveBranchScope(actor.role, actor.branchId);
         if (scope.kind === 'NONE') return [sql`false`];
