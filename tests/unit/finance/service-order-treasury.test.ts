@@ -213,5 +213,6 @@ describe("Opci√≥n A: circuito dedicado SERVICE_ORDER en facturas, CxP y Tesorer√
     } finally {
       await migPg.close();
     }
-  });
+  // Incluye otro arranque de Postgres y DDL real; no es una prueba pura de 10 s.
+  }, 60_000);
 });

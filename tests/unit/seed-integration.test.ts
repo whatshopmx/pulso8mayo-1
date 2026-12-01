@@ -42,9 +42,19 @@ beforeAll(async () => {
     },
   });
   const ddl = await generateMigration(generateDrizzleJson({}), generateDrizzleJson(schema));
-  for (const statement of ddl) await pg.exec(statement);
-  // Las políticas SQL no se generan a partir del esquema TypeScript.
+  const policies = ddl.filter(statement => /^CREATE POLICY\b/.test(statement.trim()));
+  for (const statement of ddl.filter(statement => !policies.includes(statement))) await pg.exec(statement);
+  // Drizzle genera las políticas, pero no las funciones, secuencias y triggers.
+  // Instalar ese runtime desde las migraciones reales antes de las políticas.
   await pg.exec("CREATE ROLE pulso_app NOLOGIN NOSUPERUSER NOBYPASSRLS");
+  for (const migration of ["0163_nom02c1_vacation_runtime", "0164_nom02c1_vacation_history"]) {
+    const source = await readFile(new URL(`../../drizzle/${migration}.sql`, import.meta.url), "utf8");
+    for (const statement of source.split("--> statement-breakpoint").filter(statement =>
+      /(?:CREATE (?:FUNCTION|TRIGGER|SEQUENCE)|REVOKE ALL|DO \$\$ BEGIN|ALTER TABLE [^;]+ FORCE ROW LEVEL SECURITY)/.test(statement))) {
+      await pg.exec(statement);
+    }
+  }
+  for (const statement of policies) await pg.exec(statement);
   for (const migration of ["0103_tenant_rls_evidence", "0104_rls_receiving", "0105_rls_inventory_monitoring", "0106_rls_stock_counts", "0123_rls_nomina"]) {
     await pg.exec(await readFile(new URL(`../../drizzle/${migration}.sql`, import.meta.url), "utf8"));
   }
@@ -161,6 +171,10 @@ describe("seed sobre el esquema actual en Postgres aislado", () => {
             lines.rows.map((line) => ({ itemId: line.item_id, quantity: Number(line.cantidad), unitCostCents: line.valor_unitario })));
           expect(match.isPerfectMatch).toBe(invoice.match_status === "MATCHED");
         }
+        // Las fases posteriores a 16 agregan fuentes financieras. Sincronizarlas
+        // antes de medir duplicados: nuevas fuentes no son proyecciones repetidas.
+        const { main: sync } = await import("../../scripts/seed-16-executive-control");
+        await sync();
         const counts = await pg.query<{ counts: number; snapshots: number; production: number; pnl: number; exceptions: number }>(`SELECT
           (SELECT count(*)::int FROM stock_counts) AS counts,
           (SELECT count(*)::int FROM inventory_snapshots) AS snapshots,
@@ -172,7 +186,6 @@ describe("seed sobre el esquema actual en Postgres aislado", () => {
         expect(counts.rows[0].production).toBe(3);
         expect(counts.rows[0].pnl).toBe(3);
         expect(counts.rows[0].exceptions).toBeGreaterThan(0);
-        const { main: sync } = await import("../../scripts/seed-16-executive-control");
         await sync();
         const repeated = await pg.query<{ count: number }>("SELECT count(*)::int AS count FROM exceptions");
         expect(repeated.rows[0].count).toBe(counts.rows[0].exceptions);
@@ -205,5 +218,7 @@ describe("seed sobre el esquema actual en Postgres aislado", () => {
       const preserved = await pg.query<{ count: number }>("SELECT count(*)::int AS count FROM users");
       expect(preserved.rows[0].count).toBe(8);
     } finally { log.mockRestore(); }
-  }, 120_000);
+  // Dos seeds completos más las proyecciones de todas sus fuentes: el ensayo
+  // aislado ronda 110 s y supera 120 s al compartir CPU con otras suites.
+  }, 180_000);
 });
