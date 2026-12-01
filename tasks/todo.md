@@ -224,6 +224,7 @@ El orden y las dependencias de cada QSR son parte del criterio de cierre. Comple
 - [ ] **QSR-15 (M)** — [Reparar referencias fiscales históricas con evidencia](plan.md#qsr-15) · hallazgo P0-02 · depende de QSR-06, QSR-12, QSR-14.
 
 - [x] **QSR-16 (M)** — [Restringir lectura de comunicaciones por audiencia](plan.md#qsr-16) · hallazgo P1-05 · depende de QSR-01.
+  - Revisión de merge: el departamento ahora intersecta la sucursal del comunicado tanto en autorización como en SQL. Un usuario de otra sucursal, o sin sucursal, no accede por compartir departamento; un comunicado departamental corporativo (`branchId=null`) conserva su audiencia. Regresión inicial: 9 fallos; después 21 casos de política/SQL y 5 de rutas verdes. Corrección aislada en `1190168`, sin incluir el trabajo local de publicación QSR-17.
   - Verificado: `lib/services/communication-access.ts` es la política única. Alcances: `TENANT` (`SUPER_ADMIN`/`OWNER`/`ADMIN`, todo lo de la empresa incluidos borradores ajenos), `BRANCH_MANAGER` (`GERENTE`/`SUPERVISOR`: sus borradores, lo dirigido a su audiencia y lo publicado para su sucursal) y `RECIPIENT` (`EMPLEADO`/`READONLY`: sólo `SENT` dirigidas a él). Reglas: empresa distinta siempre denegada; estado distinto de `SENT` sólo lo lee su autor; `targetRoles` restringe por rol; audiencia desconocida denegada. `DEPARTMENT` usa el nombre de `employeeProfiles.department`, igual que `announcements` y `announcement-broadcast`.
   - Cableado: `GET /api/communications` (lista **y conteo**) y `GET /api/communications/announcements` filtran con `communicationVisibilityCondition`; `PATCH ?action=send` y `?action=mark-read` exigen `canReadCommunication` (404 sin confirmar existencia) y `mark-read` exige además `SENT`; `POST /api/communications/announcements/[id]/read` dejó de aceptar recibos de borradores y de mensajes individuales ajenos. La ruta de comunicaciones conserva la reescritura de tenant-auth que ya estaba en el árbol (auth de sesión, `companyId`/`userId` fuera del body).
   - Pruebas: `tests/unit/qsr/communications-access.test.ts` (11) sobre PGlite compara, para los siete roles, la condición SQL contra la función de autorización sobre el mismo fixture —8 roles/audiencias × DRAFT/SENT, empresa ajena, `targetRoles` y audiencia inválida— más la paridad del conteo paginado; `lib/api/__tests__/communications-read-access.test.ts` (5) ejercita la ruta de recibo: 200 sólo para la audiencia propia, 404 para borrador/individual ajeno/otra sucursal sin escribir, y el 403 de otra empresa.
@@ -233,10 +234,10 @@ El orden y las dependencias de cada QSR son parte del criterio de cierre. Comple
 
 - [ ] **QSR-18 (M)** — [Registrar entrega real de comunicaciones por canal](plan.md#qsr-18) · hallazgo P1-05 · depende de QSR-17.
 
-- [ ] **QSR-19 (M)** — [Rechazar cortes multifecha ambiguos como contención](plan.md#qsr-19) · hallazgo P1-06 · depende de QSR-01.
+- [x] **QSR-19 (M)** — [Rechazar cortes multifecha ambiguos como contención](plan.md#qsr-19) · hallazgo P1-06 · depende de QSR-01 (última reproducción trasladada con su arreglo).
   - Implementado: se inspeccionan las fechas de todas las hojas reconocidas, sin depender del límite de vista previa. Más de una fecha es error bloqueante: no se elige moda ni se permite forzar el período con fecha manual; `businessDate=null`, sin cortes construidos. La ruta de carga existente recibe ese error antes de subir los bytes; no se modificó esa ruta ni sus cambios locales previos.
   - Pruebas: `lib/services/__tests__/sales-ingestion-periods.test.ts` (12; 8 rojas antes del arreglo), parser/ingesta/ruta reales y sólo almacenamiento/persistencia/autenticación simulados. Reproducción $100+$200, cuatro estructuras, varias hojas XLSX, precomputed, fecha manual, captura diaria y sucursal denegada. Regresiones ventas/QSR: 19 archivos / 198 pruebas verdes; ESLint sin errores ni advertencias.
-  - Cierre general pendiente: typecheck (6 GB) falla en cambios locales previos de comunicaciones, sin errores en ventas; la suite completa se interrumpió tras detectar diez fallos de aguinaldo. Caso aislado con `--bail=1`: falta `payroll_runs.snapshot_version` en el fixture (42703), evidencia en `.tmp/qsr-19-baseline-failure.log`. No se ejecutó build con typecheck rojo ni se modificaron esos cambios previos. Datos históricos y QSR-20–23 siguen pendientes.
+  - Cierre de código verificado en copia limpia, 2026-12-01: build de producción con TypeScript, lint general sin errores y suite completa de 358 archivos / 3935 pruebas aprobadas (1 omitida y 1 todo preexistentes). Los fixtures de aguinaldo/seed/permisos laborales y la expectativa antigua del sidebar se corrigieron sin modificar la lógica de pagos ni ampliar permisos. Los cambios locales previos siguen excluidos. Evidencia: `tasks/qsr-merge-readiness.json`; datos históricos y QSR-20–23 siguen pendientes.
 
 - [ ] **QSR-20 (M)** — [Previsualizar archivos diarios agrupados sin perder fechas](plan.md#qsr-20) · hallazgo P1-06 · depende de QSR-19.
 
@@ -308,3 +309,15 @@ social, reparación histórica y el resto de los dominios del plan.
 3. QSR-06: diagnóstico histórico de sólo lectura; QSR-12: cerrar la colisión fiscal.
 4. QSR-07–10: corregir cantidades, lotes, recepción y autorización de transferencias.
 5. QSR-02–03: resolver los cinco fallos financieros sin debilitar pruebas, antes de habilitar finanzas; continuar las dependencias del plan.
+
+### Preparación de merge — 2026-12-01
+
+- [x] Cerrar fuga departamental entre sucursales en autorización y SQL; regresiones permanentes en `1190168`.
+- [x] Actualizar fixtures y expectativas al runtime y contrato actuales (`bc1bec0`, `418bde4`); ninguna aserción de aislamiento/idempotencia se retira.
+- [x] Validar la copia limpia correspondiente al código de `418bde4`: 358 archivos / 3935 pruebas verdes, lint sin errores, build con TypeScript y 7 recorridos de transferencias en navegador.
+- [x] Ensayar SQL real de 0185–0187 en esquema aislado con rollback; enteros preservados, fracciones y restricciones comprobadas.
+- [x] Revisar sólo lectura de base operativa: journal en 0184; 5 partidas, 0 negativas y 0 fuera del rango destino. El rol de migraciones apunta a la misma base.
+- [ ] Aplicar 0185–0187 en base operativa tras aprobación final; conservar las contenciones y no reparar datos históricos durante esta entrega.
+- [ ] Integrar/publicar tras aprobación; `origin/main` sigue siendo antecesor y el trabajo local ajeno se preserva separado.
+
+Paquete revisable: [qsr-merge-readiness.json](qsr-merge-readiness.json). No cierra QSR-39/40 ni las Tasks 14–15 pendientes.

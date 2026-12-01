@@ -1,0 +1,60 @@
+{
+  "branch": "fix/qsr-fiscal-containment",
+  "reviewDate": "2026-12-01",
+  "scope": "Committed QSR changes plus merge-check fixes, excluding pre-existing uncommitted work",
+  "codeStatus": "READY_FOR_MIGRATION_APPROVAL",
+  "checkedCodeCommit": "418bde4",
+  "originMainAncestor": "d193edaf8df5bdeb68e7c6fdd3a6d54340457905",
+  "mergeStrategy": "fast-forward after approval; preserve the unrelated dirty working tree",
+  "snapshotMatchesCommittedFiles": 9,
+  "commits": ["1190168", "bc1bec0", "418bde4"],
+  "checks": {
+    "cleanProductionBuildIncludingTypeScript": "PASS",
+    "lint": { "errors": 0, "warnings": 2396 },
+    "departmentReadRegression": { "before": "9 failures", "after": "21 policy and SQL tests pass" },
+    "communicationReadRoutes": "5 tests pass",
+    "aguinaldoSnapshotExecution": "11 tests pass",
+    "aguinaldoSnapshotStorage": "2 tests pass; historic duplicates preserved and new snapshot duplicates rejected",
+    "seedReplay": "Two complete seed runs pass with strict idempotence and runtime authorization checks",
+    "serviceOrderTreasury": "4 tests pass",
+    "leaveRequestsRoute": "7 tests pass; persisted actor, branch scope, civil dates and revoked actor are checked",
+    "browserTransfers": "7 tests pass with real UI and simulated APIs",
+    "completeUnitSuite": { "status": "PASS", "filesPassed": 358, "testsPassed": 3935, "skipped": 1, "todo": 1 }
+  },
+  "database": {
+    "operationalLatestMigration": "0184_service_order_invoices_and_treasury",
+    "migrationRoleTargetsOperationalDatabase": true,
+    "pending": [
+      "0185_inv06_transfer_quantities_decimal",
+      "0186_inv07_transfer_allocations",
+      "0187_inv08_transfer_allocation_receipts"
+    ],
+    "operationalPreflight": { "readOnly": true, "items": 5, "negativeRows": 0, "outOfRangeRows": 0 },
+    "isolatedPostgresTrial": {
+      "status": "PASS",
+      "allChangesRolledBack": true,
+      "preservedInteger": "2.0000",
+      "fraction": "1.5000",
+      "negativeRejected": true,
+      "allocationQuantity": "0.5000",
+      "receivedQuantity": "0.2500"
+    },
+    "migrationCommandAfterApproval": "pnpm db:migrate",
+    "operationalWritesPerformed": false,
+    "requirement": "Apply reviewed migrations before deploying code; transfer reads already require the allocations table. Keep transfer writes and productive fiscal sync contained."
+  },
+  "limitations": [
+    "Remote CI has not been run; no push or merge performed.",
+    "Pre-existing uncommitted changes are excluded and still require their own checks.",
+    "Pilot acceptance, integrated transfer concurrency/runtime validation, and data repairs remain in QSR-39/40."
+  ],
+  "evidence": {
+    "build": ".tmp/qsr-merge-ready-build.log",
+    "lint": ".tmp/qsr-merge-ready-lint.log",
+    "unit": ".tmp/qsr-merge-ready-unit.log",
+    "browser": ".tmp/qsr-merge-ready-e2e.log",
+    "databaseMetadata": ".tmp/qsr-merge-ready-database.log",
+    "operationalPreflight": ".tmp/qsr-merge-ready-preflight.log",
+    "migrationTrial": ".tmp/qsr-merge-ready-migration.log"
+  }
+}
