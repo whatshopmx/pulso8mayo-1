@@ -1,8 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
+import { NextRequest } from 'next/server';
+import { requireAssignmentQueryAccess } from '@/lib/workflows/assignment-access';
 import { WorkflowAssignmentService } from '@/lib/services/workflow-assignment-service';
 import { assignmentFiltersSchema } from '@/lib/validations/workflow-scheduling';
-import { apiResponse, apiError } from '@/lib/api/response';
+import { apiResponse, apiError, ApiHandler } from '@/lib/api/response';
 
 /**
  * GET /api/workflows/assignments
@@ -10,16 +10,8 @@ import { apiResponse, apiError } from '@/lib/api/response';
  */
 export async function GET(request: NextRequest) {
     try {
-        const session = await auth.api.getSession({ headers: request.headers });
-
-        if (!session?.user) {
-            return apiError('Unauthorized', 401);
-        }
-
         const { searchParams } = new URL(request.url);
-
-        // Get userId from query params or use current user
-        const userId = searchParams.get('userId') || session.user.id;
+        const { actor, userId } = await requireAssignmentQueryAccess(searchParams);
 
         // Parse filters
         const filters = {
@@ -43,12 +35,11 @@ export async function GET(request: NextRequest) {
             dueAfter: validatedFilters.data.dueAfter ? new Date(validatedFilters.data.dueAfter) : undefined,
         };
 
-        const assignments = await WorkflowAssignmentService.getUserAssignments(userId, processedFilters);
+        const assignments = await WorkflowAssignmentService.getUserAssignments(userId, processedFilters, actor);
 
         return apiResponse(assignments);
 
     } catch (error) {
-        console.error('Error fetching assignments:', error);
-        return apiError('Failed to fetch assignments', 500);
+        return ApiHandler.error(error);
     }
 }

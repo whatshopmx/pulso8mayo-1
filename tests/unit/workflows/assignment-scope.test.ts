@@ -1,0 +1,104 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import type { SQL } from 'drizzle-orm';
+
+const state = vi.hoisted(() => ({
+  actor: { userId: 'pedro', role: 'EMPLEADO', companyId: 'company-a', branchId: 'condesa' } as {
+    userId: string; role: string; companyId: string; branchId: string | null;
+  },
+  target: { companyId: 'company-a', branchId: 'condesa' } as { companyId: string; branchId: string | null } | null,
+  signedIn: true,
+  predicate: null as SQL | null,
+  list: vi.fn(async () => []), stats: vi.fn(async () => ({ total: 0 })), branchStats: vi.fn(async () => ({ totalAssignments: 0 })),
+}));
+vi.mock('@/lib/auth', () => ({ auth: { api: { getSession: async () => state.signedIn ? { user: { id: state.actor.userId, ...state.actor } } : null } } }));
+vi.mock('@/lib/rbac/abac', async () => {
+  const { ApiError } = await import('@/lib/api/error');
+  return { requirePermissionApi: async () => {
+    if (!state.signedIn) throw ApiError.unauthorized();
+    return { user: { id: state.actor.userId, ...state.actor } };
+  } };
+});
+vi.mock('@/lib/db', () => ({ db: { select: () => {
+  const query = { from: () => query, leftJoin: () => query, innerJoin: () => query,
+    where: (predicate: SQL) => { state.predicate = predicate; return query; },
+    limit: async () => state.target ? [state.target] : [], orderBy: async () => [],
+  };
+  return query;
+} } }));
+vi.mock('@/lib/branch-scope', async (original) => ({
+  ...await original<typeof import('@/lib/branch-scope')>(),
+  assertBranchOfCompany: vi.fn(async (company: string, branch: string) => {
+    if (company !== 'company-a' || branch === 'foreign') {
+      const { ApiError } = await import('@/lib/api/error');
+      throw ApiError.forbidden('Sucursal ajena');
+    }
+  }),
+}));
+vi.mock('@/lib/services/workflow-assignment-service', () => ({ WorkflowAssignmentService: {
+  getUserAssignments: state.list, getAssignmentStats: state.stats, getBranchAssignmentStats: state.branchStats,
+} }));
+import { GET as list } from '@/app/api/workflows/assignments/route';
+import { GET as stats } from '@/app/api/workflows/assignments/stats/route';
+
+const request = (query = '') => new NextRequest(`http://localhost/api/workflows/assignments${query}`);
+beforeEach(() => {
+  vi.clearAllMocks(); state.signedIn = true;
+  state.actor = { userId: 'pedro', role: 'EMPLEADO', companyId: 'company-a', branchId: 'condesa' };
+  state.target = { companyId: 'company-a', branchId: 'condesa' };
+});
+describe('alcance de lecturas de asignaciones', () => {
+  it.each([list, stats])('rechaza otro usuario antes de consultar asignaciones', async (handler) => {
+    expect((await handler(request('?userId=luisa'))).status).toBe(403);
+    expect(state.list).not.toHaveBeenCalled(); expect(state.stats).not.toHaveBeenCalled();
+  });
+  it('impide que un empleado agregue su sucursal o una ajena', async () => {
+    for (const branch of ['condesa', 'polanco']) expect((await stats(request(`?branchId=${branch}`))).status).toBe(403);
+    expect(state.branchStats).not.toHaveBeenCalled();
+  });
+  it.each(['GERENTE', 'SUPERVISOR', 'READONLY'])('acota %s a su sucursal', async (role) => {
+    state.actor.role = role; state.target!.branchId = 'polanco';
+    expect((await list(request('?userId=luisa'))).status).toBe(403);
+    expect((await stats(request('?branchId=polanco'))).status).toBe(403);
+  });
+  it.each(['ADMIN', 'SUPER_ADMIN', 'OWNER'])('rechaza usuarios de otra empresa incluso para %s', async (role) => {
+    state.actor.role = role; state.target!.companyId = 'company-b';
+    expect((await list(request('?userId=foreign'))).status).toBe(403);
+    expect(state.list).not.toHaveBeenCalled();
+  });
+  it('rechaza sucursal ajena aunque el rol tenga alcance de empresa', async () => {
+    state.actor.role = 'ADMIN';
+    expect((await stats(request('?branchId=foreign'))).status).toBe(403);
+  });
+  it.each(['GERENTE', 'SUPERVISOR', 'EMPLEADO', 'READONLY'])('falla cerrado sin sucursal para %s', async (role) => {
+    state.actor.role = role; state.actor.branchId = null;
+    expect((await list(request())).status).toBe(403);
+  });
+  it('permite lo propio y pasa el actor al servicio', async () => {
+    expect((await list(request())).status).toBe(200);
+    expect(state.list).toHaveBeenCalledWith('pedro', expect.any(Object), state.actor);
+  });
+  it('permite a dirección consultar un usuario de su empresa', async () => {
+    state.actor.role = 'ADMIN'; state.target!.branchId = 'polanco';
+    expect((await stats(request('?userId=luisa'))).status).toBe(200);
+    expect(state.stats).toHaveBeenCalledWith('luisa', state.actor);
+  });
+  it('rechaza filtros contradictorios en vez de ignorar userId', async () => {
+    state.actor.role = 'ADMIN'; state.target!.branchId = 'polanco';
+    expect((await stats(request('?userId=luisa&branchId=condesa'))).status).toBe(403);
+  });
+  it('exige sesión', async () => {
+    state.signedIn = false;
+    expect((await list(request())).status).toBe(401);
+    expect((await stats(request())).status).toBe(401);
+  });
+  it('incluye empresa, sucursal y titular en la consulta SQL del servicio', async () => {
+    const { WorkflowAssignmentService: service } = await vi.importActual<typeof import('@/lib/services/workflow-assignment-service')>('@/lib/services/workflow-assignment-service');
+    await service.getUserAssignments('luisa', undefined, { ...state.actor, role: 'EMPLEADO' });
+    const query = new PgDialect().sqlToQuery(state.predicate!);
+    expect(query.sql).toContain('"branches"."company_id"');
+    expect(query.sql).toContain('"workflow_instances"."branch_id"');
+    expect(query.params).toEqual(expect.arrayContaining(['company-a', 'condesa', 'pedro', 'luisa']));
+  });
+});

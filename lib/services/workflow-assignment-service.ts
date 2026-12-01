@@ -3,6 +3,8 @@ import { workflowAssignments, workflowInstances, workflowSchedules, users, workf
 import { eq, and, lte, gte, or, isNull, sql } from 'drizzle-orm';
 import { emitWorkflowEvent } from '@/lib/websocket/workflow-handlers';
 import { NotificationDispatcher } from '@/lib/services/notification-dispatcher';
+import type { ExecutionActor } from '@/lib/workflows/execution-access';
+import { resolveBranchScope } from '@/lib/branch-scope';
 
 /** Error tipado para el caso "no hay destinatario elegible" (plan 5.2): el cron
  * lo detecta por identidad y avisa al gerente de la sucursal. */
@@ -213,8 +215,9 @@ export class WorkflowAssignmentService {
     /**
      * Get assignments for a user with filters
      */
-    static async getUserAssignments(userId: string, filters?: AssignmentFilters) {
+    static async getUserAssignments(userId: string, filters?: AssignmentFilters, actor?: ExecutionActor) {
         const conditions = [eq(workflowAssignments.assignedTo, userId)];
+        if (actor) conditions.push(...this.readScopeConditions(actor));
 
         if (filters?.status) {
             conditions.push(eq(workflowAssignments.status, filters.status));
@@ -243,6 +246,7 @@ export class WorkflowAssignmentService {
             })
             .from(workflowAssignments)
             .leftJoin(workflowInstances, eq(workflowAssignments.instanceId, workflowInstances.id))
+            .innerJoin(branches, eq(branches.id, workflowInstances.branchId))
             .where(and(...conditions))
             .orderBy(workflowAssignments.dueDate);
     }
@@ -460,8 +464,8 @@ export class WorkflowAssignmentService {
     /**
      * Get assignment statistics for a user
      */
-    static async getAssignmentStats(userId: string): Promise<AssignmentStats> {
-        const assignments = await this.getUserAssignments(userId);
+    static async getAssignmentStats(userId: string, actor?: ExecutionActor): Promise<AssignmentStats> {
+        const assignments = await this.getUserAssignments(userId, undefined, actor);
 
         const today = new Date();
         today.setHours(0, 0, 0, 0);
@@ -488,7 +492,7 @@ export class WorkflowAssignmentService {
     /**
      * Get assignment statistics for a branch
      */
-    static async getBranchAssignmentStats(branchId: string): Promise<BranchAssignmentStats> {
+    static async getBranchAssignmentStats(branchId: string, actor?: ExecutionActor): Promise<BranchAssignmentStats> {
         // Get all assignments for workflows in this branch
         const assignments = await db
             .select({
@@ -497,7 +501,8 @@ export class WorkflowAssignmentService {
             })
             .from(workflowAssignments)
             .leftJoin(workflowInstances, eq(workflowAssignments.instanceId, workflowInstances.id))
-            .where(eq(workflowInstances.branchId, branchId));
+            .innerJoin(branches, eq(branches.id, workflowInstances.branchId))
+            .where(and(eq(workflowInstances.branchId, branchId), ...(actor ? this.readScopeConditions(actor) : [])));
 
         const totalAssignments = assignments.length;
         const pendingAssignments = assignments.filter(a =>
@@ -538,6 +543,14 @@ export class WorkflowAssignmentService {
     /**
      * Helper: Find user by role in a branch
      */
+    private static readScopeConditions(actor: ExecutionActor) {
+        const scope = resolveBranchScope(actor.role, actor.branchId);
+        if (scope.kind === 'NONE') return [sql`false`];
+        return [eq(branches.companyId, actor.companyId),
+            ...(scope.kind === 'BRANCH' ? [eq(workflowInstances.branchId, scope.branchId)] : []),
+            ...(actor.role === 'EMPLEADO' ? [eq(workflowAssignments.assignedTo, actor.userId)] : [])];
+    }
+
     private static async findUserByRole(branchId: string, role: string): Promise<string | null> {
         // This would need to query users table with role and branch association
         // For now, returning null - implement based on your user-branch relationship

@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
+import { NextRequest } from 'next/server';
+import { requireAssignmentQueryAccess } from '@/lib/workflows/assignment-access';
 import { WorkflowAssignmentService } from '@/lib/services/workflow-assignment-service';
-import { apiResponse, apiError } from '@/lib/api/response';
+import { apiResponse, ApiHandler } from '@/lib/api/response';
 
 /**
  * GET /api/workflows/assignments/stats
@@ -9,29 +9,24 @@ import { apiResponse, apiError } from '@/lib/api/response';
  */
 export async function GET(request: NextRequest) {
     try {
-        const session = await auth.api.getSession({ headers: request.headers });
-
-        if (!session?.user) {
-            return apiError('Unauthorized', 401);
-        }
-
         const { searchParams } = new URL(request.url);
-        const userId = searchParams.get('userId') || session.user.id;
-        const branchId = searchParams.get('branchId');
+        const { actor, userId, branchId } = await requireAssignmentQueryAccess(searchParams);
 
         // If branchId is provided, get branch stats
         if (branchId) {
-            const stats = await WorkflowAssignmentService.getBranchAssignmentStats(branchId);
+            // A user selector never broadens into a branch aggregate.
+            const stats = searchParams.has('userId')
+                ? await WorkflowAssignmentService.getAssignmentStats(userId, actor)
+                : await WorkflowAssignmentService.getBranchAssignmentStats(branchId, actor);
             return apiResponse(stats);
         }
 
         // Otherwise get user stats
-        const stats = await WorkflowAssignmentService.getAssignmentStats(userId);
+        const stats = await WorkflowAssignmentService.getAssignmentStats(userId, actor);
 
         return apiResponse(stats);
 
     } catch (error) {
-        console.error('Error fetching assignment stats:', error);
-        return apiError('Failed to fetch assignment stats', 500);
+        return ApiHandler.error(error);
     }
 }
