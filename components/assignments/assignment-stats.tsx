@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { MetricCard } from '@/components/ui/metric-card';
+import { Button } from '@/components/ui/button';
 import { AlertCircle, CheckCircle2, Clock, ListChecks, Play, Target } from 'lucide-react';
 
 interface AssignmentStatsProps {
     userId?: string;
+    refreshKey?: number;
 }
 
 interface Stats {
@@ -17,36 +19,46 @@ interface Stats {
     completedToday: number;
 }
 
-export function AssignmentStats({ userId }: AssignmentStatsProps) {
+export function AssignmentStats({ userId, refreshKey = 0 }: AssignmentStatsProps) {
     const [stats, setStats] = useState<Stats | null>(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(false);
+    const [retryKey, setRetryKey] = useState(0);
 
     useEffect(() => {
+        const controller = new AbortController();
+        let requestId = 0;
         const fetchStats = async () => {
+            const currentRequest = ++requestId;
             try {
                 const url = userId
-                    ? `/api/workflows/assignments/stats?userId=${userId}`
+                    ? `/api/workflows/assignments/stats?userId=${encodeURIComponent(userId)}`
                     : '/api/workflows/assignments/stats';
 
-                const response = await fetch(url, { credentials: 'include' });
-
-                if (response.ok) {
-                    const data = await response.json();
-                    setStats(data);
+                const response = await fetch(url, { credentials: 'include', signal: controller.signal });
+                if (!response.ok) throw new Error('stats unavailable');
+                const payload = await response.json();
+                const keys: Array<keyof Stats> = ['total', 'pending', 'started', 'completed', 'overdue', 'completedToday'];
+                if (payload.success !== true || !keys.every(key => Number.isInteger(payload.data?.[key]) && payload.data[key] >= 0)) {
+                    throw new Error('invalid stats');
                 }
-            } catch (error) {
-                console.error('Error fetching assignment stats:', error);
+                if (!controller.signal.aborted && currentRequest === requestId) {
+                    setStats(payload.data); setError(false);
+                }
+            } catch {
+                if (!controller.signal.aborted && currentRequest === requestId) { setStats(null); setError(true); }
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted && currentRequest === requestId) setLoading(false);
             }
         };
 
+        setLoading(true);
         fetchStats();
 
         // Auto-refresh every 30 seconds
         const interval = setInterval(fetchStats, 30000);
-        return () => clearInterval(interval);
-    }, [userId]);
+        return () => { controller.abort(); clearInterval(interval); };
+    }, [userId, refreshKey, retryKey]);
 
     if (loading) {
         return (
@@ -61,8 +73,11 @@ export function AssignmentStats({ userId }: AssignmentStatsProps) {
         );
     }
 
-    if (!stats) {
-        return null;
+    if (error || !stats) {
+        return <div role="alert" className="rounded-md border p-4 space-y-2">
+            <p>No pudimos cargar los indicadores de tus tareas.</p>
+            <Button variant="outline" size="sm" onClick={() => setRetryKey(key => key + 1)}>Reintentar</Button>
+        </div>;
     }
 
     return (
@@ -71,40 +86,40 @@ export function AssignmentStats({ userId }: AssignmentStatsProps) {
                 label="Total"
                 value={stats.total}
                 icon={<Target className="h-4 w-4" />}
-                subtitle="All assignments"
+                subtitle="Todas las asignaciones"
             />
             <MetricCard
-                label="Pending"
+                label="Pendientes"
                 value={stats.pending}
                 icon={<ListChecks className="h-4 w-4" />}
-                subtitle="Not started"
+                subtitle="Sin iniciar"
                 tone={stats.pending > 0 ? 'warning' : 'neutral'}
             />
             <MetricCard
-                label="Started"
+                label="En progreso"
                 value={stats.started}
                 icon={<Play className="h-4 w-4" />}
-                subtitle="In progress"
+                subtitle="Tareas iniciadas"
             />
             <MetricCard
-                label="Completed"
+                label="Completadas"
                 value={stats.completed}
                 icon={<CheckCircle2 className="h-4 w-4" />}
-                subtitle="Finished tasks"
+                subtitle="Tareas finalizadas"
                 tone="success"
             />
             <MetricCard
-                label="Overdue"
+                label="Vencidas"
                 value={stats.overdue}
                 icon={<AlertCircle className="h-4 w-4" />}
-                subtitle="Past due date"
+                subtitle="Pendientes fuera de plazo"
                 tone={stats.overdue > 0 ? 'destructive' : 'neutral'}
             />
             <MetricCard
-                label="Today"
+                label="Hoy"
                 value={stats.completedToday}
                 icon={<Clock className="h-4 w-4" />}
-                subtitle="Completed today"
+                subtitle="Completadas hoy"
             />
         </div>
     );
