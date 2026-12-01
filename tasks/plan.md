@@ -1367,7 +1367,7 @@ No están incluidos como requisito automático: integración con todos los POS, 
 
 ## Plan de cierre verificable de faltantes — 2026-12-01
 
-**Estado:** ejecución autorizada al invocar `incremental-implementation`; CF-01 documentado en [baseline](evidencia/2026-12-01/CIERRE-FALTANTES/baseline.md). CF-02–CF-42 pendientes de acreditar. **IDs:** CF-01–CF-42.
+**Estado:** ejecución autorizada al invocar `incremental-implementation`; CF-01 documentado en [baseline](evidencia/2026-12-01/CIERRE-FALTANTES/baseline.md), CF-02 en [contrato](evidencia/2026-12-01/CIERRE-FALTANTES/contrato.md). CF-03–CF-42 pendientes de acreditar. **IDs:** CF-01–CF-42 y CF-05.a–g.
 **Origen:** investigación de `tasks/todo-implementacion-faltantes.md`, plan base del 11 de noviembre y evidencia disponible. Esta sección complementa RBAC y QSR; no reemplaza su historial ni acredita resultados nuevos.
 
 ### Objetivo y línea base
@@ -1379,7 +1379,7 @@ La evidencia de OPS-03 del 29 de noviembre declaraba rol dueño con bypass y run
 ### Decisiones y límites
 
 - Conservar aceptaciones históricas con su alcance y distinguir evidencia documental, contrato unitario, PostgreSQL nativo, HTTP con sesión simulada, navegador con APIs simuladas y recorrido integrado real.
-- Reutilizar runtime, políticas, fixtures y suites existentes cuando satisfagan el criterio; no crear una matriz de permisos paralela. Compartir ADMIN entre funciones no constituye por sí solo un defecto: CF-02 resolverá el contrato funcional sin inventar ocho roles nuevos.
+- Reutilizar runtime, políticas, fixtures y suites existentes cuando satisfagan el criterio; no crear una matriz de permisos paralela. Decisión del usuario en CF-02: finanzas/compras/RH requieren permisos distintos; ADMIN compartido no satisface este requisito. CF-05.a/b fijarán la representación compatible, sin inventar ocho roles nuevos por defecto.
 - Usar Next de producción, Better Auth y Neon aislado en aceptación integrada; R2/Inngest reales de prueba cuando intervengan. SQL directo sirve para fixtures/oráculos, no sustituye las acciones del negocio.
 - Cada unidad de ejecución es S/M, máximo cinco archivos y una sesión. Los nombres nuevos indicados son destinos propuestos. Si una ficha de módulo/panel excede ese límite, materializar hijos por recorrido y sus dependencias **antes** de comenzar; no declarar aceptado el padre por un smoke.
 - Las correcciones funcionales descubiertas se abren como hijos separados con RED/GREEN y alcance acotado. Este plan no presupone que solo falten pruebas ni engloba reparaciones no investigadas.
@@ -1405,7 +1405,7 @@ CF-40 + módulos + C1..C7 + banco + FiscalAPI → CF-41 (piloto)
 CF-41 → CF-42 (reconciliación)
 ```
 
-El orden numérico es una ejecución secuencial válida. La carga, restore y recopilación de muestras pueden prepararse antes una vez satisfechas sus dependencias. La dependencia de piloto incluye prerrequisitos QSR de capacidades habilitadas; si no se cumplen, se conserva pendiente o se acuerda una exclusión concreta con su impacto.
+El orden de ejecución es topológico, no numérico: CF-09 depende de CF-12 y se ejecuta después. Los checkpoints se aplican cada tres tareas realmente terminadas, sin forzar tareas con prerrequisitos abiertos. La carga, restore y recopilación de muestras pueden prepararse antes una vez satisfechas sus dependencias. La dependencia de piloto incluye prerrequisitos QSR de capacidades habilitadas; si no se cumplen, se conserva pendiente o se acuerda una exclusión concreta con su impacto.
 
 ### Verificación común y checkpoints
 
@@ -1439,9 +1439,9 @@ Checkpoints específicos tras CF-03 (contrato/runtime), CF-06 (perfiles parciale
 
 **Aceptación:**
 
-- [ ] Las 239 filas tienen responsable de aceptación, evidencia existente y brecha explícita, incluyendo módulos 18–20 y requisitos transversales.
-- [ ] Resolver declaraciones contradictorias de cierre y conteos; toda aceptación conserva entorno, HEAD, comando y límite.
-- [ ] Confirmar si ADMIN compartido satisface el perfil funcional aprobado; registrar decisión sin inventar roles ni exigir separación no especificada.
+- [x] Las 239 filas tienen responsable de aceptación, evidencia existente y brecha explícita, incluyendo módulos 18–20 y requisitos transversales.
+- [x] Resolver declaraciones contradictorias de cierre y conteos; toda aceptación conserva entorno, HEAD, comando y límite.
+- [x] Confirmar si ADMIN compartido satisface el perfil funcional aprobado; registrar decisión: el usuario requiere permisos distintos para finanzas/compras/RH. Desglose CF-05.a–g, sin implementar roles todavía.
 
 **Verificación:** Validador documental exit 0 y comparación manual de matriz, mapa y checklist; generar pendientes, nunca inferir funcionamiento por existencia de archivos.
 
@@ -1488,12 +1488,12 @@ Checkpoints específicos tras CF-03 (contrato/runtime), CF-06 (perfiles parciale
 **Aceptación:**
 
 - [ ] Sesión independiente por perfil, coherencia menú/URL/API y bloqueo entre empresas.
-- [ ] Cubrir acciones reales por función; si comparten ADMIN, evidenciar expresamente las facultades compartidas conforme a CF-02.
+- [ ] Cubrir acciones reales por función con permisos distintos para finanzas/compras/RH y denegaciones cruzadas conforme a CF-02; cerrar antes CF-05.a–g.
 - [ ] Registrar resultados por perfil; fallos de política abren corrección propia antes de cerrar.
 
 **Verificación:** pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium tests/e2e/faltantes-corporativos.spec.ts.
 
-**Dependencias:** CF-04. **Tamaño:** S; máximo cinco archivos por unidad.
+**Dependencias:** CF-04, CF-05.a, CF-05.b, CF-05.c, CF-05.d, CF-05.e, CF-05.f, CF-05.g. **Tamaño:** S; máximo cinco archivos por unidad.
 
 **Archivos probables:** `tests/e2e/faltantes-corporativos.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-corporativos.md`.
 
@@ -2088,6 +2088,118 @@ Checkpoints específicos tras CF-03 (contrato/runtime), CF-06 (perfiles parciale
 **Dependencias:** CF-41. **Tamaño:** M; máximo cinco archivos por unidad.
 
 **Archivos probables:** `tasks/todo-implementacion-faltantes.md`; `tasks/mapa-implementacion-faltantes.json`; `docs/matriz-cumplimiento-sistema-2026-11-11.csv`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/cierre.md`.
+
+### Desglose CF-05 — Separación funcional solicitada por el usuario
+
+Requisito confirmado durante CF-02: finanzas, compras y RH tienen permisos distintos. CF-05 depende también de todos estos hijos; CF-04 permanece independiente de ellos para evitar un ciclo. Son unidades de hasta cinco archivos; las rutas adicionales se subdividen antes de implementar.
+
+#### CF-05.a — Especificar permisos por función
+
+**Descripción:** Enumerar recursos/acciones por finanzas, compras y RH a partir de los requisitos existentes; explicitar facultades comunes y exclusivas.
+
+**Aceptación:**
+
+- [ ] La matriz define al menos una operación permitida propia y una denegación cruzada por perfil, con alcance de empresa/sucursal y reglas de aprobación.
+- [ ] No se asume que heredar ADMIN satisface el contrato; permisos sin definición permanecen denegados.
+
+**Verificación:** prueba focal indicada, casos de denegación y oráculo de efectos. Si cambia aplicación, ejecutar lint, tipos y build en el checkpoint estable.
+
+**Dependencias:** CF-02. **Tamaño:** S/M; máximo cinco archivos por unidad. Archivos adicionales concretos de autorización/API/UI se fijan antes de abrir el incremento.
+
+**Archivos probables:** `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-politica.md`; `tests/unit/security/functional-profiles-policy.test.ts`.
+
+#### CF-05.b — Aplicar el perfil persistido en autorización
+
+**Descripción:** Elegir la representación mínima compatible con la arquitectura existente y aplicar la política en el punto de autorización común.
+
+**Aceptación:**
+
+- [ ] El servidor carga el perfil desde una identidad persistida autorizada; no acepta elevación por payload, cookie manipulada o cabecera del cliente.
+- [ ] Perfil ausente/inválido no obtiene ADMIN como fallback; no cambia facultades de OWNER/operaciones sin criterio explícito.
+
+**Verificación:** prueba focal indicada, casos de denegación y oráculo de efectos. Si cambia aplicación, ejecutar lint, tipos y build en el checkpoint estable.
+
+**Dependencias:** CF-03, CF-05.a. **Tamaño:** S/M; máximo cinco archivos por unidad. Archivos adicionales concretos de autorización/API/UI se fijan antes de abrir el incremento.
+
+**Archivos probables:** `lib/permissions.ts`; `tests/unit/security/functional-profiles-enforcement.test.ts`.
+
+#### CF-05.c — Cerrar el recorrido financiero
+
+**Descripción:** Entregar un recorrido financiero completo con el perfil finanzas y denegaciones para compras/RH.
+
+**Aceptación:**
+
+- [ ] UI/API/persistencia de la acción elegida pasan con finanzas y rechazan compras/RH sin efectos ni fuga de datos.
+- [ ] Revisar read/write y sucursales/empresa; cada endpoint adicional pendiente se materializa antes de extender la unidad.
+
+**Verificación:** prueba focal indicada, casos de denegación y oráculo de efectos. Si cambia aplicación, ejecutar lint, tipos y build en el checkpoint estable.
+
+**Dependencias:** CF-04, CF-05.b. **Tamaño:** S/M; máximo cinco archivos por unidad. Archivos adicionales concretos de autorización/API/UI se fijan antes de abrir el incremento.
+
+**Archivos probables:** `tests/e2e/faltantes-finanzas-profile.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/perfil-finanzas.md`.
+
+#### CF-05.d — Cerrar el recorrido de compras
+
+**Descripción:** Entregar un recorrido completo de compra con sus límites de autoridad.
+
+**Aceptación:**
+
+- [ ] Compras completa la acción autorizada; finanzas/RH no adquieren capacidades de compra fuera de la matriz CF-05.a.
+- [ ] Crear/aprobar/pagar son capacidades separadas; denegación cruzada no produce documentos ni movimientos.
+
+**Verificación:** prueba focal indicada, casos de denegación y oráculo de efectos. Si cambia aplicación, ejecutar lint, tipos y build en el checkpoint estable.
+
+**Dependencias:** CF-04, CF-05.b. **Tamaño:** S/M; máximo cinco archivos por unidad. Archivos adicionales concretos de autorización/API/UI se fijan antes de abrir el incremento.
+
+**Archivos probables:** `tests/e2e/faltantes-compras-profile.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/perfil-compras.md`.
+
+#### CF-05.e — Cerrar el recorrido de RH
+
+**Descripción:** Entregar un recorrido completo de personal/nómina con perfil RH y redacción de datos para otras funciones.
+
+**Aceptación:**
+
+- [ ] RH completa su acción permitida; compras/finanzas reciben la denegación o DTO restringido que establece la matriz.
+- [ ] Autoservicio propio permanece separado del acceso administrativo; comprobar ausencia de salarios/datos personales donde corresponda.
+
+**Verificación:** prueba focal indicada, casos de denegación y oráculo de efectos. Si cambia aplicación, ejecutar lint, tipos y build en el checkpoint estable.
+
+**Dependencias:** CF-04, CF-05.b. **Tamaño:** S/M; máximo cinco archivos por unidad. Archivos adicionales concretos de autorización/API/UI se fijan antes de abrir el incremento.
+
+**Archivos probables:** `tests/e2e/faltantes-rh-profile.spec.ts`; `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/perfil-rh.md`.
+
+#### CF-05.f — Alinear navegación por función
+
+**Descripción:** Hacer coincidir sidebar, rutas y controles con capacidades del servidor para los tres perfiles.
+
+**Aceptación:**
+
+- [ ] Cada perfil ve sus acciones permitidas y no ve las exclusivas de las otras funciones; URL directa sigue protegida en servidor.
+- [ ] Navegación y CTAs se comprueban autenticados en escritorio y móvil sin introducir una segunda política independiente.
+
+**Verificación:** prueba focal indicada, casos de denegación y oráculo de efectos. Si cambia aplicación, ejecutar lint, tipos y build en el checkpoint estable.
+
+**Dependencias:** CF-05.c, CF-05.d, CF-05.e. **Tamaño:** S/M; máximo cinco archivos por unidad. Archivos adicionales concretos de autorización/API/UI se fijan antes de abrir el incremento.
+
+**Archivos probables:** `lib/rbac/permissions.ts`; `tests/e2e/faltantes-functional-navigation.spec.ts`.
+
+#### CF-05.g — Completar la cobertura de rutas funcionales
+
+**Descripción:** Inventariar rutas y acciones sensibles restantes antes de aceptar globalmente los tres perfiles.
+
+**Aceptación:**
+
+- [ ] Cada entrada financiera/compras/RH del inventario tiene prueba positiva/negativa, actor persistido y alcance; sin rutas heredando ADMIN accidentalmente.
+- [ ] Si restan más de cinco archivos o una sesión, añadir hijos por endpoint/recorrido y mantener este agregador abierto; no cerrar por tres recorridos representativos.
+
+**Verificación:** prueba focal indicada, casos de denegación y oráculo de efectos. Si cambia aplicación, ejecutar lint, tipos y build en el checkpoint estable.
+
+**Dependencias:** CF-05.f. **Tamaño:** S/M; máximo cinco archivos por unidad. Archivos adicionales concretos de autorización/API/UI se fijan antes de abrir el incremento.
+
+**Archivos probables:** `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-cobertura.md`; `tests/unit/security/functional-route-coverage.test.ts`.
+
+Checkpoint tras CF-05.a/b/c: contrato, identidad y primer recorrido; tras CF-05.d/e/f: los tres recorridos y navegación. CF-05.g comprueba cobertura completa antes de aceptar el padre; cada tres hijos nuevos requieren su checkpoint.
+
 
 ### Riesgos y dependencias externas
 

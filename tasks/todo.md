@@ -327,20 +327,27 @@ Paquete revisable: [qsr-merge-readiness.json](qsr-merge-readiness.json). No cier
 ## Cierre verificable de faltantes — 2026-12-01
 
 **Plan:** sección “Plan de cierre verificable de faltantes” de `tasks/plan.md`.
-**Estado:** ejecución autorizada mediante `incremental-implementation`; CF-01 cerrado documentalmente. CF-02–CF-42 pendientes. No sustituye Tasks RBAC ni QSR.
+**Estado:** ejecución autorizada mediante `incremental-implementation`; CF-01/02 cerrados documentalmente. CF-03–CF-42 y CF-05.a–g pendientes. No sustituye Tasks RBAC ni QSR.
 **Inicio:** CF-01 actualiza HEAD/entorno; CF-02 fija contrato y CF-03 verifica runtime antes de asumir brechas antiguas.
 **Regla:** casilla marcada solo con criterios y verificación de su ficha acreditados. Módulos amplios se desglosan antes de ejecutarlos, con padre abierto. Reutilizar evidencia vigente y mantener pendientes externos explícitos.
 
 - [x] Usuario autorizó iniciar el plan mediante la invocación de `incremental-implementation` tras su entrega.
 
 - [x] **CF-01 (S)** — Actualizar la línea base. Dep.: ninguna. [Evidencia y límites](evidencia/2026-12-01/CIERRE-FALTANTES/baseline.md); validador documental exit 0, sin nueva aceptación operativa.
-- [ ] **CF-02 (M)** — Fijar el contrato de aceptación. Dep.: CF-01.
+- [x] **CF-02 (M)** — Fijar el contrato de aceptación. Dep.: CF-01. [Contrato e inventario de 239 filas](evidencia/2026-12-01/CIERRE-FALTANTES/contrato.md); separación funcional confirmada por el usuario; sin aceptar filas operativas.
 - [ ] **CF-03 (M)** — Verificar el runtime restringido. Dep.: CF-01.
 
 - [ ] **Checkpoint CF-01–03** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
 
 - [ ] **CF-04 (M)** — Preparar el entorno E2E integrado. Dep.: CF-02, CF-03.
-- [ ] **CF-05 (S)** — Aceptar perfiles corporativos. Dep.: CF-04.
+- [ ] **CF-05 (S)** — Aceptar perfiles corporativos. Dep.: CF-04 y CF-05.a–g.
+  - [ ] **CF-05.a (S/M)** — Especificar permisos por función. Dep.: CF-02.
+  - [ ] **CF-05.b (S/M)** — Aplicar el perfil persistido en autorización. Dep.: CF-03, CF-05.a.
+  - [ ] **CF-05.c (S/M)** — Cerrar el recorrido financiero. Dep.: CF-04, CF-05.b.
+  - [ ] **CF-05.d (S/M)** — Cerrar el recorrido de compras. Dep.: CF-04, CF-05.b.
+  - [ ] **CF-05.e (S/M)** — Cerrar el recorrido de RH. Dep.: CF-04, CF-05.b.
+  - [ ] **CF-05.f (S/M)** — Alinear navegación por función. Dep.: CF-05.c/d/e.
+  - [ ] **CF-05.g (S/M)** — Completar la cobertura de rutas funcionales. Dep.: CF-05.f; desglosar rutas restantes antes de ejecutar.
 - [ ] **CF-06 (S)** — Aceptar perfiles de sucursal. Dep.: CF-04.
 
 - [ ] **Checkpoint CF-04–06** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
