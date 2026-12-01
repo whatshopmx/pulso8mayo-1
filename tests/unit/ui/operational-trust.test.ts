@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { observedPercent } from "@/lib/ui/observed-percent";
 import { isSidebarSectionVisible } from "@/lib/ui/sidebar-visibility";
+import { hasAccess } from "@/lib/rbac/permissions";
 
 describe("indicadores basados en evidencia", () => {
   it("no convierte muestras vacías o inválidas en cumplimiento", () => {
@@ -26,7 +27,11 @@ describe("visibilidad de secciones por rutas estables", () => {
   it("preserva las restricciones de empleados y responsables de sucursal", () => {
     expect(isSidebarSectionVisible("EMPLEADO", "/dashboard/workflows")).toBe(true);
     expect(isSidebarSectionVisible("EMPLEADO", "/dashboard")).toBe(false);
-    expect(isSidebarSectionVisible("GERENTE", "/dashboard/company")).toBe(false);
+    // Organización agrupa Equipo para GERENTE; el encabezado no otorga acceso
+    // a la configuración de empresa. Los enlaces siguen la matriz canónica.
+    expect(isSidebarSectionVisible("GERENTE", "/dashboard/company")).toBe(true);
+    expect(hasAccess("GERENTE", "/dashboard/team")).toBe(true);
+    expect(hasAccess("GERENTE", "/dashboard/company")).toBe(false);
     expect(isSidebarSectionVisible("SUPERVISOR", "/dashboard/company")).toBe(false);
     expect(isSidebarSectionVisible("ADMIN", "/dashboard/company")).toBe(true);
   });
