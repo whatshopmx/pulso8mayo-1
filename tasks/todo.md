@@ -1,5 +1,7 @@
 # TODO: Cierre de Brechas RBAC, Alcance por Sucursal y Vistas por Rol
 
+> Checklist nuevo 2026-12-01: [Corrección de seed y funcionamiento observado](todo-auditoria-seed-2026-12-01.md), SA-00–SA-21 pendientes. [Plan detallado](../plans/2026-12-01-correccion-seed-y-funcionamiento.md). No sustituye las tareas existentes.
+
 > Checklist adicional 2026-12-01: [Cierre verificable de faltantes](#cierre-verificable-de-faltantes--2026-12-01), CF-01–CF-42 pendientes.
 
 > Seguimiento nuevo: [Corrección integral QSR](#corrección-integral-qsr--2026-11-30), 40 tareas adicionales con IDs propios y trazabilidad a los 14 hallazgos.

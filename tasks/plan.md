@@ -1,5 +1,7 @@
 # Implementation Plan: Cierre de Brechas RBAC, Alcance por Sucursal y Vistas por Rol
 
+> Plan nuevo 2026-12-01: [Corrección de seed y funcionamiento observado](../plans/2026-12-01-correccion-seed-y-funcionamiento.md), SA-00–SA-21; cubre AUD-01–AUD-13. Sólo planificación; implementación pendiente. [Checklist separado](todo-auditoria-seed-2026-12-01.md).
+
 > Plan adicional 2026-12-01: [Cierre verificable de faltantes](#plan-de-cierre-verificable-de-faltantes--2026-12-01), CF-01–CF-42; ejecución incremental autorizada.
 
 > Extensión actual: [Corrección integral QSR, 2026-11-30](#extensión-vigente-corrección-integral-para-piloto-qsr--2026-11-30). Conserva el plan previo; la secuencia de contención y los IDs QSR complementan su alcance.

@@ -1,0 +1,300 @@
+{
+  "auditDate": "2026-12-01",
+  "target": "https://pulso-horeca.netlify.app/",
+  "localCommit": "a81e5bd983e2c7665d468bda92a0bf97ff244524",
+  "deploymentCommitVerified": false,
+  "scope": {
+    "accounts": [
+      {
+        "user": "Carlos",
+        "role": "SUPER_ADMIN"
+      },
+      {
+        "user": "Juan",
+        "role": "GERENTE"
+      },
+      {
+        "user": "Pedro",
+        "role": "EMPLEADO"
+      },
+      {
+        "user": "Diana",
+        "role": "READONLY"
+      }
+    ],
+    "method": "Browser Chrome DevTools con contextos aislados, navegación real, inspección de respuestas no sensibles y revisión estática del seed y consumidores.",
+    "writes": "Sólo inicios de sesión; no reset, no cambios de datos operativos, no envíos externos ni ejecución de pagos.",
+    "limits": [
+      "Auditoría por muestreo; no todos los módulos ni ocho usuarios.",
+      "No se ejecutaron seed, tests, migraciones ni build porque no se modificó implementación.",
+      "No se identificó el commit desplegado; las causas de código se refieren al checkout local y se distinguieron de lo observado.",
+      "No se probaron autorización entre empresas, WhatsApp, timbrado, pagos, carga de evidencia ni completar workflows."
+    ]
+  },
+  "summary": "La sensación de inconsistencia tiene causas concretas: datos semánticamente inválidos, estados redundantes desincronizados, navegación que confunde IDs y proyecciones financieras que usan bases diferentes. Hay también una exposición de asignaciones entre sucursales confirmada.",
+  "priorityOrder": [
+    "AUD-01",
+    "AUD-02",
+    "AUD-04",
+    "AUD-09",
+    "AUD-10",
+    "AUD-03",
+    "AUD-05",
+    "AUD-06",
+    "AUD-07",
+    "AUD-08",
+    "AUD-11",
+    "AUD-12",
+    "AUD-13"
+  ],
+  "findings": [
+    {
+      "id": "AUD-01",
+      "severity": "P1",
+      "kind": "application",
+      "title": "Empleado consulta asignaciones y estadísticas de otra sucursal",
+      "status": "browser_confirmed",
+      "reproduce": [
+        "Iniciar sesión como Pedro (EMPLEADO, Condesa).",
+        "Abrir /api/workflows/assignments/stats?userId=u0000001-0000-4000-8000-000000000006.",
+        "Abrir /api/workflows/assignments?userId=u0000001-0000-4000-8000-000000000006."
+      ],
+      "observed": "HTTP 200: estadísticas y 212 asignaciones de Luisa; todas las instancias consultadas pertenecen a Polanco.",
+      "cause": "Ambas rutas aceptan userId de query sin comprobar autorización sobre el usuario objetivo. El servicio filtra sólo assignedTo. La ruta stats también acepta branchId sin comprobar alcance.",
+      "sources": [
+        "app/api/workflows/assignments/route.ts:22",
+        "app/api/workflows/assignments/stats/route.ts:19",
+        "lib/services/workflow-assignment-service.ts:216"
+      ],
+      "fix": "Resolver alcance desde sesión y validar rol, empresa y sucursal de cada usuario/branch consultado. Restringir empleado a sí mismo.",
+      "acceptance": "Pedro recibe 403 para Luisa y Polanco. Usuarios autorizados conservan acceso dentro de su alcance. Añadir prueba entre empresas; no se probó acceso entre empresas en esta auditoría."
+    },
+    {
+      "id": "AUD-02",
+      "severity": "P1",
+      "kind": "seed_and_application",
+      "title": "71 asignaciones vencidas desaparecen de Mis Tareas",
+      "status": "browser_and_source_confirmed",
+      "reproduce": [
+        "Pedro: abrir Mis Tareas.",
+        "Seleccionar Estado = Vencido.",
+        "Comparar la respuesta de /api/workflows/assignments?status=OVERDUE con la pantalla."
+      ],
+      "observed": "405 asignaciones totales; 334 completadas. Las restantes 71 tienen status OVERDUE e isOverdue false. El filtro devuelve registros pero la lista queda vacía. Stats informa overdue 0.",
+      "cause": "Seed 5 no persiste isOverdue. Lista y estadísticas usan el booleano; el agrupamiento excluye status OVERDUE con booleano false.",
+      "sources": [
+        "scripts/seed-05-workflows.ts:392",
+        "components/assignments/assignment-list.tsx:151",
+        "lib/services/workflow-assignment-service.ts:476"
+      ],
+      "fix": "Establecer una sola regla de vencimiento compartida por seed, servicio, filtros y UI. Persistir de forma coherente o derivar de status/fecha y estado terminal.",
+      "acceptance": "Todos los registros devueltos aparecen en un grupo; el total coincide con la suma de grupos y las 71 vencidas son visibles."
+    },
+    {
+      "id": "AUD-03",
+      "severity": "P2",
+      "kind": "application",
+      "title": "Indicadores de Mis Tareas no muestran números",
+      "status": "browser_and_source_confirmed",
+      "observed": "La API stats devuelve success/data con total 405 y completed 334. Las tarjetas sólo muestran etiquetas, varias en inglés.",
+      "cause": "AssignmentStats llama setStats(data) con el sobre completo; las tarjetas buscan stats.total en lugar de data.data.total.",
+      "sources": [
+        "components/assignments/assignment-stats.tsx:35"
+      ],
+      "fix": "Leer y validar data.data; traducir etiquetas y mostrar estado explícito de error.",
+      "acceptance": "Se muestran los seis valores coherentes con la lista."
+    },
+    {
+      "id": "AUD-04",
+      "severity": "P1",
+      "kind": "application",
+      "title": "Ver Detalles de Mis Tareas abre 404 por confundir IDs",
+      "status": "browser_and_source_confirmed",
+      "reproduce": [
+        "Pedro: Mis Tareas, Todos los estados.",
+        "Pulsar el primer Ver Detalles."
+      ],
+      "observed": "Navega a /dashboard/workflows/f0dbd224-5f46-415c-b85a-2b8de85d4825/execute y muestra Error 404.",
+      "cause": "AssignmentList pasa assignment.id; MyTasksPage lo usa como ID de workflow. La ejecución requiere instanceId. Para tareas completadas conviene abrir revisión autorizada.",
+      "sources": [
+        "components/assignments/assignment-list.tsx:220",
+        "app/dashboard/my-tasks/page.tsx:34"
+      ],
+      "fix": "Pasar instance.id/assignment.instanceId y elegir destino según estado y permisos.",
+      "acceptance": "Los botones de pendientes, iniciadas y completadas abren la instancia correspondiente sin 404."
+    },
+    {
+      "id": "AUD-05",
+      "severity": "P2",
+      "kind": "seed",
+      "title": "Respuestas del seed no respetan el significado ni el tipo del paso",
+      "status": "browser_and_source_confirmed",
+      "reproduce": [
+        "Carlos: abrir la fumigación de Condesa del 29 de noviembre.",
+        "Expandir Empresa Fumigadora y Hora de Aplicación."
+      ],
+      "observed": "Empresa Fumigadora = Todo en orden, sin novedades. Hora de Aplicación = OK. El certificado contiene nota sobre acomodar una charola. El workflow aparece Aprobado con puntuación 68% y observación IA al 61%.",
+      "cause": "Seed asigna valores por tipo con fallback OK; todas las preguntas TEXT reciben la misma frase; las fotos rotan entre ocho assets y el score/reviewStatus se eligen independientemente del contenido. No se demuestra que el runtime permita aprobar sin revisión: éste es un estado fabricado por seed.",
+      "sources": [
+        "scripts/seed-05-workflows.ts:257",
+        "scripts/seed-05-workflows.ts:310",
+        "scripts/seed-05-workflows.ts:326",
+        "scripts/seed-05-workflows.ts:334"
+      ],
+      "fix": "Crear fixtures por plantilla/paso con valores válidos, evidencias pertinentes y resultado IA/revisión coherentes. Conservar casos adversos como escenarios explícitos con motivo y resolución.",
+      "acceptance": "Fechas, horas, nombres, números, selección y evidencias cumplen el contrato; cada aprobación con observaciones tiene una justificación auditable."
+    },
+    {
+      "id": "AUD-06",
+      "severity": "P2",
+      "kind": "seed",
+      "title": "La asignación histórica ignora el rol programado",
+      "status": "source_confirmed_with_browser_examples",
+      "observed": "Pedro figura como responsable de asistencia, fumigación y otros controles. El seed programa asistencia para SUPERVISOR e incidentes para GERENTE, pero asigna todas las instancias al empleado de la sucursal.",
+      "cause": "assigneeId se elige desde BRANCH_OPERATORS sin usar sc.role, horario ni disponibilidad. El runtime autoAssignWorkflow sí busca usuario por rol.",
+      "sources": [
+        "scripts/seed-05-workflows.ts:28",
+        "scripts/seed-05-workflows.ts:242",
+        "lib/services/workflow-assignment-service.ts:187"
+      ],
+      "fix": "Asignar por la política real. Sembrar cobertura suficiente por sucursal/turno o mostrar explícitamente la falta de responsable.",
+      "acceptance": "Toda asignación ROLE cumple rol y alcance del schedule; las excepciones quedan identificadas."
+    },
+    {
+      "id": "AUD-07",
+      "severity": "P2",
+      "kind": "demo_operations",
+      "title": "La demo pierde actividad actual al envejecer el seed",
+      "status": "browser_confirmed_cause_inferred",
+      "observed": "El 1 de diciembre, En Vivo muestra 0/3 aperturas, 0 personal y $0 ventas; sin lecturas de frío. La actividad más reciente es del 29 de noviembre. Hoy muestra 0/14 completados. Diciembre inicia P&L sin ventas; noviembre sí contiene 87 cortes.",
+      "cause": "Los escenarios de hoy se anclan al instante de ejecución del seed. Los registros consultados indican carga del 29 de noviembre. No se verificó el estado de los cron ni el despliegue de Inngest; no se atribuye el problema a un fallo de cron confirmado.",
+      "sources": [
+        "scripts/seed-05-workflows.ts:199",
+        "scripts/seed-06-labor.ts:351",
+        "app/dashboard/finance/results/page.tsx:26"
+      ],
+      "fix": "Definir fecha/hora de simulación común y una política de actualización demo en base dedicada. Mostrar fecha de última actualización y acceso claro al período con datos.",
+      "acceptance": "La demo cuenta una operación coherente hoy o indica claramente su fecha simulada; no depende de ejecutar un reset destructivo para cada visita."
+    },
+    {
+      "id": "AUD-08",
+      "severity": "P2",
+      "kind": "seed_and_application",
+      "title": "Panel de inventario contradice sus alertas",
+      "status": "browser_and_source_confirmed",
+      "reproduce": [
+        "Carlos: Panel de Inventario.",
+        "Abrir Alertas de Stock."
+      ],
+      "observed": "Panel: Sin alertas de stock bajo. Alertas: Pechuga de Pollo Condesa 5/Mín 10 y Leche Roma 4/Mín 15 activas. Panel informa 4 alertas críticas aunque el listado mezcla altas, medias y bajas.",
+      "cause": "Seed 4 fabrica currentStock y tipos de alertas por una lista y valores aleatorios, independientemente de los lotes. Puede representar una foto histórica, pero la UI la presenta como alerta activa junto a stock actual sin reconciliar.",
+      "sources": [
+        "scripts/seed-04-inventory.ts:250",
+        "scripts/seed-04-inventory.ts:267"
+      ],
+      "fix": "Construir escenarios de lotes que produzcan las alertas usando la lógica real; distinguir lectura histórica de nivel actual y reconciliar alertas que dejaron de aplicar.",
+      "acceptance": "El panel y listado coinciden por producto/sucursal; cada alerta activa tiene causa vigente o un estado explícito de seguimiento."
+    },
+    {
+      "id": "AUD-09",
+      "severity": "P1",
+      "kind": "application",
+      "title": "P&L mezcla ventas con IVA y base neta",
+      "status": "browser_api_and_source_confirmed",
+      "reproduce": [
+        "Carlos: Finanzas, Resultados.",
+        "Elegir Mes anterior (2026-11-01 a 2026-11-30)."
+      ],
+      "observed": "Columna Venta Neta Condesa = $476,120; API salesBase.baseCents equivale a $410,448.28 y grossCents a $476,120. Utilidad $284,108.37 figura 69.2%, calculada contra neto; el total $830,196.47 figura 58.3% contra ventas brutas $1,423,330. Los porcentajes y el encabezado no comparten base.",
+      "cause": "La celda muestra sales.cents (bruto). Los porcentajes por sucursal provienen del servicio sobre salesBase.baseCents. Los totales suman sales.cents y recalculan sus porcentajes sobre esa suma.",
+      "sources": [
+        "components/finance/pnl-branch-table.tsx:538",
+        "components/finance/pnl-branch-table.tsx:562",
+        "components/finance/pnl-branch-table.tsx:811"
+      ],
+      "fix": "Mostrar y agregar la misma base neta en toda la tabla; separar bruto, IVA y neto en el contrato y en exportaciones.",
+      "acceptance": "La utilidad dividida entre Venta Neta visible reproduce el porcentaje de cada fila y del total; reconciliar además food/labor/prime cost sobre idéntica base."
+    },
+    {
+      "id": "AUD-10",
+      "severity": "P2",
+      "kind": "application",
+      "title": "El consolidado aumenta indebidamente la confianza de datos parciales",
+      "status": "browser_api_and_source_confirmed",
+      "observed": "Tres sucursales figuran Aproximado; TOTAL GRUPO figura Completo. API informa cobertura de nómina 32% en Condesa, 64% Polanco; consumo inventario 43% Condesa y 37% Polanco. Las tarjetas muestran costos muy bajos y Saludable.",
+      "cause": "La confianza del total sólo verifica renglones NO_DATA; no propaga weakestLine ni cobertura parcial. Por ello datos existentes pero incompletos pueden verse fiables. No se concluye que las utilidades reales sean esas.",
+      "sources": [
+        "components/finance/pnl-branch-table.tsx:517",
+        "components/finance/pnl-branch-table.tsx:565",
+        "components/finance/pnl-branch-table.tsx:866"
+      ],
+      "fix": "Propagar procedencia más débil y cobertura al total y a semáforos; completar escenarios de personal y consumos para una demo representativa.",
+      "acceptance": "Un consolidado de sucursales aproximadas nunca aparece como completamente medido; las decisiones señalan limitación de cobertura."
+    },
+    {
+      "id": "AUD-11",
+      "severity": "P2",
+      "kind": "application",
+      "title": "READONLY recibe enlaces a detalles prohibidos",
+      "status": "browser_confirmed",
+      "reproduce": [
+        "Diana: Flujos de Trabajo, Historial.",
+        "Abrir el primer registro Control de Higiene Personal."
+      ],
+      "observed": "El historial carga 405 ejecuciones de Condesa, pero Ver abre 403 Tu rol no puede abrir esta página.",
+      "cause": "La navegación de lectura y la autorización del detalle no ofrecen un recorrido coherente. No se comprobó que READONLY deba poder aprobar; el problema es el enlace ofrecido.",
+      "fix": "Ofrecer detalle de sólo lectura autorizado o retirar enlaces no disponibles con explicación visible.",
+      "acceptance": "Diana puede inspeccionar lo que la UI promete leer sin controles de modificación y sin callejones 403."
+    },
+    {
+      "id": "AUD-12",
+      "severity": "P2",
+      "kind": "application",
+      "title": "Mis Tareas trata completadas como vencidas y expone nombres técnicos",
+      "status": "browser_and_source_confirmed",
+      "observed": "334 tarjetas de completadas, sin paginación visible; rótulos como Tpl Apertura Restaurante V2 y badges Completado y Vencido simultáneamente. Predominan registros antiguos.",
+      "cause": "El badge usa isPast(dueDate) sin excluir estados terminales. El título se fabrica desde workflowTemplateId. El servicio devuelve todo ordenado por dueDate ascendente.",
+      "sources": [
+        "components/assignments/assignment-card.tsx:77",
+        "components/assignments/assignment-card.tsx:172",
+        "components/assignments/assignment-list.tsx:210",
+        "lib/services/workflow-assignment-service.ts:245"
+      ],
+      "fix": "Separar tardanza histórica de vencimiento activo; mostrar nombre real de plantilla y priorizar trabajo accionable con paginación e historial.",
+      "acceptance": "Completadas a tiempo no figuran vencidas; listas acotadas y nombres legibles."
+    },
+    {
+      "id": "AUD-13",
+      "severity": "P1",
+      "kind": "seed_safety_static_only",
+      "title": "Fases ejecutables directamente omiten las protecciones del seed maestro",
+      "status": "source_only_not_executed",
+      "observed": "seed-full y seed-phase exigen --reset, rechazan production y verifican base demo. seed-05 conserva require.main que invoca main directamente y su limpieza borra múltiples tablas con where 1=1.",
+      "cause": "Los guards viven en wrappers, pero el archivo de fase sigue siendo otro punto de entrada ejecutable.",
+      "sources": [
+        "scripts/seed-full.ts:5",
+        "scripts/seed-phase.ts:5",
+        "scripts/seed-05-workflows.ts:81",
+        "scripts/seed-05-workflows.ts:436"
+      ],
+      "fix": "Hacer las fases importables exclusivamente o aplicar el mismo guard central en cualquier entrada ejecutable; añadir transacciones donde sean necesarias.",
+      "acceptance": "Invocar directamente una fase contra entorno no autorizado falla antes de cualquier escritura. No se ejecutó este escenario contra la base."
+    }
+  ],
+  "recommendedSeedContract": [
+    "Un solo reloj de simulación CDMX para todas las fases.",
+    "Escenarios por sucursal: una sana, una con excepción en revisión y una con corrección cerrada.",
+    "Asignación real por rol y turno; valores válidos por tipo y propósito del paso.",
+    "Hechos operativos primero; recalcular inventario, alertas, excepciones y resúmenes al final.",
+    "Validaciones automáticas de integridad, cobertura y trazabilidad después de todas las fases.",
+    "Casos adversos explícitos, identificados y explicables; evitar inconsistencias aleatorias."
+  ],
+  "positiveObservations": [
+    "Las cuatro cuentas probadas inician sesión y sus destinos difieren por rol.",
+    "Gerente y READONLY muestran alcance de Condesa; el selector de sucursal está bloqueado.",
+    "El seed maestro tiene protecciones previas al reset.",
+    "Las fases 14 y 16 reutilizan servicios de producción FEFO y proyección de excepciones, respectivamente.",
+    "La pantalla de P&L incluye procedencia y advertencias, aunque el consolidado no las propaga correctamente.",
+    "La bandeja financiera detecta una autoaprobación sembrada, evidencia de que ese control sí reporta el caso."
+  ]
+}
