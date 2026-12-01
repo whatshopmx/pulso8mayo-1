@@ -151,7 +151,7 @@ Plan detallado: [extensión QSR](plan.md#extensión-vigente-corrección-integral
 El orden y las dependencias de cada QSR son parte del criterio de cierre. Completar contención no cierra el defecto; una capacidad deshabilitada conserva su tarea abierta. Registrar commit, tests y evidencia por tarea. QSR-39 reutiliza/amplía la Task 15 anterior.
 
 - [ ] **QSR-01 (M)** — [Trasladar las seis reproducciones a pruebas permanentes](plan.md#qsr-01) · hallazgo P2-14 · depende de ninguna.
-  - Progreso: casos de UUID fiscal (QSR-12), lote/caducidad/costo (QSR-04/08/09), dueño sin sucursal (P1-03), lectura interna de transferencias (P1-04) y audiencia de comunicaciones (QSR-16) ya trasladados a suites permanentes — 5 de 6. Sigue pendiente el corte multifecha (QSR-19); no cerrar QSR-01 por dominios parciales.
+  - Progreso: los seis defectos tienen regresiones permanentes con su arreglo: UUID fiscal (QSR-12), lote/caducidad/costo (QSR-04/08/09), dueño sin sucursal (P1-03), lectura interna de transferencias (P1-04), audiencia de comunicaciones (QSR-16) y corte multifecha (QSR-19). Sigue abierta la verificación transversal pendiente, incluida concurrencia/rol runtime de transferencias en PostgreSQL aislado; no confundir pruebas locales con habilitación del piloto.
 
 - [x] **QSR-02 (S)** — [Reparar los fixtures de programación de pagos](plan.md#qsr-02) · hallazgo P2-14 · depende de QSR-01.
   - Verificado: los tres `TypeError` venían del simulador, no del servicio — su `for("update")` devolvía una promesa y rompía la cadena `.for("update").limit(1)` que Drizzle sí soporta (`for()` devuelve el mismo builder). El fixture ahora es encadenable y awaitable a la vez. `lib/services/treasury-service.ts` quedó **sin cambios**: se revirtió el reordenamiento exploratorio para no mover código de pago sin motivo.
@@ -234,6 +234,9 @@ El orden y las dependencias de cada QSR son parte del criterio de cierre. Comple
 - [ ] **QSR-18 (M)** — [Registrar entrega real de comunicaciones por canal](plan.md#qsr-18) · hallazgo P1-05 · depende de QSR-17.
 
 - [ ] **QSR-19 (M)** — [Rechazar cortes multifecha ambiguos como contención](plan.md#qsr-19) · hallazgo P1-06 · depende de QSR-01.
+  - Implementado: se inspeccionan las fechas de todas las hojas reconocidas, sin depender del límite de vista previa. Más de una fecha es error bloqueante: no se elige moda ni se permite forzar el período con fecha manual; `businessDate=null`, sin cortes construidos. La ruta de carga existente recibe ese error antes de subir los bytes; no se modificó esa ruta ni sus cambios locales previos.
+  - Pruebas: `lib/services/__tests__/sales-ingestion-periods.test.ts` (12; 8 rojas antes del arreglo), parser/ingesta/ruta reales y sólo almacenamiento/persistencia/autenticación simulados. Reproducción $100+$200, cuatro estructuras, varias hojas XLSX, precomputed, fecha manual, captura diaria y sucursal denegada. Regresiones ventas/QSR: 19 archivos / 198 pruebas verdes; ESLint sin errores ni advertencias.
+  - Cierre general pendiente: typecheck (6 GB) falla en cambios locales previos de comunicaciones, sin errores en ventas; la suite completa se interrumpió tras detectar diez fallos de aguinaldo. Caso aislado con `--bail=1`: falta `payroll_runs.snapshot_version` en el fixture (42703), evidencia en `.tmp/qsr-19-baseline-failure.log`. No se ejecutó build con typecheck rojo ni se modificaron esos cambios previos. Datos históricos y QSR-20–23 siguen pendientes.
 
 - [ ] **QSR-20 (M)** — [Previsualizar archivos diarios agrupados sin perder fechas](plan.md#qsr-20) · hallazgo P1-06 · depende de QSR-19.
 

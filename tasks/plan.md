@@ -907,8 +907,12 @@ Dejar de persistir el total de varias fechas en un solo día mientras se habilit
 
 **Aceptación:**
 
-- [ ] Un corte multifecha no crea ventas diarias ni deja evidencia huérfana de una ingesta rechazada.
-- [ ] El usuario recibe el motivo y la alternativa admitida; un archivo diario válido mantiene funcionamiento.
+- [x] Un corte multifecha no crea ventas diarias ni deja evidencia huérfana de una ingesta rechazada.
+- [x] El usuario recibe el motivo y la alternativa admitida; un archivo diario válido mantiene funcionamiento.
+
+**Evidencia local (2026-11-30):** `lib/services/__tests__/sales-ingestion-periods.test.ts`: 12 casos con parser e ingesta reales, límites simulados de persistencia/almacenamiento y ruta de carga real. Reproducción inicial: 8 fallos, incluido $100 + $200 persistido como $300 en una fecha; tras el arreglo devuelve 400 antes de storage/persistencia. Incluye resumen diario, formas de pago, tickets, resumen vertical, XLSX con varias hojas, fecha manual, preview truncado, archivo diario válido y sucursal denegada. Regresiones de ventas/QSR: 19 archivos, 198 pruebas verdes; ESLint de ambos archivos sin errores ni advertencias. No cambia datos históricos ni habilita ingesta por período (QSR-20–23).
+
+**Puerta general pendiente:** TypeScript falla en cambios locales previos de comunicaciones (`AnnouncementScopeResult` sin discriminación explícita, `targetRoles` ausente del esquema y `deletes` tipado como número en su fixture); no reporta errores en el servicio de ventas. La suite completa detectó diez fallos de aguinaldo y se interrumpió sin resultado global. Su primera regresión aislada confirma `42703: column snapshot_version of relation payroll_runs does not exist` en el fixture (`.tmp/qsr-19-baseline-failure.log`). No se ejecutó build con el typecheck rojo; QSR-19 conserva su cierre general pendiente en el checklist.
 
 **Verificación:** Reproducción $100+$200; ninguna persistencia diaria atribuida a una sola fecha. Aplicar el contrato transversal y registrar resultado antes de cerrar.
 

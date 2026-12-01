@@ -410,8 +410,6 @@ const SQUARE_TOLERANCE = 0.02; // ±2% between payment sum and declared total
 
 /** Intermediate aggregation shared by all four structure builders. */
 interface Aggregation {
-  fileDate: string | null;
-  distinctDates: number;
   /** Declared grand total (column value or "Total" row), if the file has one. */
   declaredTotal: number | null;
   declaredTickets: number | null;
@@ -431,8 +429,6 @@ interface Aggregation {
 
 function emptyAggregation(): Aggregation {
   return {
-    fileDate: null,
-    distinctDates: 0,
     declaredTotal: null,
     declaredTickets: null,
     computedTotal: null,
@@ -454,19 +450,25 @@ function cellAt(row: unknown[], mapping: ColumnMapping[], field: CanonicalField)
   return row[col.columnIndex] ?? null;
 }
 
-/** Most frequent date wins; returns it plus how many distinct dates exist. */
-function modalDate(dates: string[]): { date: string | null; distinct: number } {
-  const counts = new Map<string, number>();
-  for (const d of dates) counts.set(d, (counts.get(d) ?? 0) + 1);
-  let best: string | null = null;
-  let bestCount = 0;
-  for (const [date, count] of counts) {
-    if (count > bestCount) {
-      best = date;
-      bestCount = count;
+/** QSR-19: inspect every recognized sheet, independently of preview limits. */
+function collectFileDates(parsed: ParsedSalesFile): Set<string> {
+  const dates = new Set<string>();
+  for (const sheet of parsed.sheets) {
+    if (sheet.structure === "unknown") continue;
+    const mapping = detectMapping(sheet.headers);
+    const values = sheet.structure === "summary_kv"
+      ? sheet.rows.flatMap(row => {
+          const index = row.findIndex(cell => !isEmptyCell(cell));
+          if (index < 0 || matchFieldAlias(String(row[index]))?.field !== "businessDate") return [];
+          return [row.slice(index + 1).find(cell => !isEmptyCell(cell))];
+        })
+      : dataRows(sheet).map(row => cellAt(row, mapping, "businessDate"));
+    for (const value of values) {
+      const date = parseBusinessDate(value);
+      if (date) dates.add(date);
     }
   }
-  return { date: best, distinct: counts.size };
+  return dates;
 }
 
 function addBucket(agg: Aggregation, bucket: PaymentBucketName, cents: number, tickets: number | null) {
@@ -517,7 +519,6 @@ function buildFromKeyValue(sheet: ParsedSheet, agg: Aggregation, previewRows: Ar
 
 /** summary_table: header + data rows; money fields summed across rows. */
 function buildFromSummaryTable(sheet: ParsedSheet, mapping: ColumnMapping[], agg: Aggregation, previewRows: Array<Record<string, unknown>>, maxRows: number): void {
-  const dates: string[] = [];
   for (const row of dataRows(sheet)) {
     for (const field of MONEY_FIELDS) {
       const cents = parseMoneyToCents(cellAt(row, mapping, field));
@@ -533,14 +534,8 @@ function buildFromSummaryTable(sheet: ParsedSheet, mapping: ColumnMapping[], agg
     const tickets = parseCount(cellAt(row, mapping, "ticketCount"));
     if (tickets !== null) agg.ticketCount = (agg.ticketCount ?? 0) + tickets;
 
-    const date = parseBusinessDate(cellAt(row, mapping, "businessDate"));
-    if (date) dates.push(date);
-
     if (previewRows.length < maxRows) previewRows.push(tabularPreviewRow(row, mapping));
   }
-  const modal = modalDate(dates);
-  agg.fileDate = modal.date;
-  agg.distinctDates = modal.distinct;
 }
 
 /** payment_summary: one row per payment method (+ optional grand-total row). */
@@ -586,7 +581,6 @@ function buildFromPaymentSummary(sheet: ParsedSheet, mapping: ColumnMapping[], a
 function buildFromTicketDetail(sheet: ParsedSheet, mapping: ColumnMapping[], agg: Aggregation, previewRows: Array<Record<string, unknown>>, maxRows: number): void {
   let computed = 0;
   let tickets = 0;
-  const dates: string[] = [];
 
   for (const row of dataRows(sheet)) {
     const cents = parseMoneyToCents(cellAt(row, mapping, "totalSales"));
@@ -604,9 +598,6 @@ function buildFromTicketDetail(sheet: ParsedSheet, mapping: ColumnMapping[], agg
     computed += cents;
     tickets++;
 
-    const date = parseBusinessDate(cellAt(row, mapping, "businessDate"));
-    if (date) dates.push(date);
-
     const tax = parseMoneyToCents(cellAt(row, mapping, "taxAmount"));
     if (tax !== null) agg.taxAmount = (agg.taxAmount ?? 0) + tax;
     const discount = parseMoneyToCents(cellAt(row, mapping, "discounts"));
@@ -621,9 +612,6 @@ function buildFromTicketDetail(sheet: ParsedSheet, mapping: ColumnMapping[], agg
 
   agg.computedTotal = tickets > 0 ? computed : null;
   agg.ticketCount = tickets > 0 ? tickets : null;
-  const modal = modalDate(dates);
-  agg.fileDate = modal.date;
-  agg.distinctDates = modal.distinct;
 }
 
 function tabularPreviewRow(row: unknown[], mapping: ColumnMapping[]): Record<string, unknown> {
@@ -662,12 +650,6 @@ function assignCanonicalValue(agg: Aggregation, field: CanonicalField, value: un
   } else if (field === "ticketCount") {
     const count = parseCount(value);
     if (count !== null) agg.ticketCount = count;
-  } else if (field === "businessDate") {
-    const date = parseBusinessDate(value);
-    if (date) {
-      agg.fileDate = date;
-      agg.distinctDates = 1;
-    }
   }
 }
 
@@ -715,17 +697,19 @@ export function buildSalesCut(
   const errors: string[] = [];
 
   // -- businessDate: file wins, manual fallback, never future --------------
-  const businessDate = agg.fileDate ?? (opts.businessDate ? parseBusinessDate(opts.businessDate) : null);
-  if (!businessDate) {
+  const fileDates = collectFileDates(parsed);
+  const multipleDates = fileDates.size > 1;
+  const businessDate = multipleDates ? null :
+    (fileDates.values().next().value ?? (opts.businessDate ? parseBusinessDate(opts.businessDate) : null));
+  if (multipleDates) {
+    errors.push(`El archivo contiene datos de ${fileDates.size} fechas distintas. Un corte diario sólo admite una fecha; exporta un archivo por fecha. No se guardaron ventas del archivo.`);
+  } else if (!businessDate) {
     errors.push("No se pudo determinar la fecha del corte: el archivo no la incluye y no se proporcionó una fecha manual.");
   } else {
     const mxToday = new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
     if (businessDate > mxToday) {
       errors.push(`La fecha del corte (${businessDate}) es futura.`);
     }
-  }
-  if (agg.distinctDates > 1) {
-    issues.push(`El archivo contiene datos de ${agg.distinctDates} fechas distintas; se usó la más frecuente (${agg.fileDate}).`);
   }
 
   // -- totalSales: required, > 0 --------------------------------------------
