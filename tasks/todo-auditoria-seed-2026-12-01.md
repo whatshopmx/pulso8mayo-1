@@ -26,6 +26,8 @@ Estado: ejecución incremental autorizada el 2026-12-01. SA-00/SA-01 en curso; [
 - [ ] **SA-07 (M) — Habilitar detalle de lectura coherente por rol** · AUD-11 · depende de SA-01, SA-06.
 - [ ] **SA-08 (M) — Priorizar tareas accionables con listado acotado** · AUD-12 · depende de SA-03, SA-05, SA-06.
 
+  Implementación local verificada: páginas de 25, filtros y conteo completo, orden contrastado con Postgres y 121 registros en browser. Cierre del checkpoint pendiente.
+
 - [ ] **Checkpoint SA-06–SA-08:** aceptación demostrada, pruebas focales, lint, build y evidencia registrados; revisión del resultado documentada.
 
 ## Fase D. Finanzas verificables
@@ -33,11 +35,15 @@ Estado: ejecución incremental autorizada el 2026-12-01. SA-00/SA-01 en curso; [
 - [ ] **SA-09 (M) — Usar una base neta única en P&L** · AUD-09 · depende de SA-00.
 - [ ] **SA-10 (M) — Conservar incertidumbre al consolidar P&L** · AUD-10 · depende de SA-09.
 
+  SA-09 y SA-10a verificadas localmente: tabla/CSV/detalle, caso auditado, ponderación y cobertura. SA-10b (tarjetas KPI) pendiente. Build final con TypeScript: exit 0.
+
 - [ ] **Checkpoint SA-09–SA-10:** aceptación demostrada, pruebas focales, lint, build y evidencia registrados; revisión del resultado documentada.
 
 ## Fase E. Contrato operativo del seed
 
 - [ ] **SA-11 (M) — Definir el contrato de escenarios demo** · AUD-05, AUD-06, AUD-07, AUD-08 · depende de SA-02.
+
+  Contrato inmutable y manifiesto guardados y probados; la adopción del reloj en las fases corresponde a SA-12 y sigue pendiente.
 - [ ] **SA-12 (M) — Anclar la operación diaria al mismo reloj** · AUD-07 · depende de SA-11.
 - [ ] **SA-13 (M) — Sembrar respuestas válidas con evidencia pertinente** · AUD-05 · depende de SA-11, SA-12.
 
@@ -68,7 +74,7 @@ Estado: ejecución incremental autorizada el 2026-12-01. SA-00/SA-01 en curso; [
 
 ## Evidencia por tarea
 
-Avance al 2026-12-02: implementaciones locales de SA-01–SA-08 guardadas en commits; [registro con pruebas y límites](evidencia/seed-audit-2026-12-01/implementation.md). El build del bloque pasa. SA-00/SA-01/SA-04 y los checkpoints conservan verificaciones externas pendientes; las casillas globales permanecen abiertas hasta demostrar todos sus criterios. SA-09 en curso.
+Avance al 2026-12-02: implementaciones locales de SA-01–SA-08 guardadas en commits; SA-09 y SA-10a verificadas con navegador y consultas aisladas; SA-11 dispone de contrato probado. [Registro con pruebas y límites](evidencia/seed-audit-2026-12-01/implementation.md). El build del bloque de tareas pasa. SA-10b (cobertura en KPIs), SA-12 y siguientes siguen pendientes; las casillas globales permanecen abiertas hasta demostrar todos sus criterios y checkpoints.
 
 Al cerrar cada tarea registrar en este documento: commit, comandos/resultados, URL y versión del entorno, evidencia saneada y limitaciones. Si ya está resuelta por otro plan, enlazar su evidencia y verificar la regresión antes de marcarla.
 

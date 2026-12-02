@@ -2,6 +2,10 @@
 
 **ID:** SEED-AUDIT-2026-12-01 · **Estado:** ejecución incremental en curso; [avances y límites verificados](../tasks/evidencia/seed-audit-2026-12-01/implementation.md).
 
+Avance 2026-12-02: SA-08 cuenta con paginación contrastada contra consultas reales; SA-09 y la parte de tabla de SA-10 tienen regresión de navegador. SA-11 dispone de contexto y manifiesto, con adopción en fases pendiente en SA-12. La auditoría global y los checkpoints siguen abiertos hasta sus verificaciones completas.
+
+Subdivisiones de finanzas: SA-09a cubre la vista neta inmutable; SA-09b explica la conciliación bruto/IVA/neto en el detalle y su regresión de navegador. SA-10a propaga procedencia y cobertura mínima en la tabla y CSV. **SA-10b pendiente (M):** ampliar el contrato de KPIs para transportar cobertura/denominadores y hacer que las tarjetas con insumos parciales o derivados no certifiquen salud. El servicio actual excluye sucursales `NO_DATA` al determinar procedencia y las tarjetas no reciben cobertura; modificar sólo la tabla no cierra SA-10. Archivos previstos: `financial-kpi-types.ts`, `financial-kpi-service.ts`, `financial-kpi-cards.tsx`, una prueba del servicio y una prueba de navegador. Mantener sin cambios los importes y umbrales; verificar cero medido, ausencia, cobertura parcial y conjunto completo.
+
 **Fecha:** 2026-12-01. **Fuente:** [auditoría de los 13 hallazgos](../docs/audits/2026-12-01-seed-browser-audit.json). **Seguimiento:** [checklist](../tasks/todo-auditoria-seed-2026-12-01.md).
 
 ## Objetivo

@@ -21,7 +21,24 @@ Entorno: checkout local en `chore/faltantes-acceptance`. Estos cambios no están
 
 Logs locales: `.tmp/seed-audit-2026-12-01/{sa08-unit,assignment-ui-green,seed-null-due-isolated,sa08-lint,build-current}.log`. Capturas revisadas: `stats-fixed.png`, `readonly-fixed.png` en ese directorio. Los archivos temporales no se versionan.
 
-## Límites pendientes
+## Finanzas y contrato demo — siguiente incremento local
+
+Commits: `d6b6cff4` (aislamiento de nombres y orden/paginación en Postgres), `4e6eb855` (vista neta, detalle y confianza), `28dae0a1` (reloj y manifiesto).
+
+- Vista neta inmutable: filas, total y CSV usan `salesBase.baseCents`; snapshots sin base neta documentada muestran ausencia, conservando el original. Prueba del caso auditado de Condesa: **41,044,828 centavos** y margen **69.2%**.
+- El detalle distingue ventas brutas consultadas de la venta neta de Resultados y explica el IVA; no confunde esa diferencia de base con una actualización de los datos.
+- Confianza por sucursal/grupo conserva la procedencia más débil y la **cobertura mínima declarada por renglón**. No se publica un promedio de coberturas sin denominadores. El total sin utilidad disponible muestra ausencia y no cero; porcentajes parciales no usan una base de ventas incompleta.
+- `pnl-final-browser.log`: **3 pruebas verdes** de tabla/CSV/detalle, histórico sin base y agregado ponderado con bases netas distintas, procedencia derivada y cobertura del 40%. La regresión previa completa de tareas + finanzas pasó **11 pruebas**; después sólo se repitieron las pruebas afectadas por los cambios nuevos.
+- `pnl-final-unit.log`: **56 pruebas verdes** entre contrato/seguridad del seed, vista neta, confianza y detalle financiero. `template-scope-green.log`: **39 pruebas verdes** de asignaciones, incluida la empresa del nombre de plantilla.
+- `seed-pagination-integration.log`: **dos seeds completos verdes**, 121.09 s, con comparación entre orden/páginas/conteo contra consultas reales y sin duplicados. Las pruebas usan PGlite y no escriben a Netlify.
+- Reloj y manifiesto: `docs/seed-demo-contract.md`. El contexto conserva un ISO inmutable, fecha civil CDMX y versión; prueba límites de día/año, domingo, zonas del proceso y rechazo de fechas inválidas. Las fases que usan `new Date()` siguen pendientes de migración en SA-12.
+- Revisión local: se contrastaron denominadores de porcentajes, preservación de snapshots, ausencia frente a cero, empresa de joins y límites de las pruebas. Capturas del P&L revisadas en `.tmp/seed-audit-2026-12-01/pnl-{net,confidence}-fixed.png`. Lint focal de finanzas/contrato: 0 errores.
+
+SA-10b (tarjetas de KPI con cobertura) queda desglosada en el plan. No se da por cerrada SA-10 sólo por corregir la tabla. **Build final: exit 0**, compilación, TypeScript y generación de rutas correctos; log `build-pnl-final.log`. Usa el mismo comando de build aislado y heap de 4 GB descrito arriba. Hubo un intento anterior que falló al descargar Geist/Geist Mono; se repitió con acceso de red aprobado y terminó correctamente. No se cambió la configuración para omitir comprobaciones.
+
+Revisión de cierre local: `git diff --check` sin errores; lint focal de los cambios sin errores (persisten las 6 advertencias preexistentes del servicio de asignaciones). Los únicos cambios de aplicación ajenos que quedan en el árbol son los de comunicaciones y el helper de runtime de ventas; también se conservaron los archivos no rastreados de recepción/faltantes.
+
+## Actuaciones externas pendientes
 
 No se conoce el commit desplegado originalmente. Faltan la regresión HTTP con sesiones sobre runtime independiente, la prueba de todas las cuentas, el ensayo de reparación en una base dedicada externa y el cierre de los criterios completos de cada tarea. No se aplicó reparación ni reset al sitio público. SA-09 y posteriores siguen en implementación; ninguna casilla global debe interpretarse como auditoría cerrada.
 
