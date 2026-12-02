@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   target: { companyId: 'company-a', branchId: 'condesa' } as { companyId: string; branchId: string | null } | null,
   signedIn: true,
   predicate: null as SQL | null,
+  joins: [] as SQL[],
   list: vi.fn(async () => []), stats: vi.fn(async () => ({ total: 0 })), branchStats: vi.fn(async () => ({ totalAssignments: 0 })),
   current: { assignment: { id: 'a', assignedTo: 'pedro' }, instance: { id: 'i', branchId: 'condesa', assigneeId: 'pedro', status: 'PENDING' } },
   update: vi.fn(async () => ({ id: 'a', status: 'STARTED' })),
@@ -25,7 +26,7 @@ vi.mock('@/lib/rbac/abac', async () => {
   } };
 });
 vi.mock('@/lib/db', () => ({ db: { select: (fields?: Record<string, unknown>) => {
-  const query = { from: () => query, leftJoin: () => query, innerJoin: () => query, $dynamic: () => query,
+  const query = { from: () => query, leftJoin: (_table: unknown, condition: SQL) => { state.joins.push(condition); return query; }, innerJoin: () => query, $dynamic: () => query,
     where: (predicate: SQL) => { state.predicate = predicate; return query; },
     limit: () => query, offset: () => query, orderBy: () => query,
     then: (resolve: (rows: unknown[]) => unknown) => Promise.resolve(fields?.assignment ? [] : fields?.total ? [{ total: 405 }] : state.target ? [state.target] : []).then(resolve),
@@ -53,6 +54,7 @@ import { PATCH } from '@/app/api/workflows/assignments/[id]/status/route';
 const request = (query = '') => new NextRequest(`http://localhost/api/workflows/assignments${query}`);
 beforeEach(() => {
   vi.clearAllMocks(); state.signedIn = true;
+  state.joins = [];
   state.actor = { userId: 'pedro', role: 'EMPLEADO', companyId: 'company-a', branchId: 'condesa' };
   state.target = { companyId: 'company-a', branchId: 'condesa' };
   state.current = { assignment: { id: 'a', assignedTo: 'pedro' }, instance: { id: 'i', branchId: 'condesa', assigneeId: 'pedro', status: 'PENDING' } };
@@ -120,6 +122,8 @@ describe('alcance de lecturas de asignaciones', () => {
     expect(query.sql).toContain('"branches"."company_id"');
     expect(query.sql).toContain('"workflow_instances"."branch_id"');
     expect(query.params).toEqual(expect.arrayContaining(['company-a', 'condesa', 'pedro', 'luisa']));
+    const joins = state.joins.map(condition => new PgDialect().sqlToQuery(condition).sql).join(' ');
+    expect(joins).toContain('"workflow_templates"."company_id" = "branches"."company_id"');
   });
 });
 

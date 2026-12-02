@@ -156,6 +156,14 @@ describe("seed sobre el esquema actual en Postgres aislado", () => {
         const employee = (await pg.query<{ id: string; branch_id: string }>("SELECT id, branch_id FROM users WHERE role = 'EMPLEADO' ORDER BY id LIMIT 1")).rows[0];
         const actor = { userId: employee.id, role: 'EMPLEADO' as const, companyId: COMPANY_ID, branchId: employee.branch_id };
         const assignments = await WorkflowAssignmentService.getUserAssignments(employee.id, undefined, actor);
+        const asOf = new Date();
+        expect(await WorkflowAssignmentService.countUserAssignments(employee.id, { asOf }, actor)).toBe(assignments.length);
+        const pages = await Promise.all([1, 2].map(page => WorkflowAssignmentService.getUserAssignments(
+          employee.id, { asOf }, actor, { page, pageSize: 25 })));
+        const pageIds = pages.flat().map(row => row.assignment.id);
+        expect(pages.every(page => page.length <= 25)).toBe(true);
+        expect(new Set(pageIds).size).toBe(pageIds.length);
+        expect(pageIds).toEqual(assignments.slice(0, 50).map(row => row.assignment.id));
         const stats = await WorkflowAssignmentService.getAssignmentStats(employee.id, actor);
         const overdue = await WorkflowAssignmentService.getUserAssignments(employee.id, { status: 'OVERDUE' }, actor);
         expect(stats.total).toBe(assignments.length);

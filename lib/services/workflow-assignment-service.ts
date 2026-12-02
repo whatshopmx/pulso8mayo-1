@@ -261,7 +261,8 @@ export class WorkflowAssignmentService {
             .from(workflowAssignments)
             .leftJoin(workflowInstances, eq(workflowAssignments.instanceId, workflowInstances.id))
             .innerJoin(branches, eq(branches.id, workflowInstances.branchId))
-            .leftJoin(workflowTemplates, eq(workflowTemplates.id, workflowInstances.workflowTemplateId))
+            .leftJoin(workflowTemplates, and(eq(workflowTemplates.id, workflowInstances.workflowTemplateId),
+                eq(workflowTemplates.companyId, branches.companyId)))
             .where(and(...this.assignmentReadConditions(userId, filters, actor)))
             .orderBy(sql`CASE WHEN ${workflowAssignments.status} = 'COMPLETED' THEN 2
                 WHEN ${this.overdueCondition(now)} THEN 0 ELSE 1 END`, workflowAssignments.dueDate, workflowAssignments.id)
