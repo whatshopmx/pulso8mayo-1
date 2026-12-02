@@ -38,22 +38,39 @@ export const DEFAULT_FINANCIAL_TARGETS: FinancialTargets = {
   healthyMarginWarnPercent: 35,
 };
 
+/** Cobertura reportada por sucursal; el mínimo no es una tasa global ponderada. */
+export interface KpiCoverage {
+  branchesExpected: number;
+  branchesWithData: number;
+  /** Minimum of each branch's own reported coverage; not a weighted capture rate. */
+  minimumPercent: number;
+}
+
 /**
  * Un KPI porcentual con su procedencia.
- *
- * `percent` es `null` cuando no hay base para calcularlo (sin ventas, o sin
- * datos del insumo). La UI debe renderizar guion, nunca cero: un 0% de food
- * cost se lee como "no gastamos nada en insumos".
+ * `percent` es null cuando no hay ventas o insumos: mostrar guion, no cero.
  */
 export interface KpiMetric {
   cents: number;
   percent: number | null;
   status: SemaphoreStatus | null;
   source: LineSource;
+  /** Absent in older payloads: coverage is unknown, never assumed complete. */
+  coverage?: KpiCoverage;
   /** Explicación en español del método de cálculo. */
   note: string;
   /** Puntos porcentuales contra el período anterior. `null` si no es comparable. */
   deltaPoints: number | null;
+}
+
+export function isMeasuredKpi(metric: Pick<KpiMetric, 'source' | 'coverage'>): boolean {
+  return metric.source === 'MEASURED' && hasCompleteKpiCoverage(metric.coverage);
+}
+
+export function hasCompleteKpiCoverage(coverage?: KpiCoverage): boolean {
+  return !!coverage
+    && Number.isSafeInteger(coverage.branchesExpected) && coverage.branchesExpected > 0
+    && coverage.branchesWithData === coverage.branchesExpected && coverage.minimumPercent === 100;
 }
 
 export interface FinancialKPIsResult {
@@ -67,6 +84,8 @@ export interface FinancialKPIsResult {
   /** Variación porcentual de ventas. `null` si el período anterior fue cero. */
   salesDeltaPercent: number | null;
   cutsCount: number;
+  /** Minimum fraction of period days with cuts, across expected branches. */
+  salesCoverage?: KpiCoverage;
 
   foodCost: KpiMetric;
   laborCost: KpiMetric;

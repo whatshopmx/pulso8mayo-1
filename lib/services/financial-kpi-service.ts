@@ -27,7 +27,7 @@
 // efectos. Corresponde a un job programado que compare el período cerrado.
 
 import { db } from "@/lib/db";
-import { dailySalesCuts } from "@/lib/db/schema";
+import { branches, dailySalesCuts } from "@/lib/db/schema";
 import { eq, and, gte, lte, sql } from "drizzle-orm";
 import { getFoodCostByBranch } from "@/lib/services/food-cost-service";
 import { getLaborCostByBranch } from "@/lib/services/labor-cost-service";
@@ -43,7 +43,7 @@ import {
 import { weakestOf } from "@/lib/services/pnl-types";
 import { cierreDelPeriodo } from "@/lib/company/period-close";
 import type { LineSource } from "@/lib/services/pnl-types";
-import type { FinancialKPIsResult, KpiMetric } from "@/lib/services/financial-kpi-types";
+import { hasCompleteKpiCoverage, isMeasuredKpi, type KpiCoverage, type FinancialKPIsResult, type KpiMetric } from "@/lib/services/financial-kpi-types";
 
 // El contrato vive en `financial-kpi-types` (sin Drizzle) para que la UI pueda
 // importarlo sin arrastrar la capa de datos al bundle del navegador. Se
@@ -98,6 +98,9 @@ interface PeriodTotals {
   laborSource: LineSource;
   laborBranchesWithData: number;
   branchCount: number;
+  foodCoverage: KpiCoverage;
+  laborCoverage: KpiCoverage;
+  salesCoverage: KpiCoverage;
 }
 
 async function aggregatePeriod(
@@ -113,7 +116,7 @@ async function aggregatePeriod(
   ];
   if (branchId) salesConditions.push(eq(dailySalesCuts.branchId, branchId));
 
-  const [salesRows, foodCosts, laborCosts, vatRatePercent] = await Promise.all([
+  const [salesRows, foodCosts, laborCosts, vatRatePercent, branchRows, saleDays] = await Promise.all([
     db
       .select({
         totalSales: sql<number>`COALESCE(SUM(${dailySalesCuts.totalSales}), 0)`,
@@ -130,12 +133,24 @@ async function aggregatePeriod(
     // C14.3 — con la tasa vigente al cierre del periodo: cambiar el IVA hoy no
     // debe cambiar cómo se leyó un mes que ya terminó.
     getVatRatePercent(companyId, cierreDelPeriodo(endDay)),
+    db.select({ id: branches.id }).from(branches).where(and(eq(branches.companyId, companyId),
+      ...(branchId ? [eq(branches.id, branchId)] : []))),
+    db.select({ branchId: dailySalesCuts.branchId, days: sql<number>`count(DISTINCT ${dailySalesCuts.businessDate})::int` })
+      .from(dailySalesCuts).where(and(...salesConditions)).groupBy(dailySalesCuts.branchId),
   ]);
 
   // Ambos servicios devuelven todas las sucursales de la company; el filtro por
   // sucursal se aplica aquí para no multiplicar consultas.
-  const food = branchId ? foodCosts.filter((f) => f.branchId === branchId) : foodCosts;
-  const labor = branchId ? laborCosts.filter((l) => l.branchId === branchId) : laborCosts;
+  const expectedIds = new Set(branchRows.map(branch => branch.id));
+  const food = foodCosts.filter(row => expectedIds.has(row.branchId));
+  const labor = laborCosts.filter(row => expectedIds.has(row.branchId));
+  const coverageOf = (rows: Array<{ branchId: string; source: string; coveragePercent: number }>): KpiCoverage => {
+    const byBranch = new Map(rows.map(row => [row.branchId, row]));
+    const covered = [...expectedIds].map(id => byBranch.get(id));
+    return { branchesExpected: expectedIds.size, branchesWithData: covered.filter(row => row && row.source !== 'NO_DATA').length,
+      minimumPercent: covered.length ? Math.min(...covered.map(row => !row || row.source === 'NO_DATA'
+        || !Number.isFinite(row.coveragePercent) ? 0 : Math.max(0, Math.min(100, row.coveragePercent)))) : 0 };
+  };
 
   const foodWithData = food.filter((f) => f.source !== "NO_DATA");
   const laborWithData = labor.filter((l) => l.source !== "NO_DATA");
@@ -176,7 +191,10 @@ async function aggregatePeriod(
     laborCostCents: laborWithData.reduce((sum, l) => sum + l.totalCostCents, 0),
     laborSource,
     laborBranchesWithData: laborWithData.length,
-    branchCount: branchId ? 1 : Math.max(food.length, labor.length),
+    branchCount: expectedIds.size,
+    foodCoverage: coverageOf(food), laborCoverage: coverageOf(labor),
+    salesCoverage: coverageOf(saleDays.map(row => ({ branchId: row.branchId, source: 'MEASURED',
+      coveragePercent: Math.min(100, Number(row.days) / daysBetween(startDay, endDay) * 100) }))),
   };
 }
 
@@ -276,6 +294,7 @@ export async function calculateFinancialKPIs(
     // La base estimada degrada la procedencia: un porcentaje calculado sobre un
     // IVA supuesto no es una medición, por muy medido que esté el numerador.
     source: actual.foodSource,
+    coverage: current.foodCoverage,
     note: `${foodNote} ${baseNota}`,
     deltaPoints: deltaPoints(actual.foodPercent, anterior.foodPercent),
   };
@@ -287,9 +306,19 @@ export async function calculateFinancialKPIs(
     percent: actual.laborPercent,
     status: actual.laborStatus,
     source: actual.laborSource,
+    coverage: current.laborCoverage,
     note: `${laborNote} ${baseNota}`,
     deltaPoints: deltaPoints(actual.laborPercent, anterior.laborPercent),
   };
+  const salesComplete = hasCompleteKpiCoverage(current.salesCoverage);
+  const previousSalesComplete = hasCompleteKpiCoverage(previous.salesCoverage);
+  const previousFoodMeasured = previousSalesComplete && isMeasuredKpi({ source: anterior.foodSource, coverage: previous.foodCoverage });
+  const previousLaborMeasured = previousSalesComplete && isMeasuredKpi({ source: anterior.laborSource, coverage: previous.laborCoverage });
+  if (!salesComplete || !isMeasuredKpi(foodCost)) foodCost.status = null;
+  if (!salesComplete || !isMeasuredKpi(laborCost)) laborCost.status = null;
+  if (!salesComplete || !isMeasuredKpi(foodCost) || !previousFoodMeasured) foodCost.deltaPoints = null;
+  if (!salesComplete || !isMeasuredKpi(laborCost) || !previousLaborMeasured) laborCost.deltaPoints = null;
+  const marginMeasured = salesComplete && isMeasuredKpi(foodCost) && isMeasuredKpi(laborCost);
 
   // El combinado solo existe si ambos renglones existen. Sumar un food cost real
   // con un labor ausente produce un margen falsamente sano.
@@ -303,21 +332,23 @@ export async function calculateFinancialKPIs(
     totalSalesCents: sales,
     previousTotalSalesCents: prevSales,
     salesDeltaPercent:
-      prevSales > 0 ? Number((((sales - prevSales) / prevSales) * 100).toFixed(1)) : null,
+      salesComplete && previousSalesComplete && prevSales > 0 ? Number((((sales - prevSales) / prevSales) * 100).toFixed(1)) : null,
     cutsCount: current.cutsCount,
+    salesCoverage: current.salesCoverage,
 
     foodCost,
     laborCost,
 
     combinedCostPercent,
     healthyMarginPercent,
-    healthyMarginStatus: actual.healthyMarginStatus,
-    healthyMarginDeltaPoints: deltaPoints(
+    healthyMarginStatus: marginMeasured ? actual.healthyMarginStatus : null,
+    healthyMarginDeltaPoints: marginMeasured && previousFoodMeasured && previousLaborMeasured ? deltaPoints(
       actual.healthyMarginPercent,
       anterior.healthyMarginPercent,
-    ),
+    ) : null,
 
     targets,
-    weakestSource: weakestOf(current.foodSource, current.laborSource),
+    weakestSource: weakestOf(actual.foodSource, actual.laborSource,
+      [current.foodCoverage, current.laborCoverage, current.salesCoverage].some(coverage => coverage.branchesWithData < current.branchCount) ? 'NO_DATA' : 'MEASURED'),
   };
 }
