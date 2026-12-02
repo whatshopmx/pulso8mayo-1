@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { mensajeDeError } from "@/lib/api/client-error";
 import { formatCents } from "@/lib/utils";
 import type { getPnlDetail } from "@/lib/services/pnl-detail-service";
-import type { PnLLine } from "@/lib/services/pnl-types";
+import type { BranchPnL, PnLLine } from "@/lib/services/pnl-types";
 import type { PnlCalculation } from "@/lib/services/pnl-derived-detail-service";
 
 export const PNL_DETAIL_LABELS = {
@@ -35,8 +35,9 @@ const origins: Record<PnlDetailLine, { path: string; label: string }> = {
   operatingProfit: { path: "/dashboard/finance", label: "Ver finanzas" },
 };
 
-export function PnlSourceDetail({ branchId, branchName, line, expected, period, onLineChange, onClose }: {
+export function PnlSourceDetail({ branchId, branchName, line, expected, salesBase, period, onLineChange, onClose }: {
   branchId: string; branchName: string; line: PnlDetailLine; expected: PnLLine;
+  salesBase?: BranchPnL['salesBase'];
   period: { startDate: string; endDate: string }; onLineChange: (line: PnlDetailLine) => void; onClose: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -92,12 +93,19 @@ export function PnlSourceDetail({ branchId, branchName, line, expected, period, 
         </div>}
         {data && <>
           <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm">
-            <div><dt className="text-muted-foreground">Total del periodo</dt><dd className="font-semibold tabular-nums">
+            {line === 'sales' && <div><dt className="text-muted-foreground">Venta neta de Resultados</dt><dd className="font-semibold tabular-nums">
+              {expected.source === 'NO_DATA' ? 'Sin datos' : formatCents(expected.cents)}</dd></div>}
+            <div><dt className="text-muted-foreground">{line === 'sales' ? 'Ventas brutas de los cortes consultados' : 'Total del periodo'}</dt><dd className="font-semibold tabular-nums">
               {data.source === "NO_DATA" ? "Sin datos" : formatCents(data.totalCents)}</dd></div>
             <div><dt className="text-muted-foreground">Fuente</dt><dd>{sources[data.source]}</dd></div>
             <div><dt className="text-muted-foreground">Cobertura</dt><dd>{data.coveragePercent}%</dd></div>
           </dl>
-          {(data.totalCents !== expected.cents || data.source !== expected.source || data.coveragePercent !== expected.coveragePercent) &&
+          {line === 'sales' && <p className="text-sm text-muted-foreground">Los importes de cada corte incluyen IVA.
+            {salesBase && salesBase.kind !== 'GROSS_DECLARED'
+              ? ` Base de Resultados: ${formatCents(salesBase.grossCents)} brutos − ${formatCents(salesBase.taxCents)} de IVA = ${formatCents(salesBase.baseCents)} netos. ${salesBase.note}`
+              : ' El registro no documenta una base neta; no se presupone una tasa de IVA.'}</p>}
+          {((line === 'sales' ? !!salesBase && data.totalCents !== salesBase.grossCents : data.totalCents !== expected.cents)
+            || (line !== 'sales' && data.source !== expected.source) || data.coveragePercent !== expected.coveragePercent) &&
             <p role="status" className="text-sm text-warning-text">La cifra o su cobertura cambió desde que cargaste Resultados. Este detalle muestra la consulta actual; actualiza Resultados para compararlos.</p>}
           {"valuation" in data && <p className="text-sm text-muted-foreground">
             {data.valuation === "FROZEN_MOVEMENT_COST" ? "Valoración original congelada de los movimientos. Las devoluciones restan el valor del consumo original."

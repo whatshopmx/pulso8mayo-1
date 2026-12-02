@@ -21,14 +21,18 @@ export async function startAssignmentBrowserServer() {
       import {AssignmentStats} from '@/components/assignments/assignment-stats';
       import Page from '@/app/dashboard/my-tasks/page';
       import ReviewPage from '@/app/dashboard/workflows/review/[id]/page';
+      import {PnlBranchTable} from '@/components/finance/pnl-branch-table';
       const query=new URLSearchParams(location.search);
-      createRoot(document.getElementById('root')).render(query.has('review') ? React.createElement(ReviewPage) : query.has('tasks') ? React.createElement(Page) : React.createElement('main',{className:'p-6'},React.createElement(AssignmentStats)));`,
+      createRoot(document.getElementById('root')).render(query.has('pnl') ? React.createElement(PnlBranchTable) : query.has('review') ? React.createElement(ReviewPage) : query.has('tasks') ? React.createElement(Page) : React.createElement('main',{className:'p-6'},React.createElement(AssignmentStats)));`,
   };
   const server = await createServer({ configFile: false, root, appType: 'custom',
     cacheDir: path.join(root, '.tmp', `assignment-vite-${process.pid}`),
     esbuild: { jsx: 'automatic' }, css: { postcss: { plugins: [] } },
     resolve: { dedupe: ['react', 'react-dom'], alias: [{ find: '@', replacement: root }] },
-    optimizeDeps: { entries: [], include: ['react', 'react-dom/client', 'react/jsx-runtime', 'lucide-react', 'sonner'] },
+    optimizeDeps: { entries: [], noDiscovery: true, include: ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime',
+      'lucide-react', 'sonner', 'date-fns', 'date-fns/locale', '@radix-ui/react-dialog', '@radix-ui/react-label',
+      '@radix-ui/react-select', '@radix-ui/react-slot', '@radix-ui/react-tabs', '@radix-ui/react-tooltip',
+      'class-variance-authority', 'clsx', 'radix-ui', 'tailwind-merge'] },
     plugins: [{ name: 'assignment-harness', enforce: 'pre',
       resolveId(id: string) {
         if (id === 'next/navigation') return '\0assignment-router';

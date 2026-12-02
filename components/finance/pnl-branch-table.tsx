@@ -18,6 +18,8 @@ import {
   formatRateBps,
 } from "@/lib/services/commission-types";
 import { noDataLine } from "@/lib/services/pnl-types";
+import { netPnLView } from "@/lib/services/pnl-net-view";
+import { pnlConfidence } from "@/lib/services/pnl-confidence";
 import type { BranchPnL, LineSource, PnLLine } from "@/lib/services/pnl-types";
 import type { DateRange } from "@/components/finance/period-selector";
 import { format } from "date-fns";
@@ -194,7 +196,7 @@ function ConfidenceDot({
             aria-hidden="true"
             className={`w-2 h-2 rounded-full ${approximate ? "bg-warning" : "bg-success"}`}
           />
-          <span className="sr-only">{label}</span>
+          <span className="ml-1 text-xs">{label}</span>
         </span>
       </TooltipTrigger>
       <TooltipContent className="max-w-72">{detail}</TooltipContent>
@@ -314,6 +316,7 @@ function PrimeCostCell({
   }
 
   const primeCost = Number((foodCost.percentOfSales + labor.percentOfSales).toFixed(1));
+  const uncertain = [foodCost, labor].some(line => line.source !== 'MEASURED' || line.coveragePercent < 100);
   let badgeClass = "bg-success/15 text-success border-success/20";
   let statusText = "🟢 Óptimo (≤58%)";
 
@@ -328,8 +331,8 @@ function PrimeCostCell({
   return (
     <TableCell className="text-right whitespace-nowrap">
       <NoteTip note={`Prime Cost = Food Cost + Nómina: ${primeCost}%. Semáforo QSR: ${statusText}`}>
-        <Badge variant="outline" className={`text-xs px-1.5 py-0 font-medium ${badgeClass}`}>
-          {primeCost}%
+        <Badge variant="outline" className={`text-xs px-1.5 py-0 font-medium ${uncertain ? 'text-muted-foreground' : badgeClass}`}>
+          {primeCost}%{uncertain && ' · Aproximado'}
         </Badge>
       </NoteTip>
     </TableCell>
@@ -439,22 +442,22 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
       fila([
         "TOTAL GRUPO",
         totals.salesHasData ? pesos(totals.sales) : "",
-        totals.lineHasData.foodCost
+        totals.lineComplete.foodCost && totals.salesComplete
           ? totals.sales > 0
             ? Number(((totals.foodCost / totals.sales) * 100).toFixed(1))
             : ""
           : "",
         totals.lineHasData.waste ? pesos(totals.waste) : "",
-        totals.lineHasData.labor
+        totals.lineComplete.labor && totals.salesComplete
           ? totals.sales > 0
             ? Number(((totals.labor / totals.sales) * 100).toFixed(1))
             : ""
           : "",
         totals.lineHasData.operatingExpenses ? pesos(totals.operatingExpenses) : "",
         totals.lineHasData.commissions ? pesos(totals.commissions) : "",
-        totals.salesHasData ? pesos(totals.operatingProfit) : "",
-        totals.sales > 0 ? Number(((totals.operatingProfit / totals.sales) * 100).toFixed(1)) : "",
-        approximateCount > 0 ? "Aproximado en alguna sucursal" : "Completo",
+        totals.profitHasData ? pesos(totals.operatingProfit) : "",
+        totals.salesComplete && totals.profitComplete && totals.sales > 0 ? Number(((totals.operatingProfit / totals.sales) * 100).toFixed(1)) : "",
+        confidence.label,
       ]),
     ];
 
@@ -496,7 +499,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
         setFailed(true);
         return;
       }
-      setPnlData(json.data?.branches ?? []);
+      setPnlData((json.data?.branches ?? []).map(netPnLView));
       setPeriod(json.data?.meta?.period ?? null);
     } catch (err) {
       if (request !== pnlRequest.current) return;
@@ -554,15 +557,21 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
       }
       if (b.operatingProfit.source !== "NO_DATA") acc.operatingProfit += b.operatingProfit.cents;
     }
-    return { ...acc, lineHasData };
+    return { ...acc, lineHasData,
+      salesComplete: pnlData.length > 0 && pnlData.every(b => b.sales.source !== 'NO_DATA'),
+      profitHasData: pnlData.some(b => b.operatingProfit.source !== 'NO_DATA'),
+      profitComplete: pnlData.length > 0 && pnlData.every(b => b.operatingProfit.source !== 'NO_DATA'),
+      lineComplete: { foodCost: pnlData.every(b => b.foodCost.source !== 'NO_DATA'),
+        labor: pnlData.every(b => b.labor.source !== 'NO_DATA') } };
   }, [pnlData]);
+  const confidence = useMemo(() => pnlConfidence(pnlData), [pnlData]);
 
   const groupCount = pnlData.length;
-  const pct = (cents: number) =>
-    totals.sales > 0 ? `${Number(((cents / totals.sales) * 100).toFixed(1))}%` : "—";
+  const pct = (cents: number, complete = true) =>
+    totals.salesComplete && complete && totals.sales > 0 ? `${Number(((cents / totals.sales) * 100).toFixed(1))}%` : "—";
 
   /** Sucursales cuyo margen no es confiable porque algún insumo no es MEASURED. */
-  const approximateCount = pnlData.filter((b) => b.weakestLine !== "MEASURED").length;
+  const approximateCount = pnlData.filter((b) => pnlConfidence([b]).approximate).length;
 
   // El número más grande de la pantalla también declara de dónde salió: si se
   // suma solo sobre las sucursales con ventas capturadas, no puede verse firme.
@@ -741,7 +750,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
                   {approximateCount === groupCount
                     ? "El margen operativo es aproximado en todas las sucursales"
                     : `El margen operativo es aproximado en ${approximateCount} de ${groupCount} sucursales`}
-                  : algún renglón todavía no se calcula con tus datos. Las celdas marcadas indican cuál.
+                  . {confidence.detail} Las celdas marcadas indican los renglones afectados.
                 </span>
               </div>
             )}
@@ -821,24 +830,24 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      {totals.lineHasData.foodCost ? pct(totals.foodCost) : "—"}
+                      {totals.lineHasData.foodCost ? pct(totals.foodCost, totals.lineComplete.foodCost) : "—"}
                     </TableCell>
                     <TableCell className="text-right">
-                      {totals.lineHasData.labor ? pct(totals.labor) : "—"}
+                      {totals.lineHasData.labor ? pct(totals.labor, totals.lineComplete.labor) : "—"}
                     </TableCell>
                     <PrimeCostCell
                       foodCost={{
                         cents: totals.foodCost,
-                        percentOfSales: totals.lineHasData.foodCost && totals.salesHasData ? Number(((totals.foodCost / totals.sales) * 100).toFixed(1)) : null,
-                        source: totals.incompleteLines > 0 ? "DERIVED" : "MEASURED",
-                        coveragePercent: 100,
+                        percentOfSales: totals.lineComplete.foodCost && totals.salesComplete && totals.sales > 0 ? Number(((totals.foodCost / totals.sales) * 100).toFixed(1)) : null,
+                        source: confidence.source,
+                        coveragePercent: confidence.minimumCoverage,
                         note: "",
                       }}
                       labor={{
                         cents: totals.labor,
-                        percentOfSales: totals.lineHasData.labor && totals.salesHasData ? Number(((totals.labor / totals.sales) * 100).toFixed(1)) : null,
-                        source: totals.incompleteLines > 0 ? "DERIVED" : "MEASURED",
-                        coveragePercent: 100,
+                        percentOfSales: totals.lineComplete.labor && totals.salesComplete && totals.sales > 0 ? Number(((totals.labor / totals.sales) * 100).toFixed(1)) : null,
+                        source: confidence.source,
+                        coveragePercent: confidence.minimumCoverage,
                         note: "",
                       }}
                     />
@@ -857,30 +866,22 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
                           : "bg-destructive/10 text-destructive"
                       }`}
                     >
-                      {totals.salesHasData
-                        ? `${formatCents(totals.operatingProfit)} · ${pct(totals.operatingProfit)}`
+                      {totals.profitHasData
+                        ? `${formatCents(totals.operatingProfit)} · ${pct(totals.operatingProfit, totals.profitComplete)}`
                         : "—"}
                     </TableCell>
                     <TableCell className="text-center">
                       <ConfidenceDot
-                        approximate={totals.incompleteLines > 0}
-                        label={
-                          totals.incompleteLines > 0
-                            ? `${totals.incompleteLines} sin datos`
-                            : "Completo"
-                        }
-                        detail={
-                          totals.incompleteLines > 0
-                            ? `${totals.incompleteLines} renglón(es) sin datos entre todas las sucursales`
-                            : "Todos los renglones tienen datos capturados"
-                        }
+                        approximate={confidence.approximate}
+                        label={confidence.label}
+                        detail={confidence.detail}
                       />
                     </TableCell>
                   </TableRow>
 
                   {/* Sucursales */}
                   {paginated.map((item) => {
-                    const approximate = item.weakestLine !== "MEASURED";
+                    const approximate = pnlConfidence([item]).approximate;
                     // La merma vive en el tooltip del food cost: es el par
                     // natural (merma inflama food cost) y saca una columna de
                     // la tabla sin esconder el dato.
@@ -929,11 +930,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
                           <ConfidenceDot
                             approximate={approximate}
                             label={approximate ? "Aproximado" : "Medido"}
-                            detail={
-                              approximate
-                                ? `Renglón más débil: ${item.weakestLine}. ${item.operatingProfit.note}`
-                                : "Los cuatro renglones se calcularon con tus datos"
-                            }
+                            detail={pnlConfidence([item]).detail}
                           />
                         </TableCell>
                       </TableRow>
@@ -1004,7 +1001,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
           <div id="pnl-source-detail">
             <PnlSourceDetail key={`${detail.branch.branchId}:${detail.line}:${period.startDate}:${period.endDate}`}
               branchId={detail.branch.branchId} branchName={detail.branch.branchName} line={detail.line}
-              period={period} expected={detail.branch[detail.line] ?? noDataLine("Sin datos")}
+              period={period} expected={detail.branch[detail.line] ?? noDataLine("Sin datos")} salesBase={detail.branch.salesBase}
               onLineChange={line => setDetail({ ...detail, line })}
               onClose={() => { setDetail(null); requestAnimationFrame(() => detailTrigger.current?.focus()); }} />
           </div>
