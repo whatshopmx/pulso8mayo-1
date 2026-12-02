@@ -1,20 +1,25 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { isAssignmentOverdue } from '../lib/workflows/assignment-state';
+import { z } from 'zod';
 
-type Executor = { execute<T extends Record<string, unknown>>(query: SQL): Promise<{ rows: T[] }> };
-type RepairRow = { id: string; branchId: string; status: string; dueDate: Date | string | null; isOverdue: boolean };
+type Executor = { execute(query: SQL): PromiseLike<{ rows: unknown[] }> };
+const repairRow = z.object({
+  id: z.string(), branchId: z.string(), status: z.string(),
+  dueDate: z.union([z.date(), z.string()]).nullable(), isOverdue: z.boolean(),
+});
 
 /** Caller provides a transaction; locks protect concurrent completion during apply. */
 export async function reconcileAssignmentState(tx: Executor, companyId: string, apply = false, now = new Date()) {
   if (!/^[a-f\d]{8}(-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(companyId)) throw new Error('Selecciona una empresa válida.');
-  const result = await tx.execute<RepairRow>(sql`
+  const result = await tx.execute(sql`
     SELECT a.id, i.branch_id AS "branchId", a.status, a.due_date AS "dueDate", a.is_overdue AS "isOverdue"
     FROM workflow_assignments a
     JOIN workflow_instances i ON i.id = a.instance_id
     JOIN branches b ON b.id = i.branch_id
     WHERE b.company_id = ${companyId}::uuid ORDER BY a.id
     ${apply ? sql`FOR UPDATE OF a` : sql``}`);
-  const candidates = result.rows.flatMap(row => {
+  const candidates = result.rows.flatMap(raw => {
+    const row = repairRow.parse(raw);
     const expected = isAssignmentOverdue(row, now);
     return row.isOverdue === expected ? [] : [{ id: row.id, branchId: row.branchId, before: row.isOverdue, after: expected }];
   });

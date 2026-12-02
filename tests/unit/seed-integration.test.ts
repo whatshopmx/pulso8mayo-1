@@ -152,6 +152,22 @@ describe("seed sobre el esquema actual en Postgres aislado", () => {
             SELECT 1 FROM workflow_instance_steps s WHERE s.instance_id = i.id AND s.status <> 'COMPLETED'))
           OR i.assignment_id IS NULL`);
         expect(invalidWorkflows.rows).toEqual([]);
+        const { WorkflowAssignmentService } = await import('@/lib/services/workflow-assignment-service');
+        const employee = (await pg.query<{ id: string; branch_id: string }>("SELECT id, branch_id FROM users WHERE role = 'EMPLEADO' ORDER BY id LIMIT 1")).rows[0];
+        const actor = { userId: employee.id, role: 'EMPLEADO' as const, companyId: COMPANY_ID, branchId: employee.branch_id };
+        const assignments = await WorkflowAssignmentService.getUserAssignments(employee.id, undefined, actor);
+        const stats = await WorkflowAssignmentService.getAssignmentStats(employee.id, actor);
+        const overdue = await WorkflowAssignmentService.getUserAssignments(employee.id, { status: 'OVERDUE' }, actor);
+        expect(stats.total).toBe(assignments.length);
+        expect(stats.pending + stats.started + stats.completed + stats.overdue).toBe(stats.total);
+        expect(stats.overdue).toBe(overdue.length);
+        expect(overdue.every(row => row.assignment.isOverdue && row.assignment.status !== 'COMPLETED')).toBe(true);
+        expect(await WorkflowAssignmentService.getUserAssignments(employee.id, undefined, { ...actor, companyId: '99999999-0000-4000-8000-000000000001' })).toEqual([]);
+        const noDue = (await pg.query<{ id: string }>(`INSERT INTO workflow_assignments (instance_id, assigned_to, assignment_type, status)
+          VALUES ($1, $2, 'MANUAL', 'PENDING') RETURNING id`, [assignments[0].instance!.id, employee.id])).rows[0];
+        const withoutOverdue = await WorkflowAssignmentService.getUserAssignments(employee.id, { isOverdue: false }, actor);
+        expect(withoutOverdue.some(row => row.assignment.id === noDue.id)).toBe(true);
+        await pg.query('DELETE FROM workflow_assignments WHERE id=$1', [noDue.id]);
         const invalidGoals = await pg.query(`SELECT g.id FROM performance_goals g
           JOIN users u ON u.id = g.user_id WHERE g.branch_id <> u.branch_id`);
         expect(invalidGoals.rows).toEqual([]);

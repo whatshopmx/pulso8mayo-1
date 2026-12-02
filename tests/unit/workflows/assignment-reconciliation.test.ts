@@ -19,8 +19,8 @@ beforeAll(async () => {
       ('late','ia','OVERDUE','2026-11-29T12:00:00Z',false),
       ('done','ia','COMPLETED','2026-11-28T12:00:00Z',true),
       ('foreign','ib','OVERDUE','2026-11-29T12:00:00Z',false);`);
-});
-afterAll(async () => { await pg.close(); });
+}, 30_000);
+afterAll(async () => { await pg.close(); }, 30_000);
 describe('reparación histórica de flags con Postgres aislado', () => {
   it('dry-run no escribe, apply es idempotente y preserva empresa e historia', async () => {
     const before = (await pg.query('SELECT * FROM workflow_assignments ORDER BY id')).rows;
