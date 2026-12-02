@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { AssignmentCard } from './assignment-card';
 import { Loader2 } from 'lucide-react';
 import { assignmentGroup } from '@/lib/workflows/assignment-state';
+import { Button } from '@/components/ui/button';
 
 interface Assignment {
     id: string;
@@ -23,6 +24,7 @@ interface WorkflowInstance {
     id: string;
     workflowTemplateId: string;
     status: string;
+    templateName?: string | null;
 }
 
 interface AssignmentWithInstance {
@@ -53,14 +55,22 @@ export function AssignmentList({
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [mutationError, setMutationError] = useState<string | null>(null);
+    const [page, setPage] = useState(1);
+    const [total, setTotal] = useState(0);
+    const [pageSize, setPageSize] = useState(25);
+    const [retryKey, setRetryKey] = useState(0);
+
+    useEffect(() => { setPage(1); }, [userId, filters]);
 
     useEffect(() => {
+        const controller = new AbortController();
         const fetchAssignments = async () => {
             setLoading(true);
             setError(null);
 
             try {
                 const params = new URLSearchParams();
+                params.set('page', String(page));
 
                 if (userId) {
                     params.append('userId', userId);
@@ -77,6 +87,7 @@ export function AssignmentList({
 
                 const response = await fetch(`/api/workflows/assignments?${params}`, {
                     credentials: 'include',
+                    signal: controller.signal,
                 });
 
                 if (!response.ok) {
@@ -84,16 +95,26 @@ export function AssignmentList({
                 }
 
                 const data = await response.json();
-                setAssignments(Array.isArray(data.data) ? data.data : []);
-            } catch (err) {
-                setError(err instanceof Error ? err.message : 'Unknown error');
+                if (data.success !== true || !Array.isArray(data.data)) throw new Error('Invalid assignments');
+                const count = response.headers.get('X-Total-Count');
+                const size = Number(response.headers.get('X-Page-Size') || 25);
+                const parsedTotal = count === null ? data.data.length : Number(count);
+                if (!Number.isSafeInteger(parsedTotal) || parsedTotal < 0 || !Number.isInteger(size) || size < 1 || size > 50) {
+                    throw new Error('Invalid pagination');
+                }
+                if (!controller.signal.aborted) {
+                    setAssignments(data.data); setTotal(parsedTotal); setPageSize(size);
+                }
+            } catch {
+                if (!controller.signal.aborted) setError('No pudimos cargar tus tareas. Vuelve a intentarlo.');
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             }
         };
 
         fetchAssignments();
-    }, [userId, filters]);
+        return () => controller.abort();
+    }, [userId, filters, page, retryKey]);
 
     const handleStatusChange = async (assignmentId: string, newStatus: Assignment['status']) => {
         setMutationError(null);
@@ -117,7 +138,7 @@ export function AssignmentList({
             const current = assignments.find(item => item.assignment.id === assignmentId);
             if (!current?.instance) throw new Error('Instance unavailable');
 
-            setAssignments(assignments.map(item =>
+            setAssignments(rows => rows.map(item =>
                 item.assignment.id === assignmentId
                     ? { ...item, assignment: updated }
                     : item
@@ -140,17 +161,8 @@ export function AssignmentList({
     if (error) {
         return (
             <div className="text-center py-12">
-                <p className="text-red-600">Error: {error}</p>
-            </div>
-        );
-    }
-
-    if (assignments.length === 0) {
-        return (
-            <div className="text-center py-12">
-                <p className="text-muted-foreground">
-                    No tienes tareas asignadas en este momento.
-                </p>
+                <p role="alert" className="text-destructive">{error}</p>
+                <Button variant="outline" onClick={() => setRetryKey(key => key + 1)}>Reintentar carga</Button>
             </div>
         );
     }
@@ -167,6 +179,7 @@ export function AssignmentList({
     return (
         <div className="space-y-6">
             {mutationError && <p role="alert" className="text-destructive">{mutationError}</p>}
+            {assignments.length === 0 && <p className="text-muted-foreground">No hay tareas que coincidan con los filtros de esta página.</p>}
             {groupedAssignments.overdue.length > 0 && (
                 <div>
                     <h3 className="text-lg font-semibold mb-3 text-red-600">Vencidas ({groupedAssignments.overdue.length})</h3>
@@ -234,6 +247,16 @@ export function AssignmentList({
                     </div>
                 </div>
             )}
+            <nav aria-label="Páginas de tareas" className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground" aria-live="polite">
+                    {total === 0 ? '0 tareas' : `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} de ${total} tareas`}
+                </p>
+                <div className="flex items-center gap-3">
+                    <Button variant="outline" size="sm" aria-label="Página anterior" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>Anterior</Button>
+                    <span className="text-sm">Página {page} de {Math.max(1, Math.ceil(total / pageSize))}</span>
+                    <Button variant="outline" size="sm" aria-label="Siguiente página" disabled={page * pageSize >= total} onClick={() => setPage(value => value + 1)}>Siguiente</Button>
+                </div>
+            </nav>
         </div>
     );
 }

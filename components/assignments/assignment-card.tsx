@@ -4,9 +4,10 @@ import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { AlertCircle, Calendar, Clock, Play, CheckCircle2, Eye } from 'lucide-react';
-import { format, formatDistanceToNow, isPast, differenceInHours } from 'date-fns';
+import { formatDistanceToNow, differenceInHours } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
+import { isAssignmentOverdue } from '@/lib/workflows/assignment-state';
 
 interface Assignment {
     id: string;
@@ -26,6 +27,7 @@ interface WorkflowInstance {
     id: string;
     workflowTemplateId: string;
     status: string;
+    templateName?: string | null;
 }
 
 interface AssignmentCardProps {
@@ -71,15 +73,17 @@ export function AssignmentCard({
     onStatusChange,
     onViewDetails,
 }: AssignmentCardProps) {
-    const dueDate = new Date(assignment.dueDate);
-    const hoursUntilDue = differenceInHours(dueDate, new Date());
+    const parsedDueDate = assignment.dueDate ? new Date(assignment.dueDate) : null;
+    const dueDate = parsedDueDate && Number.isFinite(parsedDueDate.getTime()) ? parsedDueDate : null;
+    const hoursUntilDue = dueDate ? differenceInHours(dueDate, new Date()) : 0;
     const isDueSoon = hoursUntilDue > 0 && hoursUntilDue <= 24;
-    const isOverdue = assignment.isOverdue || isPast(dueDate);
+    const isOverdue = isAssignmentOverdue(assignment);
 
-    const dueDateText = formatDistanceToNow(dueDate, {
+    const dueDateText = dueDate ? formatDistanceToNow(dueDate, {
         addSuffix: true,
         locale: es,
-    });
+    }) : 'Sin vencimiento';
+    const title = instance.templateName || 'Flujo de trabajo';
 
     const getActionButtons = () => {
         switch (assignment.status) {
@@ -151,12 +155,12 @@ export function AssignmentCard({
     };
 
     return (
-        <Card className={cn(priorityColors[assignment.priority])}>
+        <Card role="article" aria-label={title} className={cn(priorityColors[assignment.priority])}>
             <CardHeader className="pb-3">
                 <div className="flex items-start justify-between gap-4">
                     <div className="space-y-1 flex-1">
                         <h3 className="font-semibold text-lg leading-none">
-                            {instance.workflowTemplateId.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                            {title}
                         </h3>
                         {assignment.notes && (
                             <p className="text-sm text-muted-foreground line-clamp-2">
@@ -196,7 +200,7 @@ export function AssignmentCard({
                     <div className="flex items-center">
                         <Calendar className="h-4 w-4 mr-2" />
                         <span className={isOverdue ? 'text-red-600 font-medium' : ''}>
-                            Vence {dueDateText}
+                            {dueDate ? `Vence ${dueDateText}` : dueDateText}
                         </span>
                     </div>
 

@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   list: vi.fn(async () => []), stats: vi.fn(async () => ({ total: 0 })), branchStats: vi.fn(async () => ({ totalAssignments: 0 })),
   current: { assignment: { id: 'a', assignedTo: 'pedro' }, instance: { id: 'i', branchId: 'condesa', assigneeId: 'pedro', status: 'PENDING' } },
   update: vi.fn(async () => ({ id: 'a', status: 'STARTED' })),
+  count: vi.fn(async () => 405),
 }));
 vi.mock('@/lib/auth', () => ({ auth: { api: { getSession: async () => state.signedIn ? { user: { id: state.actor.userId, ...state.actor } } : null } } }));
 vi.mock('@/lib/rbac/abac', async () => {
@@ -23,10 +24,11 @@ vi.mock('@/lib/rbac/abac', async () => {
     return { user: { id: state.actor.userId, ...state.actor } };
   } };
 });
-vi.mock('@/lib/db', () => ({ db: { select: () => {
-  const query = { from: () => query, leftJoin: () => query, innerJoin: () => query,
+vi.mock('@/lib/db', () => ({ db: { select: (fields?: Record<string, unknown>) => {
+  const query = { from: () => query, leftJoin: () => query, innerJoin: () => query, $dynamic: () => query,
     where: (predicate: SQL) => { state.predicate = predicate; return query; },
-    limit: async () => state.target ? [state.target] : [], orderBy: async () => [],
+    limit: () => query, offset: () => query, orderBy: () => query,
+    then: (resolve: (rows: unknown[]) => unknown) => Promise.resolve(fields?.assignment ? [] : fields?.total ? [{ total: 405 }] : state.target ? [state.target] : []).then(resolve),
   };
   return query;
 } } }));
@@ -42,6 +44,7 @@ vi.mock('@/lib/branch-scope', async (original) => ({
 vi.mock('@/lib/services/workflow-assignment-service', () => ({ WorkflowAssignmentService: {
   getUserAssignments: state.list, getAssignmentStats: state.stats, getBranchAssignmentStats: state.branchStats,
   getAssignmentById: vi.fn(async () => state.current), updateAssignmentStatus: state.update,
+  countUserAssignments: state.count,
 } }));
 import { GET as list } from '@/app/api/workflows/assignments/route';
 import { GET as stats } from '@/app/api/workflows/assignments/stats/route';
@@ -83,7 +86,7 @@ describe('alcance de lecturas de asignaciones', () => {
   });
   it('permite lo propio y pasa el actor al servicio', async () => {
     expect((await list(request())).status).toBe(200);
-    expect(state.list).toHaveBeenCalledWith('pedro', expect.any(Object), state.actor);
+    expect(state.list).toHaveBeenCalledWith('pedro', expect.any(Object), state.actor, { page: 1, pageSize: 25 });
   });
   it('permite a dirección consultar un usuario de su empresa', async () => {
     state.actor.role = 'ADMIN'; state.target!.branchId = 'polanco';
@@ -98,6 +101,17 @@ describe('alcance de lecturas de asignaciones', () => {
     state.signedIn = false;
     expect((await list(request())).status).toBe(401);
     expect((await stats(request())).status).toBe(401);
+  });
+  it('página y conteo comparten filtros y actor', async () => {
+    const response = await list(request('?page=2&status=COMPLETED'));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('X-Total-Count')).toBe('405');
+    expect(state.list).toHaveBeenCalledWith('pedro', expect.objectContaining({ status: 'COMPLETED' }), state.actor, { page: 2, pageSize: 25 });
+    expect(state.count).toHaveBeenCalledWith('pedro', expect.objectContaining({ status: 'COMPLETED' }), state.actor);
+  });
+  it.each(['0', '-1', '1.5', 'NaN'])('rechaza página inválida %s antes del listado', async (page) => {
+    expect((await list(request(`?page=${page}`))).status).toBe(400);
+    expect(state.list).not.toHaveBeenCalled();
   });
   it('incluye empresa, sucursal y titular en la consulta SQL del servicio', async () => {
     const { WorkflowAssignmentService: service } = await vi.importActual<typeof import('@/lib/services/workflow-assignment-service')>('@/lib/services/workflow-assignment-service');

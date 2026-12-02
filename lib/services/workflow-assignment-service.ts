@@ -26,6 +26,8 @@ export interface AssignmentConfig {
 }
 
 export interface AssignmentFilters {
+    /** One server-owned instant for page and count; never populated from HTTP input. */
+    asOf?: Date;
     status?: AssignmentStatus;
     priority?: Priority;
     isOverdue?: boolean;
@@ -217,10 +219,10 @@ export class WorkflowAssignmentService {
     /**
      * Get assignments for a user with filters
      */
-    static async getUserAssignments(userId: string, filters?: AssignmentFilters, actor?: ExecutionActor) {
+    private static assignmentReadConditions(userId: string, filters?: AssignmentFilters, actor?: ExecutionActor) {
         const conditions = [eq(workflowAssignments.assignedTo, userId)];
         if (actor) conditions.push(...this.readScopeConditions(actor));
-        const now = new Date();
+        const now = filters?.asOf ?? new Date();
         const overdue = this.overdueCondition(now);
 
         if (filters?.status) {
@@ -243,19 +245,38 @@ export class WorkflowAssignmentService {
         if (filters?.dueAfter) {
             conditions.push(gte(workflowAssignments.dueDate, filters.dueAfter));
         }
+        return conditions;
+    }
 
-        const rows = await db
+    static async getUserAssignments(userId: string, filters?: AssignmentFilters, actor?: ExecutionActor,
+        pagination?: { page: number; pageSize: number }) {
+        const now = filters?.asOf ?? new Date();
+        const query = db
             .select({
                 assignment: workflowAssignments,
                 instance: workflowInstances,
                 branchTimezone: branches.timezone,
+                templateName: workflowTemplates.name,
             })
             .from(workflowAssignments)
             .leftJoin(workflowInstances, eq(workflowAssignments.instanceId, workflowInstances.id))
             .innerJoin(branches, eq(branches.id, workflowInstances.branchId))
-            .where(and(...conditions))
-            .orderBy(workflowAssignments.dueDate);
-        return rows.map(row => ({ ...row, assignment: normalizeAssignment(row.assignment, now) }));
+            .leftJoin(workflowTemplates, eq(workflowTemplates.id, workflowInstances.workflowTemplateId))
+            .where(and(...this.assignmentReadConditions(userId, filters, actor)))
+            .orderBy(sql`CASE WHEN ${workflowAssignments.status} = 'COMPLETED' THEN 2
+                WHEN ${this.overdueCondition(now)} THEN 0 ELSE 1 END`, workflowAssignments.dueDate, workflowAssignments.id)
+            .$dynamic();
+        const rows = await (pagination ? query.limit(pagination.pageSize).offset((pagination.page - 1) * pagination.pageSize) : query);
+        return rows.map(row => ({ ...row, assignment: normalizeAssignment(row.assignment, now),
+            instance: row.instance ? { ...row.instance, templateName: row.templateName } : null }));
+    }
+
+    static async countUserAssignments(userId: string, filters?: AssignmentFilters, actor?: ExecutionActor) {
+        const [row] = await db.select({ total: sql<number>`count(*)::int` }).from(workflowAssignments)
+            .innerJoin(workflowInstances, eq(workflowAssignments.instanceId, workflowInstances.id))
+            .innerJoin(branches, eq(branches.id, workflowInstances.branchId))
+            .where(and(...this.assignmentReadConditions(userId, filters, actor)));
+        return row.total;
     }
 
     /**
@@ -548,8 +569,9 @@ export class WorkflowAssignmentService {
      * Helper: Find user by role in a branch
      */
     private static overdueCondition(now: Date) {
-        return and(ne(workflowAssignments.status, 'COMPLETED'),
-            or(eq(workflowAssignments.status, 'OVERDUE'), lte(workflowAssignments.dueDate, now)))!;
+        return sql<boolean>`(coalesce(${ne(workflowAssignments.status, 'COMPLETED')}, true) AND
+            (coalesce(${eq(workflowAssignments.status, 'OVERDUE')}, false) OR
+             coalesce(${lte(workflowAssignments.dueDate, now)}, false)))`;
     }
 
     private static readScopeConditions(actor: ExecutionActor) {
