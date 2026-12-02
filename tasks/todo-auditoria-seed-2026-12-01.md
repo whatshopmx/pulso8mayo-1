@@ -68,6 +68,8 @@ Estado: ejecución incremental autorizada el 2026-12-01. SA-00/SA-01 en curso; [
 
 ## Evidencia por tarea
 
+Avance al 2026-12-02: implementaciones locales de SA-01–SA-08 guardadas en commits; [registro con pruebas y límites](evidencia/seed-audit-2026-12-01/implementation.md). El build del bloque pasa. SA-00/SA-01/SA-04 y los checkpoints conservan verificaciones externas pendientes; las casillas globales permanecen abiertas hasta demostrar todos sus criterios. SA-09 en curso.
+
 Al cerrar cada tarea registrar en este documento: commit, comandos/resultados, URL y versión del entorno, evidencia saneada y limitaciones. Si ya está resuelta por otro plan, enlazar su evidencia y verificar la regresión antes de marcarla.
 
 ## Cierre

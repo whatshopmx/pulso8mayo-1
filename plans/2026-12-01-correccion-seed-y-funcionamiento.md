@@ -1,6 +1,6 @@
 # Plan nuevo: corrección de seed y funcionamiento observado
 
-**ID:** SEED-AUDIT-2026-12-01 · **Estado:** plan preparado; implementación pendiente.
+**ID:** SEED-AUDIT-2026-12-01 · **Estado:** ejecución incremental en curso; [avances y límites verificados](../tasks/evidencia/seed-audit-2026-12-01/implementation.md).
 
 **Fecha:** 2026-12-01. **Fuente:** [auditoría de los 13 hallazgos](../docs/audits/2026-12-01-seed-browser-audit.json). **Seguimiento:** [checklist](../tasks/todo-auditoria-seed-2026-12-01.md).
 
@@ -70,6 +70,15 @@ El orden de presentación es la secuencia recomendada. Las dependencias detallad
 - Todo checkpoint registra task ID, commit, fecha, resultado y evidencia. Revisión humana forma parte del cierre de la fase; este documento no declara que ocurrió ni exige pedir permiso de nuevo para tareas ya autorizadas en una futura implementación.
 
 ## Tareas
+
+### Subdivisiones registradas durante la ejecución
+
+- **SA-01b — Escritura de asignaciones:** proteger `assignments/[id]/status` con la política de ejecución y exigir pasos completos antes de marcar COMPLETED. Dos archivos: ruta y `assignment-scope.test.ts`. Depende de SA-01; aceptación: ajena/READONLY rechazadas, incompleta 409 y propia permitida. Verificación: regresión RED (3 fallos) → GREEN (23 pruebas de alcance/escritura).
+- **SA-02a — Seed sin timbrado externo:** retirar la llamada a FiscalAPI en fase 18 y bloquearla en el harness. Dos archivos: fase y `seed-integration.test.ts`. Depende de SA-02; aceptación: dos semillas completas sin invocar facturas ni nómina externas. Verificación: harness aislado con spies que fallan ante esas llamadas. El comando standalone fiscal permanece separado.
+- **SA-07a — Lectura y capacidad de revisión en servidor:** entrada específica de ruta READONLY; capacidad `canReview` calculada desde la misma política de servidor. Hasta cinco archivos: permisos, execution-access, API de ejecución y sus dos suites existentes. Depende de SA-01/SA-06. Aceptación: lectura de sucursal permitida, ejecución/escritura prohibidas y capacidad nunca amplía permisos. Verificación: suites RBAC/step-access.
+- **SA-07b — Detalle sin acciones prohibidas:** consumir la capacidad de servidor y ocultar decisiones cuando no hay autorización, con estado sólo lectura. Hasta cuatro archivos: página, WorkflowReview, harness y spec de navegador. Depende de SA-07a. Aceptación: detalle legible, sin Aprobar/Rechazar para READONLY y decisiones disponibles para supervisor autorizado. Verificación: browser del componente y negativa de API en SA-07a.
+
+Las tareas principales conservan sus IDs. Estos incrementos se integran por separado y no amplían el alcance a otros módulos.
 
 ### Fase A. Línea base y contención
 
