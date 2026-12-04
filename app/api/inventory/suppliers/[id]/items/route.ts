@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth, requireTenant } from "@/lib/tenant-context";
-import { hasPermission } from "@/lib/permissions";
+import { requireTenantAuth } from "@/lib/api/with-auth";
+import { isApiError } from "@/lib/api/error";
+import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { supplierItems, inventoryItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
@@ -20,10 +21,18 @@ export async function GET(
 ) {
     try {
         const { id: supplierId } = await params;
-        const tenant = await requireTenant();
-        const { user } = await requireAuth();
+        const { user, tenantId } = await requireTenantAuth();
 
-        if (!hasPermission(user.role, 'inventory', 'read')) {
+        const canRead =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "suppliers",
+                      "read",
+                  )
+                : hasPermission(user.role, "inventory", "read");
+
+        if (!canRead) {
             return NextResponse.json(
                 { error: "No tienes permisos para ver el inventario" },
                 { status: 403 }
@@ -47,7 +56,7 @@ export async function GET(
         .where(
             and(
                 eq(supplierItems.supplierId, supplierId),
-                eq(supplierItems.companyId, tenant.id)
+                eq(supplierItems.companyId, tenantId)
             )
         );
 
@@ -61,6 +70,9 @@ export async function GET(
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Get supplier items error:", error);
         return NextResponse.json(
             { error: "Failed to fetch supplier items" },
@@ -75,18 +87,20 @@ export async function POST(
 ) {
     try {
         const { id: supplierId } = await params;
-        const { user } = await requireAuth();
+        const { user, tenantId } = await requireTenantAuth();
 
-        if (!hasPermission(user.role, 'inventory', 'update')) {
+        const canUpdate =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "suppliers",
+                      "update",
+                  )
+                : hasPermission(user.role, "inventory", "update");
+
+        if (!canUpdate) {
             return NextResponse.json(
                 { error: "No tienes permisos para modificar proveedores" },
-                { status: 403 }
-            );
-        }
-
-        if (!user.companyId) {
-            return NextResponse.json(
-                { error: "Usuario no asignado a una empresa" },
                 { status: 403 }
             );
         }
@@ -97,7 +111,7 @@ export async function POST(
         const priceInCents = data.price ? Math.round(data.price * 100) : null;
 
         const [newItem] = await db.insert(supplierItems).values({
-            companyId: user.companyId,
+            companyId: tenantId,
             supplierId,
             itemId: data.itemId,
             supplierSku: data.supplierSku || null,
@@ -123,6 +137,9 @@ export async function POST(
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         if (error instanceof z.ZodError) {
             return NextResponse.json(
                 { error: "Datos inválidos", details: error.issues },
@@ -143,18 +160,20 @@ export async function DELETE(
 ) {
     try {
         const { id: supplierId } = await params;
-        const { user } = await requireAuth();
+        const { user } = await requireTenantAuth();
 
-        if (!hasPermission(user.role, 'inventory', 'update')) {
+        const canUpdate =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "suppliers",
+                      "update",
+                  )
+                : hasPermission(user.role, "inventory", "update");
+
+        if (!canUpdate) {
             return NextResponse.json(
                 { error: "No tienes permisos para modificar proveedores" },
-                { status: 403 }
-            );
-        }
-
-        if (!user.companyId) {
-            return NextResponse.json(
-                { error: "Usuario no asignado a una empresa" },
                 { status: 403 }
             );
         }

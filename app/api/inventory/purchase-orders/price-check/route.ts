@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAuth, requireTenant } from "@/lib/tenant-context";
+import { requireTenantAuth } from "@/lib/api/with-auth";
+import { isApiError } from "@/lib/api/error";
 import { PurchaseOrderService } from "@/lib/services/purchase-order-service";
-import { hasPermission } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
 
 const priceCheckSchema = z.object({
   supplierId: z.string().uuid(),
@@ -14,10 +15,18 @@ const priceCheckSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const tenant = await requireTenant();
-    const { user } = await requireAuth();
+    const { user, tenantId } = await requireTenantAuth();
 
-    if (!hasPermission(user.role, 'inventory', 'read')) {
+    const canRead =
+      user.role === "ADMIN" && user.functionalProfile !== undefined
+        ? hasFunctionalActorPermission(
+            { role: user.role, functionalProfile: user.functionalProfile },
+            "purchase-orders",
+            "read",
+          )
+        : hasPermission(user.role, "inventory", "read");
+
+    if (!canRead) {
       return NextResponse.json({ error: "No tienes permisos" }, { status: 403 });
     }
 
@@ -28,7 +37,7 @@ export async function POST(req: NextRequest) {
 
     for (const item of items) {
       const avgCost = await PurchaseOrderService.getHistoricalAverageCost(
-        tenant.id!,
+        tenantId,
         supplierId,
         item.itemId,
         90 // 90 days average
@@ -57,6 +66,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ alerts });
   } catch (error: unknown) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("Failed to perform price check", error);
     if (error instanceof z.ZodError) {
       return NextResponse.json(

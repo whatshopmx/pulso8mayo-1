@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { requireTenantAuth } from "@/lib/api/with-auth";
+import { isApiError } from "@/lib/api/error";
 import { enforceBranchScope } from "@/lib/branch-scope";
-import type { Role } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import { InventoryService } from "@/lib/services/inventory-service";
 import { AuditService } from "@/lib/services/audit-service";
 import { db } from "@/lib/db";
@@ -38,11 +39,21 @@ const supplierSchema = z.object({
  */
 export async function GET(req: NextRequest) {
     try {
-        const session = await getSession();
-        if (!session?.user?.companyId) {
+        const { user, tenantId } = await requireTenantAuth();
+
+        const canRead =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "suppliers",
+                      "read",
+                  )
+                : hasPermission(user.role, "inventory", "read");
+
+        if (!canRead) {
             return NextResponse.json(
-                { error: "Unauthorized - Company ID required" },
-                { status: 401 }
+                { error: "No tienes permisos para consultar proveedores" },
+                { status: 403 }
             );
         }
 
@@ -50,7 +61,7 @@ export async function GET(req: NextRequest) {
         const search = searchParams.get("search");
         const activeOnly = searchParams.get("active") !== "false";
 
-        const conditions = [eq(suppliers.companyId, session.user.companyId)];
+        const conditions = [eq(suppliers.companyId, tenantId)];
         
         if (activeOnly) {
             conditions.push(eq(suppliers.active, true));
@@ -87,6 +98,9 @@ export async function GET(req: NextRequest) {
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Get suppliers error:", error);
         return NextResponse.json(
             { error: "Failed to fetch suppliers" },
@@ -101,11 +115,21 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
     try {
-        const session = await getSession();
-        if (!session?.user?.companyId) {
+        const { user, tenantId } = await requireTenantAuth();
+
+        const canCreate =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "suppliers",
+                      "create",
+                  )
+                : hasPermission(user.role, "inventory", "create");
+
+        if (!canCreate) {
             return NextResponse.json(
-                { error: "Unauthorized - Company ID required" },
-                { status: 401 }
+                { error: "No tienes permisos para crear proveedores" },
+                { status: 403 }
             );
         }
 
@@ -113,22 +137,22 @@ export async function POST(req: NextRequest) {
         const validatedData = supplierSchema.parse(body);
 
         const [supplier] = await db.insert(suppliers).values({
-            companyId: session.user.companyId,
+            companyId: tenantId,
             ...validatedData,
         }).returning();
 
         AuditService.logInventoryAction({
-            companyId: session.user.companyId,
+            companyId: tenantId,
             branchId: enforceBranchScope(
-                (session.user.role as Role) ?? "ADMIN",
-                session.user.branchId,
+                user.role as Role,
+                user.branchId,
                 null
             ) ?? '',
             action: 'CREATE',
             entityType: 'SUPPLIER',
             entityId: supplier.id,
             newValue: validatedData,
-            performedBy: session.user.id,
+            performedBy: user.id,
             reason: 'Supplier created',
         });
 
@@ -138,6 +162,9 @@ export async function POST(req: NextRequest) {
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Create supplier error:", error);
         
     if (error instanceof z.ZodError) {

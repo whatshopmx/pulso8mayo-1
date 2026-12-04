@@ -1,6 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
-import { requireAuth, requireTenant } from "@/lib/tenant-context";
-import { hasPermission } from "@/lib/permissions";
+import { NextRequest } from "next/server";
+import { requireTenantAuth } from "@/lib/api/with-auth";
+import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
 import { InventoryReportsService } from "@/lib/services/inventory-reports-service";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
@@ -13,10 +13,18 @@ import { ApiError } from "@/lib/api/error";
  */
 export async function GET(req: NextRequest) {
   try {
-    const tenant = await requireTenant();
-    const { user } = await requireAuth();
+    const { user } = await requireTenantAuth();
 
-    if (!hasPermission(user.role, "inventory", "read")) {
+    const canRead =
+      user.role === "ADMIN" && user.functionalProfile !== undefined
+        ? hasFunctionalActorPermission(
+            { role: user.role, functionalProfile: user.functionalProfile },
+            "purchase-orders",
+            "read",
+          )
+        : hasPermission(user.role, "inventory", "read");
+
+    if (!canRead) {
       throw ApiError.forbidden("No tienes permisos para consultar sugerencias de inventario.");
     }
 

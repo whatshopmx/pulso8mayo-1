@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth, requireTenant } from "@/lib/tenant-context";
-import { hasPermission, roleIsAtLeast } from "@/lib/permissions";
+import { requireTenantAuth } from "@/lib/api/with-auth";
+import { isApiError } from "@/lib/api/error";
+import { hasFunctionalActorPermission, hasPermission, roleIsAtLeast } from "@/lib/permissions";
 import { InvoiceMatchingService } from "@/lib/services/invoice-matching-service";
 import { z } from "zod";
 
@@ -14,11 +15,19 @@ export async function POST(
 ) {
   try {
     const { id: invoiceId } = await params;
-    const tenant = await requireTenant();
-    const { user } = await requireAuth();
+    const { user, tenantId } = await requireTenantAuth();
 
-    // Solo roles con permisos de gestión de inventario/auditoría pueden autorizar excepciones (Módulo 5.2)
-    if (!hasPermission(user.role, "inventory", "manage") && !roleIsAtLeast(user.role, "GERENTE")) {
+    // Separación de funciones: con perfil funcional, solo FINANZAS (invoices-ap:approve) autoriza excepciones 3-Way Match.
+    const canApprove =
+      user.role === "ADMIN" && user.functionalProfile !== undefined
+        ? hasFunctionalActorPermission(
+            { role: user.role, functionalProfile: user.functionalProfile },
+            "invoices-ap",
+            "approve",
+          )
+        : hasPermission(user.role, "inventory", "manage") || roleIsAtLeast(user.role, "GERENTE");
+
+    if (!canApprove) {
       return NextResponse.json(
         { error: "No tienes permisos de auditoría para autorizar excepciones en 3-Way Match" },
         { status: 403 }
@@ -30,7 +39,7 @@ export async function POST(
 
     const updated = await InvoiceMatchingService.approveMatchException(
       invoiceId,
-      tenant.id,
+      tenantId,
       user.id,
       validated.reason
     );
@@ -39,13 +48,16 @@ export async function POST(
       success: true,
       data: updated,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("Approve match exception error:", error);
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
     }
     return NextResponse.json(
-      { error: error?.message || "Error al autorizar la excepción" },
+      { error: error instanceof Error ? error.message : "Error al autorizar la excepción" },
       { status: 500 }
     );
   }

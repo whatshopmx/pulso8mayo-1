@@ -1,7 +1,8 @@
 // app/api/inventory/suppliers/[id]/scorecard/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth, requireTenant } from "@/lib/tenant-context";
-import { hasPermission } from "@/lib/permissions";
+import { requireTenantAuth } from "@/lib/api/with-auth";
+import { isApiError } from "@/lib/api/error";
+import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
 import { SupplierScorecardService } from "@/lib/services/supplier-scorecard-service";
 
 export async function GET(
@@ -10,10 +11,18 @@ export async function GET(
 ) {
   try {
     const { id: supplierId } = await params;
-    const tenant = await requireTenant();
-    const { user } = await requireAuth();
+    const { user, tenantId, branchId: sessionBranchId } = await requireTenantAuth();
 
-    if (!hasPermission(user.role, "inventory", "read")) {
+    const canRead =
+      user.role === "ADMIN" && user.functionalProfile !== undefined
+        ? hasFunctionalActorPermission(
+            { role: user.role, functionalProfile: user.functionalProfile },
+            "suppliers",
+            "read",
+          )
+        : hasPermission(user.role, "inventory", "read");
+
+    if (!canRead) {
       return NextResponse.json(
         { error: "No tienes permisos para ver el inventario" },
         { status: 403 }
@@ -21,7 +30,7 @@ export async function GET(
     }
 
     const { searchParams } = new URL(req.url);
-    const branchId = searchParams.get("branchId") || tenant.branchId || undefined;
+    const branchId = searchParams.get("branchId") || sessionBranchId || undefined;
     const daysParam = searchParams.get("days");
     const days = daysParam ? parseInt(daysParam, 10) : 90;
 
@@ -29,7 +38,7 @@ export async function GET(
     const endDate = new Date();
 
     const scorecard = await SupplierScorecardService.calculateScorecard(
-      tenant.id,
+      tenantId,
       supplierId,
       {
         startDate,
@@ -43,6 +52,9 @@ export async function GET(
       data: scorecard,
     });
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("Get supplier scorecard error:", error);
     return NextResponse.json(
       { error: "Error al calcular el scorecard del proveedor" },

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth, requireTenant } from "@/lib/tenant-context";
-import { hasPermission } from "@/lib/permissions";
+import { requireTenantAuth } from "@/lib/api/with-auth";
+import { isApiError } from "@/lib/api/error";
+import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { purchaseOrders, supplierClaims } from "@/lib/db/schema";
 import { eq, and, desc, not } from "drizzle-orm";
@@ -11,10 +12,18 @@ export async function GET(
 ) {
     try {
         const { id: supplierId } = await params;
-        const tenant = await requireTenant();
-        const { user } = await requireAuth();
+        const { user, tenantId } = await requireTenantAuth();
 
-        if (!hasPermission(user.role, 'inventory', 'read')) {
+        const canRead =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "suppliers",
+                      "read",
+                  )
+                : hasPermission(user.role, "inventory", "read");
+
+        if (!canRead) {
             return NextResponse.json(
                 { error: "No tienes permisos para ver el inventario" },
                 { status: 403 }
@@ -34,7 +43,7 @@ export async function GET(
         .where(
             and(
                 eq(purchaseOrders.supplierId, supplierId),
-                eq(purchaseOrders.companyId, tenant.id)
+                eq(purchaseOrders.companyId, tenantId)
             )
         )
         .orderBy(desc(purchaseOrders.createdAt));
@@ -53,7 +62,7 @@ export async function GET(
         .where(
             and(
                 eq(supplierClaims.supplierId, supplierId),
-                eq(supplierClaims.companyId, tenant.id)
+                eq(supplierClaims.companyId, tenantId)
             )
         )
         .orderBy(desc(supplierClaims.createdAt));
@@ -101,6 +110,9 @@ export async function GET(
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Get supplier metrics error:", error);
         return NextResponse.json(
             { error: "Failed to calculate supplier metrics" },

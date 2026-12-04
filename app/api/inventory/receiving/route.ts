@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { requireTenantAuth } from "@/lib/api/with-auth";
 import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
-import type { Role } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import { isApiError } from "@/lib/api/error";
 import { processReceiving } from "@/lib/services/receiving-service";
 import { db } from "@/lib/db";
@@ -17,19 +17,29 @@ import { z } from "zod";
  */
 export async function POST(req: NextRequest) {
     try {
-        const session = await getSession();
-        if (!session?.user?.id || !session?.user?.companyId) {
+        const { user, tenantId } = await requireTenantAuth();
+        const role = user.role as Role;
+
+        const canCreate =
+            role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role, functionalProfile: user.functionalProfile },
+                      "receiving",
+                      "create",
+                  )
+                : hasPermission(role, "inventory", "create");
+
+        if (!canCreate) {
             return NextResponse.json(
-                { error: "Unauthorized - User must be logged in" },
-                { status: 401 }
+                { error: "No tienes permisos para registrar recepciones" },
+                { status: 403 }
             );
         }
 
         const body = await req.json();
-        const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
         const branchId = enforceBranchScope(
             role,
-            session.user.branchId,
+            user.branchId,
             (body as { branchId?: string }).branchId ?? null
         );
         if (!branchId) {
@@ -38,11 +48,11 @@ export async function POST(req: NextRequest) {
                 { status: 400 }
             );
         }
-        await assertBranchOfCompany(session.user.companyId, branchId);
+        await assertBranchOfCompany(tenantId, branchId);
 
         const receiving = await processReceiving(
             {
-                user: { id: session.user.id, companyId: session.user.companyId },
+                user: { id: user.id, companyId: tenantId },
                 branchId,
                 role,
             },
@@ -84,26 +94,36 @@ export async function POST(req: NextRequest) {
  */
 export async function GET(req: NextRequest) {
     try {
-        const session = await getSession();
-        if (!session?.user?.id || !session?.user?.companyId) {
+        const { user, tenantId } = await requireTenantAuth();
+        const role = user.role as Role;
+
+        const canRead =
+            role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role, functionalProfile: user.functionalProfile },
+                      "receiving",
+                      "read",
+                  )
+                : hasPermission(role, "inventory", "read");
+
+        if (!canRead) {
             return NextResponse.json(
-                { error: "Unauthorized" },
-                { status: 401 }
+                { error: "No tienes permisos para consultar recepciones" },
+                { status: 403 }
             );
         }
 
         const { searchParams } = new URL(req.url);
         const limit = parseInt(searchParams.get("limit") || "50");
 
-        const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
-        const branchId = enforceBranchScope(role, session.user.branchId, searchParams.get("branchId"));
+        const branchId = enforceBranchScope(role, user.branchId, searchParams.get("branchId"));
         if (!branchId) {
             return NextResponse.json(
                 { error: "Selecciona una sucursal para ver recepciones" },
                 { status: 400 }
             );
         }
-        await assertBranchOfCompany(session.user.companyId, branchId);
+        await assertBranchOfCompany(tenantId, branchId);
 
         const recentBatches = await db.select({
             id: inventoryBatches.id,

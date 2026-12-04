@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { requireTenantAuth } from "@/lib/api/with-auth";
+import { isApiError } from "@/lib/api/error";
 import { enforceBranchScope } from "@/lib/branch-scope";
-import type { Role } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import { CFDIParserService } from "@/lib/services/cfdi-parser";
 import { InvoiceMatchingService } from "@/lib/services/invoice-matching-service";
 import { db } from "@/lib/db";
@@ -18,13 +19,26 @@ const INVENTORY_CAPTURE_DESTINATION = "INVENTORY_PURCHASE";
 
 export async function POST(req: NextRequest) {
     try {
-        const session = await getSession();
-        if (!session?.user?.id || !session?.user?.companyId) {
+        const { user, tenantId } = await requireTenantAuth();
+        const role = user.role as Role;
+
+        const canCreate =
+            role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role, functionalProfile: user.functionalProfile },
+                      "invoices-ap",
+                      "create",
+                  )
+                : hasPermission(role, "inventory", "create");
+
+        if (!canCreate) {
             return NextResponse.json(
-                { error: "Unauthorized - User must be logged in" },
-                { status: 401 }
+                { error: "No tienes permisos para cargar facturas de compras" },
+                { status: 403 }
             );
         }
+
+        const session = { user: { ...user, companyId: tenantId } };
 
         const formData = await req.formData();
         const file = formData.get("file") as File;
@@ -35,7 +49,6 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
         const branchId = enforceBranchScope(
             role,
             session.user.branchId,
@@ -346,6 +359,9 @@ export async function POST(req: NextRequest) {
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Invoice upload/parse error:", error);
         return NextResponse.json(
             { error: error instanceof Error ? error.message : "Failed to upload and parse invoice XML" },

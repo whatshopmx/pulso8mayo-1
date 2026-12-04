@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getSession } from "@/lib/auth";
+import { requireTenantAuth } from "@/lib/api/with-auth";
+import { isApiError } from "@/lib/api/error";
+import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
 import { InvoiceMatchingService } from "@/lib/services/invoice-matching-service";
 
 const associateSchema = z.object({
@@ -21,9 +23,22 @@ interface RouteParams {
  */
 export async function PATCH(req: NextRequest, { params }: RouteParams) {
     try {
-        const session = await getSession();
-        if (!session?.user?.id || !session?.user?.companyId) {
-            return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+        const { user } = await requireTenantAuth();
+
+        const canUpdate =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "receiving",
+                      "update",
+                  )
+                : hasPermission(user.role, "inventory", "update");
+
+        if (!canUpdate) {
+            return NextResponse.json(
+                { error: "No tienes permisos para asociar facturas a recepciones" },
+                { status: 403 }
+            );
         }
 
         const { id } = await params;
@@ -45,6 +60,9 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
 
         return NextResponse.json({ success: true, ...detail });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Associate invoice error:", error);
         return NextResponse.json(
             { error: error instanceof Error ? error.message : "Error al asociar la factura" },

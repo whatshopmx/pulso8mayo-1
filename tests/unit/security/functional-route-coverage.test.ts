@@ -27,11 +27,23 @@ const DOMAIN_ROOTS: Record<"FINANZAS" | "COMPRAS" | "RH", string[]> = {
   ],
 };
 
-/** Rutas ya cerradas en CF-05.c/d/e: nunca pueden regresar a herencia ADMIN sin perfil funcional. */
+/** Rutas ya cerradas en CF-05.c/d/e/g2/g3: nunca pueden regresar a herencia ADMIN sin perfil funcional. */
 const CERTIFIED_FUNCTIONAL_ROUTES = [
   "app/api/budgets/route.ts",
   "app/api/inventory/purchase-orders/route.ts",
   "app/api/inventory/purchase-orders/[id]/route.ts",
+  "app/api/inventory/purchase-orders/price-check/route.ts",
+  "app/api/inventory/purchase-orders/suggestions/route.ts",
+  "app/api/inventory/suppliers/route.ts",
+  "app/api/inventory/suppliers/[id]/route.ts",
+  "app/api/inventory/suppliers/[id]/items/route.ts",
+  "app/api/inventory/suppliers/[id]/metrics/route.ts",
+  "app/api/inventory/suppliers/[id]/scorecard/route.ts",
+  "app/api/inventory/receiving/route.ts",
+  "app/api/inventory/invoices/route.ts",
+  "app/api/inventory/invoices/upload/route.ts",
+  "app/api/inventory/invoices/[id]/route.ts",
+  "app/api/inventory/invoices/[id]/approve-exception/route.ts",
   "app/api/employees/route.ts",
   "app/api/employees/[id]/route.ts",
 ] as const;
@@ -93,14 +105,14 @@ describe("CF-05.g — Inventario y guardia anti-regresión de rutas funcionales 
       }
     }
 
-    // Techo máximo de rutas legacy-ADMIN al corte CF-05.g (solo puede bajar, nunca subir)
+    // Techo máximo de rutas legacy-ADMIN al corte CF-05.g3 (Compras = 0 pendientes / 100% cubierto)
     expect(counts.FINANZAS.legacy).toBeLessThanOrEqual(40);
-    expect(counts.COMPRAS.legacy).toBeLessThanOrEqual(12);
+    expect(counts.COMPRAS.legacy).toBe(0);
     expect(counts.RH.legacy).toBeLessThanOrEqual(23);
 
     // Piso mínimo de rutas explícitamente cubiertas
     expect(counts.FINANZAS.explicit).toBeGreaterThanOrEqual(1);
-    expect(counts.COMPRAS.explicit).toBeGreaterThanOrEqual(2);
+    expect(counts.COMPRAS.explicit).toBeGreaterThanOrEqual(14);
     expect(counts.RH.explicit).toBeGreaterThanOrEqual(2);
   });
 });

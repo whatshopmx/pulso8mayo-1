@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { requireTenantAuth } from "@/lib/api/with-auth";
+import { isApiError } from "@/lib/api/error";
+import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { invoices, suppliers, purchaseOrders } from "@/lib/db/schema";
 import { eq, desc, and, sql } from "drizzle-orm";
@@ -15,10 +17,25 @@ type DestinationFilter = (typeof DESTINATIONS)[number] | "ALL";
 
 export async function GET(req: NextRequest) {
     try {
-        const session = await getSession();
-        if (!session?.user?.id || !session?.user?.companyId) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        const { user, tenantId } = await requireTenantAuth();
+
+        const canRead =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "invoices-ap",
+                      "read",
+                  )
+                : hasPermission(user.role, "inventory", "read");
+
+        if (!canRead) {
+            return NextResponse.json(
+                { error: "No tienes permisos para consultar facturas de compras" },
+                { status: 403 }
+            );
         }
+
+        const session = { user: { ...user, companyId: tenantId } };
 
         const { searchParams } = new URL(req.url);
         const id = searchParams.get("id");
@@ -100,6 +117,9 @@ export async function GET(req: NextRequest) {
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Get invoices error:", error);
         return NextResponse.json(
             { error: error instanceof Error ? error.message : "Failed to fetch invoices" },

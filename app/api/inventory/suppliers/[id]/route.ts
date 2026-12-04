@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { requireTenantAuth } from "@/lib/api/with-auth";
+import { isApiError } from "@/lib/api/error";
 import { enforceBranchScope } from "@/lib/branch-scope";
-import type { Role } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import { AuditService } from "@/lib/services/audit-service";
 import { updateSupplierPaymentTerms } from "@/lib/services/accounts-payable-service";
 import { db } from "@/lib/db";
@@ -41,11 +42,21 @@ export async function GET(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const session = await getSession();
-        if (!session?.user?.companyId) {
+        const { user, tenantId } = await requireTenantAuth();
+
+        const canRead =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "suppliers",
+                      "read",
+                  )
+                : hasPermission(user.role, "inventory", "read");
+
+        if (!canRead) {
             return NextResponse.json(
-                { error: "Unauthorized" },
-                { status: 401 }
+                { error: "No tienes permisos para consultar proveedores" },
+                { status: 403 }
             );
         }
 
@@ -53,7 +64,7 @@ export async function GET(
         const supplier = await db.query.suppliers.findFirst({
             where: and(
                 eq(suppliers.id, id),
-                eq(suppliers.companyId, session.user.companyId!)
+                eq(suppliers.companyId, tenantId)
             ),
         });
 
@@ -70,6 +81,9 @@ export async function GET(
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Get supplier error:", error);
         return NextResponse.json(
             { error: "Failed to fetch supplier" },
@@ -87,11 +101,21 @@ export async function PATCH(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const session = await getSession();
-        if (!session?.user?.companyId) {
+        const { user, tenantId } = await requireTenantAuth();
+
+        const canUpdate =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "suppliers",
+                      "update",
+                  )
+                : hasPermission(user.role, "inventory", "update");
+
+        if (!canUpdate) {
             return NextResponse.json(
-                { error: "Unauthorized" },
-                { status: 401 }
+                { error: "No tienes permisos para modificar proveedores" },
+                { status: 403 }
             );
         }
 
@@ -103,7 +127,7 @@ export async function PATCH(
         const existingSupplier = await db.query.suppliers.findFirst({
             where: and(
                 eq(suppliers.id, id),
-                eq(suppliers.companyId, session.user.companyId!)
+                eq(suppliers.companyId, tenantId)
             ),
         });
 
@@ -132,17 +156,17 @@ export async function PATCH(
             validatedData.paymentTermsDays !== existingSupplier.paymentTermsDays
         ) {
             await updateSupplierPaymentTerms(
-                session.user.companyId!,
+                tenantId,
                 id,
                 validatedData.paymentTermsDays
             );
         }
 
         AuditService.logInventoryAction({
-            companyId: session.user.companyId,
+            companyId: tenantId,
             branchId: enforceBranchScope(
-                (session.user.role as Role) ?? "ADMIN",
-                session.user.branchId,
+                user.role as Role,
+                user.branchId,
                 null
             ) ?? '',
             action: 'UPDATE',
@@ -150,7 +174,7 @@ export async function PATCH(
             entityId: id,
             oldValue: existingSupplier,
             newValue: updatedSupplier,
-            performedBy: session.user.id,
+            performedBy: user.id,
             reason: 'Supplier updated',
         });
 
@@ -160,6 +184,9 @@ export async function PATCH(
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Update supplier error:", error);
         
     if (error instanceof z.ZodError) {
@@ -185,11 +212,21 @@ export async function DELETE(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const session = await getSession();
-        if (!session?.user?.companyId) {
+        const { user, tenantId } = await requireTenantAuth();
+
+        const canDelete =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "suppliers",
+                      "delete",
+                  )
+                : hasPermission(user.role, "inventory", "delete");
+
+        if (!canDelete) {
             return NextResponse.json(
-                { error: "Unauthorized" },
-                { status: 401 }
+                { error: "No tienes permisos para eliminar proveedores" },
+                { status: 403 }
             );
         }
 
@@ -199,7 +236,7 @@ export async function DELETE(
         const existingSupplier = await db.query.suppliers.findFirst({
             where: and(
                 eq(suppliers.id, id),
-                eq(suppliers.companyId, session.user.companyId!)
+                eq(suppliers.companyId, tenantId)
             ),
         });
 
@@ -219,17 +256,17 @@ export async function DELETE(
             .where(eq(suppliers.id, id));
 
         AuditService.logInventoryAction({
-            companyId: session.user.companyId,
+            companyId: tenantId,
             branchId: enforceBranchScope(
-                (session.user.role as Role) ?? "ADMIN",
-                session.user.branchId,
+                user.role as Role,
+                user.branchId,
                 null
             ) ?? '',
             action: 'DELETE',
             entityType: 'SUPPLIER',
             entityId: id,
             oldValue: existingSupplier,
-            performedBy: session.user.id,
+            performedBy: user.id,
             reason: 'Supplier soft-deleted',
         });
 
@@ -239,6 +276,9 @@ export async function DELETE(
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Delete supplier error:", error);
         return NextResponse.json(
             { error: "Failed to delete supplier" },
