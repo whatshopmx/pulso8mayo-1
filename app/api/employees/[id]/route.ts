@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { EmployeeService } from '@/lib/services/employee-service';
 import { requireTenantAuth } from '@/lib/api/with-auth';
 import { isApiError } from '@/lib/api/error';
-import { canManageRole, hasPermission, type Role } from '@/lib/permissions';
+import {
+  canManageRole,
+  hasFunctionalActorPermission,
+  hasPermission,
+  type Role,
+} from '@/lib/permissions';
 import { resolveBranchScope } from '@/lib/branch-scope';
 import { maskSensitiveFields } from '@/lib/rbac/employee-permissions';
 
@@ -32,8 +37,17 @@ export async function GET(
     const auth = await requireTenantAuth();
     const role = auth.user.role as Role;
     const isSelf = auth.user.id === id;
+    const hasFunctionalProfile = role === 'ADMIN' && auth.user.functionalProfile !== undefined;
 
-    if (!isSelf && !EMPLOYEE_VIEW_ROLES.has(role)) {
+    const canViewOthers = hasFunctionalProfile
+      ? hasFunctionalActorPermission(
+          { role, functionalProfile: auth.user.functionalProfile },
+          'employees',
+          'read',
+        )
+      : EMPLOYEE_VIEW_ROLES.has(role);
+
+    if (!isSelf && !canViewOthers) {
       return NextResponse.json(
         { error: 'No tienes permiso para ver expedientes de otros empleados.' },
         { status: 403 }
@@ -48,7 +62,15 @@ export async function GET(
       );
     }
 
-    const canViewSalary = isSelf || SALARY_VIEW_ROLES.has(role);
+    const canViewSalary =
+      isSelf ||
+      (hasFunctionalProfile
+        ? hasFunctionalActorPermission(
+            { role, functionalProfile: auth.user.functionalProfile },
+            'employees',
+            'read_salary',
+          )
+        : SALARY_VIEW_ROLES.has(role));
     const includeContracts = searchParams.get('includeContracts') === 'true' && canViewSalary;
     const includeSalary = searchParams.get('includeSalary') === 'true' && canViewSalary;
     const includeOnboarding = searchParams.get('includeOnboarding') === 'true';
@@ -108,8 +130,17 @@ export async function PUT(
     const { id } = await params;
     const auth = await requireTenantAuth();
     const role = auth.user.role as Role;
+    const hasFunctionalProfile = role === 'ADMIN' && auth.user.functionalProfile !== undefined;
 
-    if (!hasPermission(role, 'users', 'update')) {
+    const canUpdate = hasFunctionalProfile
+      ? hasFunctionalActorPermission(
+          { role, functionalProfile: auth.user.functionalProfile },
+          'employees',
+          'update',
+        )
+      : hasPermission(role, 'users', 'update');
+
+    if (!canUpdate) {
       return NextResponse.json(
         { error: 'No tienes permiso para modificar expedientes de empleados.' },
         { status: 403 }
@@ -192,8 +223,17 @@ export async function DELETE(
     const { id } = await params;
     const auth = await requireTenantAuth();
     const role = auth.user.role as Role;
+    const hasFunctionalProfile = role === 'ADMIN' && auth.user.functionalProfile !== undefined;
 
-    if (!hasPermission(role, 'users', 'delete')) {
+    const canDelete = hasFunctionalProfile
+      ? hasFunctionalActorPermission(
+          { role, functionalProfile: auth.user.functionalProfile },
+          'employees',
+          'delete',
+        )
+      : hasPermission(role, 'users', 'delete');
+
+    if (!canDelete) {
       return NextResponse.json(
         { error: 'No tienes permiso para archivar empleados.' },
         { status: 403 }

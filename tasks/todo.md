@@ -341,15 +341,23 @@ Paquete revisable: [qsr-merge-readiness.json](qsr-merge-readiness.json). No cier
 
 - [x] **Checkpoint CF-01–03** — CF-01/02 documentales y CF-03 aislado con evidencia versionada; 11/11 trazabilidad y 6/6 nativas, lint focal limpio. Runtime operativo y permisos funcionales siguen pendientes. Sin cambios de código de aplicación que requieran build nuevo.
 
-- [ ] **CF-04 (M)** — Preparar el entorno E2E integrado. Dep.: CF-02, CF-03.
+- [x] **CF-04 (M)** — Preparar el entorno E2E integrado. Dep.: CF-02, CF-03. [Arnés E2E y evidencia](evidencia/2026-12-01/CIERRE-FALTANTES/harness.md) (`next build` 472/472 `BUILD_ID: PWbW1CYaxezEKnvljblb8`, `playwright.faltantes.config.ts` 2/2 smoke reales en Chromium + Better Auth + Neon aislado, ESLint 0 errores y limpieza de PID/DB verificada).
 - [ ] **CF-05 (S)** — Aceptar perfiles corporativos. Dep.: CF-04 y CF-05.a–g.
-  - [ ] **CF-05.a (S/M)** — Especificar permisos por función. Dep.: CF-02.
-  - [ ] **CF-05.b (S/M)** — Aplicar el perfil persistido en autorización. Dep.: CF-03, CF-05.a.
-  - [ ] **CF-05.c (S/M)** — Cerrar el recorrido financiero. Dep.: CF-04, CF-05.b.
-  - [ ] **CF-05.d (S/M)** — Cerrar el recorrido de compras. Dep.: CF-04, CF-05.b.
-  - [ ] **CF-05.e (S/M)** — Cerrar el recorrido de RH. Dep.: CF-04, CF-05.b.
-  - [ ] **CF-05.f (S/M)** — Alinear navegación por función. Dep.: CF-05.c/d/e.
-  - [ ] **CF-05.g (S/M)** — Completar la cobertura de rutas funcionales. Dep.: CF-05.f; desglosar rutas restantes antes de ejecutar.
+  - [x] **CF-05.a (S/M)** — Especificar permisos por función. Dep.: CF-02. [Política pura y matriz](evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-politica.md) (`lib/rbac/functional-profiles.ts`, 9/9 unitarias + 33/33 regresión RBAC, ESLint/TS strict 0 errores; enforcement en CF-05.b).
+  - [x] **CF-05.b (S/M)** — Aplicar el perfil persistido en autorización. Dep.: CF-03, CF-05.a. [Enforcement común](evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-enforcement.md) (`lib/permissions.ts` + `lib/rbac/abac.ts`, 5/5 enforcement + 16/16 RBAC / 182 passed, ESLint y `tsc --noEmit` global exit 0; sin fallback a ADMIN ni elevación por cliente).
+  - [x] **CF-05.c (S/M)** — Cerrar el recorrido financiero. Dep.: CF-04, CF-05.b. [Recorrido Finanzas](evidencia/2026-12-01/CIERRE-FALTANTES/perfil-finanzas.md) (`lib/api/with-auth.ts` + `app/api/budgets/route.ts`, `next build` 472/472 `BUILD_ID: z0Yj7NccWAcSKetMIkSdW`, 3/3 E2E reales en Chromium + Better Auth + Neon aislado, 9/9 unitarias `budgets-auth`, ESLint 0 errores y limpieza PID/BD verificada).
+  - [x] **CF-05.d (S/M)** — Cerrar el recorrido de compras. Dep.: CF-04, CF-05.b. [Recorrido Compras](evidencia/2026-12-01/CIERRE-FALTANTES/perfil-compras.md) (`app/api/inventory/purchase-orders/route.ts` + `[id]/route.ts`, `next build` 472/472 `BUILD_ID: FXJreGOvNETRTujclCTO7`, 3/3 E2E reales en Chromium + Better Auth + Neon aislado, separación crear/aprobar/pagar comprobada, ESLint 0 errores y limpieza PID/BD verificada).
+  - [x] **CF-05.e (S/M)** — Cerrar el recorrido de RH. Dep.: CF-04, CF-05.b. [Recorrido RH](evidencia/2026-12-01/CIERRE-FALTANTES/perfil-rh.md) (`app/api/employees/route.ts` + `[id]/route.ts`, `next build` 472/472 `BUILD_ID: 4ANhVTmsbvQy5gfQugT8e`, 3/3 E2E reales en Chromium + Better Auth + Neon aislado, 24/24 unitarias `employees-auth`, autoservicio propio separado y sin fuga salarial, ESLint 0 errores y limpieza PID/BD verificada).
+  - [x] **CF-05.f (S/M)** — Alinear navegación por función. Dep.: CF-05.c/d/e. [Navegación y URL 403](evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-navegacion.md) (`lib/rbac/permissions.ts` + `sidebar-visibility.ts` + `proxy.ts` + `layout.tsx` + `app-sidebar.tsx` + `get-session`, `next build` 472/472 `BUILD_ID: zIbR0u4Ebl5A2vXYNEoez`, 3/3 E2E escritorio/móvil/URL directa 403, 42/42 unitarias, ESLint 0 errores y limpieza PID/BD verificada; cierra Checkpoint CF-05.d/e/f).
+  - [ ] **CF-05.g (S/M)** — Completar la cobertura de rutas funcionales. Dep.: CF-05.f; [inventario 127 rutas](evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-cobertura.md) (5 explícitas cerradas, 47 ABAC, 75 legacy ADMIN; ratchet `functional-route-coverage.test.ts` en verde; agregador abierto hasta cerrar hijos):
+    - [x] **CF-05.g1 (S/M)** — Conectar `loadPersistedFunctionalProfile` en `requirePermissionApi` (`lib/rbac/abac.ts` + `lib/api/with-auth.ts`, cubre 47 rutas ABAC: 41 Finanzas + 6 Nómina; 6/6 enforcement + 17/17 RBAC/Ejecutivo / 189 passed, ESLint y `tsc --noEmit` global exit 0; ver [perfiles-cobertura.md](evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-cobertura.md)).
+    - [ ] **CF-05.g2 (M)** — Compras: proveedores, `price-check` y `suggestions` (7 rutas, 2 sublotes ≤ 5 archivos).
+    - [ ] **CF-05.g3 (M)** — Compras: recepción y facturas CxP (`receiving`, `invoices/*`, 5 rutas).
+    - [ ] **CF-05.g4 (M)** — Finanzas: gastos y aprobaciones (`expenses/*`, 8 rutas, 2 sublotes ≤ 5 archivos).
+    - [ ] **CF-05.g5 (M)** — Finanzas: `payment-requests`, `cost-centers`, `pnl/cost-centers`, `pnl/frozen` y `periods` (5 rutas).
+    - [ ] **CF-05.g6 (M)** — Finanzas: contabilidad, comisiones y payees (subdividir en lotes ≤ 5 archivos al abrir).
+    - [ ] **CF-05.g7 (M)** — RH: expedientes secundarios (`employees/*`, 10 rutas, 2 sublotes ≤ 5 archivos).
+    - [ ] **CF-05.g8 (M)** — RH: vacaciones, permisos, horas extra y descansos (`vacations/*`, `leave/*`, `overtime/*`, `labor/*`, 13 rutas, 3 sublotes ≤ 5 archivos).
 - [ ] **CF-06 (S)** — Aceptar perfiles de sucursal. Dep.: CF-04.
 
 - [ ] **Checkpoint CF-04–06** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.

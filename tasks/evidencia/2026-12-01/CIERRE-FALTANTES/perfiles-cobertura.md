@@ -1,0 +1,46 @@
+# CF-05.g — Inventario de cobertura de rutas funcionales (Finanzas, Compras, RH)
+
+Fecha: 2026-12-04. Base: `73d963d4` (`chore/faltantes-acceptance`) + `tests/unit/security/functional-route-coverage.test.ts`.
+Estado: **agregador ABIERTO `[ ]`** (conforme a regla de `tasks/plan.md`: restan > 5 archivos, por lo que se materializan hijos acotados antes de aceptar globalmente `CF-05.g` y `CF-05`).
+
+## Fotografía exacta del inventario (127 rutas API)
+
+| Dominio | Total rutas | Explícitas (`CF-05.c/d/e`) | Con `requirePermissionApi` (ABAC) | Pendientes (heredan `ADMIN`) |
+|---|---:|---:|---:|---:|
+| **FINANZAS** (`finance/*`, `budgets`, `expenses/*`, `cost-centers`) | 82 | 1 | 41 | 40 |
+| **COMPRAS** (`inventory/{purchase-orders,suppliers,receiving,invoices}/*`) | 14 | 2 | 0 | 12 |
+| **RH / NÓMINA** (`employees/*`, `payroll/*`, `vacations/*`, `leave/*`, `overtime/*`, `labor/*`) | 31 | 2 | 6 | 23 |
+| **TOTAL** | **127** | **5** | **47** | **75** |
+
+## Rutas ya certificadas con E2E real (`CF-05.c/d/e`)
+
+1. `app/api/budgets/route.ts` (`FINANZAS`)
+2. `app/api/inventory/purchase-orders/route.ts` (`COMPRAS` / `FINANZAS` lectura)
+3. `app/api/inventory/purchase-orders/[id]/route.ts` (`COMPRAS` crear/editar/enviar vs `FINANZAS` aprobar)
+4. `app/api/employees/route.ts` (`RH`)
+5. `app/api/employees/[id]/route.ts` (`RH` + autoservicio propio separado)
+
+## Lotes hijos propuestos para cerrar CF-05.g (sin exceder 5 archivos por unidad de alto impacto)
+
+- [x] **`CF-05.g1` — Conectar `loadPersistedFunctionalProfile` en `requirePermissionApi` (`lib/rbac/abac.ts`):** completado el 2026-12-04. `resolveServerFunctionalProfile` consulta `user_functional_profiles` en PostgreSQL para `ADMIN` sin `functionalProfile` en sesión en `requirePermissionApi`, `requireFunctionalPermissionApi` y `buildAccessContext` (validando formato UUID en `lib/api/with-auth.ts`). **Cubre las 47 rutas ABAC** (41 Finanzas + 6 Nómina): `COMPRAS` y `RH` quedan bloqueados (`403 functional-profile-financial-denied`) en todas las rutas ABAC `FINANCIAL`, y `FINANZAS`/`COMPRAS` quedan bloqueados (`403 functional-profile-sensitive-denied`) en rutas ABAC `SENSITIVE` (`/api/payroll/export`).
+  - *Hallazgo registrado para seguimiento:* 3 rutas de nómina (`payroll/run`, `payroll/aguinaldo`, `payroll/validate`) conservan `classification: "FINANCIAL"` heredado de Sprint 2; deberán alinearse a `("payroll", ..., { classification: "SENSITIVE" })` dentro de `CF-05.g8` para permitir su ejecución directa con perfil `RH`.
+  - *Verificación `CF-05.g1`:* `functional-profiles-enforcement.test.ts` (**6/6 PASS**), `tests/unit/executive/` (**15/15 PASS**), suite RBAC completa (**17/17 archivos, 189 passed | 1 todo**), ESLint (**0 errores, 0 warnings**) y `tsc --noEmit` global (**exit 0, 0 errores**).
+- **`CF-05.g2` — Compras: proveedores y sugerencias/precios** (`suppliers/*`, `purchase-orders/price-check`, `purchase-orders/suggestions` — 7 rutas, en 2 sublotes ≤ 5 archivos).
+- **`CF-05.g3` — Compras: recepción y facturas CxP** (`inventory/receiving`, `inventory/invoices/*` — 5 rutas; separar carga/cotejo `COMPRAS` vs aprobación `FINANZAS`).
+- **`CF-05.g4` — Finanzas: gastos y aprobaciones de gasto** (`expenses/*` — 8 rutas, en 2 sublotes ≤ 5 archivos).
+- **`CF-05.g5` — Finanzas: pagos, centros de costo, P&L congelado/centros y períodos** (`payment-requests`, `cost-centers`, `pnl/cost-centers`, `pnl/frozen`, `periods` — 5 rutas).
+- **`CF-05.g6` — Finanzas: contabilidad, comisiones y payees** (`finance/accounting/*`, `commissions*`, `payees/*`, `channel-imports`, `indicators`, `labor-cost`, `expense-invoices/*`, `approvals/inbox` — subdividir en lotes ≤ 5 archivos al abrir).
+- **`CF-05.g7` — RH: expedientes secundarios** (`employees/{create,search,lifecycle,audit,contracts,documents,benefits,training}` — 10 rutas, en 2 sublotes ≤ 5 archivos).
+- **`CF-05.g8` — RH: vacaciones, permisos, horas extra y descansos** (`vacations/*`, `leave/*`, `overtime/*`, `labor/*` — 13 rutas, en 3 sublotes ≤ 5 archivos).
+
+## Verificación ejecutada
+
+| Comprobación | Comando | Resultado |
+|---|---|---|
+| Guardia ratchet de cobertura | `node node_modules/vitest/vitest.mjs run tests/unit/security/functional-route-coverage.test.ts --maxWorkers=1` | Verificada en esta sesión (2/2 PASS) |
+| ESLint | `node node_modules/eslint/bin/eslint.js tests/unit/security/functional-route-coverage.test.ts` | Verificada en esta sesión (0 errores, 0 warnings) |
+
+## Límites
+
+- Este documento y el test `functional-route-coverage.test.ts` establecen el inventario exacto y el mecanismo anti-regresión (ratchet) para impedir que nuevas rutas hereden `ADMIN` sin control.
+- `CF-05.g` y `CF-05` permanecen **abiertos `[ ]`** hasta cerrar `CF-05.g1`–`CF-05.g8` y ejecutar la aceptación del padre con `OWNER` y `OPERACIONES`.

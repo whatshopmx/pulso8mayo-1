@@ -15,6 +15,7 @@ import { CompanyService } from "@/lib/services/company-service"
 import { BranchService } from "@/lib/services/branch-service"
 import { BRANCH_COOKIE_NAME, BRANCH_SCOPE_ALL, BRANCH_SCOPE_COOKIE_NAME } from "@/lib/branch-cookies"
 import { resolveBranchPreference } from "@/lib/rbac/resource-scope"
+import { loadPersistedFunctionalProfile } from "@/lib/api/with-auth"
 import type { Role } from "@/lib/permissions"
 
 export default async function DashboardLayout({
@@ -61,6 +62,10 @@ export default async function DashboardLayout({
     role?: Role;
     branchId?: string;
   };
+  const functionalProfile = await loadPersistedFunctionalProfile(
+    session.user.id,
+    session.user.companyId,
+  );
 
   /**
    * La sucursal de la sesión sólo fija el alcance de quien el servidor fija.
@@ -94,6 +99,7 @@ export default async function DashboardLayout({
             avatar: session.user.image || "",
             role: userRole,
             branchId: userBranchId,
+            functionalProfile,
           }}
             company={{
               name: company?.name || "Mi Empresa",

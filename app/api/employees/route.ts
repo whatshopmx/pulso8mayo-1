@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { EmployeeService } from '@/lib/services/employee-service';
 import { requireTenantAuth } from '@/lib/api/with-auth';
 import { isApiError } from '@/lib/api/error';
-import { hasPermission, type Role } from '@/lib/permissions';
+import { hasFunctionalActorPermission, hasPermission, type Role } from '@/lib/permissions';
 import { resolveBranchScope } from '@/lib/branch-scope';
 import { z } from 'zod';
 
@@ -38,7 +38,15 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await requireTenantAuth();
     const role = auth.user.role as Role;
-    if (!hasPermission(role, 'users', 'create')) {
+    const hasFunctionalProfile = role === 'ADMIN' && auth.user.functionalProfile !== undefined;
+    const canCreate = hasFunctionalProfile
+      ? hasFunctionalActorPermission(
+          { role, functionalProfile: auth.user.functionalProfile },
+          'employees',
+          'create',
+        )
+      : hasPermission(role, 'users', 'create');
+    if (!canCreate) {
       return NextResponse.json(
         { error: 'No tienes permiso para crear empleados.' },
         { status: 403 }
@@ -69,8 +77,17 @@ export async function GET(request: NextRequest) {
   try {
     const auth = await requireTenantAuth();
     const role = auth.user.role as Role;
+    const hasFunctionalProfile = role === 'ADMIN' && auth.user.functionalProfile !== undefined;
 
-    if (!EMPLOYEE_LIST_ROLES.has(role)) {
+    const canList = hasFunctionalProfile
+      ? hasFunctionalActorPermission(
+          { role, functionalProfile: auth.user.functionalProfile },
+          'employees',
+          'read',
+        )
+      : EMPLOYEE_LIST_ROLES.has(role);
+
+    if (!canList) {
       return NextResponse.json(
         { error: 'No tienes permiso para ver el directorio de empleados.' },
         { status: 403 }
@@ -105,7 +122,13 @@ export async function GET(request: NextRequest) {
       branchId: effectiveBranchId,
     });
 
-    const canViewSalary = SALARY_VIEW_ROLES.has(role);
+    const canViewSalary = hasFunctionalProfile
+      ? hasFunctionalActorPermission(
+          { role, functionalProfile: auth.user.functionalProfile },
+          'employees',
+          'read_salary',
+        )
+      : SALARY_VIEW_ROLES.has(role);
     const data = canViewSalary
       ? result.data
       : result.data.map((row) => ({

@@ -178,8 +178,8 @@ export async function proxy(request: NextRequest) {
       const requestedPath = request.nextUrl.pathname;
 
       if (!requestedPath.startsWith('/api') && !requestedPath.startsWith('/join')) {
-        if (!hasAccess(userRole, requestedPath)) {
-          logger.warn({ userRole, path: requestedPath }, "Access denied by RBAC");
+        if (!hasAccess(userRole, requestedPath, user.functionalProfile)) {
+          logger.warn({ userRole, functionalProfile: user.functionalProfile, path: requestedPath }, "Access denied by RBAC");
                     const defaultPath = getDefaultDashboard(userRole);
                     return forbiddenResponse(defaultPath);
                 }

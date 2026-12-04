@@ -23,7 +23,16 @@
 import type { NextRequest } from "next/server";
 import { logDataAccess, type DataAccessAction } from "@/lib/security/audit";
 import type { Role, Resource, Action } from "@/lib/permissions";
-import { hasPermission } from "@/lib/permissions";
+import {
+  hasActorPermission,
+  hasFunctionalActorPermission,
+  resolveAuthoritativeFunctionalProfile,
+} from "@/lib/permissions";
+import {
+  getFunctionalDataSensitivity,
+  type FunctionalAction,
+  type FunctionalResource,
+} from "./functional-profiles";
 import { isBranchScopedRole } from "./resource-scope";
 import {
   SENSITIVE_GATE_ROLES,
@@ -34,6 +43,7 @@ import { requireRoleApi } from "@/lib/rbac/require-role";
 import { ApiError } from "@/lib/api/error";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
+import { loadPersistedFunctionalProfile } from "@/lib/api/with-auth";
 
 /** Ownership type of a branch resource (Pilar 4). */
 export type BranchOwnership = "OWNED" | "FRANCHISE";
@@ -47,6 +57,11 @@ export interface AccessContext {
   userRole: Role;
   userCompanyId: string;
   userBranchId?: string | null;
+  /**
+   * Perfil funcional persistido en la identidad del servidor (`FINANZAS` | `COMPRAS` | `RH`).
+   * Nunca debe poblarse desde payload, cookie ni cabecera del cliente.
+   */
+  functionalProfile?: string | null;
   ownershipScope: {
     canSeeOwned: boolean;
     canSeeFranchise: FranchiseVisibility;
@@ -60,6 +75,8 @@ export interface AccessTarget {
   ownershipType?: BranchOwnership;
   franchiseeUserId?: string | null;
   dataClassification?: DataClassification;
+  /** Cuando es `true`, un `ADMIN` sin perfil funcional persistido falla cerrado (sin fallback a ADMIN). */
+  requireFunctionalProfile?: boolean;
 }
 
 /** Result of an access decision. */
@@ -108,9 +125,27 @@ export function evaluateAccess(
   ctx: AccessContext,
   target?: AccessTarget,
 ): AccessDecision {
-  // 1. RBAC base matrix.
-  if (!hasPermission(ctx.userRole, resource, action)) {
-    return { allowed: false, reason: "role-not-permitted" };
+  // 1. RBAC base matrix + perfil funcional persistido (fail-closed, sin fallback a ADMIN).
+  const resolvedProfile = resolveAuthoritativeFunctionalProfile(ctx.functionalProfile);
+  if (resolvedProfile.status === "INVALID") {
+    return { allowed: false, reason: "invalid-functional-profile" };
+  }
+  if (
+    !hasActorPermission(
+      { role: ctx.userRole, functionalProfile: ctx.functionalProfile },
+      resource,
+      action,
+      { requireFunctionalProfile: target?.requireFunctionalProfile },
+    )
+  ) {
+    return {
+      allowed: false,
+      reason:
+        ctx.userRole === "ADMIN" &&
+        (resolvedProfile.status === "VALID" || target?.requireFunctionalProfile)
+          ? "functional-profile-not-permitted"
+          : "role-not-permitted",
+    };
   }
 
   if (!ctx.userCompanyId || (target?.companyId !== undefined && target.companyId !== ctx.userCompanyId)) {
@@ -141,12 +176,25 @@ export function evaluateAccess(
   const classification: DataClassification | undefined =
     target?.dataClassification;
   let redactFields: string[] | undefined;
+  const activeFunctionalProfile =
+    ctx.userRole === "ADMIN" && resolvedProfile.status === "VALID"
+      ? resolvedProfile.profile
+      : null;
+
   if (classification === "SENSITIVE") {
-    if (!SENSITIVE_GATE_ROLES.has(ctx.userRole)) {
+    if (activeFunctionalProfile) {
+      if (!getFunctionalDataSensitivity(activeFunctionalProfile).canReadEmployeeSalary) {
+        return { allowed: false, reason: "functional-profile-sensitive-denied" };
+      }
+    } else if (!SENSITIVE_GATE_ROLES.has(ctx.userRole)) {
       return { allowed: false, reason: "insensitive-data-gate" };
     }
   } else if (classification === "FINANCIAL") {
-    if (!SENSITIVE_GATE_ROLES.has(ctx.userRole)) {
+    if (activeFunctionalProfile) {
+      if (!getFunctionalDataSensitivity(activeFunctionalProfile).canReadFinancialPlaintext) {
+        return { allowed: false, reason: "functional-profile-financial-denied" };
+      }
+    } else if (!SENSITIVE_GATE_ROLES.has(ctx.userRole)) {
       // Non-gate role: allow the read, but flag every candidate FINANCIAL field
       // for redaction. masking.ts is a no-op until Task 3, so the interim is
       // plaintext-equivalent for routes with no PII fields (no regression);
@@ -231,9 +279,39 @@ export interface RequirePermissionResult {
     role: Role;
     companyId?: string | null;
     branchId?: string | null;
+    functionalProfile?: string | null;
   };
   ctx: AccessContext;
   decision: AccessDecision;
+}
+
+/**
+ * Lee `functionalProfile` exclusivamente de la identidad persistida de sesión en servidor.
+ * Nunca lee headers HTTP, cookies ni payload del cliente.
+ */
+function readPersistedFunctionalProfile(user: unknown): string | null | undefined {
+  if (!user || typeof user !== "object") return undefined;
+  const raw = (user as { functionalProfile?: unknown }).functionalProfile;
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  return typeof raw === "string" ? raw : "";
+}
+
+/**
+ * Resuelve el perfil funcional en servidor: primero desde la sesión verificada y,
+ * si el actor es `ADMIN` sin campo en sesión, directamente desde PostgreSQL
+ * (`user_functional_profiles`). Nunca acepta valores de headers/cookies/payload.
+ */
+async function resolveServerFunctionalProfile(user: {
+  id: string;
+  role: Role;
+  companyId?: string | null;
+  functionalProfile?: string | null;
+}): Promise<string | null | undefined> {
+  const fromSession = readPersistedFunctionalProfile(user);
+  if (fromSession !== undefined) return fromSession;
+  if (user.role !== "ADMIN" || !user.companyId) return undefined;
+  return loadPersistedFunctionalProfile(user.id, user.companyId);
 }
 
 /**
@@ -252,6 +330,8 @@ export async function requirePermissionApi(
     targetOwnershipType?: BranchOwnership;
     classification?: DataClassification;
     franchiseeUserId?: string | null;
+    /** Exige perfil funcional persistido cuando el actor es ADMIN (sin fallback a ADMIN). */
+    requireFunctionalProfile?: boolean;
     /** When set, the decision (allow or deny) is written to data_access_logs. */
     audit?: {
       /** Access action recorded (defaults to READ for 'read', MANAGE→mapped by caller). */
@@ -264,12 +344,19 @@ export async function requirePermissionApi(
   // Reuse the existing auth primitive so the auth path never diverges.
   const { session, userRole, user } = await requireRoleApi([]); // any authenticated role
   const companyId = user.companyId ?? "";
+  const functionalProfile = await resolveServerFunctionalProfile({
+    id: user.id,
+    role: userRole,
+    companyId: user.companyId,
+    functionalProfile: readPersistedFunctionalProfile(user),
+  });
 
   const ctx: AccessContext = {
     userId: user.id,
     userRole,
     userCompanyId: companyId,
     userBranchId: user.branchId ?? null,
+    functionalProfile,
     ownershipScope: buildOwnershipScope(userRole),
   };
 
@@ -278,6 +365,7 @@ export async function requirePermissionApi(
     ownershipType: opts?.targetOwnershipType,
     franchiseeUserId: opts?.franchiseeUserId,
     dataClassification: opts?.classification,
+    requireFunctionalProfile: opts?.requireFunctionalProfile,
     companyId,
   });
 
@@ -300,13 +388,100 @@ export async function requirePermissionApi(
     throw ApiError.forbidden(decision.reason ?? "access-denied");
   }
 
-  return { session, user, ctx, decision };
+  return {
+    session,
+    user: { ...user, functionalProfile },
+    ctx,
+    decision,
+  };
+}
+
+/**
+ * Guard API común para capacidades del catálogo funcional (`FINANZAS`, `COMPRAS`, `RH`).
+ * - Lee la identidad únicamente desde la sesión persistida en servidor (ignora cabeceras/cookies/body).
+ * - Falla cerrado (`403`) si el perfil funcional está ausente o es inválido en un `ADMIN` (cero fallback).
+ * - Conserva autoridad de `OWNER` y `SUPER_ADMIN` sin cambios.
+ */
+export async function requireFunctionalPermissionApi<R extends FunctionalResource>(
+  resource: R,
+  action: FunctionalAction<R> | (string & {}),
+  opts?: {
+    targetCompanyId?: string;
+    classification?: DataClassification;
+  },
+): Promise<RequirePermissionResult> {
+  const { session, userRole, user } = await requireRoleApi([]);
+  const companyId = user.companyId ?? "";
+  const functionalProfile = await resolveServerFunctionalProfile({
+    id: user.id,
+    role: userRole,
+    companyId: user.companyId,
+    functionalProfile: readPersistedFunctionalProfile(user),
+  });
+  const resolved = resolveAuthoritativeFunctionalProfile(functionalProfile);
+
+  const ctx: AccessContext = {
+    userId: user.id,
+    userRole,
+    userCompanyId: companyId,
+    userBranchId: user.branchId ?? null,
+    functionalProfile,
+    ownershipScope: buildOwnershipScope(userRole),
+  };
+
+  let decision: AccessDecision;
+  if (resolved.status === "INVALID") {
+    decision = { allowed: false, reason: "invalid-functional-profile" };
+  } else if (!companyId || (opts?.targetCompanyId && opts.targetCompanyId !== companyId)) {
+    decision = { allowed: false, reason: "company-out-of-scope" };
+  } else if (
+    !hasFunctionalActorPermission(
+      { role: userRole, functionalProfile },
+      resource,
+      action,
+    )
+  ) {
+    decision = { allowed: false, reason: "functional-profile-not-permitted" };
+  } else if (
+    userRole === "ADMIN" &&
+    resolved.status === "VALID" &&
+    opts?.classification === "SENSITIVE" &&
+    !getFunctionalDataSensitivity(resolved.profile).canReadEmployeeSalary
+  ) {
+    decision = { allowed: false, reason: "functional-profile-sensitive-denied" };
+  } else if (
+    userRole === "ADMIN" &&
+    resolved.status === "VALID" &&
+    opts?.classification === "FINANCIAL" &&
+    !getFunctionalDataSensitivity(resolved.profile).canReadFinancialPlaintext
+  ) {
+    decision = { allowed: false, reason: "functional-profile-financial-denied" };
+  } else {
+    decision = { allowed: true };
+  }
+
+  if (!decision.allowed) {
+    throw ApiError.forbidden(decision.reason ?? "functional-profile-not-permitted");
+  }
+
+  return {
+    session,
+    user: { ...user, functionalProfile },
+    ctx,
+    decision,
+  };
 }
 
 /** Build an AccessContext from an already-resolved session user (no extra read). */
 export function buildAccessContextFrom(
   user:
-    | { id: string; role?: Role; companyId?: string | null; branchId?: string | null }
+    | {
+        id: string;
+        role?: Role;
+        companyId?: string | null;
+        branchId?: string | null;
+        functionalProfile?: string | null;
+      }
     | null
     | undefined,
 ): AccessContext | null {
@@ -317,6 +492,7 @@ export function buildAccessContextFrom(
     userRole: role,
     userCompanyId: user.companyId ?? "",
     userBranchId: user.branchId ?? null,
+    functionalProfile: readPersistedFunctionalProfile(user),
     ownershipScope: buildOwnershipScope(role),
   };
 }
@@ -324,9 +500,22 @@ export function buildAccessContextFrom(
 /** Convenience: build an AccessContext from the current session. */
 export async function buildAccessContext(): Promise<AccessContext | null> {
   const session = await auth.api.getSession({ headers: await headers() });
-  return buildAccessContextFrom(
-    session?.user as
-      | { id: string; role?: Role; companyId?: string | null; branchId?: string | null }
-      | undefined,
-  );
+  const rawUser = session?.user as
+    | {
+        id: string;
+        role?: Role;
+        companyId?: string | null;
+        branchId?: string | null;
+        functionalProfile?: string | null;
+      }
+    | undefined;
+  if (!rawUser) return null;
+  const role = (rawUser.role ?? "EMPLEADO") as Role;
+  const functionalProfile = await resolveServerFunctionalProfile({
+    id: rawUser.id,
+    role,
+    companyId: rawUser.companyId,
+    functionalProfile: readPersistedFunctionalProfile(rawUser),
+  });
+  return buildAccessContextFrom({ ...rawUser, functionalProfile });
 }

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAuth, requireTenant } from "@/lib/tenant-context";
+import { requireTenantAuth } from "@/lib/api/with-auth";
 import { PurchaseOrderService } from "@/lib/services/purchase-order-service";
-import { hasPermission } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
 import { isApiError } from "@/lib/api/error";
 
 const createPOSchema = z.object({
@@ -34,10 +34,18 @@ const createRequisitionSchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
-    const tenant = await requireTenant();
-    const { user } = await requireAuth();
+    const { user, tenantId } = await requireTenantAuth();
 
-    if (!hasPermission(user.role, 'inventory', 'read')) {
+    const canRead =
+      user.role === "ADMIN" && user.functionalProfile !== undefined
+        ? hasFunctionalActorPermission(
+            { role: user.role, functionalProfile: user.functionalProfile },
+            "purchase-orders",
+            "read",
+          )
+        : hasPermission(user.role, "inventory", "read");
+
+    if (!canRead) {
       return NextResponse.json({ error: "No tienes permisos" }, { status: 403 });
     }
 
@@ -57,12 +65,12 @@ export async function GET(req: NextRequest) {
     const dateTo = dateToStr ? new Date(dateToStr) : undefined;
 
     if (type === "requisition") {
-      const requisitions = await PurchaseOrderService.listRequisitions(tenant.id!, branchId);
+      const requisitions = await PurchaseOrderService.listRequisitions(tenantId, branchId);
       return NextResponse.json({ requisitions });
     }
 
     const result = await PurchaseOrderService.listPOs({
-      companyId: tenant.id!,
+      companyId: tenantId,
       branchId,
       supplierId,
       status: status as 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'SENT' | 'PARTIALLY_RECEIVED' | 'CLOSED' | 'CANCELLED' | undefined,
@@ -78,6 +86,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(result);
   } catch (error: unknown) {
     console.error("Failed to fetch purchase orders", error);
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Error interno del servidor" },
       { status: 500 }
@@ -87,10 +98,18 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const tenant = await requireTenant();
-    const { user } = await requireAuth();
+    const { user, tenantId, branchId: sessionBranchId } = await requireTenantAuth();
 
-    if (!hasPermission(user.role, 'inventory', 'create')) {
+    const canCreate =
+      user.role === "ADMIN" && user.functionalProfile !== undefined
+        ? hasFunctionalActorPermission(
+            { role: user.role, functionalProfile: user.functionalProfile },
+            "purchase-orders",
+            "create",
+          )
+        : hasPermission(user.role, "inventory", "create");
+
+    if (!canCreate) {
       return NextResponse.json({ error: "No tienes permisos" }, { status: 403 });
     }
 
@@ -100,7 +119,7 @@ export async function POST(req: NextRequest) {
     if (type === "requisition") {
       const data = createRequisitionSchema.parse(body);
       const result = await PurchaseOrderService.createRequisition({
-        companyId: tenant.id!,
+        companyId: tenantId,
         branchId: data.branchId,
         requestedBy: user.id,
         actorRole: user.role,
@@ -113,8 +132,8 @@ export async function POST(req: NextRequest) {
 
     const data = createPOSchema.parse(body);
     const result = await PurchaseOrderService.createPO({
-      companyId: tenant.id!,
-      branchId: body.branchId || tenant.branchId!,
+      companyId: tenantId,
+      branchId: body.branchId || sessionBranchId!,
       supplierId: data.supplierId,
       requestedBy: user.id,
       actorRole: user.role,

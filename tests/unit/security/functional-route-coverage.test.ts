@@ -1,0 +1,106 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const REPO_ROOT = process.cwd();
+
+const DOMAIN_ROOTS: Record<"FINANZAS" | "COMPRAS" | "RH", string[]> = {
+  FINANZAS: [
+    "app/api/finance",
+    "app/api/budgets",
+    "app/api/expenses",
+    "app/api/cost-centers",
+  ],
+  COMPRAS: [
+    "app/api/inventory/purchase-orders",
+    "app/api/inventory/suppliers",
+    "app/api/inventory/receiving",
+    "app/api/inventory/invoices",
+  ],
+  RH: [
+    "app/api/employees",
+    "app/api/payroll",
+    "app/api/vacations",
+    "app/api/leave",
+    "app/api/overtime",
+    "app/api/labor",
+  ],
+};
+
+/** Rutas ya cerradas en CF-05.c/d/e: nunca pueden regresar a herencia ADMIN sin perfil funcional. */
+const CERTIFIED_FUNCTIONAL_ROUTES = [
+  "app/api/budgets/route.ts",
+  "app/api/inventory/purchase-orders/route.ts",
+  "app/api/inventory/purchase-orders/[id]/route.ts",
+  "app/api/employees/route.ts",
+  "app/api/employees/[id]/route.ts",
+] as const;
+
+function walkRouteFiles(relDir: string): string[] {
+  const abs = join(REPO_ROOT, relDir);
+  try {
+    if (!statSync(abs).isDirectory()) return [];
+  } catch {
+    return [];
+  }
+  const results: string[] = [];
+  for (const entry of readdirSync(abs, { withFileTypes: true })) {
+    const childRel = join(relDir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkRouteFiles(childRel));
+    } else if (entry.isFile() && entry.name === "route.ts") {
+      results.push(relative(REPO_ROOT, join(REPO_ROOT, childRel)).replace(/\\/g, "/"));
+    }
+  }
+  return results.sort();
+}
+
+function classifyRoute(relPath: string): "EXPLICIT" | "ABAC" | "LEGACY_ADMIN" {
+  const src = readFileSync(join(REPO_ROOT, relPath), "utf8");
+  if (/hasFunctionalActorPermission|hasActorPermission|requireFunctionalPermissionApi/.test(src)) {
+    return "EXPLICIT";
+  }
+  if (/requirePermissionApi/.test(src)) {
+    return "ABAC";
+  }
+  return "LEGACY_ADMIN";
+}
+
+describe("CF-05.g — Inventario y guardia anti-regresión de rutas funcionales (Finanzas, Compras, RH)", () => {
+  it("ninguna ruta certificada en CF-05.c/d/e regresa a herencia ADMIN sin perfil funcional", () => {
+    for (const relPath of CERTIFIED_FUNCTIONAL_ROUTES) {
+      const src = readFileSync(join(REPO_ROOT, relPath), "utf8");
+      expect(src, `${relPath} debe cargar identidad con requireTenantAuth`).toMatch(/requireTenantAuth/);
+      expect(classifyRoute(relPath), `${relPath} perdió guardia funcional explícito`).toBe("EXPLICIT");
+    }
+  });
+
+  it("no aumenta el número de rutas sin guardia funcional en Finanzas, Compras o RH (ratchet)", () => {
+    const counts = {
+      FINANZAS: { total: 0, explicit: 0, abac: 0, legacy: 0 },
+      COMPRAS: { total: 0, explicit: 0, abac: 0, legacy: 0 },
+      RH: { total: 0, explicit: 0, abac: 0, legacy: 0 },
+    };
+
+    for (const domain of Object.keys(DOMAIN_ROOTS) as Array<keyof typeof DOMAIN_ROOTS>) {
+      const files = DOMAIN_ROOTS[domain].flatMap(walkRouteFiles);
+      counts[domain].total = files.length;
+      for (const file of files) {
+        const cls = classifyRoute(file);
+        if (cls === "EXPLICIT") counts[domain].explicit++;
+        else if (cls === "ABAC") counts[domain].abac++;
+        else counts[domain].legacy++;
+      }
+    }
+
+    // Techo máximo de rutas legacy-ADMIN al corte CF-05.g (solo puede bajar, nunca subir)
+    expect(counts.FINANZAS.legacy).toBeLessThanOrEqual(40);
+    expect(counts.COMPRAS.legacy).toBeLessThanOrEqual(12);
+    expect(counts.RH.legacy).toBeLessThanOrEqual(23);
+
+    // Piso mínimo de rutas explícitamente cubiertas
+    expect(counts.FINANZAS.explicit).toBeGreaterThanOrEqual(1);
+    expect(counts.COMPRAS.explicit).toBeGreaterThanOrEqual(2);
+    expect(counts.RH.explicit).toBeGreaterThanOrEqual(2);
+  });
+});

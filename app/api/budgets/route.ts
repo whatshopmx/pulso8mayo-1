@@ -4,7 +4,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { branchBudgets, branches, costCenters } from "@/lib/db/schema";
 import { requireTenantAuth } from "@/lib/api/with-auth";
-import { hasPermission, roleIsAtLeast } from "@/lib/permissions";
+import { hasActorPermission, hasFunctionalActorPermission, roleIsAtLeast } from "@/lib/permissions";
 import { resolveBranchScope } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
 import {
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
         // consume — ése es otro trabajo.
         const { user, tenantId, branchId: sessionBranchId } = await requireTenantAuth();
 
-        if (!hasPermission(user.role, "financial-summary", "read")) {
+        if (!hasActorPermission({ role: user.role, functionalProfile: user.functionalProfile }, "financial-summary", "read")) {
             return NextResponse.json({ error: "No tienes permisos" }, { status: 403 });
         }
 
@@ -147,9 +147,18 @@ export async function PUT(req: NextRequest) {
     try {
         const { user, tenantId } = await requireTenantAuth();
 
-        if (!roleIsAtLeast(user.role, "ADMIN")) {
+        const canWriteBudget =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "budgets",
+                      "update",
+                  )
+                : roleIsAtLeast(user.role, "ADMIN");
+
+        if (!canWriteBudget) {
             return NextResponse.json(
-                { error: "Solo ADMIN o rol superior puede capturar presupuestos" },
+                { error: "No tienes permisos para capturar presupuestos" },
                 { status: 403 },
             );
         }

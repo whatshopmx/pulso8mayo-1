@@ -496,6 +496,7 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
     avatar: string;
     role?: UserRole;
     branchId?: string;
+    functionalProfile?: string | null;
   },
   company: {
     name: string;
@@ -511,7 +512,7 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 export function AppSidebar({ user, company, branches, currentBranchId, ...props }: AppSidebarProps) {
   // Filter navigation sections and items strictly from ROUTE_PERMISSIONS
   const userRole: UserRole = user.role || 'EMPLEADO';
-  const filteredNavMain = filterSidebarSections(userRole, APP_SIDEBAR_NAV);
+  const filteredNavMain = filterSidebarSections(userRole, APP_SIDEBAR_NAV, user.functionalProfile);
 
   return (
     <Sidebar collapsible="icon" {...props}>

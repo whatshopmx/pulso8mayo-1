@@ -3,6 +3,11 @@
  * Defines which roles can access which routes
  */
 
+import {
+  FUNCTIONAL_PROFILE_SPECS,
+  parseFunctionalProfile,
+} from './functional-profiles';
+
 export type UserRole = 'SUPER_ADMIN' | 'OWNER' | 'ADMIN' | 'GERENTE' | 'SUPERVISOR' | 'EMPLEADO' | 'READONLY';
 
 export interface RoutePermission {
@@ -304,10 +309,20 @@ export const ROUTE_PERMISSIONS: RoutePermission[] = [
   }
 ];
 
+function matchesPrefix(normalizedPath: string, prefix: string): boolean {
+  return normalizedPath === prefix || normalizedPath.startsWith(prefix + '/');
+}
+
 /**
- * Check if a user role has access to a specific path
+ * Check if a user role (and optional persisted functional profile) has access to a specific path.
+ * Single policy: when `userRole === 'ADMIN'` and `functionalProfile !== undefined`,
+ * derives visibility strictly from `FUNCTIONAL_PROFILE_SPECS` (fail-closed, zero ADMIN fallback).
  */
-export function hasAccess(userRole: UserRole, path: string): boolean {
+export function hasAccess(
+  userRole: UserRole,
+  path: string,
+  functionalProfile?: string | null,
+): boolean {
   const normalizedPath = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
   const sortedRoutes = [...ROUTE_PERMISSIONS].sort((a, b) => b.path.length - a.path.length);
 
@@ -322,7 +337,22 @@ export function hasAccess(userRole: UserRole, path: string): boolean {
     return false;
   }
 
-  return matchingRoute.allowedRoles.includes(userRole);
+  if (!matchingRoute.allowedRoles.includes(userRole)) {
+    return false;
+  }
+
+  if (userRole === 'ADMIN' && functionalProfile !== undefined) {
+    const validProfile = parseFunctionalProfile(functionalProfile);
+    if (!validProfile) return false;
+    if (normalizedPath === '/dashboard' || normalizedPath === '/onboarding') return true;
+    const spec = FUNCTIONAL_PROFILE_SPECS[validProfile];
+    if (spec.deniedDashboardPrefixes.some(prefix => matchesPrefix(normalizedPath, prefix))) {
+      return false;
+    }
+    return spec.allowedDashboardPrefixes.some(prefix => matchesPrefix(normalizedPath, prefix));
+  }
+
+  return true;
 }
 
 /**

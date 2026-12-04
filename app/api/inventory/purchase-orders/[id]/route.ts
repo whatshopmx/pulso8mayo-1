@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAuth, requireTenant } from "@/lib/tenant-context";
+import { requireTenantAuth } from "@/lib/api/with-auth";
 import { PurchaseOrderService } from "@/lib/services/purchase-order-service";
-import { hasPermission } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
 import { isApiError } from "@/lib/api/error";
 
 const transitionSchema = z.object({
@@ -27,17 +27,25 @@ interface RouteParams {
 
 export async function GET(_req: NextRequest, { params }: RouteParams) {
   try {
-    const tenant = await requireTenant();
-    const { user } = await requireAuth();
+    const { user, tenantId } = await requireTenantAuth();
 
-    if (!hasPermission(user.role, 'inventory', 'read')) {
+    const canRead =
+      user.role === "ADMIN" && user.functionalProfile !== undefined
+        ? hasFunctionalActorPermission(
+            { role: user.role, functionalProfile: user.functionalProfile },
+            "purchase-orders",
+            "read",
+          )
+        : hasPermission(user.role, "inventory", "read");
+
+    if (!canRead) {
       return NextResponse.json({ error: "No tienes permisos" }, { status: 403 });
     }
 
     const { id } = await params;
     const po = await PurchaseOrderService.getPO(id);
 
-    if (!po || (tenant.id && po.companyId !== tenant.id)) {
+    if (!po || po.companyId !== tenantId) {
       return NextResponse.json({ error: "Orden de compra no encontrada" }, { status: 404 });
     }
 
@@ -56,60 +64,92 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
 
 export async function PATCH(req: NextRequest, { params }: RouteParams) {
   try {
-    const empresa = await requireTenant();
-    const { user } = await requireAuth();
-
-    if (!hasPermission(user.role, 'inventory', 'update')) {
-      return NextResponse.json({ error: "No tienes permisos" }, { status: 403 });
-    }
+    const { user, tenantId } = await requireTenantAuth();
 
     const { id } = await params;
     const body = await req.json();
 
+    const hasFunctionalProfile = user.role === "ADMIN" && user.functionalProfile !== undefined;
+
     // Status transitions
     if (body.action) {
       const { action, rejectionReason, cancellationReason } = transitionSchema.parse(body);
+
+      if (hasFunctionalProfile) {
+        const requiredAction =
+          action === "approve" || action === "reject"
+            ? "approve"
+            : action === "submit"
+              ? "submit"
+              : "update";
+        if (
+          !hasFunctionalActorPermission(
+            { role: user.role, functionalProfile: user.functionalProfile },
+            "purchase-orders",
+            requiredAction,
+          )
+        ) {
+          return NextResponse.json(
+            { error: "No tienes permisos para ejecutar esta transición de orden de compra" },
+            { status: 403 },
+          );
+        }
+      } else if (!hasPermission(user.role, "inventory", "update")) {
+        return NextResponse.json({ error: "No tienes permisos" }, { status: 403 });
+      }
 
       switch (action) {
         case 'submit':
           // Flujo matriz OC/OS (Task 6): scoping por tenant + validaciones de
           // presupuesto/emergencias + folio real en transacción.
           return NextResponse.json(
-            await PurchaseOrderService.submitForApproval(id, user.id, empresa.id ?? undefined),
+            await PurchaseOrderService.submitForApproval(id, user.id, tenantId),
           );
         case 'approve':
-          return NextResponse.json(await PurchaseOrderService.approvePO(id, user.id, empresa.id!));
+          return NextResponse.json(await PurchaseOrderService.approvePO(id, user.id, tenantId));
         case 'reject':
           if (!rejectionReason) {
             return NextResponse.json({ error: "Se requiere motivo de rechazo" }, { status: 400 });
           }
           return NextResponse.json(
-            await PurchaseOrderService.rejectPO(id, user.id, rejectionReason, empresa.id!),
+            await PurchaseOrderService.rejectPO(id, user.id, rejectionReason, tenantId),
           );
         case 'send':
           // Emisión (C16.2): la empresa y el rol salen de la sesión, nunca del
           // cuerpo, y el control se aplica antes de cambiar el estado.
           return NextResponse.json(
-            await PurchaseOrderService.sendPO(id, user.id, empresa.id!, user.role),
+            await PurchaseOrderService.sendPO(id, user.id, tenantId, user.role),
           );
         case 'close':
-          return NextResponse.json(await PurchaseOrderService.closePO(id, user.id, empresa.id!));
+          return NextResponse.json(await PurchaseOrderService.closePO(id, user.id, tenantId));
         case 'cancel':
           if (!cancellationReason) {
             return NextResponse.json({ error: "Se requiere motivo de cancelación" }, { status: 400 });
           }
           return NextResponse.json(
-            await PurchaseOrderService.cancelPO(id, user.id, cancellationReason, empresa.id!),
+            await PurchaseOrderService.cancelPO(id, user.id, cancellationReason, tenantId),
           );
         default:
           return NextResponse.json({ error: "Acción no válida" }, { status: 400 });
       }
     }
 
+    const canUpdate = hasFunctionalProfile
+      ? hasFunctionalActorPermission(
+          { role: user.role, functionalProfile: user.functionalProfile },
+          "purchase-orders",
+          "update",
+        )
+      : hasPermission(user.role, "inventory", "update");
+
+    if (!canUpdate) {
+      return NextResponse.json({ error: "No tienes permisos" }, { status: 403 });
+    }
+
     // Update PO items
     if (body.items) {
       const { items } = updateItemsSchema.parse(body);
-      const updatedItems = await PurchaseOrderService.updatePOItems(id, items, user.id, empresa.id!);
+      const updatedItems = await PurchaseOrderService.updatePOItems(id, items, user.id, tenantId);
       return NextResponse.json({ items: updatedItems });
     }
 
@@ -128,7 +168,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
         id,
         updateData as Record<string, unknown>,
         user.id,
-        empresa.id!,
+        tenantId,
       );
       return NextResponse.json(updated);
     }

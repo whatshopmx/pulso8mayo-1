@@ -2,6 +2,13 @@
 // Un import de valor arrastraría todo el schema de Drizzle al bundle de cualquier
 // componente cliente que consuma este módulo (p. ej. la página de gastos).
 import type { roleEnum } from "./db/schema";
+import {
+    hasFunctionalPermission,
+    parseFunctionalProfile,
+    type FunctionalAction,
+    type FunctionalProfile,
+    type FunctionalResource,
+} from "./rbac/functional-profiles";
 
 export type Role = typeof roleEnum.enumValues[number];
 
@@ -218,4 +225,120 @@ export function hasPermission(userRole: Role, resource: Resource, action: Action
  */
 export function canManageRole(actingRole: Role, targetRole: Role): boolean {
     return ROLES_HIERARCHY[actingRole] >= ROLES_HIERARCHY[targetRole];
+}
+
+/** Identidad autorizada cargada en servidor (nunca desde payload, cookie o cabecera). */
+export interface ActorAuthority {
+    role: Role;
+    /**
+     * Perfil funcional persistido en la identidad del servidor (`FINANZAS` | `COMPRAS` | `RH`).
+     * - `undefined` / `null`: sin perfil funcional asignado.
+     * - Cualquier otra cadena no reconocida: inválido -> falla cerrado (nunca degrada a ADMIN).
+     */
+    functionalProfile?: string | null;
+}
+
+export type ResolvedFunctionalProfile =
+    | { status: 'UNSET'; profile: null }
+    | { status: 'VALID'; profile: FunctionalProfile }
+    | { status: 'INVALID'; profile: null };
+
+/**
+ * Resuelve el perfil funcional exclusivamente desde la identidad persistida en servidor.
+ * Valores desconocidos o vacíos se marcan `INVALID` y jamás degradan a `ADMIN`.
+ */
+export function resolveAuthoritativeFunctionalProfile(
+    persistedProfile: unknown,
+): ResolvedFunctionalProfile {
+    if (persistedProfile === undefined || persistedProfile === null) {
+        return { status: 'UNSET', profile: null };
+    }
+    const parsed = parseFunctionalProfile(persistedProfile);
+    if (!parsed) {
+        return { status: 'INVALID', profile: null };
+    }
+    return { status: 'VALID', profile: parsed };
+}
+
+const UNRESTRICTED_CORPORATE_ROLES: ReadonlySet<Role> = new Set(['SUPER_ADMIN', 'OWNER']);
+
+/**
+ * Evalúa un recurso/acción del catálogo base (`RESOURCE_ACTIONS`) aplicando
+ * el perfil funcional persistido cuando corresponde:
+ * - `SUPER_ADMIN` y `OWNER` conservan sus facultades intactas sin cambios.
+ * - Un valor `INVALID` en `functionalProfile` falla cerrado siempre (cero fallback a `ADMIN`).
+ * - Si el actor es `ADMIN` y tiene perfil funcional `VALID`, se aplica exclusivamente
+ *   la matriz del perfil funcional (sin heredar `PERMISSIONS['ADMIN']`).
+ * - Si `requireFunctionalProfile` es `true` y el actor es `ADMIN` con perfil `UNSET`,
+ *   falla cerrado (no obtiene `ADMIN` como fallback).
+ * - Roles por debajo de `ADMIN` nunca se elevan por portar un `functionalProfile`.
+ */
+export function hasActorPermission(
+    actor: ActorAuthority,
+    resource: Resource,
+    action: Action,
+    opts?: { requireFunctionalProfile?: boolean },
+): boolean {
+    if (!Object.prototype.hasOwnProperty.call(PERMISSIONS, actor.role)) return false;
+
+    const resolved = resolveAuthoritativeFunctionalProfile(actor.functionalProfile);
+    if (resolved.status === 'INVALID') return false;
+
+    if (UNRESTRICTED_CORPORATE_ROLES.has(actor.role)) {
+        return hasPermission(actor.role, resource, action);
+    }
+
+    if (actor.role === 'ADMIN') {
+        if (resolved.status === 'VALID') {
+            return hasFunctionalPermission(
+                resolved.profile,
+                resource as FunctionalResource,
+                action,
+            );
+        }
+        if (opts?.requireFunctionalProfile) {
+            return false;
+        }
+        return hasPermission('ADMIN', resource, action);
+    }
+
+    // Roles operativos/sucursal/colaborador nunca se elevan mediante un perfil funcional.
+    if (resolved.status === 'VALID' || opts?.requireFunctionalProfile) {
+        return false;
+    }
+
+    return hasPermission(actor.role, resource, action);
+}
+
+/**
+ * Evalúa una capacidad del catálogo funcional (`FUNCTIONAL_RESOURCE_ACTIONS`,
+ * p. ej. `treasury`, `purchase-orders`, `suppliers`, `receiving`, `payroll:read_obligations`).
+ * - `SUPER_ADMIN` y `OWNER` tienen autoridad completa sobre el catálogo definido.
+ * - `ADMIN` requiere perfil funcional `VALID` y autorización explícita en la matriz;
+ *   perfil ausente (`UNSET`) o `INVALID` falla cerrado (nunca degrada a `ADMIN`).
+ * - Otros roles fallan cerrado en esta frontera funcional corporativa.
+ */
+export function hasFunctionalActorPermission<R extends FunctionalResource>(
+    actor: ActorAuthority,
+    resource: R,
+    action: FunctionalAction<R> | (string & {}),
+): boolean {
+    if (!Object.prototype.hasOwnProperty.call(PERMISSIONS, actor.role)) return false;
+
+    const resolved = resolveAuthoritativeFunctionalProfile(actor.functionalProfile);
+    if (resolved.status === 'INVALID') return false;
+
+    if (UNRESTRICTED_CORPORATE_ROLES.has(actor.role)) {
+        return hasFunctionalPermission('FINANZAS', resource, action) ||
+            hasFunctionalPermission('COMPRAS', resource, action) ||
+            hasFunctionalPermission('RH', resource, action) ||
+            (Object.prototype.hasOwnProperty.call(RESOURCE_ACTIONS, resource) &&
+                hasPermission(actor.role, resource as Resource, action as Action));
+    }
+
+    if (actor.role === 'ADMIN' && resolved.status === 'VALID') {
+        return hasFunctionalPermission(resolved.profile, resource, action);
+    }
+
+    return false;
 }

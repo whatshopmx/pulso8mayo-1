@@ -1,5 +1,7 @@
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
+import { sql } from "drizzle-orm";
+import { db } from "@/lib/db";
 import { ApiError, isApiError } from "./error";
 import type { UserRole } from "@/lib/rbac/permissions";
 
@@ -14,6 +16,43 @@ export interface AuthUser {
   branchId: string | null;
   email: string;
   name?: string;
+  /** Perfil funcional persistido en servidor (`FINANZAS` | `COMPRAS` | `RH`). Nunca de cliente. */
+  functionalProfile?: string | null;
+}
+
+/**
+ * Lee el perfil funcional persistido directamente desde PostgreSQL (`user_functional_profiles`).
+ * Nunca acepta valores de cabeceras HTTP, cookies ni payload del cliente.
+ * Si la tabla aún no existe en una base previa a su migración (`42P01`), retorna `undefined`
+ * (sin elevar privilegios; los endpoints que exigen perfil funcional siguen fallando cerrado).
+ */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function loadPersistedFunctionalProfile(
+  userId: string,
+  companyId: string | null,
+): Promise<string | null | undefined> {
+  if (!userId || !companyId || !UUID_RE.test(companyId) || typeof db?.execute !== "function") {
+    return undefined;
+  }
+  try {
+    const result = await db.execute(
+      sql`SELECT profile FROM user_functional_profiles WHERE user_id = ${userId} AND company_id = ${companyId}::uuid LIMIT 1`,
+    );
+    const rows = Array.isArray(result)
+      ? result
+      : (result as { rows?: Array<{ profile?: unknown }> }).rows ?? [];
+    if (rows.length === 0) return undefined;
+    const raw = (rows[0] as { profile?: unknown }).profile;
+    if (raw === null) return null;
+    return typeof raw === "string" ? raw : "";
+  } catch (err: unknown) {
+    const code =
+      (err as { code?: string; cause?: { code?: string } })?.code ??
+      (err as { cause?: { code?: string } })?.cause?.code;
+    if (code === "42P01") return undefined;
+    throw err;
+  }
 }
 
 export interface TenantAuthContext {
@@ -54,6 +93,18 @@ export async function requireTenantAuth(): Promise<TenantAuthContext> {
     throw ApiError.forbidden(
       "No company assigned to your account. Please complete onboarding."
     );
+  }
+
+  const persistedProfile = await loadPersistedFunctionalProfile(
+    authUser.id,
+    authUser.companyId,
+  );
+  if (persistedProfile !== undefined) {
+    authUser.functionalProfile = persistedProfile;
+  } else if (typeof user.functionalProfile === "string") {
+    authUser.functionalProfile = user.functionalProfile;
+  } else if (user.functionalProfile === null) {
+    authUser.functionalProfile = null;
   }
 
   return {

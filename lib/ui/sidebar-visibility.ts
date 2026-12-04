@@ -25,6 +25,7 @@ export interface SidebarNavSection {
 export function filterSidebarSections<T extends SidebarNavSection>(
   role: UserRole,
   sections: readonly T[],
+  functionalProfile?: string | null,
 ): T[] {
   const result: T[] = [];
 
@@ -40,7 +41,7 @@ export function filterSidebarSections<T extends SidebarNavSection>(
       }
       const url = (item as { url?: string }).url;
       if (!url) return false;
-      return hasAccess(role, url);
+      return hasAccess(role, url, functionalProfile);
     });
 
     // Eliminar groupLabels que quedaron sin enlaces visibles debajo
