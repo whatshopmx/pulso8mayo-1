@@ -60,9 +60,9 @@ describe("INV-REM-09: ajustes negativos FEFO sin saldos negativos", () => {
     expect(movementsInserted[1]).toEqual(
       expect.objectContaining({ batchId: "batch-2", quantityChange: "-2", type: "ADJUSTMENT" }),
     );
-    // Solo batch-1 llegó a 0 y se marca CONSUMED; batch-2 queda con 2 kg AVAILABLE
+    // Solo batch-1 llegó a 0 y se marca DEPLETED; batch-2 queda con 2 kg AVAILABLE
     expect(statusUpdates).toHaveLength(1);
-    expect(statusUpdates[0]).toEqual(expect.objectContaining({ status: "CONSUMED" }));
+    expect(statusUpdates[0]).toEqual(expect.objectContaining({ status: "DEPLETED" }));
   });
 
   it("habilita envío y recepción de transferencias por defecto y respeta kill-switch en 0/false", () => {

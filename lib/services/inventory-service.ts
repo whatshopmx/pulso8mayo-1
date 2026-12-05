@@ -1175,7 +1175,7 @@ export class InventoryService {
 
           if (nextQty <= 0) {
             await q.update(inventoryBatches)
-              .set({ status: 'CONSUMED', updatedAt: new Date() })
+              .set({ status: 'DEPLETED', updatedAt: new Date() })
               .where(eq(inventoryBatches.id, batch.id));
           }
 
