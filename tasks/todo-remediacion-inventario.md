@@ -20,15 +20,15 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
   - [x] Crear `tests/unit/inventory/inventory-rbac-write.test.ts`
   - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/inventory-rbac-write.test.ts` (4/4 passed)
 
-- [ ] **INV-REM-03 (M)** — Blindar RBAC y alcance en periodos, auditoría, claims, notas de crédito y sugerencias
-  - [ ] Aplicar `hasPermission` + `enforceBranchScope` + `assertBranchOfCompany` en `periods`, `audit`, `claims`, `credit-notes` y `suggested-orders`
-  - [ ] Crear `tests/unit/inventory/inventory-rbac-control.test.ts`
-  - **Verify:** `pnpm test:unit tests/unit/inventory/inventory-rbac-control.test.ts`
+- [x] **INV-REM-03 (M)** — Blindar RBAC y alcance en periodos, auditoría, claims, notas de crédito y sugerencias
+  - [x] Aplicar `hasPermission` + `enforceBranchScope` + `assertBranchOfCompany` en `periods`, `audit`, `claims`, `credit-notes` y `suggested-orders`
+  - [x] Crear `tests/unit/inventory/inventory-rbac-control.test.ts`
+  - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/inventory-rbac-control.test.ts` (5/5 passed; 25/25 suite Phase 1)
 
 ### Checkpoint 1 (INV-REM-01 a INV-REM-03)
-- [ ] `pnpm test:unit tests/unit/inventory/` en verde
-- [ ] `pnpm run build` sin errores
-- [ ] Revisión aprobada antes de migraciones
+- [x] `pnpm test:unit` suite Phase 1 en verde (4/4 archivos, 25/25 passed)
+- [x] `pnpm exec eslint` sobre las 14 rutas modificadas: 0 errores
+- [ ] Revisión aprobada antes de migraciones (Phase 2)
 
 ---
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { hasPermission, type Role } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { creditNotes, invoices, suppliers } from "@/lib/db/schema";
 import { eq, and, desc } from "drizzle-orm";
@@ -9,6 +10,11 @@ export async function GET(req: NextRequest) {
     const session = await getSession();
     if (!session?.user?.companyId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+    if (!hasPermission(role, "inventory", "read")) {
+      return NextResponse.json({ error: "No tienes permisos para consultar notas de crédito" }, { status: 403 });
     }
 
     const { searchParams } = new URL(req.url);
@@ -52,6 +58,11 @@ export async function POST(req: NextRequest) {
     const session = await getSession();
     if (!session?.user?.companyId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+    if (!hasPermission(role, "inventory", "create")) {
+      return NextResponse.json({ error: "No tienes permisos para crear notas de crédito" }, { status: 403 });
     }
 
     const body = await req.json();

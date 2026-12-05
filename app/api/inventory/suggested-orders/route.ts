@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
-import type { Role } from "@/lib/permissions";
+import { hasPermission, type Role } from "@/lib/permissions";
 import { SuggestedOrderService } from "@/lib/services/suggested-order-service";
 
 export async function GET(req: NextRequest) {
@@ -13,6 +13,9 @@ export async function GET(req: NextRequest) {
     }
 
     const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
+    if (!hasPermission(role, "inventory", "read")) {
+      return NextResponse.json({ error: "No tienes permisos para consultar sugerencias" }, { status: 403 });
+    }
     const branchId = enforceBranchScope(
       role,
       session.user.branchId,
@@ -63,6 +66,9 @@ export async function POST(req: NextRequest) {
     }
 
     const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
+    if (!hasPermission(role, "inventory", "create")) {
+      return NextResponse.json({ error: "No tienes permisos para generar órdenes de compra" }, { status: 403 });
+    }
     const branchId = enforceBranchScope(role, session.user.branchId, requestedBranchId ?? null);
     if (!branchId) {
       return NextResponse.json(
