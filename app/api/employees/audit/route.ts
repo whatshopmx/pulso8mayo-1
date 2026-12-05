@@ -3,10 +3,16 @@ import { db } from '@/lib/db';
 import { employeeAuditLogs, users } from '@/lib/db/schema';
 import { eq, desc, and, gte, lte, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { withTenantAuth } from '@/lib/api/with-auth';
+import { assertFunctionalPermission, withTenantAuth } from '@/lib/api/with-auth';
 
 // GET - Get audit logs for an employee or company
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    'employees',
+    'read',
+    'No tienes permisos para consultar la auditoría de empleados.',
+  );
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('userId');
@@ -114,6 +120,12 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // POST - Create audit log (usually called automatically by other endpoints)
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    'employees',
+    'update',
+    'No tienes permisos para registrar eventos de auditoría de empleados.',
+  );
   try {
     const body = await request.json();
 

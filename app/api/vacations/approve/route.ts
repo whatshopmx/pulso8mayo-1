@@ -6,6 +6,8 @@ import { auth } from "@/lib/auth";
 import { NotificationDispatcher } from "@/lib/services/notification-dispatcher";
 import { z } from "zod";
 import { ApiError, isApiError } from "@/lib/api/error";
+import { assertFunctionalPermission, loadPersistedFunctionalProfile } from "@/lib/api/with-auth";
+import type { Role } from "@/lib/permissions";
 import { resolveVacationScope, vacationScopeCondition } from "@/lib/services/vacation-access";
 import { withVacationTransaction } from "@/lib/db/vacation-runtime";
 import { serializeVacationDates, vacationCivilDay } from "@/lib/services/vacation-dates";
@@ -72,6 +74,24 @@ export async function POST(req: NextRequest) {
                 { status: 401 }
             );
         }
+
+        const sessionUser = session.user as { id: string; role?: string | null; companyId?: string | null; functionalProfile?: string | null };
+        const role = (sessionUser.role || "EMPLEADO") as Role;
+        let functionalProfile = sessionUser.functionalProfile;
+        if (
+            role === "ADMIN" &&
+            functionalProfile === undefined &&
+            sessionUser.companyId &&
+            (process.env.DATABASE_URL || process.env.TEST_DATABASE_URL)
+        ) {
+            functionalProfile = await loadPersistedFunctionalProfile(sessionUser.id, sessionUser.companyId);
+        }
+        assertFunctionalPermission(
+            { role, functionalProfile },
+            "leave-vacations",
+            "approve",
+            "No tienes permisos para aprobar o rechazar solicitudes de vacaciones.",
+        );
 
         const scope = await resolveVacationScope(session.user, "decide");
         const parsed = decisionSchema.safeParse(await req.json().catch(() => null));

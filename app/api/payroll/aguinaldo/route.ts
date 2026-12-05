@@ -54,8 +54,8 @@ const anioFiscalSchema = z.object({
  */
 export async function GET(req: NextRequest) {
     try {
-        const { ctx } = await requirePermissionApi("reports", "manage", {
-            classification: "FINANCIAL",
+        const { ctx } = await requirePermissionApi("payroll", "read", {
+            classification: "SENSITIVE",
             audit: { action: "READ", req },
         });
 
@@ -93,8 +93,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
     try {
-        const { ctx } = await requirePermissionApi("reports", "manage", {
-            classification: "FINANCIAL",
+        const { ctx } = await requirePermissionApi("payroll", "create", {
+            classification: "SENSITIVE",
             audit: { action: "UPDATE", req },
         });
 

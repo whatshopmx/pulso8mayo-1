@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { employeeDocuments, users } from '@/lib/db/schema';
 import { eq, and, gte, lte, isNotNull } from 'drizzle-orm';
-import { withTenantAuth } from '@/lib/api/with-auth';
+import { assertFunctionalPermission, withTenantAuth } from '@/lib/api/with-auth';
 import { NotificationDispatcher } from '@/lib/services/notification-dispatcher';
 
 // WhatsApp/email fan-out happens one recipient at a time inside the dispatcher, so
@@ -12,6 +12,12 @@ const REMINDER_BATCH_SIZE = 10;
 
 // GET - Get expiring documents
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    'employees',
+    'read',
+    'No tienes permisos para consultar documentos por vencer.',
+  );
   try {
     const { searchParams } = new URL(request.url);
     const days = parseInt(searchParams.get('days') || '30');
@@ -56,6 +62,12 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // POST - Send expiration reminders
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    'employees',
+    'update',
+    'No tienes permisos para enviar recordatorios de documentos laborales.',
+  );
   try {
     const body = await request.json();
     const { documentType } = body;

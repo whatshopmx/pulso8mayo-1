@@ -1,7 +1,6 @@
 import { NextRequest } from "next/server";
 import { ApiHandler } from "@/lib/api/response";
-import { requireTenant } from "@/lib/tenant-context";
-import { getSession } from "@/lib/auth";
+import { assertFunctionalPermission, requireTenantAuth } from "@/lib/api/with-auth";
 import { z } from "zod";
 import { ShiftService } from "@/lib/services/shift-service";
 
@@ -15,23 +14,26 @@ const emergencyDepartureSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const tenant = await requireTenant();
-    if (!tenant.id) {
-      return ApiHandler.error(new Error("Sin empresa asignada"), { status: 403 });
-    }
-
-    const session = await getSession();
-    const currentUserId = session?.user?.id;
+    const authCtx = await requireTenantAuth();
 
     const body = await req.json();
     const validatedData = emergencyDepartureSchema.parse(body);
 
+    if (validatedData.userId !== authCtx.user.id) {
+      assertFunctionalPermission(
+        authCtx.user,
+        "attendance",
+        "update",
+        "No tienes permisos para registrar salidas de emergencia de otros empleados.",
+      );
+    }
+
     const result = await ShiftService.registerEmergencyDeparture({
       userId: validatedData.userId,
       branchId: validatedData.branchId,
-      companyId: tenant.id,
+      companyId: authCtx.tenantId,
       reason: validatedData.reason,
-      requestedBy: currentUserId || validatedData.userId,
+      requestedBy: authCtx.user.id,
       targetUserId: validatedData.targetUserId,
       notes: validatedData.notes,
     });

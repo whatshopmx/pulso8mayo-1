@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
+import { assertFunctionalPermission, requireTenantAuth } from '@/lib/api/with-auth';
+import { isApiError } from '@/lib/api/error';
 import { db } from '@/lib/db';
 import { shiftApprovals } from '@/lib/db/schema';
 import { eq, and } from 'drizzle-orm';
@@ -13,10 +14,13 @@ export async function POST(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const session = await auth.api.getSession({ headers: req.headers });
-        if (!session?.user?.id) {
-            return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-        }
+        const authCtx = await requireTenantAuth();
+        assertFunctionalPermission(
+            authCtx.user,
+            'attendance',
+            'approve',
+            'No tienes permisos para rechazar solicitudes de horas extra.',
+        );
 
         const body = await req.json();
         const { reason } = body;
@@ -35,7 +39,7 @@ export async function POST(
             .update(shiftApprovals)
             .set({
                 status: 'REJECTED',
-                approvedBy: session.user.id,
+                approvedBy: authCtx.user.id,
                 approvedAt: new Date(),
                 rejectionReason: reason,
                 updatedAt: new Date(),
@@ -43,6 +47,7 @@ export async function POST(
             .where(
                 and(
                     eq(shiftApprovals.id, requestId),
+                    eq(shiftApprovals.companyId, authCtx.tenantId),
                     eq(shiftApprovals.status, 'PENDING')
                 )
             )
@@ -60,6 +65,9 @@ export async function POST(
             request: updated,
         });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error('Error rejecting overtime request:', error);
         return NextResponse.json(
             { error: 'Error al rechazar solicitud' },

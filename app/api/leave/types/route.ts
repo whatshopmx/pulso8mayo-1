@@ -3,7 +3,7 @@ import { db } from '@/lib/db';
 import { leaveTypes, leaveRequests, leaveBalances, users } from '@/lib/db/schema';
 import { eq, and, desc, or } from 'drizzle-orm';
 import { z } from 'zod';
-import { withTenantAuth } from '@/lib/api/with-auth';
+import { assertFunctionalPermission, withTenantAuth } from '@/lib/api/with-auth';
 
 // Validation schemas — companyId from session
 const createLeaveTypeSchema = z.object({
@@ -20,6 +20,12 @@ const updateLeaveTypeSchema = createLeaveTypeSchema.partial();
 
 // GET - List leave types for a company
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    'leave-vacations',
+    'read',
+    'No tienes permisos para consultar el catálogo de tipos de permiso.',
+  );
   try {
     const { searchParams } = new URL(request.url);
     const isActive = searchParams.get('isActive');
@@ -50,6 +56,12 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // POST - Create a new leave type
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    'leave-vacations',
+    'create',
+    'No tienes permisos para crear tipos de permiso.',
+  );
   try {
     const body = await request.json();
     const validated = createLeaveTypeSchema.safeParse(body);
@@ -81,6 +93,12 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // PATCH - Update a leave type
 export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    'leave-vacations',
+    'update',
+    'No tienes permisos para modificar tipos de permiso.',
+  );
   try {
     const { searchParams } = new URL(request.url);
     const leaveTypeId = searchParams.get('id');

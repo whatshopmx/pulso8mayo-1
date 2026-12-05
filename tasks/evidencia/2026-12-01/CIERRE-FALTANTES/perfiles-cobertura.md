@@ -1,7 +1,7 @@
 # CF-05.g — Inventario de cobertura de rutas funcionales (Finanzas, Compras, RH)
 
 Fecha: 2026-12-04. Base: `73d963d4` (`chore/faltantes-acceptance`) + `tests/unit/security/functional-route-coverage.test.ts`.
-Estado: **agregador ABIERTO `[ ]`** (conforme a regla de `tasks/plan.md`: restan > 5 archivos, por lo que se materializan hijos acotados antes de aceptar globalmente `CF-05.g` y `CF-05`).
+Estado: **CERRADO `[x]`** (2026-12-04: los 8 lotes hijos `CF-05.g1`–`CF-05.g8` verificados; **127/127 rutas funcionales cubiertas, 0 pendientes**). `CF-05` padre permanece abierto `[ ]` hasta ejecutar la aceptación con `OWNER` y `OPERACIONES`.
 
 ## Fotografía exacta del inventario (127 rutas API)
 
@@ -9,8 +9,8 @@ Estado: **agregador ABIERTO `[ ]`** (conforme a regla de `tasks/plan.md`: restan
 |---|---:|---:|---:|---:|
 | **FINANZAS** (`finance/*`, `budgets`, `expenses/*`, `cost-centers`) | 82 | 28 | 54 | 0 |
 | **COMPRAS** (`inventory/{purchase-orders,suppliers,receiving,invoices}/*`) | 14 | 14 | 0 | 0 |
-| **RH / NÓMINA** (`employees/*`, `payroll/*`, `vacations/*`, `leave/*`, `overtime/*`, `labor/*`) | 31 | 2 | 6 | 23 |
-| **TOTAL** | **127** | **44** | **60** | **23** |
+| **RH / NÓMINA** (`employees/*`, `payroll/*`, `vacations/*`, `leave/*`, `overtime/*`, `labor/*`) | 31 | 25 | 6 | 0 |
+| **TOTAL** | **127** | **67** | **60** | **0** |
 
 ## Rutas ya certificadas con E2E real (`CF-05.c/d/e`)
 
@@ -35,8 +35,10 @@ Estado: **agregador ABIERTO `[ ]`** (conforme a regla de `tasks/plan.md`: restan
   - *Verificación `CF-05.g5`:* `cf05g5-finanzas-core-auth.test.ts` + `per01-eight-profiles-v3.test.ts` + `functional-route-coverage.test.ts` (**5/5 PASS**), ESLint (**0 errores, 0 warnings**) y `tsc --noEmit` global (**exit 0, 0 errores**).
 - [x] **`CF-05.g6` — Finanzas: contabilidad, comisiones, payees e indicadores** (14 rutas explícitas con `assertFunctionalPermission` en `lib/api/with-auth.ts` + 13 rutas `finance/accounting/*` ya cubiertas vía `journalPrincipal` -> `requirePermissionApi("accounting", action, { classification: "FINANCIAL" })`, completado el 2026-12-04): cubiertas `payees/*` (3), `expense-invoices/*` (3), `approvals/inbox`, `aggregator-settlements`, `cash-flow/assumptions`, `channel-imports`, `commission-rates`, `commissions`, `indicators` y `labor-cost`. `FINANZAS` permitido; `COMPRAS`, `RH`, perfil inválido y `null` reciben `403` en las 14 rutas. **Dominio FINANZAS al 100 % (`82/82`: `28` explícitas + `54` ABAC, `0` pendientes).**
   - *Verificación `CF-05.g6` (Checkpoint `CF-05.g4/g5/g6`):* `cf05g6-finanzas-remaining-auth.test.ts` + `functional-route-coverage.test.ts` (**4/4 PASS**), ESLint (**0 errores, 0 warnings**) y `tsc --noEmit` global (**exit 0, 0 errores**).
-- **`CF-05.g7` — RH: expedientes secundarios** (`employees/{create,search,lifecycle,audit,contracts,documents,benefits,training}` — 10 rutas, en 2 sublotes ≤ 5 archivos).
-- **`CF-05.g8` — RH: vacaciones, permisos, horas extra y descansos** (`vacations/*`, `leave/*`, `overtime/*`, `labor/*` — 13 rutas, en 3 sublotes ≤ 5 archivos).
+- [x] **`CF-05.g7` — RH: expedientes secundarios** (`employees/{audit,create,lifecycle,search,documents/expiring,contracts/[id],[id]/benefits,[id]/contracts,[id]/documents,[id]/training}` — 10 rutas, completado el 2026-12-04): migradas a `requireTenantAuth`/`withTenantAuth` + `assertFunctionalPermission`; `RH` permitido en todas, `FINANZAS`/`COMPRAS`/inválidos/`null` bloqueados `403` en expedientes de terceros y listados corporativos, y autoservicio propio preservado en `GET employees/[id]/{benefits,contracts,documents,training}`. RH baja de `23 → 13` pendientes (`18/31` cubiertas entre explícitas y ABAC).
+  - *Verificación `CF-05.g7`:* `cf05g7-rh-employees-auth.test.ts` + `functional-route-coverage.test.ts` (**4/4 PASS**), ESLint (**0 errores**) y `tsc --noEmit` global (**exit 0, 0 errores**).
+- [x] **`CF-05.g8` — RH: vacaciones, permisos, horas extra, descansos y alineación de nómina `SENSITIVE`** (`vacations/*` (3), `leave/*` (3), `overtime/*` (3), `labor/*` (4) + `payroll/{run,aguinaldo,validate}` alineados a `("payroll", "read"|"create", { classification: "SENSITIVE" })`, completado el 2026-12-04): guardias funcionales aplicados en las 13 rutas (preservando autoservicio propio cuando `userId === auth.user.id`); `RH` permitido y `FINANZAS`/`COMPRAS`/inválidos/`null` bloqueados `403`. **Dominio RH/NÓMINA al 100 % (`31/31`: `25` explícitas + `6` ABAC, `0` pendientes) y cobertura global `127/127` (`0` pendientes en los 3 dominios).**
+  - *Verificación `CF-05.g8` (Cierre `CF-05.g`):* `cf05g8-rh-labor-payroll-auth.test.ts` + `functional-route-coverage.test.ts` + `aguinaldo-api.test.ts` + `payroll-authorization.test.ts` + `leave-requests-route.test.ts` + `session-scope.test.ts` (**6/6 archivos, 49/49 PASS**), ESLint (**0 errores**) y `tsc --noEmit` global (**exit 0, 0 errores**).
 
 ## Verificación ejecutada
 
@@ -48,4 +50,4 @@ Estado: **agregador ABIERTO `[ ]`** (conforme a regla de `tasks/plan.md`: restan
 ## Límites
 
 - Este documento y el test `functional-route-coverage.test.ts` establecen el inventario exacto y el mecanismo anti-regresión (ratchet) para impedir que nuevas rutas hereden `ADMIN` sin control.
-- `CF-05.g` y `CF-05` permanecen **abiertos `[ ]`** hasta cerrar `CF-05.g1`–`CF-05.g8` y ejecutar la aceptación del padre con `OWNER` y `OPERACIONES`.
+- `CF-05.g` queda **cerrado `[x]`** con ratchet en cero pendientes (`FINANZAS=0`, `COMPRAS=0`, `RH=0`). `CF-05` padre permanece **abierto `[ ]`** hasta ejecutar la aceptación final con `OWNER` y `OPERACIONES`.

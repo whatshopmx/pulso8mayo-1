@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
+import { assertFunctionalPermission, requireTenantAuth } from '@/lib/api/with-auth';
+import { isApiError } from '@/lib/api/error';
 import { db } from '@/lib/db';
 import { shiftApprovals, users, branches } from '@/lib/db/schema';
 import { eq, and, desc } from 'drizzle-orm';
@@ -10,18 +11,25 @@ import { eq, and, desc } from 'drizzle-orm';
  */
 export async function GET(req: NextRequest) {
     try {
-        const session = await auth.api.getSession({ headers: req.headers });
-        if (!session?.user?.id) {
-            return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-        }
+        const authCtx = await requireTenantAuth();
 
         const { searchParams } = new URL(req.url);
         const status = searchParams.get('status');
         const userId = searchParams.get('userId');
         const branchId = searchParams.get('branchId');
 
+        if (userId !== authCtx.user.id) {
+            assertFunctionalPermission(
+                authCtx.user,
+                'attendance',
+                'read',
+                'No tienes permisos para consultar solicitudes de horas extra de otros empleados.',
+            );
+        }
+
         // Build conditions
         const conditions = [
+            eq(shiftApprovals.companyId, authCtx.tenantId),
             eq(shiftApprovals.approvalType, 'OVERTIME'),
         ];
 
@@ -70,6 +78,9 @@ export async function GET(req: NextRequest) {
 
         return NextResponse.json({ requests });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error('Error fetching overtime requests:', error);
         return NextResponse.json(
             { error: 'Error interno' },
@@ -84,10 +95,7 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
     try {
-        const session = await auth.api.getSession({ headers: req.headers });
-        if (!session?.user?.id) {
-            return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-        }
+        const authCtx = await requireTenantAuth();
 
         const body = await req.json();
 
@@ -114,11 +122,11 @@ export async function POST(req: NextRequest) {
         const [request] = await db
             .insert(shiftApprovals)
             .values({
-                companyId: session.user.companyId,
+                companyId: authCtx.tenantId,
                 branchId,
                 approvalType: 'OVERTIME',
-                requestedBy: session.user.id,
-                requestedFor: session.user.id,
+                requestedBy: authCtx.user.id,
+                requestedFor: authCtx.user.id,
                 title,
                 description,
                 reason,
@@ -136,6 +144,9 @@ export async function POST(req: NextRequest) {
             request,
         });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error('Error creating overtime request:', error);
         return NextResponse.json(
             { error: 'Error al crear solicitud' },

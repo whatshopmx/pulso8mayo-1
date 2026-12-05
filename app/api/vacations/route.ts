@@ -5,6 +5,8 @@ import { eq, and, gte, lte, lt, or, inArray, isNull, type SQL } from "drizzle-or
 import { auth } from "@/lib/auth";
 import { z } from "zod";
 import { isApiError, ApiError } from "@/lib/api/error";
+import { assertFunctionalPermission, loadPersistedFunctionalProfile } from "@/lib/api/with-auth";
+import type { Role } from "@/lib/permissions";
 import { targetInScope } from "@/lib/rbac/resource-scope";
 import { resolveVacationScope, vacationScopeCondition, assertVacationUserPermission } from "@/lib/services/vacation-access";
 import { withVacationTransaction } from "@/lib/db/vacation-runtime";
@@ -80,6 +82,20 @@ export interface VacationRequest {
     approvedBy?: string;
 }
 
+async function resolveVacationActor(user: { id: string; role?: string | null; companyId?: string | null; functionalProfile?: string | null }) {
+    const role = (user.role || "EMPLEADO") as Role;
+    let functionalProfile = user.functionalProfile;
+    if (
+        role === "ADMIN" &&
+        functionalProfile === undefined &&
+        user.companyId &&
+        (process.env.DATABASE_URL || process.env.TEST_DATABASE_URL)
+    ) {
+        functionalProfile = await loadPersistedFunctionalProfile(user.id, user.companyId);
+    }
+    return { role, functionalProfile };
+}
+
 export async function GET(req: NextRequest) {
     try {
         const session = await auth.api.getSession({ headers: req.headers });
@@ -93,6 +109,15 @@ export async function GET(req: NextRequest) {
         const parsed = listSchema.safeParse(Object.fromEntries(new URL(req.url).searchParams));
         if (!parsed.success) return NextResponse.json({ error: "Filtros de vacaciones inválidos" }, { status: 400 });
         const { userId, branchId, status, startDate, endDate, companyId } = parsed.data;
+        if (userId !== session.user.id) {
+            const actor = await resolveVacationActor(session.user as { id: string; role?: string | null; companyId?: string | null; functionalProfile?: string | null });
+            assertFunctionalPermission(
+                actor,
+                "leave-vacations",
+                "read",
+                "No tienes permisos para consultar solicitudes de vacaciones de otros empleados.",
+            );
+        }
         const scope = await resolveVacationScope(session.user, "read", branchId);
         if (companyId && companyId !== scope.companyId) throw ApiError.forbidden("Empresa fuera de tu alcance");
 
@@ -186,6 +211,15 @@ export async function POST(req: NextRequest) {
         const parsed = createSchema.safeParse(await req.json().catch(() => null));
         if (!parsed.success) return NextResponse.json({ error: "Solicitud de vacaciones inválida" }, { status: 400 });
         const { userId, startDate, endDate, reason } = parsed.data;
+        if (userId !== session.user.id) {
+            const actor = await resolveVacationActor(session.user as { id: string; role?: string | null; companyId?: string | null; functionalProfile?: string | null });
+            assertFunctionalPermission(
+                actor,
+                "leave-vacations",
+                "create",
+                "No tienes permisos para crear solicitudes de vacaciones para otros empleados.",
+            );
+        }
         const scope = await resolveVacationScope(session.user, "write", parsed.data.branchId);
         if (parsed.data.companyId && parsed.data.companyId !== scope.companyId) throw ApiError.forbidden("Empresa fuera de tu alcance");
         assertVacationUserPermission(session.user, userId);
@@ -298,6 +332,15 @@ export async function DELETE(req: NextRequest) {
 
             if (!request) {
                 throw ApiError.notFound("Solicitud no encontrada");
+            }
+            if (request.userId !== session.user.id) {
+                const actor = await resolveVacationActor(session.user as { id: string; role?: string | null; companyId?: string | null; functionalProfile?: string | null });
+                assertFunctionalPermission(
+                    actor,
+                    "leave-vacations",
+                    "update",
+                    "No tienes permisos para cancelar solicitudes de vacaciones de otros empleados.",
+                );
             }
             assertVacationUserPermission(session.user, request.userId);
 

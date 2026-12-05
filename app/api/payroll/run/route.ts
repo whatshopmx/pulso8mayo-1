@@ -28,8 +28,8 @@ const runPayrollSchema = z.object({
  */
 export async function POST(req: NextRequest) {
   try {
-    const { ctx } = await requirePermissionApi("reports", "manage", {
-      classification: "FINANCIAL",
+    const { ctx } = await requirePermissionApi("payroll", "create", {
+      classification: "SENSITIVE",
       audit: { action: "UPDATE", req },
     });
 

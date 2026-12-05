@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { EmployeeService } from '@/lib/services/employee-service';
-import { requireTenant } from '@/lib/tenant-context';
+import { assertFunctionalPermission, requireTenantAuth } from '@/lib/api/with-auth';
+import { isApiError } from '@/lib/api/error';
 import { z } from 'zod';
 
 const createEmployeeSchema = z.object({
@@ -17,14 +18,20 @@ const createEmployeeSchema = z.object({
 
 export async function POST(request: NextRequest) {
   try {
-    const tenant = await requireTenant();
-    if (!tenant.id) {
-      return NextResponse.json({ error: 'Company not found' }, { status: 404 });
-    }
+    const auth = await requireTenantAuth();
+    assertFunctionalPermission(
+      auth.user,
+      'employees',
+      'create',
+      'No tienes permisos para dar de alta empleados.',
+    );
 
     const body = await request.json();
-    const validatedData = createEmployeeSchema.parse(body);
-    const performedBy = request.headers.get('x-user-id') || 'system';
+    const validatedData = createEmployeeSchema.parse({
+      ...body,
+      companyId: auth.tenantId,
+    });
+    const performedBy = auth.user.id;
 
     // In a real app, we'd also trigger an invitation email here
     const newEmployee = await EmployeeService.createEmployee(validatedData, performedBy);
@@ -35,6 +42,9 @@ export async function POST(request: NextRequest) {
       message: 'Employee created successfully'
     }, { status: 201 });
   } catch (error: any) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: 'Validation error', details: error.issues }, { status: 422 });
     }

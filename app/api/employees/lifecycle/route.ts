@@ -3,7 +3,7 @@ import { db } from '@/lib/db';
 import { employeeOnboarding, onboardingSteps, employeeOffboarding, users } from '@/lib/db/schema';
 import { eq, and, desc, SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { withTenantAuth } from '@/lib/api/with-auth';
+import { assertFunctionalPermission, withTenantAuth } from '@/lib/api/with-auth';
 
 // Onboarding validation schema — userId and companyId from session
 const onboardingSchema = z.object({
@@ -47,6 +47,12 @@ const offboardingSchema = z.object({
 
 // GET - Get onboarding/offboarding records
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    'employees',
+    'read',
+    'No tienes permisos para consultar onboarding/offboarding de empleados.',
+  );
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('userId');
@@ -118,6 +124,12 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // POST - Create onboarding
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    'employees',
+    'create',
+    'No tienes permisos para crear procesos de onboarding.',
+  );
   try {
     const body = await request.json();
     // userId comes from the body target (who's being onboarded), not the session
@@ -210,6 +222,12 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // PATCH - Update onboarding status or complete step
 export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    'employees',
+    'update',
+    'No tienes permisos para actualizar procesos de onboarding.',
+  );
   try {
     const body = await request.json();
     const { onboardingId, stepId, action, notes } = body;
@@ -305,6 +323,12 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // DELETE - Cancel onboarding
 export const DELETE = withTenantAuth(async (request: NextRequest, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    'employees',
+    'update',
+    'No tienes permisos para cancelar procesos de onboarding.',
+  );
   try {
     const { searchParams } = new URL(request.url);
     const onboardingId = searchParams.get('onboardingId');

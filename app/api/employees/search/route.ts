@@ -2,10 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { employeeProfiles, savedSearches, users } from '@/lib/db/schema';
 import { eq, and, ilike, or, sql, asc, desc, count, gte, lte } from 'drizzle-orm';
-import { withTenantAuth } from '@/lib/api/with-auth';
+import { assertFunctionalPermission, withTenantAuth } from '@/lib/api/with-auth';
 
 // GET - Search employees with advanced filters
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
+    assertFunctionalPermission(
+        auth.user,
+        'employees',
+        'read',
+        'No tienes permisos para buscar expedientes de empleados.',
+    );
     try {
         const searchParams = request.nextUrl.searchParams;
         const search = searchParams.get('search');
@@ -154,6 +160,12 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // POST - Save a search
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
+    assertFunctionalPermission(
+        auth.user,
+        'employees',
+        'read',
+        'No tienes permisos para guardar búsquedas de empleados.',
+    );
     try {
         const body = await request.json();
         const { name, description, searchCriteria, entityType } = body;
@@ -210,6 +222,12 @@ const getSavedSearches = withTenantAuth(async (request: NextRequest, { auth }) =
 
 // DELETE - Delete a saved search
 export const DELETE = withTenantAuth(async (request: NextRequest, { auth }) => {
+    assertFunctionalPermission(
+        auth.user,
+        'employees',
+        'read',
+        'No tienes permisos para eliminar búsquedas de empleados.',
+    );
     try {
         const searchParams = request.nextUrl.searchParams;
         const searchId = searchParams.get('id');

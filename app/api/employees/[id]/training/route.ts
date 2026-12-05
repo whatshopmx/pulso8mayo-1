@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { assertFunctionalPermission, requireTenantAuth } from "@/lib/api/with-auth";
 import { db } from "@/lib/db";
 import { employeeTraining } from "@/lib/db/schema";
 import { and, eq, desc } from "drizzle-orm";
-import { getCurrentTenant } from "@/lib/tenant-context";
 import { isApiError } from "@/lib/api/error";
 
 export async function GET(
@@ -11,22 +10,20 @@ export async function GET(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const session = await getSession();
-        if (!session?.user) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-
+        const auth = await requireTenantAuth();
         const employeeId = (await params).id;
+        const companyId = auth.tenantId;
 
-        // El tenant SIEMPRE viene de la sesión; nunca de parámetros del cliente.
-        const tenant = await getCurrentTenant();
-        if (!tenant.id) {
-             return NextResponse.json({ error: "Company info missing" }, { status: 403 });
-        }
-        const companyId = tenant.id;
-
-        if (session.user.role === "EMPLEADO" && session.user.id !== employeeId) {
+        if (auth.user.role === "EMPLEADO" && auth.user.id !== employeeId) {
             return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+        if (auth.user.id !== employeeId) {
+            assertFunctionalPermission(
+                auth.user,
+                "employees",
+                "read",
+                "No tienes permisos para consultar capacitación de otros empleados.",
+            );
         }
 
         const trainings = await db
@@ -62,24 +59,21 @@ export async function POST(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const session = await getSession();
-        if (!session?.user) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
+        const auth = await requireTenantAuth();
 
-        if (!["ADMIN", "GERENTE", "HR"].includes(session.user.role || "")) {
+        if (!["ADMIN", "GERENTE", "HR", "OWNER", "SUPER_ADMIN"].includes(auth.user.role || "")) {
              return NextResponse.json({ error: "Forbidden. Insufficient permissions." }, { status: 403 });
         }
+        assertFunctionalPermission(
+            auth.user,
+            "employees",
+            "update",
+            "No tienes permisos para registrar capacitación de empleados.",
+        );
 
         const employeeId = (await params).id;
         const body = await request.json();
-
-        // El tenant SIEMPRE viene de la sesión; nunca del cuerpo del cliente.
-        const tenant = await getCurrentTenant();
-        if (!tenant.id) {
-            return NextResponse.json({ error: "Company info missing" }, { status: 403 });
-        }
-        const companyId = tenant.id;
+        const companyId = auth.tenantId;
 
     const newTraining = await db.insert(employeeTraining).values({
       userId: employeeId,
@@ -96,7 +90,7 @@ export async function POST(
       isMandatory: body.isMandatory !== undefined ? body.isMandatory : false,
       cost: body.cost ? Number(body.cost) : 0,
       notes: body.notes || null,
-      createdBy: session.user.id
+      createdBy: auth.user.id
     }).returning();
 
         return NextResponse.json({

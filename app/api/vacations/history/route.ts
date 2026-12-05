@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { withTenantAuth } from "@/lib/api/with-auth";
+import { assertFunctionalPermission, withTenantAuth } from "@/lib/api/with-auth";
 import { isApiError } from "@/lib/api/error";
 import {
   extendVacationHistoryCoverage,
@@ -24,6 +24,14 @@ function failure(error: unknown) {
 export const GET = withTenantAuth(async (request, { auth }) => {
   try {
     const params = new URL(request.url).searchParams;
+    if (params.get("userId") !== auth.user.id) {
+      assertFunctionalPermission(
+        auth.user,
+        "leave-vacations",
+        "read",
+        "No tienes permisos para consultar el historial de vacaciones de otros empleados.",
+      );
+    }
     if (params.has("companyId") && params.get("companyId") !== auth.tenantId) {
       return NextResponse.json({ error: "Empresa fuera de alcance." }, { status: 403 });
     }
@@ -39,6 +47,12 @@ export const GET = withTenantAuth(async (request, { auth }) => {
 
 export const POST = withTenantAuth(async (request, { auth }) => {
   try {
+    assertFunctionalPermission(
+      auth.user,
+      "leave-vacations",
+      "update",
+      "No tienes permisos para modificar saldos o historial de vacaciones.",
+    );
     const raw = await request.json();
     const input = vacationHistoryMutationSchema.parse(raw);
     const actor = { userId: auth.user.id, companyId: auth.tenantId };

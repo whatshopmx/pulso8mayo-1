@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { assertFunctionalPermission, requireTenantAuth } from "@/lib/api/with-auth";
 import { db } from "@/lib/db";
 import { employeeProfiles, employeeDocuments } from "@/lib/db/schema";
 import { and, eq, desc } from "drizzle-orm";
-import { getCurrentTenant } from "@/lib/tenant-context";
 import { isApiError } from "@/lib/api/error";
 
 export async function GET(
@@ -11,25 +10,23 @@ export async function GET(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const session = await getSession();
-        if (!session?.user) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-
+        const auth = await requireTenantAuth();
         const employeeId = (await params).id;
+        const companyId = auth.tenantId;
 
-        // El tenant SIEMPRE viene de la sesión; nunca de parámetros del cliente.
-        const tenant = await getCurrentTenant();
-        if (!tenant.id) {
-             return NextResponse.json({ error: "Company info missing" }, { status: 403 });
-        }
-        const companyId = tenant.id;
-
-        if (session.user.role === "EMPLEADO" && session.user.id !== employeeId) {
+        if (auth.user.role === "EMPLEADO" && auth.user.id !== employeeId) {
             return NextResponse.json({ error: "Forbidden" }, { status: 403 });
         }
+        if (auth.user.id !== employeeId) {
+            assertFunctionalPermission(
+                auth.user,
+                "employees",
+                "read",
+                "No tienes permisos para consultar documentos de otros empleados.",
+            );
+        }
 
-        if (["SUPERVISOR", "GERENTE"].includes(session.user.role || "")) {
+        if (["SUPERVISOR", "GERENTE"].includes(auth.user.role || "")) {
             const employee = await db.query.employeeProfiles.findFirst({
                 where: eq(employeeProfiles.userId, employeeId)
             });

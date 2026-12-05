@@ -73,6 +73,29 @@ const CERTIFIED_FUNCTIONAL_ROUTES = [
   "app/api/inventory/invoices/[id]/approve-exception/route.ts",
   "app/api/employees/route.ts",
   "app/api/employees/[id]/route.ts",
+  "app/api/employees/audit/route.ts",
+  "app/api/employees/contracts/[id]/route.ts",
+  "app/api/employees/create/route.ts",
+  "app/api/employees/documents/expiring/route.ts",
+  "app/api/employees/lifecycle/route.ts",
+  "app/api/employees/search/route.ts",
+  "app/api/employees/[id]/benefits/route.ts",
+  "app/api/employees/[id]/contracts/route.ts",
+  "app/api/employees/[id]/documents/route.ts",
+  "app/api/employees/[id]/training/route.ts",
+  "app/api/vacations/route.ts",
+  "app/api/vacations/approve/route.ts",
+  "app/api/vacations/history/route.ts",
+  "app/api/leave/balances/route.ts",
+  "app/api/leave/requests/route.ts",
+  "app/api/leave/types/route.ts",
+  "app/api/overtime/requests/route.ts",
+  "app/api/overtime/requests/[id]/approve/route.ts",
+  "app/api/overtime/requests/[id]/reject/route.ts",
+  "app/api/labor/breaks/send-bulk-reminders/route.ts",
+  "app/api/labor/breaks/send-reminder/route.ts",
+  "app/api/labor/breaks/status/route.ts",
+  "app/api/labor/emergency-departure/route.ts",
 ] as const;
 
 function walkRouteFiles(relDir: string): string[] {
@@ -109,7 +132,7 @@ describe("CF-05.g — Inventario y guardia anti-regresión de rutas funcionales 
   it("ninguna ruta certificada en CF-05.c/d/e/g2/g3/g4 regresa a herencia ADMIN sin perfil funcional", () => {
     for (const relPath of CERTIFIED_FUNCTIONAL_ROUTES) {
       const src = readFileSync(join(REPO_ROOT, relPath), "utf8");
-      expect(src, `${relPath} debe cargar identidad vía with-auth`).toMatch(/requireTenantAuth|withTenantAuth|withRoleAuth/);
+      expect(src, `${relPath} debe cargar identidad vía with-auth`).toMatch(/requireTenantAuth|withTenantAuth|withRoleAuth|loadPersistedFunctionalProfile/);
       expect(classifyRoute(relPath), `${relPath} perdió guardia funcional explícito`).toBe("EXPLICIT");
     }
   });
@@ -132,14 +155,14 @@ describe("CF-05.g — Inventario y guardia anti-regresión de rutas funcionales 
       }
     }
 
-    // Techo máximo de rutas legacy-ADMIN al corte CF-05.g6 (Compras = 0, Finanzas = 0)
+    // Techo máximo de rutas legacy-ADMIN al corte CF-05.g8: 0 pendientes en los 3 dominios (127/127)
     expect(counts.FINANZAS.legacy).toBe(0);
     expect(counts.COMPRAS.legacy).toBe(0);
-    expect(counts.RH.legacy).toBeLessThanOrEqual(23);
+    expect(counts.RH.legacy).toBe(0);
 
     // Piso mínimo de rutas explícitamente cubiertas
     expect(counts.FINANZAS.explicit).toBeGreaterThanOrEqual(28);
     expect(counts.COMPRAS.explicit).toBeGreaterThanOrEqual(14);
-    expect(counts.RH.explicit).toBeGreaterThanOrEqual(2);
+    expect(counts.RH.explicit).toBeGreaterThanOrEqual(25);
   });
 });

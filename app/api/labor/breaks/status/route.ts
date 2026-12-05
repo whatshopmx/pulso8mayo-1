@@ -4,6 +4,8 @@ import { shiftSessions, breakLogs, users, branches } from '@/lib/db/schema';
 import { eq, and, gte, lte, isNull, desc } from 'drizzle-orm';
 import { startOfDay, endOfDay, differenceInMinutes } from 'date-fns';
 import { isApiError } from '@/lib/api/error';
+import { assertFunctionalPermission, loadPersistedFunctionalProfile } from '@/lib/api/with-auth';
+import type { Role } from '@/lib/permissions';
 import {
     alcanceDeListado,
     descansosDeSesiones,
@@ -22,6 +24,20 @@ import {
 export async function GET(req: NextRequest) {
     try {
         const actor = await requireAttendanceAccess();
+        if (actor.role === 'ADMIN' && actor.companyId) {
+            const functionalProfile =
+                (actor as { functionalProfile?: string | null }).functionalProfile !== undefined
+                    ? (actor as { functionalProfile?: string | null }).functionalProfile
+                    : (process.env.DATABASE_URL || process.env.TEST_DATABASE_URL)
+                        ? await loadPersistedFunctionalProfile(actor.userId, actor.companyId)
+                        : undefined;
+            assertFunctionalPermission(
+                { role: actor.role as Role, functionalProfile },
+                'attendance',
+                'read',
+                'No tienes permisos para consultar el estatus de descansos del personal.',
+            );
+        }
 
         const { searchParams } = new URL(req.url);
         const branchId = searchParams.get('branchId');

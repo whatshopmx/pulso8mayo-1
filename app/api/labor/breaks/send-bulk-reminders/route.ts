@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
+import { assertFunctionalPermission, requireTenantAuth } from '@/lib/api/with-auth';
+import { isApiError } from '@/lib/api/error';
 import { db } from '@/lib/db';
 import { breakReminderLogs, shiftSessions, users } from '@/lib/db/schema';
 import { eq, and } from 'drizzle-orm';
 import { NotificationDispatcher } from '@/lib/services/notification-dispatcher';
-import { headers } from 'next/headers';
 
 /**
  * POST /api/labor/breaks/send-bulk-reminders
@@ -12,13 +12,13 @@ import { headers } from 'next/headers';
  */
 export async function POST(req: NextRequest) {
     try {
-        const session = await auth.api.getSession({
-            headers: await headers(),
-        });
-        
-        if (!session?.user?.id) {
-            return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
-        }
+        const authCtx = await requireTenantAuth();
+        assertFunctionalPermission(
+            authCtx.user,
+            'attendance',
+            'update',
+            'No tienes permisos para enviar recordatorios masivos de descanso.',
+        );
 
         const body = await req.json().catch(() => ({}));
         const { branchId } = body;
@@ -97,6 +97,9 @@ export async function POST(req: NextRequest) {
             remindedCount: sentCount,
         });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error('Error sending bulk break reminders:', error);
         return NextResponse.json(
             { error: 'Error al enviar recordatorios masivos' },

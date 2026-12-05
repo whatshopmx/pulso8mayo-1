@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
-import { getCurrentTenant } from "@/lib/tenant-context";
+import { assertFunctionalPermission, requireTenantAuth } from "@/lib/api/with-auth";
 import { db } from "@/lib/db";
 import { employeeContracts } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -50,22 +49,21 @@ export async function PATCH(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const session = await getSession();
-        if (!session?.user) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
+        const auth = await requireTenantAuth();
 
         // Empleados jamás editan su propia compensación; sólo roles con permiso
-        // de usuarios (OWNER/SUPER_ADMIN/ADMIN/GERENTE).
-        if (!hasPermission(session.user.role as Role, "users", "update")) {
+        // de usuarios (OWNER/SUPER_ADMIN/ADMIN/GERENTE) y perfil RH si aplica.
+        if (!hasPermission(auth.user.role as Role, "users", "update")) {
             throw ApiError.forbidden("No puedes editar la compensación de un contrato.");
         }
+        assertFunctionalPermission(
+            auth.user,
+            "employees",
+            "update",
+            "No puedes editar la compensación de un contrato.",
+        );
 
-        const tenant = await getCurrentTenant();
-        const companyId = tenant.id;
-        if (!companyId) {
-            throw ApiError.forbidden("No hay una empresa seleccionada.");
-        }
+        const companyId = auth.tenantId;
 
         const contractId = (await params).id;
         const data = patchSchema.parse(await request.json());
@@ -109,7 +107,7 @@ export async function PATCH(
         try {
             await AuditService.logEmployeeAction({
                 userId: contract.userId,
-                performedBy: session.user.id,
+                performedBy: auth.user.id,
                 action: "UPDATE",
                 entityType: "CONTRACT",
                 entityId: contractId,

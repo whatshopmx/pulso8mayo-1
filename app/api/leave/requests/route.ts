@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { isApiError } from "@/lib/api/error";
+import { ApiError, isApiError } from "@/lib/api/error";
 import { withTenantAuth } from "@/lib/api/with-auth";
+import { hasFunctionalActorPermission } from "@/lib/permissions";
 import {
   cancelLeaveRequest,
   createLeaveRequest,
@@ -28,6 +29,14 @@ function failure(error: unknown) {
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
     const params = new URL(request.url).searchParams;
+    if (
+      params.get("userId") !== auth.user.id &&
+      auth.user.role === "ADMIN" &&
+      auth.user.functionalProfile !== undefined &&
+      !hasFunctionalActorPermission(auth.user, "leave-vacations", "read")
+    ) {
+      throw ApiError.forbidden("No tienes permisos para consultar solicitudes de permisos de otros empleados.");
+    }
     if (params.has("companyId") && params.get("companyId") !== auth.tenantId) {
       return NextResponse.json({ error: "Empresa fuera de alcance." }, { status: 403 });
     }
@@ -50,6 +59,15 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
     const body = await request.json();
+    if (
+      body?.userId &&
+      body.userId !== auth.user.id &&
+      auth.user.role === "ADMIN" &&
+      auth.user.functionalProfile !== undefined &&
+      !hasFunctionalActorPermission(auth.user, "leave-vacations", "create")
+    ) {
+      throw ApiError.forbidden("No tienes permisos para crear solicitudes de permisos para otros empleados.");
+    }
     const created = await createLeaveRequest({ userId: auth.user.id, companyId: auth.tenantId }, body);
     return NextResponse.json(
       { request: created, message: "Solicitud de permiso creada exitosamente" },
@@ -62,6 +80,13 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
+    if (
+      auth.user.role === "ADMIN" &&
+      auth.user.functionalProfile !== undefined &&
+      !hasFunctionalActorPermission(auth.user, "leave-vacations", "approve")
+    ) {
+      throw ApiError.forbidden("No tienes permisos para aprobar o rechazar solicitudes de permisos.");
+    }
     const { searchParams } = new URL(request.url);
     const requestId = searchParams.get("id");
     const action = searchParams.get("action");
