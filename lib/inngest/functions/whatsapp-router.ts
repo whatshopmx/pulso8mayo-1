@@ -199,7 +199,11 @@ export const processWhatsAppMessageFn = inngest.createFunction(
       if (invCmd.handled) {
         if (invCmd.reply) {
           await step.run("send-inventory-command-reply", async () => {
-            await whatsappClient.sendTextMessage(normalized.from, invCmd.reply!);
+            await whatsappClient.sendMessage({
+              sessionId: normalized.sessionId,
+              to: normalized.from,
+              message: invCmd.reply!,
+            });
           });
         }
         await step.run("mark-inventory-command-processed", async () => {
