@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { requireTenantAuth } from "@/lib/api/with-auth";
-import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
+import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import { InventoryReportsService } from "@/lib/services/inventory-reports-service";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
@@ -13,27 +14,30 @@ import { ApiError } from "@/lib/api/error";
  */
 export async function GET(req: NextRequest) {
   try {
-    const { user } = await requireTenantAuth();
+    const { user, tenantId } = await requireTenantAuth();
+    const role = user.role as Role;
 
     const canRead =
-      user.role === "ADMIN" && user.functionalProfile !== undefined
+      role === "ADMIN" && user.functionalProfile !== undefined
         ? hasFunctionalActorPermission(
-            { role: user.role, functionalProfile: user.functionalProfile },
+            { role, functionalProfile: user.functionalProfile },
             "purchase-orders",
             "read",
           )
-        : hasPermission(user.role, "inventory", "read");
+        : hasPermission(role, "inventory", "read");
 
     if (!canRead) {
       throw ApiError.forbidden("No tienes permisos para consultar sugerencias de inventario.");
     }
 
     const { searchParams } = new URL(req.url);
-    const branchId = searchParams.get("branchId");
+    const branchId = enforceBranchScope(role, user.branchId, searchParams.get("branchId"));
 
     if (!branchId) {
       throw ApiError.badRequest("El parámetro branchId es requerido.");
     }
+
+    await assertBranchOfCompany(tenantId, branchId);
 
     const report = await InventoryReportsService.getParLevelReport(branchId);
     const suggestions = report.rows.filter((r) => r.suggestedOrderQty > 0);

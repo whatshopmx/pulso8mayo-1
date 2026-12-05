@@ -1,0 +1,145 @@
+# TODO: Remediación Integral del Módulo de Inventario (3–15 Sucursales)
+
+Plan detallado: [plan-remediacion-inventario.md](plan-remediacion-inventario.md)  
+Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranchScope` + `assertBranchOfCompany` + `hasPermission` en toda ruta · cantidades en `numeric(12,4)` y dinero en centavos (`Math.round`) · migraciones con `pnpm db:generate` + `pnpm db:migrate` (no `db:push` destructivo).
+
+---
+
+## Phase 1: Seguridad Multi-Tenant y RBAC (P0)
+
+- [x] **INV-REM-01 (M)** — Cerrar fugas cross-tenant e IDOR en 5 endpoints de inventario
+  - [x] Filtrar por `companyId`, excluir `currentQuantity <= 0` y calcular `estimatedLoss` real en `app/api/inventory/expirations/route.ts`
+  - [x] Aplicar `enforceBranchScope` + `assertBranchOfCompany` en `dashboard`, `purchase-orders/suggestions`, `costing/recipe/[id]` y `POST alerts`
+  - [x] Crear `tests/unit/inventory/inventory-tenant-isolation.test.ts`
+  - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/inventory-tenant-isolation.test.ts` (8/8 passed)
+
+- [ ] **INV-REM-02 (M)** — Blindar RBAC y alcance en recetas, producción y ubicaciones
+  - [ ] Exigir `hasPermission` y `companyId` en `recipes/route.ts` y `recipes/[id]/route.ts`
+  - [ ] Exigir `hasPermission` en `POST /api/inventory/production/route.ts`
+  - [ ] Eliminar fallback `?? "ADMIN"` y validar `assertBranchOfCompany` en `storage-locations/route.ts`
+  - [ ] Crear `tests/unit/inventory/inventory-rbac-write.test.ts`
+  - **Verify:** `pnpm test:unit tests/unit/inventory/inventory-rbac-write.test.ts`
+
+- [ ] **INV-REM-03 (M)** — Blindar RBAC y alcance en periodos, auditoría, claims, notas de crédito y sugerencias
+  - [ ] Aplicar `hasPermission` + `enforceBranchScope` + `assertBranchOfCompany` en `periods`, `audit`, `claims`, `credit-notes` y `suggested-orders`
+  - [ ] Crear `tests/unit/inventory/inventory-rbac-control.test.ts`
+  - **Verify:** `pnpm test:unit tests/unit/inventory/inventory-rbac-control.test.ts`
+
+### Checkpoint 1 (INV-REM-01 a INV-REM-03)
+- [ ] `pnpm test:unit tests/unit/inventory/` en verde
+- [ ] `pnpm run build` sin errores
+- [ ] Revisión aprobada antes de migraciones
+
+---
+
+## Phase 2: Precisión Decimal y Costeo Exacto (P0)
+
+- [ ] **INV-REM-04 (M)** — Migrar cantidades de OC, recepción y requisiciones a `numeric(12,4)` *(dep: Checkpoint 1)*
+  - [ ] Cambiar a `numeric(12,4)` en `lib/db/schema.ts` (`purchaseOrderItems`, `receivingReportItems`, `requisitionItems`)
+  - [ ] Generar y revisar migración con `pnpm db:generate`
+  - [ ] Actualizar `receiving-service.ts` (`Math.round` en `lineTotal`, strings decimales) y `purchase-order-service.ts`
+  - [ ] Crear `tests/unit/inventory/receiving-decimal.test.ts`
+  - **Verify:** `pnpm test:unit lib/services/__tests__/receiving-cost.test.ts tests/unit/inventory/receiving-decimal.test.ts`
+
+- [ ] **INV-REM-05 (M)** — Unificar motor de costeo de recetas con `unitConversions` y `yieldPercent`
+  - [ ] Crear `lib/services/recipe-cost-engine.ts` (batch, conversiones de unidad, `yieldPercent`, guardia de ciclos)
+  - [ ] Conectar `RecipeService.calculateRecipeCost` y `CostingService.getRecipeCostDetail`
+  - [ ] Corregir fallback `'LAST_PRICE'` → `'LAST_COST'` en `CostingService.getConfigs`
+  - [ ] Crear `tests/unit/inventory/recipe-cost-engine.test.ts`
+  - **Verify:** `pnpm test:unit tests/unit/inventory/recipe-cost-engine.test.ts`
+
+- [ ] **INV-REM-06 (S)** — Conectar `InventoryReportsService.getCogsReport` al motor único de costeo *(dep: INV-REM-05)*
+  - [ ] Reemplazar `buildRecipeCostIndex` por `recipe-cost-engine.ts`
+  - [ ] Crear `tests/unit/inventory/cogs-unit-yield.test.ts`
+  - **Verify:** `pnpm test:unit lib/services/__tests__/cogs-revenue-coverage.test.ts lib/services/__tests__/cogs-route-boundaries.test.ts tests/unit/inventory/cogs-unit-yield.test.ts`
+
+- [ ] **INV-REM-07 (M)** — Corregir `averageCost` y `lastCost` en recepciones multi-sucursal *(dep: INV-REM-04)*
+  - [ ] Agregar `ORDER BY receivedAt DESC, createdAt DESC` para `lastCost` en `InventoryService.recordMovement`
+  - [ ] Calcular `inventoryItems.averageCost` ponderado sobre toda la empresa y agregar `getBranchAverageCost(itemId, branchId)`
+  - [ ] Crear `tests/unit/inventory/average-cost-multibranch.test.ts`
+  - **Verify:** `pnpm test:unit tests/unit/inventory/average-cost-multibranch.test.ts`
+
+### Checkpoint 2 (INV-REM-04 a INV-REM-07)
+- [ ] `pnpm test:unit tests/unit/inventory/ lib/services/__tests__/` en verde
+- [ ] `pnpm run build` sin errores
+- [ ] Recepciones decimales y costeo/COGS verificados
+
+---
+
+## Phase 3: Operación Confiable, Reportes, Transferencias y Reabasto (P1)
+
+- [ ] **INV-REM-08 (M)** — Corregir reportes de Valuación, Uso Real y Mermas *(dep: Checkpoint 2)*
+  - [ ] `getValuationReport`: filtrar `status = 'AVAILABLE'` y `currentQuantity > 0`, costo unitario ponderado
+  - [ ] `getUsageReport`: incluir neto de `TRANSFER` y `RETURN`
+  - [ ] `getWasteReport`: `leftJoin` en `byItem` para incluir `HOLD_TIME`
+  - [ ] Crear `tests/unit/inventory/inventory-reports-accuracy.test.ts`
+  - **Verify:** `pnpm test:unit tests/unit/inventory/inventory-reports-accuracy.test.ts`
+
+- [ ] **INV-REM-09 (M)** — Corregir ajustes FEFO, folios de transferencia y merma en tránsito *(dep: Checkpoint 2)*
+  - [ ] `recordAdjustment`: usar `allocateScopedBatches` (FEFO) en negativos y marcar `CONSUMED` en 0
+  - [ ] `createTransfer`: eliminar race condition de `count(*) + 1` en folios
+  - [ ] `receiveTransfer`: `Math.round(merma * unitCost)` y `batchId` compatible con RLS
+  - [ ] Validar y habilitar `PULSO_INVENTORY_TRANSFER_TRACEABILITY=1`
+  - [ ] Crear `tests/unit/inventory/transfers-and-adjustments.test.ts`
+  - **Verify:** `pnpm test:unit tests/unit/inventory/fefo-allocator-db.test.ts tests/unit/inventory/transfers-and-adjustments.test.ts`
+
+- [ ] **INV-REM-10 (M)** — Unificar crons de alertas 6h y detectar stock 0 *(dep: Checkpoint 2)*
+  - [ ] Consolidar `cron-stock-check.ts` y `cron-inventory-checks.ts` en un único cron en `lib/inngest/functions/index.ts`
+  - [ ] Incluir ítems con stock 0, respetar `branchInventoryParConfigs` (INV-05), coaccionar `Number(totalStock)` y filtrar empresas/sucursales activas
+  - [ ] Actualizar `InventoryService.getItemsWithLowStock` con la misma lógica
+  - [ ] Crear `tests/unit/inventory/stock-alerts-zero-stock.test.ts`
+  - **Verify:** `pnpm test:unit lib/services/__tests__/expiration-alert.test.ts tests/unit/inventory/stock-alerts-zero-stock.test.ts`
+
+- [ ] **INV-REM-11 (M)** — Unificar sugerencias de compra descontando inventario en tránsito *(dep: INV-REM-04, INV-REM-01)*
+  - [ ] Basar `SuggestedOrderService.calculate` en `getParLevelReport` (INV-05)
+  - [ ] Descontar OCs abiertas (`APPROVED`/`SENT`/`PARTIALLY_RECEIVED`) y transferencias `IN_TRANSIT`
+  - [ ] Usar proveedor rango 1 y precio de `supplierItems` en `generatePurchaseOrders`
+  - [ ] Crear `tests/unit/inventory/suggested-orders-in-transit.test.ts`
+  - **Verify:** `pnpm test:unit tests/unit/inventory/suggested-orders-in-transit.test.ts`
+
+### Checkpoint 3 (INV-REM-08 a INV-REM-11)
+- [ ] `pnpm test:unit` y `pnpm run build` en verde
+- [ ] Transferencias habilitadas y reportes consistentes
+- [ ] Revisión aprobada antes de Phase 4
+
+---
+
+## Phase 4: Diferenciadores para Grupos de 3–15 Sucursales (P2)
+
+- [ ] **INV-REM-12 (M)** — Producción de sub-recetas con lote de salida en `inventoryBatches` *(conectado a `foodProduction`; dep: INV-REM-05, INV-REM-07, INV-REM-09)*
+  - [ ] Agregar `outputItemId` nullable en `recipes` + migración `pnpm db:generate`
+  - [ ] Leer `tenantOperatingConfig.foodProduction` (`IN_SITU | COCINA_CENTRAL | MIXTO`) para activar flujo de comisariato sin cargar a clientes `IN_SITU`
+  - [ ] Crear lote `AVAILABLE` (`origin = 'PRODUCTION'`, `parentBatchIds`, `unitCost` real) en `produceRecipeWithFefo`
+  - [ ] Crear `tests/unit/inventory/production-output-batch.test.ts`
+  - **Verify:** `pnpm test:unit tests/unit/inventory/production-output-batch.test.ts`
+
+- [ ] **INV-REM-13 (M)** — Compras consolidadas multi-sucursal / flujo CEDIS *(conectado a `purchasingStructure`; dep: INV-REM-11, INV-REM-09)*
+  - [ ] Leer `tenantOperatingConfig.purchasingStructure` (`CENTRALIZADA | POR_SUCURSAL | HIBRIDO`) y umbrales (`managerAuthLimitCents`, `doubleApprovalThresholdCents`, `emergencyPurchaseCapCents`)
+  - [ ] Crear endpoint consolidado `app/api/inventory/suggested-orders/consolidated/route.ts`
+  - [ ] Soportar generación en lote por sucursal o consolidada en sucursal CEDIS desde `/dashboard/inventory/suggested-orders`
+  - [ ] Crear `tests/unit/inventory/consolidated-orders.test.ts`
+  - **Verify:** `pnpm test:unit tests/unit/inventory/consolidated-orders.test.ts`
+
+- [ ] **INV-REM-14 (M)** — Conectar `storageLocations` a `inventoryBatches` y conteo por zona *(dep: INV-REM-04)*
+  - [ ] Agregar `storageLocationId` en `inventoryBatches` + migración `pnpm db:generate`
+  - [ ] Persistir `storageLocationId` en `receiving-service.ts` y agregar filtro en `stock-count-launcher.tsx`
+  - [ ] Crear `tests/unit/inventory/batch-storage-location.test.ts`
+  - **Verify:** `pnpm test:unit tests/unit/inventory/batch-storage-location.test.ts`
+
+- [ ] **INV-REM-15 (M)** — WhatsApp operativo bidireccional para aprobaciones y merma rápida *(conectado a `managerAutonomy` y umbrales; dep: Checkpoint 3)*
+  - [ ] Resolver aprobador según `tenantOperatingConfig` (`managerAutonomy`, `managerAuthLimitCents`, `doubleApprovalThresholdCents`)
+  - [ ] Comandos `APROBAR`/`RECHAZAR` por WhatsApp para mermas `STAFF`/`COURTESY` y OCs pendientes (con validación de rol por teléfono)
+  - [ ] Captura rápida de merma con foto desde WhatsApp (idempotente)
+  - [ ] Crear `tests/unit/inventory/whatsapp-inventory-actions.test.ts`
+  - **Verify:** `pnpm test:unit tests/unit/inventory/whatsapp-inventory-actions.test.ts`
+
+- [ ] **INV-REM-16 (M)** — Reorganizar navegación y semáforos de inventario por rol y `tenantOperatingConfig` *(dep: Checkpoint 3)*
+  - [ ] Agrupar subrutas en *Operación Diaria*, *Abastecimiento* y *Control y Cadena* adaptadas a rol + `purchasingStructure` + `foodProduction`
+  - [ ] Alimentar semáforos de Food Cost % con `foodCostTargetPercent` / `foodCostWarnPercent` de `tenantOperatingConfig`
+  - [ ] Validar en desktop y tablet sin romper URLs existentes
+  - **Verify:** `pnpm run build` y `pnpm test:e2e tests/e2e/inventory-invoice-separation.spec.ts`
+
+### Checkpoint 4 (Complete)
+- [ ] `pnpm test:unit`, `pnpm run lint` y `pnpm run build` en verde
+- [ ] Migraciones verificadas en staging
+- [ ] Aprobación final del equipo

@@ -3,7 +3,9 @@ import { inventoryItems, inventoryBatches, inventoryMovements, inventoryAlerts, 
 import { eq, and, sql, desc, lte, gte } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, type Role } from "@/lib/permissions";
+import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
 import { wasteLossEligible } from "@/lib/inventory/waste-kpi";
 import { ExpirationAlertService } from "@/lib/services/expiration-alert-service";
 // Task 5 plan-loteprod-gaps (§6.4): tiempo de retención en línea.
@@ -23,7 +25,11 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const branchId = searchParams.get("branchId") || tenant.branchId;
+    const role = user.role as Role;
+    const branchId = enforceBranchScope(role, user.branchId ?? tenant.branchId, searchParams.get("branchId"));
+    if (branchId) {
+      await assertBranchOfCompany(tenant.id, branchId);
+    }
 
     const totalProducts = await db.select({ count: sql<number>`count(*)` })
       .from(inventoryItems)
@@ -352,6 +358,9 @@ export async function GET(req: NextRequest) {
       attribution,
     });
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("Failed to fetch dashboard data", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
   }

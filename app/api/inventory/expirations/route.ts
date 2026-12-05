@@ -1,22 +1,28 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
+import { requireTenantAuth } from '@/lib/api/with-auth';
+import { hasPermission, type Role } from '@/lib/permissions';
+import { enforceBranchScope, assertBranchOfCompany } from '@/lib/branch-scope';
+import { isApiError } from '@/lib/api/error';
 import { db } from '@/lib/db';
-import { eq, and, gte, lte, isNull, sql } from 'drizzle-orm';
+import { eq, and, gt, gte, lte } from 'drizzle-orm';
 import { inventoryBatches, inventoryItems, branches } from '@/lib/db/schema';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await auth.api.getSession({
-      headers: request.headers,
-    });
+    const { user, tenantId } = await requireTenantAuth();
+    const role = user.role as Role;
 
-    if (!session?.user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!hasPermission(role, 'inventory', 'read')) {
+      return NextResponse.json({ error: 'No tienes permisos para consultar caducidades' }, { status: 403 });
     }
 
     const { searchParams } = new URL(request.url);
-    const branchId = searchParams.get('branchId');
-    const daysAhead = parseInt(searchParams.get('daysAhead') || '7');
+    const branchId = enforceBranchScope(role, user.branchId, searchParams.get('branchId'));
+    if (branchId) {
+      await assertBranchOfCompany(tenantId, branchId);
+    }
+
+    const daysAhead = parseInt(searchParams.get('daysAhead') || '7', 10);
     const includeExpired = searchParams.get('includeExpired') === 'true';
     const itemId = searchParams.get('itemId');
     const status = searchParams.get('status');
@@ -25,30 +31,28 @@ export async function GET(request: NextRequest) {
     const now = new Date();
     const futureDate = new Date(now.getTime() + daysAhead * 24 * 60 * 60 * 1000);
 
-    // Build where clause
-    let whereClause = and(
-      gte(inventoryBatches.currentQuantity, '0'),
-      status ? eq(inventoryBatches.status, status as any) : undefined
-    );
+    // Build tenant-scoped where clause (excludes empty batches <= 0)
+    const conditions = [
+      eq(branches.companyId, tenantId),
+      eq(inventoryItems.companyId, tenantId),
+      gt(inventoryBatches.currentQuantity, '0'),
+      lte(inventoryBatches.expirationDate, futureDate),
+    ];
 
-    if (!includeExpired) {
-      whereClause = and(
-        whereClause,
-        gte(inventoryBatches.expirationDate, now)
-      );
+    if (status) {
+      conditions.push(eq(inventoryBatches.status, status as never));
     }
 
-    whereClause = and(
-      whereClause,
-      lte(inventoryBatches.expirationDate, futureDate)
-    );
+    if (!includeExpired) {
+      conditions.push(gte(inventoryBatches.expirationDate, now));
+    }
 
     if (branchId) {
-      whereClause = and(whereClause, eq(inventoryBatches.branchId, branchId as any));
+      conditions.push(eq(inventoryBatches.branchId, branchId));
     }
 
     if (itemId) {
-      whereClause = and(whereClause, eq(inventoryBatches.itemId, itemId as any));
+      conditions.push(eq(inventoryBatches.itemId, itemId));
     }
 
     // Fetch batches with item and branch info
@@ -57,17 +61,21 @@ export async function GET(request: NextRequest) {
         id: inventoryBatches.id,
         lotNumber: inventoryBatches.lotNumber,
         currentQuantity: inventoryBatches.currentQuantity,
+        unitCost: inventoryBatches.unitCost,
         expirationDate: inventoryBatches.expirationDate,
         status: inventoryBatches.status,
         branchName: branches.name,
         itemName: inventoryItems.name,
         itemId: inventoryItems.id,
         unit: inventoryItems.unit,
+        averageCost: inventoryItems.averageCost,
+        lastCost: inventoryItems.lastCost,
+        standardCost: inventoryItems.standardCost,
       })
       .from(inventoryBatches)
       .innerJoin(inventoryItems, eq(inventoryBatches.itemId, inventoryItems.id))
       .innerJoin(branches, eq(inventoryBatches.branchId, branches.id))
-      .where(whereClause)
+      .where(and(...conditions))
       .orderBy(inventoryBatches.expirationDate);
 
     // Format response
@@ -76,6 +84,9 @@ export async function GET(request: NextRequest) {
       const daysUntilExpiration = Math.ceil(
         (expirationDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
       );
+      const qty = Number(batch.currentQuantity);
+      const effectiveUnitCost =
+        batch.unitCost ?? batch.averageCost ?? batch.lastCost ?? batch.standardCost ?? 0;
 
       return {
         itemId: batch.itemId,
@@ -87,6 +98,7 @@ export async function GET(request: NextRequest) {
         daysUntilExpiration,
         branchName: batch.branchName,
         unit: batch.unit,
+        estimatedLossCents: Math.round(qty * effectiveUnitCost),
       };
     });
 
@@ -95,14 +107,14 @@ export async function GET(request: NextRequest) {
       totalItems: items.length,
       expiringSoon: items.filter((i) => i.daysUntilExpiration >= 0 && i.daysUntilExpiration <= 7).length,
       alreadyExpired: items.filter((i) => i.daysUntilExpiration < 0).length,
-      estimatedLoss: items.reduce((acc, item) => {
-        // This would need actual cost data, using 0 for now
-        return acc;
-      }, 0),
+      estimatedLoss: items.reduce((acc, item) => acc + item.estimatedLossCents, 0),
     };
 
     return NextResponse.json({ items, summary });
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error('Error fetching expirations:', error);
     return NextResponse.json(
       { error: 'Internal server error' },

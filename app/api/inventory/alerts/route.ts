@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { hasPermission, type Role } from "@/lib/permissions";
+import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
 import { StockAlertService } from "@/lib/services/stock-alert-service";
 import { db } from "@/lib/db";
 import { branches } from "@/lib/db/schema";
@@ -16,21 +19,19 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "read")) {
+            return NextResponse.json({ error: "No tienes permisos para consultar alertas" }, { status: 403 });
+        }
+
         const { searchParams } = new URL(req.url);
-        const branchId = searchParams.get("branchId");
+        const branchId = enforceBranchScope(role, session.user.branchId, searchParams.get("branchId"));
 
         if (!branchId) {
             return NextResponse.json({ error: "Branch ID required" }, { status: 400 });
         }
 
-        // Verify branch belongs to user's company
-        const branch = await db.query.branches.findFirst({
-            where: eq(branches.id, branchId)
-        });
-
-        if (!branch || branch.companyId !== session.user.companyId) {
-            return NextResponse.json({ error: "Branch not found" }, { status: 404 });
-        }
+        await assertBranchOfCompany(session.user.companyId, branchId);
 
         const [lowStock, outOfStock, expiringSoon, expired] = await Promise.all([
             StockAlertService.getLowStockItems(branchId),
@@ -53,6 +54,9 @@ export async function GET(req: NextRequest) {
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("[Inventory Alerts API] Error:", error);
         return NextResponse.json(
             { error: "Internal server error" },
@@ -62,7 +66,7 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * POST /api/inventory/alerts/check
+ * POST /api/inventory/alerts
  * Check stock levels and send alerts
  */
 export async function POST(req: NextRequest) {
@@ -72,11 +76,20 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
-        const { searchParams } = new URL(req.url);
-        const branchId = searchParams.get("branchId");
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "update")) {
+            return NextResponse.json({ error: "No tienes permisos para ejecutar verificación de alertas" }, { status: 403 });
+        }
 
-        // Check all branches if no branchId provided
-        const branchIds = branchId ? [branchId] : 
+        const { searchParams } = new URL(req.url);
+        const branchId = enforceBranchScope(role, session.user.branchId, searchParams.get("branchId"));
+
+        if (branchId) {
+            await assertBranchOfCompany(session.user.companyId, branchId);
+        }
+
+        // Check all company branches if no branchId provided (only possible for COMPANY-scoped roles)
+        const branchIds = branchId ? [branchId] :
             (await db.query.branches.findMany({
                 where: eq(branches.companyId, session.user.companyId)
             })).map(b => b.id);
@@ -101,6 +114,9 @@ export async function POST(req: NextRequest) {
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("[Inventory Alerts API] Error:", error);
         return NextResponse.json(
             { error: "Internal server error" },
