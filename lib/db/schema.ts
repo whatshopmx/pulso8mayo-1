@@ -3004,6 +3004,12 @@ export const recipes = pgTable("recipes", {
      * receta no maneja hold time; la producción sigue funcionando igual.
      */
     holdTimeMinutes: integer("hold_time_minutes"),
+    /**
+     * INV-REM-12: insumo de salida para sub-recetas/semi-elaborados en clientes
+     * con `tenant_operating_config.food_production` en `COCINA_CENTRAL` o `MIXTO`.
+     * Null = platillo final que no genera lote de salida en inventario.
+     */
+    outputItemId: uuid("output_item_id"),
     calculatedCost: integer("calculated_cost").default(0).notNull(), // in cents
     priceSelling: integer("price_selling").default(0).notNull(), // in cents
     foodCostPercentage: numeric("food_cost_percentage", { precision: 5, scale: 2 }).default("0.00").notNull(),

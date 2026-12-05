@@ -17,10 +17,26 @@
 //      El faltante físico rechaza la producción completa y ya no fabrica merma.
 
 import { db } from "@/lib/db";
-import { inventoryItems, recipeItems, recipes } from "@/lib/db/schema";
+import { inventoryItems, productionIngredients, recipeItems, recipes } from "@/lib/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import type { DbExecutor } from "./fefo-allocator";
 import { ProductionService } from "./production-service";
+import { InventoryService } from "./inventory-service";
+import { getTenantOperatingConfig } from "./tenant-config-service";
+
+/**
+ * INV-REM-12: decide si una receta genera lote de salida en `inventory_batches`
+ * respetando `tenant_operating_config.food_production`.
+ * Solo se crea lote cuando la receta declara `outputItemId` y el grupo opera
+ * con `COCINA_CENTRAL` o `MIXTO` (en `IN_SITU` se conserva el flujo simple).
+ */
+export function shouldCreateOutputBatch(params: {
+    outputItemId?: string | null;
+    foodProduction?: string | null;
+}): boolean {
+    if (!params.outputItemId) return false;
+    return params.foodProduction === "COCINA_CENTRAL" || params.foodProduction === "MIXTO";
+}
 
 export interface LeafRequirement {
     itemId: string;
@@ -209,10 +225,82 @@ export async function produceRecipeWithFefo(
     // ni movimiento que registrar.
     if (!result) return { status: "skipped" };
 
+    let finishedBatchId = result.finishedBatchId ?? null;
+
+    // INV-REM-12: si la receta es sub-receta con `outputItemId` y el tenant opera
+    // con COCINA_CENTRAL o MIXTO, crear lote AVAILABLE atómicamente en esta tx.
+    if (!finishedBatchId && producedQuantity > 0) {
+        const [[recipeMeta], operatingConfig] = await Promise.all([
+            executor
+                .select({ outputItemId: recipes.outputItemId })
+                .from(recipes)
+                .where(and(eq(recipes.id, params.recipeId), eq(recipes.companyId, params.companyId)))
+                .limit(1),
+            getTenantOperatingConfig(params.companyId).catch(() => null),
+        ]);
+
+        if (
+            shouldCreateOutputBatch({
+                outputItemId: recipeMeta?.outputItemId,
+                foodProduction: operatingConfig?.foodProduction,
+            })
+        ) {
+            const outputItemId = recipeMeta!.outputItemId!;
+            const [[outputItem], consumedRows] = await Promise.all([
+                executor
+                    .select({ typicalShelfLifeDays: inventoryItems.typicalShelfLifeDays })
+                    .from(inventoryItems)
+                    .where(and(eq(inventoryItems.id, outputItemId), eq(inventoryItems.companyId, params.companyId)))
+                    .limit(1),
+                executor
+                    .select({ batchId: productionIngredients.batchId })
+                    .from(productionIngredients)
+                    .where(eq(productionIngredients.productionResultId, result.id)),
+            ]);
+
+            if (outputItem) {
+                const now = new Date();
+                const expirationDate = outputItem.typicalShelfLifeDays
+                    ? new Date(now.getTime() + outputItem.typicalShelfLifeDays * 86_400_000)
+                    : undefined;
+                const parentBatchIds = [
+                    ...new Set(consumedRows.map((r) => r.batchId).filter((id): id is string => Boolean(id))),
+                ];
+                const unitCost = Math.round(result.ingredientCost / producedQuantity);
+
+                const { batch } = await InventoryService.createReceivingBatch(
+                    {
+                        itemId: outputItemId,
+                        branchId: params.branchId,
+                        initialQuantity: String(producedQuantity),
+                        lotNumber: `PROD-${now.toISOString().slice(0, 10).replace(/-/g, "")}-${result.id.slice(0, 6).toUpperCase()}`,
+                        productionDate: now,
+                        expirationDate,
+                        unitCost,
+                        status: "AVAILABLE",
+                        origin: "PRODUCTION",
+                        parentBatchIds,
+                    },
+                    {
+                        branchId: params.branchId,
+                        itemId: outputItemId,
+                        type: "RECEIVING",
+                        quantityChange: producedQuantity,
+                        reason: "Producción interna (sub-receta)",
+                        performedBy: params.recordedBy,
+                        referenceId: result.id,
+                    },
+                    executor,
+                );
+                finishedBatchId = batch.id;
+            }
+        }
+    }
+
     return {
         status: "produced",
         resultId: result.id,
-        finishedBatchId: result.finishedBatchId ?? null,
+        finishedBatchId,
         producedQuantity,
         ingredientCost: result.ingredientCost,
         shortfalls: [],

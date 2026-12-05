@@ -106,12 +106,12 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
 
 ## Phase 4: Diferenciadores para Grupos de 3–15 Sucursales (P2)
 
-- [ ] **INV-REM-12 (M)** — Producción de sub-recetas con lote de salida en `inventoryBatches` *(conectado a `foodProduction`; dep: INV-REM-05, INV-REM-07, INV-REM-09)*
-  - [ ] Agregar `outputItemId` nullable en `recipes` + migración `pnpm db:generate`
-  - [ ] Leer `tenantOperatingConfig.foodProduction` (`IN_SITU | COCINA_CENTRAL | MIXTO`) para activar flujo de comisariato sin cargar a clientes `IN_SITU`
-  - [ ] Crear lote `AVAILABLE` (`origin = 'PRODUCTION'`, `parentBatchIds`, `unitCost` real) en `produceRecipeWithFefo`
-  - [ ] Crear `tests/unit/inventory/production-output-batch.test.ts`
-  - **Verify:** `pnpm test:unit tests/unit/inventory/production-output-batch.test.ts`
+- [x] **INV-REM-12 (M)** — Producción de sub-recetas con lote de salida en `inventoryBatches` *(conectado a `foodProduction`; dep: INV-REM-05, INV-REM-07, INV-REM-09)*
+  - [x] Agregar `outputItemId` nullable en `recipes` + migración `drizzle/0189_inv_rem12_recipe_output_item.sql`
+  - [x] Leer `tenantOperatingConfig.foodProduction` (`IN_SITU | COCINA_CENTRAL | MIXTO`) para activar flujo de comisariato sin cargar a clientes `IN_SITU`
+  - [x] Crear lote `AVAILABLE` (`origin = 'PRODUCTION'`, `parentBatchIds`, `unitCost` real) en `produceRecipeWithFefo`
+  - [x] Crear `tests/unit/inventory/production-output-batch.test.ts`
+  - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/production-output-batch.test.ts` (2/2 passed)
 
 - [ ] **INV-REM-13 (M)** — Compras consolidadas multi-sucursal / flujo CEDIS *(conectado a `purchasingStructure`; dep: INV-REM-11, INV-REM-09)*
   - [ ] Leer `tenantOperatingConfig.purchasingStructure` (`CENTRALIZADA | POR_SUCURSAL | HIBRIDO`) y umbrales (`managerAuthLimitCents`, `doubleApprovalThresholdCents`, `emergencyPurchaseCapCents`)
