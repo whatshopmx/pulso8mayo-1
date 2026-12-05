@@ -68,12 +68,12 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
 
 ## Phase 3: Operación Confiable, Reportes, Transferencias y Reabasto (P1)
 
-- [ ] **INV-REM-08 (M)** — Corregir reportes de Valuación, Uso Real y Mermas *(dep: Checkpoint 2)*
-  - [ ] `getValuationReport`: filtrar `status = 'AVAILABLE'` y `currentQuantity > 0`, costo unitario ponderado
-  - [ ] `getUsageReport`: incluir neto de `TRANSFER` y `RETURN`
-  - [ ] `getWasteReport`: `leftJoin` en `byItem` para incluir `HOLD_TIME`
-  - [ ] Crear `tests/unit/inventory/inventory-reports-accuracy.test.ts`
-  - **Verify:** `pnpm test:unit tests/unit/inventory/inventory-reports-accuracy.test.ts`
+- [x] **INV-REM-08 (M)** — Corregir reportes de Valuación, Uso Real y Mermas *(dep: Checkpoint 2)*
+  - [x] `getValuationReport`: filtrar `status = 'AVAILABLE'` y `currentQuantity > 0`, costo unitario ponderado
+  - [x] `getUsageReport`: incluir neto de `TRANSFER` y `RETURN`
+  - [x] `getWasteReport`: `leftJoin` en `byItem` para incluir `HOLD_TIME`
+  - [x] Crear `tests/unit/inventory/inventory-reports-accuracy.test.ts`
+  - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/inventory-reports-accuracy.test.ts` (3/3 passed)
 
 - [ ] **INV-REM-09 (M)** — Corregir ajustes FEFO, folios de transferencia y merma en tránsito *(dep: Checkpoint 2)*
   - [ ] `recordAdjustment`: usar `allocateScopedBatches` (FEFO) en negativos y marcar `CONSUMED` en 0

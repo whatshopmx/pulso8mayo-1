@@ -193,6 +193,9 @@ export class InventoryReportsService {
         ))
         .orderBy(stockCounts.itemId, desc(stockCounts.countDate));
 
+        // INV-REM-08: flujo neto de entradas/salidas no operativas (RECEIVING + TRANSFER neto + RETURN)
+        // TRANSFER entrante es positivo, TRANSFER saliente es negativo; así
+        // Inicial + FlujoNeto - Final = Uso real sin inflar ni negativizar sucursales.
         const receivedRows = await tx.select({
             itemId: inventoryMovements.itemId,
             received: sql<string>`coalesce(sum(${inventoryMovements.quantityChange}), 0)`,
@@ -202,7 +205,7 @@ export class InventoryReportsService {
             eq(inventoryMovements.branchId, branchId),
             gte(inventoryMovements.timestamp, startDate),
             lte(inventoryMovements.timestamp, endDate),
-            eq(inventoryMovements.type, 'RECEIVING')
+            inArray(inventoryMovements.type, ['RECEIVING', 'TRANSFER', 'RETURN'])
         ))
         .groupBy(inventoryMovements.itemId);
 
@@ -627,7 +630,11 @@ export class InventoryReportsService {
         companyId: string,
         branchId?: string
     ): Promise<ValuationReport> {
-        const conditions = [eq(branches.companyId, companyId)];
+        const conditions = [
+            eq(branches.companyId, companyId),
+            eq(inventoryBatches.status, 'AVAILABLE'),
+            gt(inventoryBatches.currentQuantity, '0'),
+        ];
         if (branchId) conditions.push(eq(inventoryBatches.branchId, branchId));
 
         const batches = await db.select({
@@ -650,7 +657,7 @@ export class InventoryReportsService {
 
         for (const b of batches) {
             const qty = Number(b.quantity);
-            if (qty === 0) continue;
+            if (qty <= 0) continue;
 
             const effectiveUnitCost = b.unitCost
                 ?? b.averageCost
@@ -676,16 +683,18 @@ export class InventoryReportsService {
             row.quantityOnHand += qty;
             row.totalValueCents += Math.round(qty * effectiveUnitCost);
             row.batchCount += 1;
-            // Costo más reciente visto gana: los lotes viejos pueden tener
-            // costo desactualizado.
-            row.effectiveUnitCostCents = effectiveUnitCost;
         }
 
-        const rows = [...byItem.values()].map(r => ({
-            ...r,
-            quantityOnHand: r4(r.quantityOnHand),
-            totalValueCents: Math.round(r.totalValueCents),
-        })).sort((a, b) => b.totalValueCents - a.totalValueCents);
+        const rows = [...byItem.values()].map(r => {
+            const qtyOnHand = r4(r.quantityOnHand);
+            const totalVal = Math.round(r.totalValueCents);
+            return {
+                ...r,
+                quantityOnHand: qtyOnHand,
+                effectiveUnitCostCents: qtyOnHand > 0 ? Math.round(totalVal / qtyOnHand) : 0,
+                totalValueCents: totalVal,
+            };
+        }).sort((a, b) => b.totalValueCents - a.totalValueCents);
 
         const categoryTotals = new Map<string, number>();
         for (const r of rows) {
@@ -737,16 +746,25 @@ export class InventoryReportsService {
                 .groupBy(inventoryWaste.reason),
             db.select({
                 itemId: inventoryWaste.itemId,
+                recipeId: inventoryWaste.recipeId,
                 itemName: inventoryItems.name,
+                recipeName: recipes.name,
                 unit: inventoryWaste.unit,
                 entries: sql<number>`cast(count(*) as integer)`,
                 quantity: sql<string>`coalesce(sum(${inventoryWaste.quantity}), 0)`,
                 lossCents: sql<number>`coalesce(sum(${inventoryWaste.totalLoss}), 0)`,
             })
                 .from(inventoryWaste)
-                .innerJoin(inventoryItems, eq(inventoryWaste.itemId, inventoryItems.id))
+                .leftJoin(inventoryItems, eq(inventoryWaste.itemId, inventoryItems.id))
+                .leftJoin(recipes, eq(inventoryWaste.recipeId, recipes.id))
                 .where(and(...conditions))
-                .groupBy(inventoryWaste.itemId, inventoryItems.name, inventoryWaste.unit),
+                .groupBy(
+                    inventoryWaste.itemId,
+                    inventoryWaste.recipeId,
+                    inventoryItems.name,
+                    recipes.name,
+                    inventoryWaste.unit,
+                ),
         ]);
 
         // sum()/count() llegan como string o number según el driver: coaccionar.
@@ -756,8 +774,8 @@ export class InventoryReportsService {
             lossCents: Number(r.lossCents),
         }));
         const normalizeItem = byItemRaw.map(r => ({
-            itemId: r.itemId,
-            itemName: r.itemName,
+            itemId: r.itemId ?? r.recipeId ?? "hold-time",
+            itemName: r.itemName ?? (r.recipeName ? `${r.recipeName} (producto terminado)` : "Producto terminado (Hold Time)"),
             unit: r.unit,
             entries: Number(r.entries),
             quantity: r4(Number(r.quantity)),
