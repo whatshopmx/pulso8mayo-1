@@ -83,12 +83,12 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
   - [x] Crear `tests/unit/inventory/transfers-and-adjustments.test.ts`
   - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/transfers-and-adjustments.test.ts` (1/1 passed)
 
-- [ ] **INV-REM-10 (M)** — Unificar crons de alertas 6h y detectar stock 0 *(dep: Checkpoint 2)*
-  - [ ] Consolidar `cron-stock-check.ts` y `cron-inventory-checks.ts` en un único cron en `lib/inngest/functions/index.ts`
-  - [ ] Incluir ítems con stock 0, respetar `branchInventoryParConfigs` (INV-05), coaccionar `Number(totalStock)` y filtrar empresas/sucursales activas
-  - [ ] Actualizar `InventoryService.getItemsWithLowStock` con la misma lógica
-  - [ ] Crear `tests/unit/inventory/stock-alerts-zero-stock.test.ts`
-  - **Verify:** `pnpm test:unit lib/services/__tests__/expiration-alert.test.ts tests/unit/inventory/stock-alerts-zero-stock.test.ts`
+- [x] **INV-REM-10 (M)** — Unificar crons de alertas 6h y detectar stock 0 *(dep: Checkpoint 2)*
+  - [x] Consolidar `cron-stock-check.ts` y `cron-inventory-checks.ts` en un único cron en `lib/inngest/functions/index.ts`
+  - [x] Incluir ítems con stock 0, respetar `branchInventoryParConfigs` (INV-05), coaccionar `Number(totalStock)` y filtrar empresas/sucursales activas
+  - [x] Actualizar `InventoryService.getItemsWithLowStock` con la misma lógica
+  - [x] Crear `tests/unit/inventory/stock-alerts-zero-stock.test.ts`
+  - **Verify:** ✅ `pnpm test:unit lib/services/__tests__/expiration-alert.test.ts tests/unit/inventory/stock-alerts-zero-stock.test.ts` (13/13 passed)
 
 - [ ] **INV-REM-11 (M)** — Unificar sugerencias de compra descontando inventario en tránsito *(dep: INV-REM-04, INV-REM-01)*
   - [ ] Basar `SuggestedOrderService.calculate` en `getParLevelReport` (INV-05)

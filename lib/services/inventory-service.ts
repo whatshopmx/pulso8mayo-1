@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { db } from "@/lib/db";
-import { inventoryItems, inventoryBatches, inventoryMovements, suppliers, inventoryPriceHistory, inventoryTransfers, inventoryTransferItems, inventoryTransferAllocations, inventoryWaste, inventoryPeriods, companies, branches } from "@/lib/db/schema";
+import { inventoryItems, inventoryBatches, inventoryMovements, suppliers, inventoryPriceHistory, inventoryTransfers, inventoryTransferItems, inventoryTransferAllocations, inventoryWaste, inventoryPeriods, companies, branches, branchInventoryParConfigs } from "@/lib/db/schema";
 import { eq, and, sql, desc, inArray, gte, lte, or, ilike, ne, isNull } from "drizzle-orm";
 import { ApiError } from "@/lib/api/error";
 import { assertTransferWriteEnabled } from "@/lib/inventory/transfer-capability";
@@ -469,42 +469,57 @@ export class InventoryService {
     }
 
     static async getItemsWithLowStock(branchId: string, minLevel?: number) {
-        // Get items where total stock is below minimum level
-        const stockLevels = await db.select({
-            itemId: inventoryBatches.itemId,
-            totalStock: sql<number>`sum(${inventoryBatches.currentQuantity})`,
-        })
-        .from(inventoryBatches)
-        .where(
-            and(
-                eq(inventoryBatches.branchId, branchId),
-                eq(inventoryBatches.status, 'AVAILABLE')
-            )
-        )
-        .groupBy(inventoryBatches.itemId);
+        // INV-REM-10: partir del catálogo activo de la empresa de la sucursal +
+        // branchInventoryParConfigs (INV-05) para incluir ítems con stock 0.
+        const [branch] = await db.select({ companyId: branches.companyId })
+            .from(branches)
+            .where(eq(branches.id, branchId))
+            .limit(1);
 
-        // Get item details with minLevel
-        const itemIds = stockLevels.map(s => s.itemId);
-        if (itemIds.length === 0) return [];
+        if (!branch) return [];
 
-        const items = await db.select({
-            id: inventoryItems.id,
-            name: inventoryItems.name,
-            sku: inventoryItems.sku,
-            minLevel: inventoryItems.minLevel,
-            unit: inventoryItems.unit,
-        })
-        .from(inventoryItems)
-        .where(inArray(inventoryItems.id, itemIds));
+        const [items, stockLevels, parConfigs] = await Promise.all([
+            db.select({
+                id: inventoryItems.id,
+                name: inventoryItems.name,
+                sku: inventoryItems.sku,
+                minLevel: inventoryItems.minLevel,
+                unit: inventoryItems.unit,
+            })
+                .from(inventoryItems)
+                .where(and(
+                    eq(inventoryItems.companyId, branch.companyId),
+                    eq(inventoryItems.active, true),
+                )),
+            db.select({
+                itemId: inventoryBatches.itemId,
+                totalStock: sql<string>`coalesce(sum(${inventoryBatches.currentQuantity}), 0)`,
+            })
+                .from(inventoryBatches)
+                .where(and(
+                    eq(inventoryBatches.branchId, branchId),
+                    eq(inventoryBatches.status, 'AVAILABLE'),
+                ))
+                .groupBy(inventoryBatches.itemId),
+            db.select({
+                itemId: branchInventoryParConfigs.itemId,
+                minLevel: branchInventoryParConfigs.minLevel,
+            })
+                .from(branchInventoryParConfigs)
+                .where(and(
+                    eq(branchInventoryParConfigs.companyId, branch.companyId),
+                    eq(branchInventoryParConfigs.branchId, branchId),
+                )),
+        ]);
 
-    // Filter items below min level
-    const lowStockItems = items.filter(item => {
-      const stock = stockLevels.find(s => s.itemId === item.id);
-            const threshold = minLevel ?? item.minLevel ?? 0;
-            return stock && stock.totalStock < threshold;
+        const stockMap = new Map(stockLevels.map(s => [s.itemId, Number(s.totalStock ?? 0)]));
+        const parMinMap = new Map(parConfigs.map(c => [c.itemId, Number(c.minLevel ?? 0)]));
+
+        return items.filter(item => {
+            const currentStock = stockMap.get(item.id) ?? 0;
+            const threshold = minLevel ?? parMinMap.get(item.id) ?? item.minLevel ?? 0;
+            return threshold > 0 && currentStock < threshold;
         });
-
-        return lowStockItems;
     }
 
     // --- Transfers ---

@@ -5,7 +5,10 @@ export { cronWorkflowReminders } from "./cron-workflow-reminders";
 // mismo eventType workflow_overdue) con carrera de doble notificación. La lógica
 // (join con plantilla para el nombre real + smart link) vive ahora en check-overdue.
 export { cronSendReminders } from "./cron-send-reminders";
-export { cronInventoryChecks } from "./cron-inventory-checks";
+// INV-REM-10: cronInventoryChecks retirado porque duplicaba a cronStockCheck
+// (ambos corrían en `0 */6 * * *` disparando StockAlertService.sendAlerts).
+// La lógica unificada (empresas/sucursales activas, stock 0, INV-05 y
+// caducidades 48h/24h/EXPIRED) vive ahora en cronStockCheck.
 export { cronInventorySnapshot } from "./cron-inventory-snapshot";
 export { cronComplianceAlerts } from "./cron-compliance-alerts";
 export { cronScheduledReports } from "./cron-scheduled-reports";
