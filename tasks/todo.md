@@ -362,7 +362,7 @@ Paquete revisable: [qsr-merge-readiness.json](qsr-merge-readiness.json). No cier
 
 - [x] **Checkpoint CF-04–06** — CF-04 (`harness.md`), CF-05 (`perfiles-corporativos.md` + `CF-05.a`–`CF-05.g8`, 127/127 rutas funcionales cubiertas) y CF-06 (`perfiles-sucursal.md`) verificados con build `TDbFOJ2Tmt0yOK5ZXj0FR`, Playwright real en Chromium, Vitest 13/13 seguridad, ESLint y `tsc --noEmit` exit 0. Próximo bloque: `CF-07` (autoservicio).
 
-- [ ] **CF-07 (S)** — Aceptar autoservicio. Dep.: CF-04.
+- [x] **CF-07 (S)** — Aceptar autoservicio. Dep.: CF-04. [Evidencia autoservicio](evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-autoservicio.md) (`faltantes-autoservicio.spec.ts` 2/2 E2E reales en Chromium `51.0s` sobre `BUILD_ID: TDbFOJ2Tmt0yOK5ZXj0FR`: recurso propio no vacío accesible, compañero de la misma sucursal bloqueado `403` sin fuga salarial/CURP/RFC ni mutación en BD, coherencia URL/API `403` en nómina/finanzas, sesión expirada y logout con respuesta `401` / `/sign-in` sin datos residuales; ESLint 0 errores/warnings).
 - [ ] **CF-08 (S–M)** — Aceptar M01: Organización y configuración del grupo. Dep.: CF-05, CF-06, CF-07.
 - [ ] **CF-09 (S–M)** — Aceptar M02: Centro de Control del Grupo. Dep.: CF-05, CF-06, CF-07, CF-08, CF-12.
 
