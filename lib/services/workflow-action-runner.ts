@@ -341,7 +341,7 @@ export class WorkflowActionRunner {
         const poItems = await db.select().from(purchaseOrderItems).where(eq(purchaseOrderItems.poId, purchaseOrderId));
         itemsToReceive = poItems.map(item => ({
           itemId: item.itemId,
-          quantity: item.orderedQuantity - (item.receivedQuantity || 0),
+          quantity: Number(item.orderedQuantity) - Number(item.receivedQuantity || 0),
           unitCost: item.unitCost ? item.unitCost / 100 : undefined,
         }));
       }

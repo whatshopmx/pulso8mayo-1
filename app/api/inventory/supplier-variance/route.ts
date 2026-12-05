@@ -73,8 +73,8 @@ export async function GET(req: NextRequest) {
         });
       }
       const agg = bySupplier.get(sid)!;
-      const ordered = r.orderedQty ?? 0;
-      const received = r.receivedQty ?? 0;
+      const ordered = Number(r.orderedQty ?? 0);
+      const received = Number(r.receivedQty ?? 0);
       const short = Math.max(0, ordered - received);
       agg.orderedQty += ordered;
       agg.receivedQty += received;

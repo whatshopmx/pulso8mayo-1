@@ -151,7 +151,7 @@ async function queryPurchaseOrderItems(
   companyId: string,
   purchaseId: string
 ): Promise<ResolvedEntity[]> {
-  return db
+  const rows = await db
     .select({
       // Alias explícito: el id expandido debe ser el de la línea, no el item.
       id: purchaseOrderItems.id,
@@ -170,6 +170,8 @@ async function queryPurchaseOrderItems(
       )
     )
     .orderBy(inventoryItems.name);
+
+  return rows.map((r) => ({ ...r, orderedQty: Number(r.orderedQty) }));
 }
 
 /**

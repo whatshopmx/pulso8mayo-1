@@ -338,7 +338,7 @@ export async function buildPurchaseOrderCfdi(poId: string): Promise<BuiltPurchas
 
   const items: CfdiItemPayload[] = lines.map((line) => ({
     itemCode: "01010101", // c_ClaveProdServ genérica "Sin categorizar"
-    quantity: line.orderedQuantity,
+    quantity: Number(line.orderedQuantity),
     unitOfMeasurementCode: "H87", // pieza
     description: `${names.get(line.itemId) ?? "Insumo"} · OC ${po.poNumber}${
       supplier ? ` · ${supplier.name}` : ""

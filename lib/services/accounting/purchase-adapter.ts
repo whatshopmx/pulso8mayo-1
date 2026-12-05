@@ -150,7 +150,7 @@ async function reviewedReceiptLines(tx: Tx, companyId: string, reportId: string)
   if (!items.length || batches.length !== items.length) throw ApiError.conflict("La recepción no tiene lotes inequívocos para revisar su valoración.");
   for (const item of items) {
     const same = batches.filter(batch => batch.itemId === item.itemId);
-    if (same.length !== 1 || Number(same[0].quantity) !== item.receivedQuantity || same[0].unitCostCents !== item.unitCost) {
+    if (same.length !== 1 || Number(same[0].quantity) !== Number(item.receivedQuantity) || same[0].unitCostCents !== item.unitCost) {
       throw ApiError.conflict("Las partidas y lotes de la recepción no coinciden; requiere revisión documental.");
     }
   }

@@ -95,8 +95,8 @@ export class InvoiceMatchingService {
             const recItem = recItems.find(i => i.itemId === itemId);
             const invItem = parsedInvoiceItems.find(i => i.itemId === itemId);
 
-            const orderedQty = poItem ? poItem.orderedQuantity : 0;
-            const receivedQty = recItem ? recItem.receivedQuantity : 0;
+            const orderedQty = poItem ? Number(poItem.orderedQuantity) : 0;
+            const receivedQty = recItem ? Number(recItem.receivedQuantity) : 0;
             const invoicedQty = invItem ? invItem.quantity : 0;
 
             const poUnitCost = poItem ? (poItem.unitCost || 0) : 0;
@@ -188,7 +188,7 @@ export class InvoiceMatchingService {
             const recItem = recItems.find(i => i.itemId === itemId);
             const invItem = parsedInvoiceItems.find(i => i.itemId === itemId);
 
-            const receivedQty = recItem ? recItem.receivedQuantity : 0;
+            const receivedQty = recItem ? Number(recItem.receivedQuantity) : 0;
             const invoicedQty = invItem ? invItem.quantity : 0;
             const recUnitCost = recItem ? (recItem.unitCost || 0) : 0;
             const invoiceUnitCost = invItem ? invItem.unitCostCents : 0;
@@ -218,7 +218,9 @@ export class InvoiceMatchingService {
             details.push({
                 itemId,
                 itemName: recItem?.notes || "Insumo",
-                orderedQty: recItem?.orderedQuantity ?? receivedQty,
+                orderedQty: recItem?.orderedQuantity !== null && recItem?.orderedQuantity !== undefined
+                    ? Number(recItem.orderedQuantity)
+                    : receivedQty,
                 receivedQty,
                 invoicedQty,
                 poUnitCost: recUnitCost,
@@ -465,7 +467,7 @@ export class InvoiceMatchingService {
         for (const rItem of recItems) {
             const exact = invLines.find(l =>
                 (!l.itemId || l.itemId === rItem.itemId) &&
-                Math.abs(parseFloat(l.cantidad) - rItem.receivedQuantity) < 0.0001 &&
+                Math.abs(parseFloat(l.cantidad) - Number(rItem.receivedQuantity)) < 0.0001 &&
                 l.valorUnitario === (rItem.unitCost || 0)
             );
             if (exact && !exact.itemId) {
