@@ -1,0 +1,336 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { parse } from "dotenv";
+import { hashPassword } from "better-auth/crypto";
+import { eq } from "drizzle-orm";
+import { test as base, expect } from "@playwright/test";
+import {
+  account,
+  branches,
+  companies,
+  configChangeLogs,
+  tenantOperatingConfig,
+  users,
+} from "@/lib/db/schema";
+import { createSalesRuntimeDatabase } from "../integration/helpers/sales-runtime-database";
+import { startSalesRuntimeNextServer } from "../integration/helpers/sales-runtime-next-server";
+import { loginFaltantes } from "../support/faltantes-auth";
+
+type M01Actor = {
+  id: string;
+  accountId: string;
+  companyId: string;
+  branchId: string | null;
+  role: "OWNER" | "GERENTE" | "EMPLEADO";
+  email: string;
+  password: string;
+};
+
+type M01Env = {
+  baseURL: string;
+  companyAId: string;
+  companyBId: string;
+  branchA1Id: string;
+  actors: {
+    ownerA: M01Actor;
+    gerenteA: M01Actor;
+    empA: M01Actor;
+    ownerB: M01Actor;
+  };
+  readOperatingConfig: (companyId: string) => Promise<{
+    purchasingStructure: string | null;
+    managerAuthLimitCents: number | null;
+    foodCostTargetPercent: string | null;
+  } | null>;
+  countConfigChangeLogs: (companyId: string) => Promise<number>;
+  readBranchRow: (branchId: string) => Promise<{ name: string; active: boolean | null; companyId: string } | null>;
+};
+
+const test = base.extend<object, { m01Env: M01Env }>({
+  m01Env: [async ({}, provide) => {
+    process.env.TEST_DATABASE_URL ??= parse(readFileSync(".env.test")).TEST_DATABASE_URL;
+    if (!process.env.TEST_DATABASE_URL) throw new Error("CF-08 requires TEST_DATABASE_URL");
+    const dotenvFiles = [".env", ".env.production", ".env.local", ".env.production.local"];
+    const dotenvLayers = dotenvFiles.filter(existsSync).map((file) => parse(readFileSync(file)));
+    const localEnv: Record<string, string> = Object.assign({}, ...dotenvLayers);
+    const host = (value: string) => new URL(value).hostname.replace(/-pooler(?=\.)/, "");
+    for (const candidate of [process.env.DATABASE_URL, ...dotenvLayers.map((layer) => layer.DATABASE_URL)]) {
+      if (candidate && host(candidate) === host(process.env.TEST_DATABASE_URL)) {
+        throw new Error("CF-08 refuses to run on the operational endpoint");
+      }
+    }
+
+    const database = await createSalesRuntimeDatabase({ baseline: "0158", grants: "none" });
+    let server: Awaited<ReturnType<typeof startSalesRuntimeNextServer>> | undefined;
+    try {
+      const companyAId = randomUUID();
+      const companyBId = randomUUID();
+      const branchA1Id = randomUUID();
+      const now = new Date();
+
+      const makeActor = (
+        label: string,
+        companyId: string,
+        branchId: string | null,
+        role: "OWNER" | "GERENTE" | "EMPLEADO",
+      ): M01Actor => {
+        const id = randomUUID();
+        return {
+          id,
+          accountId: randomUUID(),
+          companyId,
+          branchId,
+          role,
+          email: `cf08-${label}-${id}@example.invalid`,
+          password: `Synthetic-${randomUUID()}`,
+        };
+      };
+
+      const ownerA = makeActor("owner-a", companyAId, null, "OWNER");
+      const gerenteA = makeActor("gerente-a", companyAId, branchA1Id, "GERENTE");
+      const empA = makeActor("emp-a", companyAId, branchA1Id, "EMPLEADO");
+      const ownerB = makeActor("owner-b", companyBId, null, "OWNER");
+
+      const allActors = [ownerA, gerenteA, empA, ownerB];
+      const hashed = await Promise.all(allActors.map((a) => hashPassword(a.password)));
+
+      await database.owner.transaction(async (tx) => {
+        await tx.insert(companies).values([
+          { id: companyAId, name: "CF08 Grupo A" },
+          { id: companyBId, name: "CF08 Grupo B (Vacío)" },
+        ]);
+        // Company A starts with 1 branch; Company B intentionally starts with 0 branches (empty case)
+        await tx.insert(branches).values({
+          id: branchA1Id,
+          companyId: companyAId,
+          name: "Sucursal Matriz A",
+          code: "MAT",
+          active: true,
+        });
+        await tx.insert(users).values(
+          allActors.map((a) => ({
+            id: a.id,
+            companyId: a.companyId,
+            branchId: a.branchId,
+            role: a.role,
+            email: a.email,
+            name: `CF08 ${a.role}`,
+            emailVerified: true,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        );
+        await tx.insert(account).values(
+          allActors.map((a, idx) => ({
+            id: a.accountId,
+            userId: a.id,
+            accountId: a.id,
+            providerId: "credential",
+            password: hashed[idx],
+            createdAt: now,
+            updatedAt: now,
+          })),
+        );
+      });
+
+      const inherited = { ...localEnv, ...process.env };
+      const external = Object.fromEntries(
+        Object.keys(inherited)
+          .filter(
+            (key) =>
+              /DATABASE_URL$/.test(key) ||
+              /^(R2_|QSTASH_|UPSTASH_|WASENDER_|WHAPI_|RESEND_|FISCALAPI_|OPENAI_|ANTHROPIC_|INNGEST_)/.test(key),
+          )
+          .map((key) => [key, ""]),
+      );
+
+      server = await startSalesRuntimeNextServer(database, {
+        env: {
+          ...external,
+          NODE_OPTIONS: [process.env.NODE_OPTIONS, "--use-system-ca"].filter(Boolean).join(" "),
+        },
+      });
+
+      await provide({
+        baseURL: server.baseURL,
+        companyAId,
+        companyBId,
+        branchA1Id,
+        actors: { ownerA, gerenteA, empA, ownerB },
+        readOperatingConfig: async (companyId: string) => {
+          const rows = await database.owner
+            .select({
+              purchasingStructure: tenantOperatingConfig.purchasingStructure,
+              managerAuthLimitCents: tenantOperatingConfig.managerAuthLimitCents,
+              foodCostTargetPercent: tenantOperatingConfig.foodCostTargetPercent,
+            })
+            .from(tenantOperatingConfig)
+            .where(eq(tenantOperatingConfig.companyId, companyId));
+          return rows[0] ?? null;
+        },
+        countConfigChangeLogs: async (companyId: string) => {
+          const rows = await database.owner
+            .select({ id: configChangeLogs.id })
+            .from(configChangeLogs)
+            .where(eq(configChangeLogs.companyId, companyId));
+          return rows.length;
+        },
+        readBranchRow: async (branchId: string) => {
+          const rows = await database.owner
+            .select({ name: branches.name, active: branches.active, companyId: branches.companyId })
+            .from(branches)
+            .where(eq(branches.id, branchId));
+          return rows[0] ?? null;
+        },
+      });
+    } finally {
+      try {
+        await server?.close();
+      } finally {
+        await database.close();
+      }
+    }
+  }, { scope: "worker", timeout: 240_000 }],
+});
+
+test.describe.serial("CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06)", () => {
+  test("01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD", async ({ browser, m01Env }) => {
+    const ctxOwner = await browser.newContext({ baseURL: m01Env.baseURL, viewport: { width: 1280, height: 800 } });
+    try {
+      const page = await ctxOwner.newPage();
+      await loginFaltantes(page, m01Env.baseURL, m01Env.actors.ownerA);
+
+      // UI de organización accesible para OWNER
+      await page.goto(`${m01Env.baseURL}/dashboard/company`);
+      await expect(page.getByText(/403 · Acceso denegado/i)).toHaveCount(0);
+
+      // 01.05 — Caso inicial/vacío
+      const initialCfg = await page.request.get(`${m01Env.baseURL}/api/company/operating-config`);
+      expect(initialCfg.status()).toBe(200);
+
+      // 01.05 — Errores recuperables (payload vacío y semáforo invertido) sin mutar BD
+      expect((await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: {} })).status()).toBe(400);
+      expect(
+        (
+          await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, {
+            data: { foodCostTargetPercent: 40, foodCostWarnPercent: 30 },
+          })
+        ).status(),
+      ).toBe(400);
+      expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(0);
+
+      // 01.05 + 01.06 — Escritura válida, persistencia SQL y auditoría de cambios
+      const validPayload = {
+        purchasingStructure: "CENTRALIZADA",
+        foodCostTargetPercent: 28,
+        foodCostWarnPercent: 33,
+        managerAuthLimitCents: 250000,
+      };
+      const putOk = await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: validPayload });
+      expect(putOk.status()).toBe(200);
+
+      const persisted = await m01Env.readOperatingConfig(m01Env.companyAId);
+      expect(persisted?.purchasingStructure).toBe("CENTRALIZADA");
+      expect(persisted?.managerAuthLimitCents).toBe(250000);
+      expect(Number(persisted?.foodCostTargetPercent)).toBe(28);
+
+      const logCountAfterFirst = await m01Env.countConfigChangeLogs(m01Env.companyAId);
+      expect(logCountAfterFirst).toBeGreaterThan(0);
+
+      // Idempotencia: repetir el mismo PUT no duplica filas en config_change_logs
+      const putRepeat = await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: validPayload });
+      expect(putRepeat.status()).toBe(200);
+      expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(logCountAfterFirst);
+
+      // 01.06 — Endpoint de audit logs responde 200 acotado a la empresa
+      expect((await page.request.get(`${m01Env.baseURL}/api/audit/logs`)).status()).toBe(200);
+
+      // 01.02 — Sucursales CRUD real + error + soft-delete SQL
+      expect((await page.request.post(`${m01Env.baseURL}/api/branches`, { data: {} })).status()).toBe(400);
+
+      const createBranch = await page.request.post(`${m01Env.baseURL}/api/branches`, {
+        data: { name: "Sucursal Polanco", code: "POL", address: "Masaryk 100" },
+      });
+      expect(createBranch.status()).toBe(201);
+      const createdJson = await createBranch.json();
+      const newBranchId = createdJson.data?.id as string;
+      expect(newBranchId).toBeTruthy();
+
+      const rowCreated = await m01Env.readBranchRow(newBranchId);
+      expect(rowCreated?.name).toBe("Sucursal Polanco");
+      expect(rowCreated?.active).toBe(true);
+      expect(rowCreated?.companyId).toBe(m01Env.companyAId);
+
+      const patchBranch = await page.request.patch(`${m01Env.baseURL}/api/branches/${newBranchId}`, {
+        data: { name: "Sucursal Polanco VIP" },
+      });
+      expect(patchBranch.status()).toBe(200);
+      expect((await m01Env.readBranchRow(newBranchId))?.name).toBe("Sucursal Polanco VIP");
+
+      const delBranch = await page.request.delete(`${m01Env.baseURL}/api/branches/${newBranchId}`);
+      expect(delBranch.status()).toBe(200);
+      expect((await m01Env.readBranchRow(newBranchId))?.active).toBe(false);
+    } finally {
+      await ctxOwner.close();
+    }
+  });
+
+  test("01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B)", async ({ browser, m01Env }) => {
+    const ctxGerente = await browser.newContext({ baseURL: m01Env.baseURL, viewport: { width: 1280, height: 800 } });
+    const ctxEmp = await browser.newContext({ baseURL: m01Env.baseURL, viewport: { width: 1280, height: 800 } });
+    const ctxOwnerB = await browser.newContext({ baseURL: m01Env.baseURL, viewport: { width: 1280, height: 800 } });
+    try {
+      // GERENTE: lee operating-config y solo su sucursal sin managerInviteToken; NO escribe config ni sucursales
+      const pageG = await ctxGerente.newPage();
+      await loginFaltantes(pageG, m01Env.baseURL, m01Env.actors.gerenteA);
+
+      expect((await pageG.request.get(`${m01Env.baseURL}/api/company/operating-config`)).status()).toBe(200);
+      expect(
+        (
+          await pageG.request.put(`${m01Env.baseURL}/api/company/operating-config`, {
+            data: { managerAuthLimitCents: 999999 },
+          })
+        ).status(),
+      ).toBe(403);
+      expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.managerAuthLimitCents).toBe(250000);
+
+      const gBranches = await pageG.request.get(`${m01Env.baseURL}/api/branches`);
+      expect(gBranches.status()).toBe(200);
+      const gBranchesJson = await gBranches.json();
+      expect(gBranchesJson.data).toHaveLength(1);
+      expect(gBranchesJson.data[0].id).toBe(m01Env.branchA1Id);
+      expect(gBranchesJson.data[0]).not.toHaveProperty("managerInviteToken");
+
+      expect((await pageG.request.post(`${m01Env.baseURL}/api/branches`, { data: { name: "Ilegal", code: "ILG" } })).status()).toBe(403);
+      expect((await pageG.request.patch(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`, { data: { name: "Hack" } })).status()).toBe(403);
+      expect((await pageG.request.delete(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`)).status()).toBe(403);
+
+      // EMPLEADO: denegado en operating-config (GET/PUT) y creación de sucursal
+      const pageE = await ctxEmp.newPage();
+      await loginFaltantes(pageE, m01Env.baseURL, m01Env.actors.empA);
+      expect((await pageE.request.get(`${m01Env.baseURL}/api/company/operating-config`)).status()).toBe(403);
+      expect((await pageE.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: { managerAuthLimitCents: 1 } })).status()).toBe(403);
+      expect((await pageE.request.post(`${m01Env.baseURL}/api/branches`, { data: { name: "Emp", code: "EMP" } })).status()).toBe(403);
+
+      // Respeta ventana de rate-limit de Better Auth antes del 4to login
+      const pageB = await ctxOwnerB.newPage();
+      await pageB.waitForTimeout(10_500);
+      await loginFaltantes(pageB, m01Env.baseURL, m01Env.actors.ownerB);
+
+      // OWNER_B (Empresa B vacía): 0 sucursales propias, bloqueado contra sucursal de Empresa A
+      const bBranches = await pageB.request.get(`${m01Env.baseURL}/api/branches`);
+      expect(bBranches.status()).toBe(200);
+      expect((await bBranches.json()).data).toEqual([]);
+
+      const crossRead = await pageB.request.get(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`);
+      expect([403, 404]).toContain(crossRead.status());
+      const crossPatch = await pageB.request.patch(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`, { data: { name: "Cross" } });
+      expect([403, 404]).toContain(crossPatch.status());
+      expect((await m01Env.readBranchRow(m01Env.branchA1Id))?.name).toBe("Sucursal Matriz A");
+    } finally {
+      await ctxGerente.close();
+      await ctxEmp.close();
+      await ctxOwnerB.close();
+    }
+  });
+});

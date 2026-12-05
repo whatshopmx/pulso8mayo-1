@@ -196,10 +196,9 @@ export async function PUT(req: NextRequest) {
       throw ApiError.badRequest("No se enviaron campos para actualizar.");
     }
 
-    // El valor anterior se lee una vez y sirve para dos cosas: validar los pares
-    // de semáforo y cerrar el historial de C14.2. Antes sólo se leía cuando
-    // venía un par, así que no había forma de saber qué cambió.
-    const anterior = await getTenantOperatingConfig(tenant.id);
+    // El valor anterior se lee directo de BD (sin caché stale-while-revalidate)
+    // para validar pares de semáforo y cerrar el historial de C14.2 sin duplicados.
+    const anterior = await getTenantOperatingConfig(tenant.id, { bypassCache: true });
 
     // Al actualizar sólo un extremo, comprobar el par efectivo antes de escribir.
     if (PAIR_FIELDS.some((field) => data[field] !== undefined)) {

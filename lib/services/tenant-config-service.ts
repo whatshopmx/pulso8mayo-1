@@ -169,6 +169,8 @@ async function fetchConfig(companyId: string): Promise<TenantOperatingConfigData
 
 /**
  * Get the operating config for a company, cached 5 min per company.
+ * Pass `{ bypassCache: true }` in write paths (e.g. PUT /api/company/operating-config)
+ * so pair validation and audit diffs never compare against a stale cache entry.
  * Always returns a complete config (defaults when the row doesn't exist).
  *
  * **Fuera de una petición de Next, `unstable_cache` lanza**
@@ -181,7 +183,11 @@ async function fetchConfig(companyId: string): Promise<TenantOperatingConfigData
  * Se degrada a la lectura directa en vez de reventar. La caché sigue existiendo
  * donde puede existir; donde no, se paga una consulta y se sigue.
  */
-export function getTenantOperatingConfig(companyId: string): Promise<TenantOperatingConfigData> {
+export function getTenantOperatingConfig(
+    companyId: string,
+    opts?: { bypassCache?: boolean },
+): Promise<TenantOperatingConfigData> {
+    if (opts?.bypassCache) return fetchConfig(companyId);
     try {
         return unstable_cache(
             fetchConfig,
@@ -230,7 +236,7 @@ export async function upsertTenantOperatingConfig(
         .returning();
 
     try {
-        revalidateTag(`${TENANT_CONFIG_CACHE_TAG}-${companyId}`, "default");
+        revalidateTag(`${TENANT_CONFIG_CACHE_TAG}-${companyId}`, { expire: 0 });
     } catch (err) {
         if (!esFaltaDeContextoDePeticion(err)) throw err;
     }
