@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
-import { hasPermission } from "@/lib/permissions";
+import { hasActorPermission } from "@/lib/permissions";
 import { readFrozenPeriodPnL } from "@/lib/services/frozen-pnl-service";
 
 /**
@@ -10,7 +10,14 @@ import { readFrozenPeriodPnL } from "@/lib/services/frozen-pnl-service";
  * Lee el P&L congelado del período cerrado sin recalcular contra datos operativos.
  */
 export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
-  if (!hasPermission(auth.user.role, "financial-summary", "read")) {
+  if (
+    !hasActorPermission(
+      { role: auth.user.role, functionalProfile: auth.user.functionalProfile },
+      "financial-summary",
+      "read",
+      { requireFunctionalProfile: auth.user.functionalProfile !== undefined },
+    )
+  ) {
     throw ApiError.forbidden("No tienes permisos para consultar el P&L congelado.");
   }
   const { searchParams } = new URL(req.url);

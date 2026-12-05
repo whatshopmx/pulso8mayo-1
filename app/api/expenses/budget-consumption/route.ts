@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { branches } from "@/lib/db/schema";
 import { withRoleAuth } from "@/lib/api/with-auth";
+import { hasFunctionalActorPermission } from "@/lib/permissions";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { resolveBranchScope } from "@/lib/branch-scope";
@@ -19,6 +20,18 @@ const ROLES_FINANZAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export const GET = withRoleAuth([...ROLES_FINANZAS], async (req, { auth }) => {
+  if (
+    auth.user.role === "ADMIN" &&
+    auth.user.functionalProfile !== undefined &&
+    !hasFunctionalActorPermission(
+      { role: auth.user.role, functionalProfile: auth.user.functionalProfile },
+      "budgets",
+      "read",
+    )
+  ) {
+    throw ApiError.forbidden("No tienes permisos para consultar el consumo de presupuesto.");
+  }
+
   const { searchParams } = new URL(req.url);
   const month = searchParams.get("month") || new Date().toISOString().slice(0, 7);
   if (!MONTH_PATTERN.test(month)) {

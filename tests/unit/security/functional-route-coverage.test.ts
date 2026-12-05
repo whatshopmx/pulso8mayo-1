@@ -27,9 +27,22 @@ const DOMAIN_ROOTS: Record<"FINANZAS" | "COMPRAS" | "RH", string[]> = {
   ],
 };
 
-/** Rutas ya cerradas en CF-05.c/d/e/g2/g3: nunca pueden regresar a herencia ADMIN sin perfil funcional. */
+/** Rutas ya cerradas en CF-05.c/d/e/g2/g3/g4/g5: nunca pueden regresar a herencia ADMIN sin perfil funcional. */
 const CERTIFIED_FUNCTIONAL_ROUTES = [
   "app/api/budgets/route.ts",
+  "app/api/cost-centers/route.ts",
+  "app/api/finance/payment-requests/route.ts",
+  "app/api/finance/periods/route.ts",
+  "app/api/finance/pnl/cost-centers/route.ts",
+  "app/api/finance/pnl/frozen/route.ts",
+  "app/api/expenses/route.ts",
+  "app/api/expenses/[id]/approve/route.ts",
+  "app/api/expenses/[id]/pay/route.ts",
+  "app/api/expenses/[id]/reschedule/route.ts",
+  "app/api/expenses/approvals/route.ts",
+  "app/api/expenses/budget-consumption/route.ts",
+  "app/api/expenses/evidence/route.ts",
+  "app/api/expenses/reject/route.ts",
   "app/api/inventory/purchase-orders/route.ts",
   "app/api/inventory/purchase-orders/[id]/route.ts",
   "app/api/inventory/purchase-orders/price-check/route.ts",
@@ -79,10 +92,10 @@ function classifyRoute(relPath: string): "EXPLICIT" | "ABAC" | "LEGACY_ADMIN" {
 }
 
 describe("CF-05.g — Inventario y guardia anti-regresión de rutas funcionales (Finanzas, Compras, RH)", () => {
-  it("ninguna ruta certificada en CF-05.c/d/e regresa a herencia ADMIN sin perfil funcional", () => {
+  it("ninguna ruta certificada en CF-05.c/d/e/g2/g3/g4 regresa a herencia ADMIN sin perfil funcional", () => {
     for (const relPath of CERTIFIED_FUNCTIONAL_ROUTES) {
       const src = readFileSync(join(REPO_ROOT, relPath), "utf8");
-      expect(src, `${relPath} debe cargar identidad con requireTenantAuth`).toMatch(/requireTenantAuth/);
+      expect(src, `${relPath} debe cargar identidad vía with-auth`).toMatch(/requireTenantAuth|withTenantAuth|withRoleAuth/);
       expect(classifyRoute(relPath), `${relPath} perdió guardia funcional explícito`).toBe("EXPLICIT");
     }
   });
@@ -105,13 +118,13 @@ describe("CF-05.g — Inventario y guardia anti-regresión de rutas funcionales 
       }
     }
 
-    // Techo máximo de rutas legacy-ADMIN al corte CF-05.g3 (Compras = 0 pendientes / 100% cubierto)
-    expect(counts.FINANZAS.legacy).toBeLessThanOrEqual(40);
+    // Techo máximo de rutas legacy-ADMIN al corte CF-05.g5 (Compras = 0, Finanzas baja 32 -> 27)
+    expect(counts.FINANZAS.legacy).toBeLessThanOrEqual(27);
     expect(counts.COMPRAS.legacy).toBe(0);
     expect(counts.RH.legacy).toBeLessThanOrEqual(23);
 
     // Piso mínimo de rutas explícitamente cubiertas
-    expect(counts.FINANZAS.explicit).toBeGreaterThanOrEqual(1);
+    expect(counts.FINANZAS.explicit).toBeGreaterThanOrEqual(14);
     expect(counts.COMPRAS.explicit).toBeGreaterThanOrEqual(14);
     expect(counts.RH.explicit).toBeGreaterThanOrEqual(2);
   });

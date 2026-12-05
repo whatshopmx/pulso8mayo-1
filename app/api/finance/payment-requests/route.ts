@@ -3,7 +3,7 @@ import { z } from "zod";
 import { withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
-import { hasPermission } from "@/lib/permissions";
+import { hasActorPermission, hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
 import { resolveBranchScope } from "@/lib/branch-scope";
 import {
   approvePaymentRequest,
@@ -36,7 +36,14 @@ const postSchema = z.discriminatedUnion("action", [
 ]);
 
 export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
-  if (!hasPermission(auth.user.role, "financial-summary", "read")) {
+  if (
+    !hasActorPermission(
+      { role: auth.user.role, functionalProfile: auth.user.functionalProfile },
+      "financial-summary",
+      "read",
+      { requireFunctionalProfile: auth.user.functionalProfile !== undefined },
+    )
+  ) {
     throw ApiError.forbidden("No tienes permisos para consultar solicitudes de pago.");
   }
   const { searchParams } = new URL(req.url);
@@ -53,7 +60,10 @@ export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
 });
 
 export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
-  if (!hasPermission(auth.user.role, "financial-summary", "read")) {
+  const hasFunctionalProfile =
+    auth.user.role === "ADMIN" && auth.user.functionalProfile !== undefined;
+
+  if (!hasFunctionalProfile && !hasPermission(auth.user.role, "financial-summary", "read")) {
     throw ApiError.forbidden("No tienes permisos para operar solicitudes de pago.");
   }
   const raw = await req.json().catch(() => null);
@@ -64,6 +74,29 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
     });
   }
   const data = parsed.data;
+  if (hasFunctionalProfile) {
+    const allowed =
+      data.action === "CREATE"
+        ? hasFunctionalActorPermission(
+            { role: auth.user.role, functionalProfile: auth.user.functionalProfile },
+            "treasury",
+            "create",
+          )
+        : data.action === "APPROVE"
+          ? hasFunctionalActorPermission(
+              { role: auth.user.role, functionalProfile: auth.user.functionalProfile },
+              "expenses",
+              "approve",
+            )
+          : hasFunctionalActorPermission(
+              { role: auth.user.role, functionalProfile: auth.user.functionalProfile },
+              "treasury",
+              "execute_payment",
+            );
+    if (!allowed) {
+      throw ApiError.forbidden("No tienes permisos para operar solicitudes de pago.");
+    }
+  }
   if (data.action === "CREATE") {
     const res = await createOrGetPaymentRequest({
       companyId: auth.tenantId,

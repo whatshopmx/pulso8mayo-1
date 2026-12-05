@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { withRoleAuth } from "@/lib/api/with-auth";
+import { hasFunctionalActorPermission } from "@/lib/permissions";
 import { ApiError, isApiError } from "@/lib/api/error";
 import { ApiHandler } from "@/lib/api/response";
 import { resolveBranchScope } from "@/lib/branch-scope";
@@ -25,6 +26,18 @@ const bodySchema = z.object({
 export const POST = withRoleAuth(
   ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE"],
   async (req, { auth, params }) => {
+    if (
+      auth.user.role === "ADMIN" &&
+      auth.user.functionalProfile !== undefined &&
+      !hasFunctionalActorPermission(
+        { role: auth.user.role, functionalProfile: auth.user.functionalProfile },
+        "expenses",
+        "update",
+      )
+    ) {
+      throw ApiError.forbidden("No tienes permisos para reprogramar gastos.");
+    }
+
     const { id } = await (params as unknown as Promise<{ id: string }>);
     if (!id) throw ApiError.badRequest("Falta el identificador del gasto.");
 

@@ -3,8 +3,8 @@ import { z } from "zod";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { costCenters } from "@/lib/db/schema";
-import { requireAuth, requireTenant } from "@/lib/tenant-context";
-import { hasPermission, roleIsAtLeast } from "@/lib/permissions";
+import { requireTenantAuth } from "@/lib/api/with-auth";
+import { hasFunctionalActorPermission, hasPermission, roleIsAtLeast } from "@/lib/permissions";
 import { isApiError } from "@/lib/api/error";
 
 import { seedStandardQSRCostCenters } from "@/lib/services/cost-center-service";
@@ -19,15 +19,28 @@ const createCostCenterSchema = z.object({
 /** GET /api/cost-centers — catálogo del tenant (?includeInactive=1 para todo). */
 export async function GET(req: NextRequest) {
     try {
-        const tenant = await requireTenant();
-        const { user } = await requireAuth();
+        const { user, tenantId } = await requireTenantAuth();
 
-        if (!hasPermission(user.role, "inventory", "read")) {
+        const canRead =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "budgets",
+                      "read",
+                  ) ||
+                  hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "purchase-orders",
+                      "read",
+                  )
+                : hasPermission(user.role, "inventory", "read");
+
+        if (!canRead) {
             return NextResponse.json({ error: "No tienes permisos" }, { status: 403 });
         }
 
         const includeInactive = new URL(req.url).searchParams.get("includeInactive") === "1";
-        const conditions = [eq(costCenters.companyId, tenant.id!)];
+        const conditions = [eq(costCenters.companyId, tenantId)];
         if (!includeInactive) conditions.push(eq(costCenters.active, true));
 
         const centers = await db
@@ -49,12 +62,20 @@ export async function GET(req: NextRequest) {
 /** POST /api/cost-centers — crea centro de costo (ADMIN+). Código único por empresa. */
 export async function POST(req: NextRequest) {
     try {
-        const tenant = await requireTenant();
-        const { user } = await requireAuth();
+        const { user, tenantId } = await requireTenantAuth();
 
-        if (!roleIsAtLeast(user.role, "ADMIN")) {
+        const canCreate =
+            user.role === "ADMIN" && user.functionalProfile !== undefined
+                ? hasFunctionalActorPermission(
+                      { role: user.role, functionalProfile: user.functionalProfile },
+                      "budgets",
+                      "create",
+                  )
+                : roleIsAtLeast(user.role, "ADMIN");
+
+        if (!canCreate) {
             return NextResponse.json(
-                { error: "Solo ADMIN o rol superior puede crear centros de costo" },
+                { error: "No tienes permisos para crear centros de costo" },
                 { status: 403 },
             );
         }
@@ -62,7 +83,7 @@ export async function POST(req: NextRequest) {
         const data = createCostCenterSchema.parse(await req.json());
 
         if (data.seedDefaults) {
-            const list = await seedStandardQSRCostCenters(tenant.id!);
+            const list = await seedStandardQSRCostCenters(tenantId);
             return NextResponse.json({ costCenters: list, message: "Catálogo estándar QSR cargado con éxito" }, { status: 200 });
         }
 
@@ -76,7 +97,7 @@ export async function POST(req: NextRequest) {
         const [center] = await db
             .insert(costCenters)
             .values({
-                companyId: tenant.id!,
+                companyId: tenantId,
                 code: data.code.trim().toUpperCase(),
                 name: data.name,
                 accountingLine: data.accountingLine ?? null,

@@ -1,4 +1,5 @@
 import { withTenantAuth } from "@/lib/api/with-auth";
+import { hasFunctionalActorPermission } from "@/lib/permissions";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { isR2Configured, uploadToR2, generateFileKey, generatePresignedUrl } from "@/lib/storage/r2-client";
@@ -13,6 +14,18 @@ const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "a
  * envía después en POST /api/expenses como `evidenceUrl`.
  */
 export const POST = withTenantAuth(async (req, { auth }) => {
+  if (
+    auth.user.role === "ADMIN" &&
+    auth.user.functionalProfile !== undefined &&
+    !hasFunctionalActorPermission(
+      { role: auth.user.role, functionalProfile: auth.user.functionalProfile },
+      "expenses",
+      "create",
+    )
+  ) {
+    throw ApiError.forbidden("No tienes permisos para subir evidencia de gastos.");
+  }
+
   const formData = await req.formData();
   const file = formData.get("file") as File | null;
 

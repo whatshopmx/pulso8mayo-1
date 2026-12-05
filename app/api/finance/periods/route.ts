@@ -1,7 +1,7 @@
 import { withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
-import { hasPermission, roleIsAtLeast } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission, roleIsAtLeast } from "@/lib/permissions";
 import {
   closeFinancialPeriod,
   reopenFinancialPeriod,
@@ -21,6 +21,18 @@ import {
  * indica mes con contabilidad activa, los bloqueos pendientes y versiones de cierre.
  */
 export const GET = withTenantAuth(async (req, { auth }) => {
+  if (
+    auth.user.role === "ADMIN" &&
+    auth.user.functionalProfile !== undefined &&
+    !hasFunctionalActorPermission(
+      { role: auth.user.role, functionalProfile: auth.user.functionalProfile },
+      "budgets",
+      "read",
+    )
+  ) {
+    throw ApiError.forbidden("No tienes permisos para consultar periodos financieros.");
+  }
+
   const { searchParams } = new URL(req.url);
   const yearParam = searchParams.get("year");
   const monthParam = searchParams.get("month");
@@ -53,9 +65,18 @@ export const GET = withTenantAuth(async (req, { auth }) => {
  * Cierra o reabre un periodo financiero mensual.
  */
 export const POST = withTenantAuth(async (req, { auth }) => {
-  if (!roleIsAtLeast(auth.user.role, "ADMIN")) {
+  const canClosePeriod =
+    auth.user.role === "ADMIN" && auth.user.functionalProfile !== undefined
+      ? hasFunctionalActorPermission(
+          { role: auth.user.role, functionalProfile: auth.user.functionalProfile },
+          "budgets",
+          "close",
+        )
+      : roleIsAtLeast(auth.user.role, "ADMIN");
+
+  if (!canClosePeriod) {
     throw ApiError.forbidden(
-      "Se requiere rol ADMIN o superior para cerrar o reabrir periodos financieros."
+      "No tienes permisos para cerrar o reabrir periodos financieros."
     );
   }
 

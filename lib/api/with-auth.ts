@@ -95,16 +95,18 @@ export async function requireTenantAuth(): Promise<TenantAuthContext> {
     );
   }
 
-  const persistedProfile = await loadPersistedFunctionalProfile(
-    authUser.id,
-    authUser.companyId,
-  );
-  if (persistedProfile !== undefined) {
-    authUser.functionalProfile = persistedProfile;
-  } else if (typeof user.functionalProfile === "string") {
-    authUser.functionalProfile = user.functionalProfile;
-  } else if (user.functionalProfile === null) {
-    authUser.functionalProfile = null;
+  if (authUser.role === "ADMIN") {
+    const persistedProfile =
+      process.env.DATABASE_URL || process.env.TEST_DATABASE_URL
+        ? await loadPersistedFunctionalProfile(authUser.id, authUser.companyId)
+        : undefined;
+    if (persistedProfile !== undefined) {
+      authUser.functionalProfile = persistedProfile;
+    } else if (typeof user.functionalProfile === "string") {
+      authUser.functionalProfile = user.functionalProfile;
+    } else if (user.functionalProfile === null) {
+      authUser.functionalProfile = null;
+    }
   }
 
   return {

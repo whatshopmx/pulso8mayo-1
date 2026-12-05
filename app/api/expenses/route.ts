@@ -3,6 +3,7 @@ import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { branches } from "@/lib/db/schema";
 import { withRoleAuth } from "@/lib/api/with-auth";
+import { hasFunctionalActorPermission } from "@/lib/permissions";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { enforceBranchScope, resolveBranchScope } from "@/lib/branch-scope";
@@ -64,6 +65,18 @@ async function nombreDeSucursal(
  * etiquetadas como una sucursal son peor que no tener el filtro.
  */
 export const GET = withRoleAuth([...ROLES_FINANZAS], async (req, { auth }) => {
+  if (
+    auth.user.role === "ADMIN" &&
+    auth.user.functionalProfile !== undefined &&
+    !hasFunctionalActorPermission(
+      { role: auth.user.role, functionalProfile: auth.user.functionalProfile },
+      "expenses",
+      "read",
+    )
+  ) {
+    throw ApiError.forbidden("No tienes permisos para consultar gastos operativos.");
+  }
+
   const { searchParams } = new URL(req.url);
 
   // El `branchId` del query no llega al servicio sin pasar por aquí.
@@ -115,6 +128,18 @@ export const GET = withRoleAuth([...ROLES_FINANZAS], async (req, { auth }) => {
  * es la misma fuga del GET en forma de escritura.
  */
 export const POST = withRoleAuth([...ROLES_FINANZAS], async (req, { auth }) => {
+  if (
+    auth.user.role === "ADMIN" &&
+    auth.user.functionalProfile !== undefined &&
+    !hasFunctionalActorPermission(
+      { role: auth.user.role, functionalProfile: auth.user.functionalProfile },
+      "expenses",
+      "create",
+    )
+  ) {
+    throw ApiError.forbidden("No tienes permisos para registrar gastos operativos.");
+  }
+
   const body = await req.json();
   const data = createExpenseSchema.parse(body);
 
