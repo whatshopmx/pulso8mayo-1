@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ApiError, isApiError } from "@/lib/api/error";
-import { requireTenantAuth } from "@/lib/api/with-auth";
+import { assertFunctionalPermission, requireTenantAuth } from "@/lib/api/with-auth";
 import { assertOperatingCfdiAccess } from "@/lib/services/operating-cfdi-preview";
 import { readOperatingCfdiUpload } from "@/lib/services/operating-cfdi-upload";
 import { confirmOperatingCfdi } from "@/lib/services/operating-cfdi-confirm";
@@ -8,6 +8,7 @@ import { confirmOperatingCfdi } from "@/lib/services/operating-cfdi-confirm";
 export async function POST(req: Request) {
   try {
     const auth = await requireTenantAuth();
+    assertFunctionalPermission(auth.user, "expenses", "create", "No tienes permisos para confirmar CFDI de gasto operativo.");
     const actor = { userId: auth.user.id, companyId: auth.tenantId, role: auth.user.role, assignedBranchId: auth.branchId };
     assertOperatingCfdiAccess(actor);
     const { form, xml } = await readOperatingCfdiUpload(req);

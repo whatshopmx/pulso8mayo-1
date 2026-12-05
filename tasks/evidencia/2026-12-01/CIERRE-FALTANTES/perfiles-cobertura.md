@@ -7,10 +7,10 @@ Estado: **agregador ABIERTO `[ ]`** (conforme a regla de `tasks/plan.md`: restan
 
 | Dominio | Total rutas | Explícitas (`CF-05.c/d/e`) | Con `requirePermissionApi` (ABAC) | Pendientes (heredan `ADMIN`) |
 |---|---:|---:|---:|---:|
-| **FINANZAS** (`finance/*`, `budgets`, `expenses/*`, `cost-centers`) | 82 | 14 | 41 | 27 |
+| **FINANZAS** (`finance/*`, `budgets`, `expenses/*`, `cost-centers`) | 82 | 28 | 54 | 0 |
 | **COMPRAS** (`inventory/{purchase-orders,suppliers,receiving,invoices}/*`) | 14 | 14 | 0 | 0 |
 | **RH / NÓMINA** (`employees/*`, `payroll/*`, `vacations/*`, `leave/*`, `overtime/*`, `labor/*`) | 31 | 2 | 6 | 23 |
-| **TOTAL** | **127** | **30** | **47** | **50** |
+| **TOTAL** | **127** | **44** | **60** | **23** |
 
 ## Rutas ya certificadas con E2E real (`CF-05.c/d/e`)
 
@@ -33,7 +33,8 @@ Estado: **agregador ABIERTO `[ ]`** (conforme a regla de `tasks/plan.md`: restan
   - *Verificación `CF-05.g4`:* `cf05g4-finanzas-expenses-auth.test.ts` + `functional-route-coverage.test.ts` (**4/4 PASS**), ESLint (**0 errores, 0 warnings**) y `tsc --noEmit` global (**exit 0, 0 errores**).
 - [x] **`CF-05.g5` — Finanzas: pagos, centros de costo, P&L congelado/centros y períodos** (`payment-requests`, `cost-centers`, `pnl/cost-centers`, `pnl/frozen`, `periods` — 5 rutas, completado el 2026-12-04): guardias funcionales aplicados; `FINANZAS` permitido en las 5 rutas, `COMPRAS` limitado solo a `GET cost-centers` (`403` en el resto) y `RH`/inválidos bloqueados `403` en todas. Además `requireTenantAuth` (`lib/api/with-auth.ts`) limita la consulta `user_functional_profiles` a actores `ADMIN`. Finanzas baja de `32 → 27` pendientes (`55/82` cubiertas).
   - *Verificación `CF-05.g5`:* `cf05g5-finanzas-core-auth.test.ts` + `per01-eight-profiles-v3.test.ts` + `functional-route-coverage.test.ts` (**5/5 PASS**), ESLint (**0 errores, 0 warnings**) y `tsc --noEmit` global (**exit 0, 0 errores**).
-- **`CF-05.g6` — Finanzas: contabilidad, comisiones y payees** (`finance/accounting/*`, `commissions*`, `payees/*`, `channel-imports`, `indicators`, `labor-cost`, `expense-invoices/*`, `approvals/inbox` — subdividir en lotes ≤ 5 archivos al abrir).
+- [x] **`CF-05.g6` — Finanzas: contabilidad, comisiones, payees e indicadores** (14 rutas explícitas con `assertFunctionalPermission` en `lib/api/with-auth.ts` + 13 rutas `finance/accounting/*` ya cubiertas vía `journalPrincipal` -> `requirePermissionApi("accounting", action, { classification: "FINANCIAL" })`, completado el 2026-12-04): cubiertas `payees/*` (3), `expense-invoices/*` (3), `approvals/inbox`, `aggregator-settlements`, `cash-flow/assumptions`, `channel-imports`, `commission-rates`, `commissions`, `indicators` y `labor-cost`. `FINANZAS` permitido; `COMPRAS`, `RH`, perfil inválido y `null` reciben `403` en las 14 rutas. **Dominio FINANZAS al 100 % (`82/82`: `28` explícitas + `54` ABAC, `0` pendientes).**
+  - *Verificación `CF-05.g6` (Checkpoint `CF-05.g4/g5/g6`):* `cf05g6-finanzas-remaining-auth.test.ts` + `functional-route-coverage.test.ts` (**4/4 PASS**), ESLint (**0 errores, 0 warnings**) y `tsc --noEmit` global (**exit 0, 0 errores**).
 - **`CF-05.g7` — RH: expedientes secundarios** (`employees/{create,search,lifecycle,audit,contracts,documents,benefits,training}` — 10 rutas, en 2 sublotes ≤ 5 archivos).
 - **`CF-05.g8` — RH: vacaciones, permisos, horas extra y descansos** (`vacations/*`, `leave/*`, `overtime/*`, `labor/*` — 13 rutas, en 3 sublotes ≤ 5 archivos).
 

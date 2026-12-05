@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { withRoleAuth } from "@/lib/api/with-auth";
+import { assertFunctionalPermission, withRoleAuth } from "@/lib/api/with-auth";
 import { ApiError } from "@/lib/api/error";
 import { ApiHandler } from "@/lib/api/response";
 import { resolveBranchScope } from "@/lib/branch-scope";
@@ -35,6 +35,12 @@ const bodySchema = z.object({
 export const PUT = withRoleAuth(
   ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE"],
   async (req, { auth }) => {
+    assertFunctionalPermission(
+      auth.user,
+      "treasury",
+      "update",
+      "No tienes permisos para actualizar los supuestos de flujo de caja.",
+    );
     const parsed = bodySchema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) {
       throw ApiError.badRequest(

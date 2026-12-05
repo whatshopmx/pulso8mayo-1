@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { withRoleAuth } from "@/lib/api/with-auth";
+import { assertFunctionalPermission, withRoleAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { createPayee, listPayees } from "@/lib/services/payee-service";
 
@@ -27,6 +27,7 @@ const ROLES_FINANZAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"
  * que es lo que necesita el form de gasto).
  */
 export const GET = withRoleAuth([...ROLES_FINANZAS], async (req, { auth }) => {
+  assertFunctionalPermission(auth.user, "expenses", "read", "No tienes permisos para consultar contrapartes.");
   // El `try/catch` se conserva dentro del wrapper: `withRoleAuth` traduce
   // `ApiError`, pero un `ZodError` caería a 500 y aquí ya devolvía 400.
   try {
@@ -60,6 +61,7 @@ const payeeSchema = z.object({
  * no emiten CFDI son contrapartes legítimas de gasto.
  */
 export const POST = withRoleAuth([...ROLES_FINANZAS], async (req, { auth }) => {
+  assertFunctionalPermission(auth.user, "expenses", "create", "No tienes permisos para registrar contrapartes.");
   try {
     const body = await req.json();
     const data = payeeSchema.parse(body);

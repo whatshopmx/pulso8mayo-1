@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { withTenantAuth } from "@/lib/api/with-auth";
+import { assertFunctionalPermission, withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { hasPermission } from "@/lib/permissions";
@@ -46,6 +46,12 @@ export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
   if (!hasPermission(auth.user.role, "financial-summary", "read")) {
     throw ApiError.forbidden("No tienes permisos para consultar importaciones de canal.");
   }
+  assertFunctionalPermission(
+    auth.user,
+    "financial-summary",
+    "read",
+    "No tienes permisos para consultar importaciones de canal.",
+  );
   const { searchParams } = new URL(req.url);
   const requestedBranchId = searchParams.get("branchId") || undefined;
   const source = (searchParams.get("source") || undefined) as ChannelImportSource | undefined;
@@ -65,6 +71,12 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
   if (!hasPermission(auth.user.role, "financial-summary", "read")) {
     throw ApiError.forbidden("No tienes permisos para operar importaciones de canal.");
   }
+  assertFunctionalPermission(
+    auth.user,
+    "treasury",
+    "create",
+    "No tienes permisos para operar importaciones de canal.",
+  );
   const raw = await req.json().catch(() => null);
   const parsed = postSchema.safeParse(raw);
   if (!parsed.success) {

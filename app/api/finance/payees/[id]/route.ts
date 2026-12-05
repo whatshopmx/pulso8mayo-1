@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { withRoleAuth } from "@/lib/api/with-auth";
+import { assertFunctionalPermission, withRoleAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { deactivatePayee, updatePayee } from "@/lib/services/payee-service";
 
@@ -17,6 +17,7 @@ const ROLES_FINANZAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"
 export const PATCH = withRoleAuth(
   [...ROLES_FINANZAS],
   async (req, { params, auth }) => {
+    assertFunctionalPermission(auth.user, "expenses", "update", "No tienes permisos para modificar contrapartes.");
     try {
       const { id } = await params;
       const body = await req.json();
@@ -53,6 +54,7 @@ export const PATCH = withRoleAuth(
 export const DELETE = withRoleAuth(
   [...ROLES_FINANZAS],
   async (_req, { params, auth }) => {
+    assertFunctionalPermission(auth.user, "expenses", "update", "No tienes permisos para desactivar contrapartes.");
     try {
       const { id } = await params;
       const payee = await deactivatePayee(

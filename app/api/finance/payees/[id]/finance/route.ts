@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { withRoleAuth } from "@/lib/api/with-auth";
+import { assertFunctionalPermission, withRoleAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { resolveBranchScope } from "@/lib/branch-scope";
@@ -11,6 +11,7 @@ const querySchema = z.object({ branchId: z.uuid().optional(), expenseId: z.uuid(
 
 export const GET = withRoleAuth([...roles], async (req, { params, auth }) => {
   try {
+    assertFunctionalPermission(auth.user, "expenses", "read", "No tienes permisos para consultar finanzas de contrapartes.");
     const { id } = await params;
     z.uuid().parse(id);
     const query = querySchema.parse(Object.fromEntries(new URL(req.url).searchParams));
@@ -26,6 +27,7 @@ export const GET = withRoleAuth([...roles], async (req, { params, auth }) => {
 
 export const POST = withRoleAuth([...roles], async (req, { params, auth }) => {
   try {
+    assertFunctionalPermission(auth.user, "expenses", "update", "No tienes permisos para asociar documentos de contrapartes.");
     const { id } = await params;
     z.uuid().parse(id);
     const body = z.object({ expenseId: z.uuid(), invoiceId: z.uuid() }).strict().parse(await req.json());

@@ -1,4 +1,4 @@
-import { withTenantAuth } from "@/lib/api/with-auth";
+import { assertFunctionalPermission, withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { resolveBranchScope } from "@/lib/branch-scope";
@@ -22,6 +22,12 @@ import type { LaborCostReport } from "@/lib/services/labor-cost-types";
  * selector de rango.
  */
 export const GET = withTenantAuth(async (req, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    "financial-summary",
+    "read",
+    "No tienes permisos para consultar el costo laboral financiero.",
+  );
   const { searchParams } = new URL(req.url);
   const from = searchParams.get("from") || searchParams.get("startDate") || undefined;
   const to = searchParams.get("to") || searchParams.get("endDate") || undefined;

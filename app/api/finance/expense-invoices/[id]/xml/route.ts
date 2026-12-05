@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { invoices, operatingExpenses } from "@/lib/db/schema";
 import { ApiError, isApiError } from "@/lib/api/error";
-import { requireTenantAuth } from "@/lib/api/with-auth";
+import { assertFunctionalPermission, requireTenantAuth } from "@/lib/api/with-auth";
 import { isBranchScopedRole } from "@/lib/branch-scope";
 import { assertOperatingCfdiAccess } from "@/lib/services/operating-cfdi-preview";
 
@@ -12,6 +12,7 @@ import { assertOperatingCfdiAccess } from "@/lib/services/operating-cfdi-preview
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const auth = await requireTenantAuth();
+    assertFunctionalPermission(auth.user, "expenses", "read", "No tienes permisos para consultar XML de gastos operativos.");
     assertOperatingCfdiAccess({ userId: auth.user.id, companyId: auth.tenantId, role: auth.user.role, assignedBranchId: auth.branchId });
     const parsed = z.uuid().safeParse((await params).id);
     if (!parsed.success) throw ApiError.badRequest("El identificador del comprobante no es válido.");

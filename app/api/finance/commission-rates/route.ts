@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { withRoleAuth, withTenantAuth } from "@/lib/api/with-auth";
+import { assertFunctionalPermission, withRoleAuth, withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import {
@@ -22,6 +22,12 @@ import { COMMISSION_CHANNELS, MAX_RATE_BPS } from "@/lib/services/commission-typ
 const ROLES_LECTURA = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 
 export const GET = withRoleAuth([...ROLES_LECTURA], async (_req, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    "financial-summary",
+    "read",
+    "No tienes permisos para consultar tarifas de comisión.",
+  );
   const rates = await listCommissionRates(auth.tenantId);
   return ApiHandler.success({ rates, channels: COMMISSION_CHANNELS });
 });
@@ -68,6 +74,12 @@ export const POST = withTenantAuth(async (req, { auth }) => {
       "Sólo dirección puede cambiar las tarifas de comisión: la tasa afecta el margen de todas las sucursales.",
     );
   }
+  assertFunctionalPermission(
+    auth.user,
+    "budgets",
+    "update",
+    "Sólo Finanzas o dirección puede cambiar las tarifas de comisión.",
+  );
 
   const data = createSchema.parse(await req.json());
 
@@ -94,6 +106,12 @@ export const DELETE = withTenantAuth(async (req, { auth }) => {
       "Sólo dirección puede borrar tarifas de comisión.",
     );
   }
+  assertFunctionalPermission(
+    auth.user,
+    "budgets",
+    "update",
+    "Sólo Finanzas o dirección puede borrar tarifas de comisión.",
+  );
 
   const id = new URL(req.url).searchParams.get("id");
   if (!id) throw ApiError.badRequest("Falta el id de la tarifa a borrar.");

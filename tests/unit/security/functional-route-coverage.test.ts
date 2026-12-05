@@ -27,7 +27,7 @@ const DOMAIN_ROOTS: Record<"FINANZAS" | "COMPRAS" | "RH", string[]> = {
   ],
 };
 
-/** Rutas ya cerradas en CF-05.c/d/e/g2/g3/g4/g5: nunca pueden regresar a herencia ADMIN sin perfil funcional. */
+/** Rutas ya cerradas en CF-05.c/d/e/g2/g3/g4/g5/g6: nunca pueden regresar a herencia ADMIN sin perfil funcional. */
 const CERTIFIED_FUNCTIONAL_ROUTES = [
   "app/api/budgets/route.ts",
   "app/api/cost-centers/route.ts",
@@ -35,6 +35,20 @@ const CERTIFIED_FUNCTIONAL_ROUTES = [
   "app/api/finance/periods/route.ts",
   "app/api/finance/pnl/cost-centers/route.ts",
   "app/api/finance/pnl/frozen/route.ts",
+  "app/api/finance/payees/route.ts",
+  "app/api/finance/payees/[id]/route.ts",
+  "app/api/finance/payees/[id]/finance/route.ts",
+  "app/api/finance/expense-invoices/confirm/route.ts",
+  "app/api/finance/expense-invoices/preview/route.ts",
+  "app/api/finance/expense-invoices/[id]/xml/route.ts",
+  "app/api/finance/approvals/inbox/route.ts",
+  "app/api/finance/aggregator-settlements/route.ts",
+  "app/api/finance/cash-flow/assumptions/route.ts",
+  "app/api/finance/channel-imports/route.ts",
+  "app/api/finance/commission-rates/route.ts",
+  "app/api/finance/commissions/route.ts",
+  "app/api/finance/indicators/route.ts",
+  "app/api/finance/labor-cost/route.ts",
   "app/api/expenses/route.ts",
   "app/api/expenses/[id]/approve/route.ts",
   "app/api/expenses/[id]/pay/route.ts",
@@ -82,10 +96,10 @@ function walkRouteFiles(relDir: string): string[] {
 
 function classifyRoute(relPath: string): "EXPLICIT" | "ABAC" | "LEGACY_ADMIN" {
   const src = readFileSync(join(REPO_ROOT, relPath), "utf8");
-  if (/hasFunctionalActorPermission|hasActorPermission|requireFunctionalPermissionApi/.test(src)) {
+  if (/hasFunctionalActorPermission|hasActorPermission|requireFunctionalPermissionApi|assertFunctionalPermission/.test(src)) {
     return "EXPLICIT";
   }
-  if (/requirePermissionApi/.test(src)) {
+  if (/requirePermissionApi|journalPrincipal/.test(src)) {
     return "ABAC";
   }
   return "LEGACY_ADMIN";
@@ -118,13 +132,13 @@ describe("CF-05.g — Inventario y guardia anti-regresión de rutas funcionales 
       }
     }
 
-    // Techo máximo de rutas legacy-ADMIN al corte CF-05.g5 (Compras = 0, Finanzas baja 32 -> 27)
-    expect(counts.FINANZAS.legacy).toBeLessThanOrEqual(27);
+    // Techo máximo de rutas legacy-ADMIN al corte CF-05.g6 (Compras = 0, Finanzas = 0)
+    expect(counts.FINANZAS.legacy).toBe(0);
     expect(counts.COMPRAS.legacy).toBe(0);
     expect(counts.RH.legacy).toBeLessThanOrEqual(23);
 
     // Piso mínimo de rutas explícitamente cubiertas
-    expect(counts.FINANZAS.explicit).toBeGreaterThanOrEqual(14);
+    expect(counts.FINANZAS.explicit).toBeGreaterThanOrEqual(28);
     expect(counts.COMPRAS.explicit).toBeGreaterThanOrEqual(14);
     expect(counts.RH.explicit).toBeGreaterThanOrEqual(2);
   });

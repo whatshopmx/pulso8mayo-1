@@ -3,6 +3,8 @@ import { headers } from "next/headers";
 import { sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { ApiError, isApiError } from "./error";
+import { hasFunctionalActorPermission } from "@/lib/permissions";
+import type { FunctionalAction, FunctionalResource } from "@/lib/rbac/functional-profiles";
 import type { UserRole } from "@/lib/rbac/permissions";
 
 /**
@@ -114,6 +116,30 @@ export async function requireTenantAuth(): Promise<TenantAuthContext> {
     tenantId: authUser.companyId,
     branchId: authUser.branchId,
   };
+}
+
+/**
+ * Impone el perfil funcional persistido cuando el actor es `ADMIN` con perfil
+ * asignado (o `null`/inválido -> 403, cero fallback a ADMIN).
+ * Preserva roles no funcionales (`OWNER`, `SUPER_ADMIN`, `ADMIN` operativo sin perfil, etc.).
+ */
+export function assertFunctionalPermission<R extends FunctionalResource>(
+  user: Pick<AuthUser, "role" | "functionalProfile">,
+  resource: R,
+  action: FunctionalAction<R>,
+  message = "No tienes permisos para esta operación.",
+): void {
+  if (
+    user.role === "ADMIN" &&
+    user.functionalProfile !== undefined &&
+    !hasFunctionalActorPermission(
+      { role: user.role, functionalProfile: user.functionalProfile },
+      resource,
+      action,
+    )
+  ) {
+    throw ApiError.forbidden(message);
+  }
 }
 
 /**

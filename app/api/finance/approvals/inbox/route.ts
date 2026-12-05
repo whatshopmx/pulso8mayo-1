@@ -1,4 +1,4 @@
-import { withRoleAuth } from "@/lib/api/with-auth";
+import { assertFunctionalPermission, withRoleAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { resolveBranchScope } from "@/lib/branch-scope";
 import { listUnifiedApprovalInbox } from "@/lib/services/unified-approval-inbox-service";
@@ -15,6 +15,7 @@ import { listUnifiedApprovalInbox } from "@/lib/services/unified-approval-inbox-
 export const GET = withRoleAuth(
   ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"],
   async (_req, { auth }) => {
+    assertFunctionalPermission(auth.user, "expenses", "approve", "No tienes permisos para consultar la bandeja financiera de aprobaciones.");
     // Alcance de sesión, nunca del query: un GERENTE fijado a una sucursal
     // ve su bandeja y nada más (el `NONE` de un rol acotado sin sucursal
     // devuelve lista vacía, no el libro del grupo).

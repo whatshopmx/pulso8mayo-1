@@ -1,4 +1,4 @@
-import { withTenantAuth } from "@/lib/api/with-auth";
+import { assertFunctionalPermission, withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import {
@@ -11,6 +11,12 @@ import {
  * Lista las liquidaciones semanales de agregadores conciliadas.
  */
 export const GET = withTenantAuth(async (req, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    "treasury",
+    "read",
+    "No tienes permisos para consultar liquidaciones de agregadores.",
+  );
   const { searchParams } = new URL(req.url);
   const branchId = searchParams.get("branchId") || undefined;
 
@@ -24,6 +30,12 @@ export const GET = withTenantAuth(async (req, { auth }) => {
  * Registra y concilia una liquidación periódica de agregador/TPV.
  */
 export const POST = withTenantAuth(async (req, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    "treasury",
+    "reconcile",
+    "No tienes permisos para conciliar liquidaciones de agregadores.",
+  );
   const body = await req.json();
 
   if (

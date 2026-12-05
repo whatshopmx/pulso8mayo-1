@@ -1,4 +1,4 @@
-import { withTenantAuth } from "@/lib/api/with-auth";
+import { assertFunctionalPermission, withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { resolveBranchScope } from "@/lib/branch-scope";
@@ -25,6 +25,12 @@ import { eq } from "drizzle-orm";
  * como "no vendió por canales con comisión".
  */
 export const GET = withTenantAuth(async (req, { auth }) => {
+  assertFunctionalPermission(
+    auth.user,
+    "financial-summary",
+    "read",
+    "No tienes permisos para consultar comisiones por canal.",
+  );
   const { searchParams } = new URL(req.url);
   const from = searchParams.get("from") || searchParams.get("startDate") || undefined;
   const to = searchParams.get("to") || searchParams.get("endDate") || undefined;
