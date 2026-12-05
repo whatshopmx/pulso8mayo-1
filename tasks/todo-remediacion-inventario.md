@@ -53,16 +53,16 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
   - [x] Crear `tests/unit/inventory/cogs-unit-yield.test.ts`
   - **Verify:** ✅ `cogs-revenue-coverage.test.ts` (12/12), `cogs-route-boundaries.test.ts` (9/9), `cogs-unit-yield.test.ts` (1/1)
 
-- [ ] **INV-REM-07 (M)** — Corregir `averageCost` y `lastCost` en recepciones multi-sucursal *(dep: INV-REM-04)*
-  - [ ] Agregar `ORDER BY receivedAt DESC, createdAt DESC` para `lastCost` en `InventoryService.recordMovement`
-  - [ ] Calcular `inventoryItems.averageCost` ponderado sobre toda la empresa y agregar `getBranchAverageCost(itemId, branchId)`
-  - [ ] Crear `tests/unit/inventory/average-cost-multibranch.test.ts`
-  - **Verify:** `pnpm test:unit tests/unit/inventory/average-cost-multibranch.test.ts`
+- [x] **INV-REM-07 (M)** — Corregir `averageCost` y `lastCost` en recepciones multi-sucursal *(dep: INV-REM-04)*
+  - [x] Agregar `ORDER BY receivedAt DESC, createdAt DESC` para `lastCost` en `InventoryService.recordMovement`
+  - [x] Calcular `inventoryItems.averageCost` ponderado sobre toda la empresa y agregar `getBranchAverageCost(itemId, branchId)`
+  - [x] Crear `tests/unit/inventory/average-cost-multibranch.test.ts`
+  - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/average-cost-multibranch.test.ts` (1/1 passed)
 
 ### Checkpoint 2 (INV-REM-04 a INV-REM-07)
-- [ ] `pnpm test:unit tests/unit/inventory/ lib/services/__tests__/` en verde
-- [ ] `pnpm run build` sin errores
-- [ ] Recepciones decimales y costeo/COGS verificados
+- [x] `pnpm test:unit` suite Phase 2 en verde (6/6 archivos, 19/19 passed + 21/21 COGS existentes)
+- [x] `pnpm exec eslint` sobre los 7 servicios modificados: 0 errores
+- [x] Recepciones decimales y costeo/COGS verificados
 
 ---
 

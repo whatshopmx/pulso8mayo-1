@@ -296,7 +296,7 @@ export class InventoryService {
                     .where(eq(inventoryBatches.id, data.batchId));
             }
 
-            // 3. Recalculate averageCost for RECEIVING
+            // 3. Recalculate company-wide weighted averageCost & deterministic lastCost for RECEIVING (INV-REM-07)
             if (data.type === 'RECEIVING') {
              const batches = await q.select({
               unitCost: inventoryBatches.unitCost,
@@ -306,22 +306,24 @@ export class InventoryService {
               .where(
                and(
                 eq(inventoryBatches.itemId, data.itemId),
-                eq(inventoryBatches.branchId, data.branchId),
                 eq(inventoryBatches.status, 'AVAILABLE'),
+                sql`${inventoryBatches.currentQuantity} > 0`,
                 sql`${inventoryBatches.unitCost} IS NOT NULL`,
                )
-              );
+              )
+              .orderBy(desc(inventoryBatches.receivedAt), desc(inventoryBatches.createdAt));
 
              if (batches.length > 0) {
               const totalQty = batches.reduce((s, b) => s + Number(b.currentQuantity), 0);
               const totalCost = batches.reduce((s, b) => s + Number(b.currentQuantity) * Number(b.unitCost), 0);
               const avgCost = totalQty > 0 ? Math.round(totalCost / totalQty) : 0;
+              const latestUnitCost = batches[0]?.unitCost ?? avgCost;
 
               await q.update(inventoryItems)
                .set({
                 averageCost: avgCost,
                 averageCostUpdatedAt: new Date(),
-                lastCost: batches[batches.length - 1]?.unitCost ?? avgCost,
+                lastCost: latestUnitCost,
                 updatedAt: new Date(),
                })
                .where(eq(inventoryItems.id, data.itemId));
@@ -370,6 +372,29 @@ export class InventoryService {
      }).returning();
 
      return period;
+    }
+
+    static async getBranchAverageCost(itemId: string, branchId: string): Promise<number | null> {
+        const batches = await db.select({
+            unitCost: inventoryBatches.unitCost,
+            currentQuantity: inventoryBatches.currentQuantity,
+        })
+            .from(inventoryBatches)
+            .where(
+                and(
+                    eq(inventoryBatches.itemId, itemId),
+                    eq(inventoryBatches.branchId, branchId),
+                    eq(inventoryBatches.status, 'AVAILABLE'),
+                    sql`${inventoryBatches.currentQuantity} > 0`,
+                    sql`${inventoryBatches.unitCost} IS NOT NULL`,
+                )
+            );
+
+        if (batches.length === 0) return null;
+        const totalQty = batches.reduce((s, b) => s + Number(b.currentQuantity), 0);
+        if (totalQty <= 0) return null;
+        const totalCost = batches.reduce((s, b) => s + Number(b.currentQuantity) * Number(b.unitCost), 0);
+        return Math.round(totalCost / totalQty);
     }
 
     static async getStockLevel(itemId: string, branchId: string) {
