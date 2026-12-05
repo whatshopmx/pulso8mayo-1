@@ -7,10 +7,13 @@ import {
   purchaseOrderItems,
   inventoryTransfers,
   inventoryTransferItems,
+  branches,
 } from "@/lib/db/schema";
 import { eq, and, sql, inArray } from "drizzle-orm";
 import { PurchaseOrderService } from "./purchase-order-service";
 import { InventoryReportsService } from "./inventory-reports-service";
+import { InventoryService } from "./inventory-service";
+import { getTenantOperatingConfig } from "./tenant-config-service";
 
 export interface SuggestedItem {
   itemId: string;
@@ -248,5 +251,164 @@ export class SuggestedOrderService {
     }
 
     return orders;
+  }
+
+  /**
+   * INV-REM-13: vista consolidada multi-sucursal gobernada por
+   * `tenantOperatingConfig.purchasingStructure` (`CENTRALIZADA | POR_SUCURSAL | HIBRIDO`).
+   */
+  static async calculateConsolidated(companyId: string) {
+    const [activeBranches, operatingConfig] = await Promise.all([
+      db
+        .select({ id: branches.id, name: branches.name })
+        .from(branches)
+        .where(and(eq(branches.companyId, companyId), eq(branches.active, true))),
+      getTenantOperatingConfig(companyId),
+    ]);
+
+    const byBranch = await Promise.all(
+      activeBranches.map(async (b) => ({
+        branchId: b.id,
+        branchName: b.name,
+        suggestions: await this.calculate(companyId, b.id),
+      })),
+    );
+
+    const byItemMap = new Map<
+      string,
+      {
+        itemId: string;
+        itemName: string;
+        sku: string | null;
+        totalSuggestedQty: number;
+        supplierId: string | null;
+        supplierName: string | null;
+        unitCostCents: number;
+        branches: Array<{ branchId: string; branchName: string; suggestedQty: number }>;
+      }
+    >();
+
+    for (const branchEntry of byBranch) {
+      for (const s of branchEntry.suggestions) {
+        let agg = byItemMap.get(s.itemId);
+        if (!agg) {
+          agg = {
+            itemId: s.itemId,
+            itemName: s.itemName,
+            sku: s.sku,
+            totalSuggestedQty: 0,
+            supplierId: s.supplierId,
+            supplierName: s.supplierName,
+            unitCostCents: s.unitCostCents,
+            branches: [],
+          };
+          byItemMap.set(s.itemId, agg);
+        }
+        agg.totalSuggestedQty = r4(agg.totalSuggestedQty + s.suggestedQty);
+        agg.branches.push({
+          branchId: branchEntry.branchId,
+          branchName: branchEntry.branchName,
+          suggestedQty: s.suggestedQty,
+        });
+      }
+    }
+
+    return {
+      operatingModel: {
+        purchasingStructure: operatingConfig.purchasingStructure,
+        consolidatedEnabled: operatingConfig.purchasingStructure !== "POR_SUCURSAL",
+        managerAuthLimitCents: operatingConfig.managerAuthLimitCents,
+        doubleApprovalThresholdCents: operatingConfig.doubleApprovalThresholdCents,
+        emergencyPurchaseCapCents: operatingConfig.emergencyPurchaseCapCents,
+      },
+      byBranch,
+      consolidatedByItem: [...byItemMap.values()].sort(
+        (a, b) => b.totalSuggestedQty * b.unitCostCents - a.totalSuggestedQty * a.unitCostCents,
+      ),
+    };
+  }
+
+  /**
+   * INV-REM-13: genera OCs en lote por sucursal (`PER_BRANCH`) o una compra
+   * consolidada en una sucursal CEDIS/Comisariato (`CEDIS`) acompañada de
+   * borradores de transferencia hacia cada sucursal solicitante.
+   */
+  static async generateConsolidatedPurchaseOrders(params: {
+    companyId: string;
+    mode: "PER_BRANCH" | "CEDIS";
+    cedisBranchId?: string;
+    items: Array<{ itemId: string; branchId: string; suggestedQty: number }>;
+    userId: string;
+    actorRole?: string | null;
+  }) {
+    if (params.items.length === 0) return { orders: [], transfers: [] };
+
+    if (params.mode === "PER_BRANCH") {
+      const byBranch = new Map<string, Array<{ itemId: string; suggestedQty: number }>>();
+      for (const line of params.items) {
+        if (line.suggestedQty <= 0) continue;
+        const list = byBranch.get(line.branchId) ?? [];
+        list.push({ itemId: line.itemId, suggestedQty: line.suggestedQty });
+        byBranch.set(line.branchId, list);
+      }
+
+      const orders = [];
+      for (const [branchId, branchItems] of byBranch) {
+        const created = await this.generatePurchaseOrders(
+          params.companyId,
+          branchId,
+          branchItems,
+          params.userId,
+          params.actorRole,
+        );
+        orders.push(...created);
+      }
+      return { orders, transfers: [] };
+    }
+
+    if (!params.cedisBranchId) {
+      throw new Error("cedisBranchId es requerido para el modo consolidado CEDIS.");
+    }
+
+    const totalByItem = new Map<string, number>();
+    const transferByDest = new Map<string, Array<{ itemId: string; requestedQuantity: number }>>();
+
+    for (const line of params.items) {
+      if (line.suggestedQty <= 0) continue;
+      totalByItem.set(line.itemId, r4((totalByItem.get(line.itemId) ?? 0) + line.suggestedQty));
+      if (line.branchId !== params.cedisBranchId) {
+        const list = transferByDest.get(line.branchId) ?? [];
+        list.push({ itemId: line.itemId, requestedQuantity: r4(line.suggestedQty) });
+        transferByDest.set(line.branchId, list);
+      }
+    }
+
+    const consolidatedItems = [...totalByItem.entries()].map(([itemId, suggestedQty]) => ({
+      itemId,
+      suggestedQty,
+    }));
+
+    const orders = await this.generatePurchaseOrders(
+      params.companyId,
+      params.cedisBranchId,
+      consolidatedItems,
+      params.userId,
+      params.actorRole,
+    );
+
+    const transfers = [];
+    for (const [toBranchId, tItems] of transferByDest) {
+      const trf = await InventoryService.createTransfer({
+        companyId: params.companyId,
+        fromBranchId: params.cedisBranchId,
+        toBranchId,
+        requestedBy: params.userId,
+        items: tItems,
+        notes: "Transferencia generada desde compra consolidada CEDIS",
+      });
+      transfers.push(trf);
+    }
+
+    return { orders, transfers };
   }
 }

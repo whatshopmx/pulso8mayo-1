@@ -113,12 +113,12 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
   - [x] Crear `tests/unit/inventory/production-output-batch.test.ts`
   - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/production-output-batch.test.ts` (2/2 passed)
 
-- [ ] **INV-REM-13 (M)** — Compras consolidadas multi-sucursal / flujo CEDIS *(conectado a `purchasingStructure`; dep: INV-REM-11, INV-REM-09)*
-  - [ ] Leer `tenantOperatingConfig.purchasingStructure` (`CENTRALIZADA | POR_SUCURSAL | HIBRIDO`) y umbrales (`managerAuthLimitCents`, `doubleApprovalThresholdCents`, `emergencyPurchaseCapCents`)
-  - [ ] Crear endpoint consolidado `app/api/inventory/suggested-orders/consolidated/route.ts`
-  - [ ] Soportar generación en lote por sucursal o consolidada en sucursal CEDIS desde `/dashboard/inventory/suggested-orders`
-  - [ ] Crear `tests/unit/inventory/consolidated-orders.test.ts`
-  - **Verify:** `pnpm test:unit tests/unit/inventory/consolidated-orders.test.ts`
+- [x] **INV-REM-13 (M)** — Compras consolidadas multi-sucursal / flujo CEDIS *(conectado a `purchasingStructure`; dep: INV-REM-11, INV-REM-09)*
+  - [x] Leer `tenantOperatingConfig.purchasingStructure` (`CENTRALIZADA | POR_SUCURSAL | HIBRIDO`) y umbrales (`managerAuthLimitCents`, `doubleApprovalThresholdCents`, `emergencyPurchaseCapCents`)
+  - [x] Crear endpoint consolidado `app/api/inventory/suggested-orders/consolidated/route.ts`
+  - [x] Soportar generación en lote por sucursal (`PER_BRANCH`) o consolidada en sucursal CEDIS (`CEDIS`) + borradores de transferencia
+  - [x] Crear `tests/unit/inventory/consolidated-orders.test.ts`
+  - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/consolidated-orders.test.ts` (3/3 passed)
 
 - [ ] **INV-REM-14 (M)** — Conectar `storageLocations` a `inventoryBatches` y conteo por zona *(dep: INV-REM-04)*
   - [ ] Agregar `storageLocationId` en `inventoryBatches` + migración `pnpm db:generate`
