@@ -48,10 +48,10 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
   - [x] Crear `tests/unit/inventory/recipe-cost-engine.test.ts`
   - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/recipe-cost-engine.test.ts lib/services/__tests__/recipe-versioning.test.ts` (7/7 passed)
 
-- [ ] **INV-REM-06 (S)** — Conectar `InventoryReportsService.getCogsReport` al motor único de costeo *(dep: INV-REM-05)*
-  - [ ] Reemplazar `buildRecipeCostIndex` por `recipe-cost-engine.ts`
-  - [ ] Crear `tests/unit/inventory/cogs-unit-yield.test.ts`
-  - **Verify:** `pnpm test:unit lib/services/__tests__/cogs-revenue-coverage.test.ts lib/services/__tests__/cogs-route-boundaries.test.ts tests/unit/inventory/cogs-unit-yield.test.ts`
+- [x] **INV-REM-06 (S)** — Conectar `InventoryReportsService.getCogsReport` al motor único de costeo *(dep: INV-REM-05)*
+  - [x] Reemplazar `buildRecipeCostIndex` por `recipe-cost-engine.ts`
+  - [x] Crear `tests/unit/inventory/cogs-unit-yield.test.ts`
+  - **Verify:** ✅ `cogs-revenue-coverage.test.ts` (12/12), `cogs-route-boundaries.test.ts` (9/9), `cogs-unit-yield.test.ts` (1/1)
 
 - [ ] **INV-REM-07 (M)** — Corregir `averageCost` y `lastCost` en recepciones multi-sucursal *(dep: INV-REM-04)*
   - [ ] Agregar `ORDER BY receivedAt DESC, createdAt DESC` para `lastCost` en `InventoryService.recordMovement`

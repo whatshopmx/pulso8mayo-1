@@ -10,11 +10,16 @@ import {
     branches,
     stockCounts,
     branchInventoryParConfigs,
+    unitConversions,
 } from "@/lib/db/schema";
 import { eq, and, gte, lte, gt, sql, inArray, desc } from "drizzle-orm";
 import { withBranchContext, withCompanyContext } from "@/lib/db/tenant-context";
 import { wasteLossEligible } from "@/lib/inventory/waste-kpi";
 import { saleRevenueComplete } from "./sale-revenue-coverage";
+import {
+    resolveEffectiveYieldPercent,
+    resolveUnitConversionFactor,
+} from "./recipe-cost-engine";
 
 // ---------------------------------------------------------------------------
 // Reportes operativos de inventario (usage, COGS, par level, valuation,
@@ -356,20 +361,39 @@ export class InventoryReportsService {
      * de cada insumo.
      */
     private static async buildRecipeCostIndex(executor: Pick<typeof db, "select">): Promise<RecipeCostIndex> {
-        const [recipeHeaders, allRecipeItems, invItems] = await Promise.all([
-            executor.select({ id: recipes.id, baseYield: recipes.baseYield }).from(recipes)
+        const [recipeHeaders, allRecipeItems, invItems, conversionRows] = await Promise.all([
+            executor.select({ id: recipes.id, baseYield: recipes.baseYield, unit: recipes.unit }).from(recipes)
                 .where(sql`${recipes.companyId} = current_setting('app.current_company_id')::uuid`),
-            executor.select({ recipeId: recipeItems.recipeId, itemId: recipeItems.itemId,
-                quantity: recipeItems.quantity, isSubRecipe: recipeItems.isSubRecipe,
+            executor.select({
+                recipeId: recipeItems.recipeId,
+                itemId: recipeItems.itemId,
+                quantity: recipeItems.quantity,
+                unit: recipeItems.unit,
+                isSubRecipe: recipeItems.isSubRecipe,
+                yieldPercent: recipeItems.yieldPercent,
             }).from(recipeItems).where(inArray(recipeItems.recipeId,
                 executor.select({ id: recipes.id }).from(recipes).where(sql`${recipes.companyId} = current_setting('app.current_company_id')::uuid`))),
             executor.select({
                 id: inventoryItems.id,
+                unit: inventoryItems.unit,
+                yieldPercent: inventoryItems.yieldPercent,
                 averageCost: inventoryItems.averageCost,
                 lastCost: inventoryItems.lastCost,
                 standardCost: inventoryItems.standardCost,
             }).from(inventoryItems).where(sql`${inventoryItems.companyId} = current_setting('app.current_company_id')::uuid`),
+            executor.select({
+                fromUnit: unitConversions.fromUnit,
+                toUnit: unitConversions.toUnit,
+                factor: unitConversions.factor,
+            }).from(unitConversions)
+                .where(sql`${unitConversions.companyId} = current_setting('app.current_company_id')::uuid`),
         ]);
+
+        const conversions = conversionRows
+            .map(c => ({ fromUnit: c.fromUnit, toUnit: c.toUnit, factor: Number(c.factor) }))
+            .filter(c => Number.isFinite(c.factor) && c.factor > 0);
+        const recipeById = new Map(recipeHeaders.map(r => [r.id, r]));
+        const invById = new Map(invItems.map(i => [i.id, i]));
 
         const itemsByRecipe = new Map<string, typeof allRecipeItems>();
         for (const ri of allRecipeItems) {
@@ -392,18 +416,27 @@ export class InventoryReportsService {
 
             expanding.add(recipeId);
             try {
-                const header = recipeHeaders.find(r => r.id === recipeId);
+                const header = recipeById.get(recipeId);
                 const baseYield = header ? (parseFloat(header.baseYield || "1") || 1) : 1;
 
                 for (const ri of itemsByRecipe.get(recipeId) ?? []) {
                     const qtyPerYield = parseFloat(ri.quantity) / baseYield;
                     if (ri.isSubRecipe) {
+                        const subHeader = recipeById.get(ri.itemId);
+                        const { factor } = resolveUnitConversionFactor(ri.unit, subHeader?.unit, conversions);
                         const sub = expand(ri.itemId);
                         for (const leaf of sub.leaves) {
-                            node.leaves.push({ itemId: leaf.itemId, qtyPerYield: leaf.qtyPerYield * qtyPerYield });
+                            node.leaves.push({
+                                itemId: leaf.itemId,
+                                qtyPerYield: leaf.qtyPerYield * qtyPerYield * factor,
+                            });
                         }
                     } else {
-                        node.leaves.push({ itemId: ri.itemId, qtyPerYield });
+                        const inv = invById.get(ri.itemId);
+                        const { factor } = resolveUnitConversionFactor(ri.unit, inv?.unit, conversions);
+                        const effectiveYield = resolveEffectiveYieldPercent(ri.yieldPercent, inv?.yieldPercent);
+                        const grossQtyPerYield = (qtyPerYield * factor) / (effectiveYield / 100);
+                        node.leaves.push({ itemId: ri.itemId, qtyPerYield: grossQtyPerYield });
                     }
                 }
             } finally {
