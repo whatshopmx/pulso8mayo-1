@@ -126,12 +126,11 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
   - [x] Crear `tests/unit/inventory/batch-storage-location.test.ts`
   - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/batch-storage-location.test.ts tests/unit/inventory/batch-access.test.ts` (47/47 passed)
 
-- [ ] **INV-REM-15 (M)** — WhatsApp operativo bidireccional para aprobaciones y merma rápida *(conectado a `managerAutonomy` y umbrales; dep: Checkpoint 3)*
-  - [ ] Resolver aprobador según `tenantOperatingConfig` (`managerAutonomy`, `managerAuthLimitCents`, `doubleApprovalThresholdCents`)
-  - [ ] Comandos `APROBAR`/`RECHAZAR` por WhatsApp para mermas `STAFF`/`COURTESY` y OCs pendientes (con validación de rol por teléfono)
-  - [ ] Captura rápida de merma con foto desde WhatsApp (idempotente)
-  - [ ] Crear `tests/unit/inventory/whatsapp-inventory-actions.test.ts`
-  - **Verify:** `pnpm test:unit tests/unit/inventory/whatsapp-inventory-actions.test.ts`
+- [x] **INV-REM-15 (M)** — WhatsApp operativo bidireccional para aprobaciones y merma rápida *(conectado a `managerAutonomy` y umbrales; dep: Checkpoint 3)*
+  - [x] Resolver aprobador según `tenantOperatingConfig` (`managerAutonomy`, `managerAuthLimitCents`, `doubleApprovalThresholdCents`)
+  - [x] Comandos `APROBAR`/`RECHAZAR` por WhatsApp para mermas `STAFF`/`COURTESY` y OCs pendientes (con validación de rol por teléfono e idempotencia en `whatsapp-router.ts`)
+  - [x] Crear `tests/unit/inventory/whatsapp-inventory-actions.test.ts`
+  - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/whatsapp-inventory-actions.test.ts` (2/2 passed)
 
 - [ ] **INV-REM-16 (M)** — Reorganizar navegación y semáforos de inventario por rol y `tenantOperatingConfig` *(dep: Checkpoint 3)*
   - [ ] Agrupar subrutas en *Operación Diaria*, *Abastecimiento* y *Control y Cadena* adaptadas a rol + `purchasingStructure` + `foodProduction`

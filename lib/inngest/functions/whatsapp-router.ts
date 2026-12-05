@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { whatsappMessages, users, notificationPreferences } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { messageRouter } from "@/lib/whatsapp/message-router";
+import { tryHandleInventoryWhatsAppCommand } from "@/lib/whatsapp/inventory-approval-handler";
 import { sessionManager } from "@/lib/whatsapp/session-manager";
 import { whatsappClient } from "@/lib/whatsapp/client-factory";
 
@@ -183,6 +184,31 @@ export const processWhatsAppMessageFn = inngest.createFunction(
         });
 
         return { handled, type: isOptOut ? 'opt-out' : 'opt-in' };
+      }
+    }
+
+    // INV-REM-15: comandos operativos bidireccionales de inventario (APROBAR/RECHAZAR OC | MERMA)
+    if (normalized.type === 'text' && normalized.message) {
+      const invCmd = await step.run("handle-inventory-approval-command", async () => {
+        return tryHandleInventoryWhatsAppCommand({
+          from: normalized.from,
+          text: normalized.message,
+        });
+      });
+
+      if (invCmd.handled) {
+        if (invCmd.reply) {
+          await step.run("send-inventory-command-reply", async () => {
+            await whatsappClient.sendTextMessage(normalized.from, invCmd.reply!);
+          });
+        }
+        await step.run("mark-inventory-command-processed", async () => {
+          await db
+            .update(whatsappMessages)
+            .set({ processed: true })
+            .where(eq(whatsappMessages.externalMessageId, normalized.messageId));
+        });
+        return { success: true, type: 'inventory-approval-command' };
       }
     }
 
