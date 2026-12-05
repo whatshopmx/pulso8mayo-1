@@ -34,12 +34,12 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
 
 ## Phase 2: Precisión Decimal y Costeo Exacto (P0)
 
-- [ ] **INV-REM-04 (M)** — Migrar cantidades de OC, recepción y requisiciones a `numeric(12,4)` *(dep: Checkpoint 1)*
-  - [ ] Cambiar a `numeric(12,4)` en `lib/db/schema.ts` (`purchaseOrderItems`, `receivingReportItems`, `requisitionItems`)
-  - [ ] Generar y revisar migración con `pnpm db:generate`
-  - [ ] Actualizar `receiving-service.ts` (`Math.round` en `lineTotal`, strings decimales) y `purchase-order-service.ts`
-  - [ ] Crear `tests/unit/inventory/receiving-decimal.test.ts`
-  - **Verify:** `pnpm test:unit lib/services/__tests__/receiving-cost.test.ts tests/unit/inventory/receiving-decimal.test.ts`
+- [x] **INV-REM-04 (M)** — Migrar cantidades de OC, recepción y requisiciones a `numeric(12,4)` *(dep: Checkpoint 1)*
+  - [x] Cambiar a `numeric(12,4)` en `lib/db/schema.ts` (`purchaseOrderItems`, `receivingReportItems`, `requisitionItems`)
+  - [x] Crear migración SQL ampliante `drizzle/0188_inv_rem04_po_receiving_quantities_decimal.sql`
+  - [x] Actualizar `receiving-service.ts` (`Math.round` en `lineTotal`, strings decimales) y `purchase-order-service.ts`
+  - [x] Crear `tests/unit/inventory/receiving-decimal.test.ts`
+  - **Verify:** ✅ `pnpm test:unit lib/services/__tests__/receiving-cost.test.ts tests/unit/inventory/receiving-decimal.test.ts` (10/10 passed)
 
 - [ ] **INV-REM-05 (M)** — Unificar motor de costeo de recetas con `unitConversions` y `yieldPercent`
   - [ ] Crear `lib/services/recipe-cost-engine.ts` (batch, conversiones de unidad, `yieldPercent`, guardia de ciclos)

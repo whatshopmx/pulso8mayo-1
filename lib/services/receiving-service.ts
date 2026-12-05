@@ -150,7 +150,7 @@ async function findReceivingByIdempotencyKey(
             invoiceNumber: report.invoiceNumber,
             items: items.map((it) => ({
                 itemId: it.itemId,
-                quantity: it.receivedQuantity,
+                quantity: Number(it.receivedQuantity),
                 unitCost: it.unitCost,
                 lineTotal: it.lineTotal,
                 discrepancyType: it.discrepancyType,
@@ -335,7 +335,7 @@ export async function processReceiving(
                 }
 
                 // Check for PO discrepancy
-                let orderedQty = null;
+                let orderedQty: number | null = null;
                 let poUnitCost = null;
                 let discrepancyType: 'NONE' | 'QUANTITY' | 'PRICE' | 'QUALITY' | 'SUBSTITUTION' = 'NONE';
                 let discrepancyQty = 0;
@@ -343,13 +343,13 @@ export async function processReceiving(
                 if (validatedData.purchaseOrderId && poItems.length > 0) {
                     const poItem = poItems.find(p => p.itemId === itemId);
                     if (poItem) {
-                        orderedQty = poItem.orderedQuantity;
+                        orderedQty = Number(poItem.orderedQuantity);
                         poUnitCost = poItem.unitCost;
 
-                        const remainingQty = poItem.orderedQuantity - (poItem.receivedQuantity || 0);
-                        if (quantity !== remainingQty) {
+                        const remainingQty = Math.round((orderedQty - Number(poItem.receivedQuantity || 0)) * 10_000) / 10_000;
+                        if (Math.abs(quantity - remainingQty) > 1e-4) {
                             discrepancyType = 'QUANTITY';
-                            discrepancyQty = remainingQty - quantity; // positive = under-received, negative = over-received
+                            discrepancyQty = Math.round((remainingQty - quantity) * 10_000) / 10_000; // positive = under-received, negative = over-received
                         }
 
                         const costInCents = unitCostCents;
@@ -404,16 +404,16 @@ export async function processReceiving(
                     performedBy: actor.user.id,
                 }, tx);
 
-                // Save report item in database
+                // Save report item in database (INV-REM-04: numeric(12,4) como string y lineTotal redondeado en centavos)
                 await tx.insert(receivingReportItems).values({
                     receivingReportId: created.id,
                     itemId,
-                    orderedQuantity: orderedQty,
-                    receivedQuantity: quantity,
+                    orderedQuantity: orderedQty !== null ? orderedQty.toFixed(4) : null,
+                    receivedQuantity: quantity.toFixed(4),
                     unitCost: finalUnitCostCents,
-                    lineTotal: quantity * (finalUnitCostCents || 0),
+                    lineTotal: Math.round(quantity * (finalUnitCostCents || 0)),
                     discrepancyType,
-                    discrepancyQty,
+                    discrepancyQty: discrepancyQty.toFixed(4),
                     notes: validatedData.notes || null,
                 });
 

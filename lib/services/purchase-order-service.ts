@@ -274,7 +274,7 @@ export class PurchaseOrderService {
       const itemTaxRate = dbItem?.taxRate ?? 16;
       const itemIepsRate = dbItem?.iepsRate ?? 0;
 
-      const lineTotal = item.orderedQuantity * item.unitCost;
+      const lineTotal = Math.round(item.orderedQuantity * item.unitCost);
       const lineTax = Math.round(lineTotal * (itemTaxRate / 100));
       const lineIeps = Math.round(lineTotal * (itemIepsRate / 100));
 
@@ -284,7 +284,7 @@ export class PurchaseOrderService {
 
       return {
         itemId: item.itemId,
-        orderedQuantity: item.orderedQuantity,
+        orderedQuantity: item.orderedQuantity.toFixed(4),
         unitCost: item.unitCost,
         lineTotal,
         taxRate: itemTaxRate,
@@ -557,7 +557,7 @@ export class PurchaseOrderService {
       const itemTaxRate = dbItem?.taxRate ?? 16;
       const itemIepsRate = dbItem?.iepsRate ?? 0;
 
-      const lineTotal = item.orderedQuantity * item.unitCost;
+      const lineTotal = Math.round(item.orderedQuantity * item.unitCost);
       const lineTax = Math.round(lineTotal * (itemTaxRate / 100));
       const lineIeps = Math.round(lineTotal * (itemIepsRate / 100));
 
@@ -568,7 +568,7 @@ export class PurchaseOrderService {
       return {
         poId,
         itemId: item.itemId,
-        orderedQuantity: item.orderedQuantity,
+        orderedQuantity: item.orderedQuantity.toFixed(4),
         unitCost: item.unitCost,
         lineTotal,
         taxRate: itemTaxRate,
@@ -820,7 +820,7 @@ export class PurchaseOrderService {
     if (po.companyId !== companyId) throw new ApiError('Orden de compra no encontrada', 404);
 
     const allReceived = po.items.every(item =>
-      item.status === 'RECEIVED' || item.receivedQuantity >= item.orderedQuantity
+      item.status === 'RECEIVED' || Number(item.receivedQuantity || 0) >= Number(item.orderedQuantity)
     );
     const targetStatus: POStatus = allReceived ? 'CLOSED' : 'PARTIALLY_RECEIVED';
     return this.transitionStatus(id, targetStatus, userId, companyId);
@@ -889,12 +889,12 @@ export class PurchaseOrderService {
     });
     if (!poItem) throw new Error("PO item not found");
 
-    const newReceived = (poItem.receivedQuantity || 0) + receivedQty;
-    const itemStatus: POItemStatus = newReceived >= poItem.orderedQuantity ? 'RECEIVED' : 'PARTIALLY_RECEIVED';
+    const newReceived = Math.round((Number(poItem.receivedQuantity || 0) + receivedQty) * 10_000) / 10_000;
+    const itemStatus: POItemStatus = newReceived >= Number(poItem.orderedQuantity) ? 'RECEIVED' : 'PARTIALLY_RECEIVED';
 
     await tx.update(purchaseOrderItems)
       .set({
-        receivedQuantity: newReceived,
+        receivedQuantity: newReceived.toFixed(4),
         status: itemStatus,
         updatedAt: new Date(),
       })
@@ -905,7 +905,7 @@ export class PurchaseOrderService {
       .where(eq(purchaseOrderItems.poId, poId));
 
     const allReceived = allItems.every(i => i.status === 'RECEIVED');
-    const anyReceived = allItems.some(i => (i.receivedQuantity || 0) > 0);
+    const anyReceived = allItems.some(i => Number(i.receivedQuantity || 0) > 0);
 
     if (allReceived) {
       await tx.update(purchaseOrders)
