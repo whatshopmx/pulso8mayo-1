@@ -1,6 +1,12 @@
 import { db } from "@/lib/db";
 import { recipes, recipeItems, inventoryItems, recipeVersions, users } from "@/lib/db/schema";
 import { eq, inArray, desc, and, sql } from "drizzle-orm";
+import {
+    computeIngredientLineCost,
+    loadTenantUnitConversions,
+    resolveUnitConversionFactor,
+    type UnitConversionEdge,
+} from "./recipe-cost-engine";
 
 /**
  * Thrown when a recipe is reachable from itself through sub-recipe items
@@ -18,6 +24,7 @@ interface GraphRecipe {
     id: string;
     name: string;
     baseYield: string;
+    unit: string;
     priceSelling: number;
     calculatedCost: number;
     foodCostPercentage: string;
@@ -26,22 +33,27 @@ interface GraphRecipe {
 interface GraphLine {
     itemId: string;
     quantity: string;
+    unit: string;
     isSubRecipe: boolean;
+    yieldPercent: number | null;
 }
 
 interface GraphInventoryItem {
+    unit: string;
+    yieldPercent: number | null;
     lastCost: number | null;
     averageCost: number | null;
 }
 
 /**
  * In-memory view of a tenant's whole recipe graph, loaded in one batch
- * (3 queries) instead of 1-2 queries per ingredient line per nesting level.
+ * (4 queries) instead of 1-2 queries per ingredient line per nesting level.
  */
 interface RecipeGraph {
     recipesById: Map<string, GraphRecipe>;
     linesByRecipeId: Map<string, GraphLine[]>;
     inventoryById: Map<string, GraphInventoryItem>;
+    conversions: UnitConversionEdge[];
 }
 
 export class RecipeService {
@@ -243,30 +255,37 @@ export class RecipeService {
      * company, all their recipe lines, and every referenced inventory item.
      */
     private static async loadGraph(companyId: string): Promise<RecipeGraph> {
-        const recipeRows = await db.select({
-            id: recipes.id,
-            name: recipes.name,
-            baseYield: recipes.baseYield,
-            priceSelling: recipes.priceSelling,
-            calculatedCost: recipes.calculatedCost,
-            foodCostPercentage: recipes.foodCostPercentage,
-        })
-            .from(recipes)
-            .where(eq(recipes.companyId, companyId));
-
-        const lineRows = await db.select({
-            recipeId: recipeItems.recipeId,
-            itemId: recipeItems.itemId,
-            quantity: recipeItems.quantity,
-            isSubRecipe: recipeItems.isSubRecipe,
-        })
-            .from(recipeItems)
-            .innerJoin(recipes, eq(recipeItems.recipeId, recipes.id))
-            .where(eq(recipes.companyId, companyId));
+        const [recipeRows, lineRows, conversions] = await Promise.all([
+            db.select({
+                id: recipes.id,
+                name: recipes.name,
+                baseYield: recipes.baseYield,
+                unit: recipes.unit,
+                priceSelling: recipes.priceSelling,
+                calculatedCost: recipes.calculatedCost,
+                foodCostPercentage: recipes.foodCostPercentage,
+            })
+                .from(recipes)
+                .where(eq(recipes.companyId, companyId)),
+            db.select({
+                recipeId: recipeItems.recipeId,
+                itemId: recipeItems.itemId,
+                quantity: recipeItems.quantity,
+                unit: recipeItems.unit,
+                isSubRecipe: recipeItems.isSubRecipe,
+                yieldPercent: recipeItems.yieldPercent,
+            })
+                .from(recipeItems)
+                .innerJoin(recipes, eq(recipeItems.recipeId, recipes.id))
+                .where(eq(recipes.companyId, companyId)),
+            loadTenantUnitConversions(companyId),
+        ]);
 
         const inventoryIds = [...new Set(lineRows.filter(l => !l.isSubRecipe).map(l => l.itemId))];
         const inventoryRows = inventoryIds.length === 0 ? [] : await db.select({
             id: inventoryItems.id,
+            unit: inventoryItems.unit,
+            yieldPercent: inventoryItems.yieldPercent,
             lastCost: inventoryItems.lastCost,
             averageCost: inventoryItems.averageCost,
         })
@@ -281,16 +300,27 @@ export class RecipeService {
         const linesByRecipeId = new Map<string, GraphLine[]>();
         for (const row of lineRows) {
             const list = linesByRecipeId.get(row.recipeId) ?? [];
-            list.push({ itemId: row.itemId, quantity: row.quantity, isSubRecipe: row.isSubRecipe });
+            list.push({
+                itemId: row.itemId,
+                quantity: row.quantity,
+                unit: row.unit,
+                isSubRecipe: row.isSubRecipe,
+                yieldPercent: row.yieldPercent,
+            });
             linesByRecipeId.set(row.recipeId, list);
         }
 
         const inventoryById = new Map<string, GraphInventoryItem>();
         for (const row of inventoryRows) {
-            inventoryById.set(row.id, { lastCost: row.lastCost, averageCost: row.averageCost });
+            inventoryById.set(row.id, {
+                unit: row.unit,
+                yieldPercent: row.yieldPercent,
+                lastCost: row.lastCost,
+                averageCost: row.averageCost,
+            });
         }
 
-        return { recipesById, linesByRecipeId, inventoryById };
+        return { recipesById, linesByRecipeId, inventoryById, conversions };
     }
 
     /**
@@ -338,8 +368,14 @@ export class RecipeService {
                     const subRecipeCost = this.computeCost(graph, line.itemId, method, path, memo, computed, override);
                     const subRecipe = graph.recipesById.get(line.itemId);
                     const baseYield = subRecipe ? parseFloat(subRecipe.baseYield || "1") : 1;
-                    const costPerUnit = subRecipeCost / baseYield;
-                    totalCostCents += Math.round(qty * costPerUnit);
+                    const { factor } = resolveUnitConversionFactor(
+                        line.unit,
+                        subRecipe?.unit,
+                        graph.conversions,
+                    );
+                    const convertedQty = qty * factor;
+                    const costPerUnit = baseYield > 0 ? subRecipeCost / baseYield : 0;
+                    totalCostCents += Math.round(convertedQty * costPerUnit);
                 } else {
                     const invItem = graph.inventoryById.get(line.itemId);
                     if (!invItem) continue;
@@ -357,7 +393,16 @@ export class RecipeService {
                         itemUnitCost = invItem.averageCost || invItem.lastCost || 0;
                     }
 
-                    totalCostCents += Math.round(qty * itemUnitCost);
+                    const { lineTotalCents } = computeIngredientLineCost({
+                        quantity: qty,
+                        lineUnit: line.unit,
+                        itemUnit: invItem.unit,
+                        unitCostCents: itemUnitCost,
+                        lineYieldPercent: line.yieldPercent,
+                        itemYieldPercent: invItem.yieldPercent,
+                        conversions: graph.conversions,
+                    });
+                    totalCostCents += lineTotalCents;
                 }
             }
 

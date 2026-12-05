@@ -41,12 +41,12 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
   - [x] Crear `tests/unit/inventory/receiving-decimal.test.ts`
   - **Verify:** ✅ `pnpm test:unit lib/services/__tests__/receiving-cost.test.ts tests/unit/inventory/receiving-decimal.test.ts` (10/10 passed)
 
-- [ ] **INV-REM-05 (M)** — Unificar motor de costeo de recetas con `unitConversions` y `yieldPercent`
-  - [ ] Crear `lib/services/recipe-cost-engine.ts` (batch, conversiones de unidad, `yieldPercent`, guardia de ciclos)
-  - [ ] Conectar `RecipeService.calculateRecipeCost` y `CostingService.getRecipeCostDetail`
-  - [ ] Corregir fallback `'LAST_PRICE'` → `'LAST_COST'` en `CostingService.getConfigs`
-  - [ ] Crear `tests/unit/inventory/recipe-cost-engine.test.ts`
-  - **Verify:** `pnpm test:unit tests/unit/inventory/recipe-cost-engine.test.ts`
+- [x] **INV-REM-05 (M)** — Unificar motor de costeo de recetas con `unitConversions` y `yieldPercent`
+  - [x] Crear `lib/services/recipe-cost-engine.ts` (batch, conversiones de unidad, `yieldPercent`, guardia de ciclos)
+  - [x] Conectar `RecipeService.calculateRecipeCost` y `CostingService.getRecipeCostDetail`
+  - [x] Corregir fallback `'LAST_PRICE'` → `'LAST_COST'` en `CostingService.getConfigs`
+  - [x] Crear `tests/unit/inventory/recipe-cost-engine.test.ts`
+  - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/recipe-cost-engine.test.ts lib/services/__tests__/recipe-versioning.test.ts` (7/7 passed)
 
 - [ ] **INV-REM-06 (S)** — Conectar `InventoryReportsService.getCogsReport` al motor único de costeo *(dep: INV-REM-05)*
   - [ ] Reemplazar `buildRecipeCostIndex` por `recipe-cost-engine.ts`
