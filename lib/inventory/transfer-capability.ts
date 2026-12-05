@@ -1,21 +1,13 @@
 /**
- * QSR-04 — contención del envío y la recepción de transferencias.
+ * QSR-04 / INV-REM-09 — control de envío y recepción de transferencias.
  *
- * P0-01 (auditoría 2026-11-30): al enviar, FEFO descuenta varios lotes pero la
- * partida conserva sólo el `batchId` del lote con mayor asignación; al recibir
- * se crea un único lote con ese número, su caducidad y sin `unitCost`. El
- * resultado es mercancía con identidad sanitaria y costo falsos.
+ * La trazabilidad por lote, caducidad y costo (`inventory_transfer_allocations`,
+ * QSR-08/09) y las correcciones de merma en tránsito / RLS (`INV-REM-09`) ya
+ * están implementadas, por lo que la capacidad queda **habilitada por defecto**.
  *
- * Mientras QSR-08/QSR-09 persisten la asignación por lote y la recepción por
- * lote, las dos escrituras que mueven stock quedan cerradas en servidor. La
- * lectura, la creación, la aprobación y el rechazo siguen disponibles: no
- * mueven inventario y conservan el historial y la evidencia de lo ya ocurrido.
- *
- * La capacidad se habilita sólo de forma explícita con
- * `PULSO_INVENTORY_TRANSFER_TRACEABILITY=1`; cualquier otro valor (incluido el
- * env ausente) falla cerrado. La UI del listado lee el mismo estado desde
- * `GET /api/inventory/transfers` para no ofrecer un botón que el servidor va a
- * rechazar.
+ * Se conserva `PULSO_INVENTORY_TRANSFER_TRACEABILITY=0` (o `false`) como
+ * kill-switch de emergencia si alguna vez se requiere pausar envíos y
+ * recepciones en servidor sin desplegar código.
  */
 import { ApiError } from "@/lib/api/error";
 
@@ -26,21 +18,22 @@ export type TransferWriteAction = "ship" | "receive";
 export const TRANSFER_TRACEABILITY_BLOCKED_CODE = "INVENTORY_TRANSFER_TRACEABILITY_PENDING";
 
 const BLOCKED_REASON =
-    "El envío y la recepción de transferencias están deshabilitados mientras se corrige la trazabilidad de lotes, caducidades y costo (QSR-08/09). Puedes crear, aprobar y rechazar transferencias y consultar el historial.";
+    "El envío y la recepción de transferencias están temporalmente deshabilitados por configuración del servidor. Puedes crear, aprobar y rechazar transferencias y consultar el historial.";
 
 export interface TransferCapability {
-    /** `true` sólo cuando la asignación por lote y el costo se persisten completos. */
+    /** `true` por defecto (habilitado); `false` solo si el kill-switch está en `0`/`false`. */
     enabled: boolean;
-    /** Acciones de escritura que mueven stock y hoy están cerradas. */
+    /** Acciones de escritura que mueven stock y están cerradas. */
     blockedActions: TransferWriteAction[];
     code: string;
     /** Texto listo para mostrar; vacío cuando la capacidad está habilitada. */
     reason: string;
 }
 
-function isFlagOn(value: string | undefined): boolean {
-    if (!value) return false;
-    return value === "1" || value.trim().toLowerCase() === "true";
+function isFlagEnabled(value: string | undefined): boolean {
+    if (value === undefined || value.trim() === "") return true;
+    const normalized = value.trim().toLowerCase();
+    return normalized !== "0" && normalized !== "false";
 }
 
 /**
@@ -48,7 +41,7 @@ function isFlagOn(value: string | undefined): boolean {
  * no dependan del entorno del proceso.
  */
 export function getTransferCapability(env: Record<string, string | undefined> = process.env): TransferCapability {
-    const enabled = isFlagOn(env[TRANSFER_TRACEABILITY_FLAG]);
+    const enabled = isFlagEnabled(env[TRANSFER_TRACEABILITY_FLAG]);
     return {
         enabled,
         blockedActions: enabled ? [] : ["ship", "receive"],

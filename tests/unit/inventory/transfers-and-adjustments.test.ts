@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { InventoryService } from "@/lib/services/inventory-service";
+import {
+  getTransferCapability,
+  assertTransferWriteEnabled,
+  TRANSFER_TRACEABILITY_FLAG,
+} from "@/lib/inventory/transfer-capability";
 
 describe("INV-REM-09: ajustes negativos FEFO sin saldos negativos", () => {
   beforeEach(() => {
@@ -58,5 +63,17 @@ describe("INV-REM-09: ajustes negativos FEFO sin saldos negativos", () => {
     // Solo batch-1 llegó a 0 y se marca CONSUMED; batch-2 queda con 2 kg AVAILABLE
     expect(statusUpdates).toHaveLength(1);
     expect(statusUpdates[0]).toEqual(expect.objectContaining({ status: "CONSUMED" }));
+  });
+
+  it("habilita envío y recepción de transferencias por defecto y respeta kill-switch en 0/false", () => {
+    expect(getTransferCapability({}).enabled).toBe(true);
+    expect(getTransferCapability({}).blockedActions).toEqual([]);
+    expect(() => assertTransferWriteEnabled("ship", {})).not.toThrow();
+
+    expect(getTransferCapability({ [TRANSFER_TRACEABILITY_FLAG]: "0" }).enabled).toBe(false);
+    expect(getTransferCapability({ [TRANSFER_TRACEABILITY_FLAG]: "false" }).enabled).toBe(false);
+    expect(() =>
+      assertTransferWriteEnabled("receive", { [TRANSFER_TRACEABILITY_FLAG]: "0" }),
+    ).toThrow();
   });
 });
