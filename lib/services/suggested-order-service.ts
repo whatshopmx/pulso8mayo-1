@@ -1,13 +1,23 @@
 import { db } from "@/lib/db";
-import { inventoryItems, inventoryBatches, inventoryMovements, inventoryKnowledgeGraph, suppliers } from "@/lib/db/schema";
-import { eq, and, sql, gte, inArray } from "drizzle-orm";
+import {
+  inventoryItems,
+  suppliers,
+  supplierItems,
+  purchaseOrders,
+  purchaseOrderItems,
+  inventoryTransfers,
+  inventoryTransferItems,
+} from "@/lib/db/schema";
+import { eq, and, sql, inArray } from "drizzle-orm";
 import { PurchaseOrderService } from "./purchase-order-service";
+import { InventoryReportsService } from "./inventory-reports-service";
 
-interface SuggestedItem {
+export interface SuggestedItem {
   itemId: string;
   itemName: string;
   sku: string | null;
   currentStock: number;
+  inTransitQty: number;
   minLevel: number;
   maxLevel: number | null;
   leadTimeDays: number;
@@ -16,64 +26,149 @@ interface SuggestedItem {
   suggestedQty: number;
   supplierId: string | null;
   supplierName: string | null;
+  unitCostCents: number;
+}
+
+const r4 = (n: number) => Math.round(n * 10_000) / 10_000;
+
+/**
+ * INV-REM-11: calcula la cantidad neta a pedir descontando stock ya en camino
+ * (OCs abiertas APPROVED/SENT/PARTIALLY_RECEIVED + transferencias IN_TRANSIT)
+ * para evitar sobrecompra crónica en cadenas multi-sucursal.
+ */
+export function computeNetSuggestedQty(params: {
+  parLevel: number;
+  currentStock: number;
+  inTransitPoQty: number;
+  inTransitTransferQty: number;
+  maxLevel?: number | null;
+}): number {
+  const effectiveStock =
+    params.currentStock + Math.max(0, params.inTransitPoQty) + Math.max(0, params.inTransitTransferQty);
+  let qty = Math.max(0, params.parLevel - effectiveStock);
+  if (params.maxLevel != null && params.maxLevel > 0) {
+    qty = Math.min(qty, Math.max(0, params.maxLevel - effectiveStock));
+  }
+  return r4(Math.max(0, qty));
 }
 
 export class SuggestedOrderService {
+  /**
+   * INV-REM-11: motor unificado sobre `InventoryReportsService.getParLevelReport`
+   * (respeta INV-05 por sucursal), descontando OCs abiertas y transferencias
+   * entrantes `IN_TRANSIT`, y resolviendo proveedor preferido (rango 1) + precio
+   * desde `supplierItems` en batch (sin N+1).
+   */
   static async calculate(companyId: string, branchId: string): Promise<SuggestedItem[]> {
-    const items = await db.select({
-      id: inventoryItems.id,
-      name: inventoryItems.name,
-      sku: inventoryItems.sku,
-      minLevel: inventoryItems.minLevel,
-      maxLevel: inventoryItems.maxLevel,
-      leadTimeDays: inventoryItems.leadTimeDays,
-      supplierId: inventoryItems.supplierId,
-      supplierName: suppliers.name,
-    })
-      .from(inventoryItems)
-      .leftJoin(suppliers, eq(inventoryItems.supplierId, suppliers.id))
-      .where(
-        and(
-          eq(inventoryItems.companyId, companyId),
-          eq(inventoryItems.active, true),
-          sql`${inventoryItems.minLevel} IS NOT NULL AND ${inventoryItems.minLevel} > 0`
+    const [parReport, openPoRows, inTransitTransferRows] = await Promise.all([
+      InventoryReportsService.getParLevelReport(branchId),
+      db
+        .select({
+          itemId: purchaseOrderItems.itemId,
+          pendingQty: sql<string>`coalesce(sum(greatest(0, ${purchaseOrderItems.orderedQuantity} - coalesce(${purchaseOrderItems.receivedQuantity}, 0))), 0)`,
+        })
+        .from(purchaseOrderItems)
+        .innerJoin(purchaseOrders, eq(purchaseOrderItems.poId, purchaseOrders.id))
+        .where(
+          and(
+            eq(purchaseOrders.companyId, companyId),
+            eq(purchaseOrders.branchId, branchId),
+            inArray(purchaseOrders.status, ["APPROVED", "SENT", "PARTIALLY_RECEIVED"]),
+          ),
         )
-      );
+        .groupBy(purchaseOrderItems.itemId),
+      db
+        .select({
+          itemId: inventoryTransferItems.itemId,
+          transitQty: sql<string>`coalesce(sum(coalesce(${inventoryTransferItems.shippedQuantity}, ${inventoryTransferItems.approvedQuantity}, ${inventoryTransferItems.requestedQuantity})), 0)`,
+        })
+        .from(inventoryTransferItems)
+        .innerJoin(inventoryTransfers, eq(inventoryTransferItems.transferId, inventoryTransfers.id))
+        .where(
+          and(
+            eq(inventoryTransfers.toBranchId, branchId),
+            eq(inventoryTransfers.status, "IN_TRANSIT"),
+          ),
+        )
+        .groupBy(inventoryTransferItems.itemId),
+    ]);
+
+    if (parReport.rows.length === 0) return [];
+
+    const itemIds = parReport.rows.map((r) => r.itemId);
+    const [catalogRows, preferredSupplierRows] = await Promise.all([
+      db
+        .select({
+          id: inventoryItems.id,
+          leadTimeDays: inventoryItems.leadTimeDays,
+          supplierId: inventoryItems.supplierId,
+          supplierName: suppliers.name,
+          lastCost: inventoryItems.lastCost,
+        })
+        .from(inventoryItems)
+        .leftJoin(suppliers, eq(inventoryItems.supplierId, suppliers.id))
+        .where(and(eq(inventoryItems.companyId, companyId), inArray(inventoryItems.id, itemIds))),
+      db
+        .select({
+          itemId: supplierItems.itemId,
+          supplierId: supplierItems.supplierId,
+          supplierName: suppliers.name,
+          price: supplierItems.price,
+          leadTimeDays: supplierItems.leadTimeDays,
+        })
+        .from(supplierItems)
+        .innerJoin(suppliers, eq(supplierItems.supplierId, suppliers.id))
+        .where(
+          and(
+            eq(supplierItems.companyId, companyId),
+            inArray(supplierItems.itemId, itemIds),
+            eq(supplierItems.preferenceRank, 1),
+          ),
+        ),
+    ]);
+
+    const poMap = new Map(openPoRows.map((r) => [r.itemId, Number(r.pendingQty ?? 0)]));
+    const transferMap = new Map(inTransitTransferRows.map((r) => [r.itemId, Number(r.transitQty ?? 0)]));
+    const catalogMap = new Map(catalogRows.map((r) => [r.id, r]));
+    const preferredMap = new Map(preferredSupplierRows.map((r) => [r.itemId, r]));
 
     const suggestions: SuggestedItem[] = [];
 
-    for (const item of items) {
-      const currentStock = await this.getCurrentStock(item.id, branchId);
-      const avgDailyConsumption = await this.getAvgDailyConsumption(item.id, branchId);
-      const leadTimeDays = item.leadTimeDays ?? 3;
-      const safetyStock = leadTimeDays;
-      const reorderPoint = Math.round(avgDailyConsumption * leadTimeDays + safetyStock);
+    for (const row of parReport.rows) {
+      const inTransitPoQty = poMap.get(row.itemId) ?? 0;
+      const inTransitTransferQty = transferMap.get(row.itemId) ?? 0;
+      const suggestedQty = computeNetSuggestedQty({
+        parLevel: row.parLevel,
+        currentStock: row.currentStock,
+        inTransitPoQty,
+        inTransitTransferQty,
+        maxLevel: row.maxLevel,
+      });
 
-      let suggestedQty = Math.max(0, reorderPoint - currentStock);
+      if (suggestedQty <= 0) continue;
 
-      if (item.maxLevel && item.maxLevel > 0) {
-        suggestedQty = Math.min(suggestedQty, item.maxLevel - currentStock);
-      }
-
-      suggestedQty = Math.max(0, suggestedQty);
+      const cat = catalogMap.get(row.itemId);
+      const pref = preferredMap.get(row.itemId);
 
       suggestions.push({
-        itemId: item.id,
-        itemName: item.name,
-        sku: item.sku,
-        currentStock,
-        minLevel: item.minLevel ?? 0,
-        maxLevel: item.maxLevel,
-        leadTimeDays,
-        avgDailyConsumption,
-        reorderPoint,
+        itemId: row.itemId,
+        itemName: row.itemName,
+        sku: row.sku ?? null,
+        currentStock: row.currentStock,
+        inTransitQty: r4(inTransitPoQty + inTransitTransferQty),
+        minLevel: row.minLevel,
+        maxLevel: row.maxLevel,
+        leadTimeDays: pref?.leadTimeDays ?? cat?.leadTimeDays ?? 3,
+        avgDailyConsumption: r4(row.avgWeeklyUsage / 7),
+        reorderPoint: row.parLevel,
         suggestedQty,
-        supplierId: item.supplierId,
-        supplierName: item.supplierName,
+        supplierId: pref?.supplierId ?? cat?.supplierId ?? null,
+        supplierName: pref?.supplierName ?? cat?.supplierName ?? null,
+        unitCostCents: pref?.price ?? cat?.lastCost ?? 0,
       });
     }
 
-    return suggestions.filter(s => s.suggestedQty > 0);
+    return suggestions;
   }
 
   /**
@@ -93,24 +188,49 @@ export class SuggestedOrderService {
   ) {
     if (suggestedItems.length === 0) return [];
 
-    const itemIds = suggestedItems.map(i => i.itemId);
-    const items = await db.select()
-      .from(inventoryItems)
-      .where(inArray(inventoryItems.id, itemIds));
+    const itemIds = suggestedItems.map((i) => i.itemId);
+    const [items, preferredRows] = await Promise.all([
+      db
+        .select()
+        .from(inventoryItems)
+        .where(and(eq(inventoryItems.companyId, companyId), inArray(inventoryItems.id, itemIds))),
+      db
+        .select({
+          itemId: supplierItems.itemId,
+          supplierId: supplierItems.supplierId,
+          price: supplierItems.price,
+        })
+        .from(supplierItems)
+        .where(
+          and(
+            eq(supplierItems.companyId, companyId),
+            inArray(supplierItems.itemId, itemIds),
+            eq(supplierItems.preferenceRank, 1),
+          ),
+        ),
+    ]);
 
+    const preferredMap = new Map(preferredRows.map((p) => [p.itemId, p]));
     const supplierGroups = new Map<string, Array<{ itemId: string; orderedQuantity: number; unitCost: number }>>();
 
     for (const suggested of suggestedItems) {
-      const item = items.find(i => i.id === suggested.itemId);
-      if (!item || !item.supplierId) continue;
+      if (!Number.isFinite(suggested.suggestedQty) || suggested.suggestedQty <= 0) continue;
+      const item = items.find((i) => i.id === suggested.itemId);
+      if (!item) continue;
 
-      const existing = supplierGroups.get(item.supplierId) || [];
+      const pref = preferredMap.get(item.id);
+      const supplierId = pref?.supplierId ?? item.supplierId;
+      if (!supplierId) continue;
+
+      const unitCost = pref?.price ?? item.lastCost ?? 0;
+      const existing = supplierGroups.get(supplierId) || [];
       existing.push({
         itemId: item.id,
-        orderedQuantity: Math.round(suggested.suggestedQty),
-        unitCost: item.lastCost || 0,
+        // INV-REM-04/11: conserva precisión decimal (numeric(12,4)) sin truncar a entero.
+        orderedQuantity: r4(suggested.suggestedQty),
+        unitCost,
       });
-      supplierGroups.set(item.supplierId, existing);
+      supplierGroups.set(supplierId, existing);
     }
 
     const orders = [];
@@ -119,62 +239,14 @@ export class SuggestedOrderService {
         companyId,
         branchId,
         supplierId,
-        requestedBy: userId || 'system',
+        requestedBy: userId || "system",
         actorRole: userId ? actorRole ?? null : null,
         items: poItems,
-        notes: 'Orden generada automáticamente por sistema de sugerencias PAR',
+        notes: "Orden generada automáticamente por sistema de sugerencias PAR",
       });
       orders.push(po);
     }
 
     return orders;
-  }
-
-  private static async getCurrentStock(itemId: string, branchId: string): Promise<number> {
-    const result = await db.select({
-      total: sql<number>`coalesce(sum(${inventoryBatches.currentQuantity}), 0)`,
-    })
-      .from(inventoryBatches)
-      .where(
-        and(
-          eq(inventoryBatches.itemId, itemId),
-          eq(inventoryBatches.branchId, branchId),
-          eq(inventoryBatches.status, 'AVAILABLE')
-        )
-      );
-    return Number(result[0]?.total ?? 0); // sum() SQL devuelve string
-  }
-
-  private static async getAvgDailyConsumption(itemId: string, branchId: string): Promise<number> {
-    const kg = await db.query.inventoryKnowledgeGraph.findFirst({
-      where: and(
-        eq(inventoryKnowledgeGraph.itemId, itemId),
-        eq(inventoryKnowledgeGraph.branchId, branchId),
-      ),
-      orderBy: (fields: any, ops: any) => ops.desc(inventoryKnowledgeGraph.computedAt),
-    });
-
-    if (kg?.avgDailyConsumption && kg.avgDailyConsumption > 0) {
-      return kg.avgDailyConsumption;
-    }
-
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-    const result = await db.select({
-      totalUsage: sql<number>`coalesce(sum(abs(${inventoryMovements.quantityChange})), 0)`,
-    })
-      .from(inventoryMovements)
-      .where(
-        and(
-          eq(inventoryMovements.itemId, itemId),
-          eq(inventoryMovements.branchId, branchId),
-          eq(inventoryMovements.type, 'USAGE'),
-          gte(inventoryMovements.timestamp, thirtyDaysAgo)
-        )
-      );
-
-    const totalUsage = Number(result[0]?.totalUsage ?? 0); // sum() SQL devuelve string
-    return Math.round(totalUsage / 30);
   }
 }

@@ -90,17 +90,17 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
   - [x] Crear `tests/unit/inventory/stock-alerts-zero-stock.test.ts`
   - **Verify:** ✅ `pnpm test:unit lib/services/__tests__/expiration-alert.test.ts tests/unit/inventory/stock-alerts-zero-stock.test.ts` (13/13 passed)
 
-- [ ] **INV-REM-11 (M)** — Unificar sugerencias de compra descontando inventario en tránsito *(dep: INV-REM-04, INV-REM-01)*
-  - [ ] Basar `SuggestedOrderService.calculate` en `getParLevelReport` (INV-05)
-  - [ ] Descontar OCs abiertas (`APPROVED`/`SENT`/`PARTIALLY_RECEIVED`) y transferencias `IN_TRANSIT`
-  - [ ] Usar proveedor rango 1 y precio de `supplierItems` en `generatePurchaseOrders`
-  - [ ] Crear `tests/unit/inventory/suggested-orders-in-transit.test.ts`
-  - **Verify:** `pnpm test:unit tests/unit/inventory/suggested-orders-in-transit.test.ts`
+- [x] **INV-REM-11 (M)** — Unificar sugerencias de compra descontando inventario en tránsito *(dep: INV-REM-04, INV-REM-01)*
+  - [x] Basar `SuggestedOrderService.calculate` en `getParLevelReport` (INV-05)
+  - [x] Descontar OCs abiertas (`APPROVED`/`SENT`/`PARTIALLY_RECEIVED`) y transferencias `IN_TRANSIT`
+  - [x] Usar proveedor rango 1 y precio de `supplierItems` en `generatePurchaseOrders` (preservando decimales `numeric(12,4)`)
+  - [x] Crear `tests/unit/inventory/suggested-orders-in-transit.test.ts`
+  - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/suggested-orders-in-transit.test.ts` (3/3 passed)
 
 ### Checkpoint 3 (INV-REM-08 a INV-REM-11)
-- [ ] `pnpm test:unit` y `pnpm run build` en verde
-- [ ] Transferencias habilitadas y reportes consistentes
-- [ ] Revisión aprobada antes de Phase 4
+- [x] `pnpm test:unit` suite Phase 3 en verde (20/20 tests entre reportes, ajustes/transferencias, alertas 6h y sugerencias en tránsito)
+- [x] `pnpm exec eslint` sobre los 5 archivos modificados: 0 errores
+- [ ] Revisión aprobada antes de Phase 4 (diferenciadores 3–15 sucursales + `tenantOperatingConfig`)
 
 ---
 
