@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { enforceBranchScope } from "@/lib/branch-scope";
-import type { Role } from "@/lib/permissions";
+import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
+import { hasPermission, type Role } from "@/lib/permissions";
+import { isApiError } from "@/lib/api/error";
 import { db } from "@/lib/db";
-import { storageLocations, branches } from "@/lib/db/schema";
+import { storageLocations } from "@/lib/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -15,9 +16,12 @@ const locationSchema = z.object({
     branchId: z.string().optional(),
 });
 
+function resolverRol(session: { user: { role?: string } }): Role {
+    return (session.user.role as Role | undefined) ?? "EMPLEADO";
+}
+
 function resolverAlcance(session: { user: { role?: string; branchId?: string | null } }, requested?: string | null): string | null {
-    const role = (session.user.role as Role | undefined) ?? "ADMIN";
-    return enforceBranchScope(role, session.user.branchId, requested);
+    return enforceBranchScope(resolverRol(session), session.user.branchId, requested);
 }
 
 export async function GET(req: NextRequest) {
@@ -30,6 +34,14 @@ export async function GET(req: NextRequest) {
             );
         }
 
+        const role = resolverRol(session);
+        if (!hasPermission(role, "inventory", "read")) {
+            return NextResponse.json(
+                { error: "No tienes permisos para consultar ubicaciones" },
+                { status: 403 }
+            );
+        }
+
         const { searchParams } = new URL(req.url);
         const branchId = resolverAlcance(session, searchParams.get("branchId"));
         if (!branchId) {
@@ -38,6 +50,7 @@ export async function GET(req: NextRequest) {
                 { status: 400 }
             );
         }
+        await assertBranchOfCompany(session.user.companyId, branchId);
         const activeOnly = searchParams.get("active") !== "false";
 
         const conditions = [
@@ -60,6 +73,9 @@ export async function GET(req: NextRequest) {
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Get storage locations error:", error);
         return NextResponse.json(
             { error: "Error al obtener ubicaciones" },
@@ -78,6 +94,14 @@ export async function POST(req: NextRequest) {
             );
         }
 
+        const role = resolverRol(session);
+        if (!hasPermission(role, "inventory", "create")) {
+            return NextResponse.json(
+                { error: "No tienes permisos para crear ubicaciones" },
+                { status: 403 }
+            );
+        }
+
         const body = await req.json();
         const { branchId: requestedBranchId, ...validatedData } = locationSchema.parse(body);
         const branchId = resolverAlcance(session, requestedBranchId ?? null);
@@ -87,6 +111,7 @@ export async function POST(req: NextRequest) {
                 { status: 400 }
             );
         }
+        await assertBranchOfCompany(session.user.companyId, branchId);
 
         const [location] = await db.insert(storageLocations).values({
             companyId: session.user.companyId,
@@ -100,6 +125,9 @@ export async function POST(req: NextRequest) {
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Create storage location error:", error);
 
         if (error instanceof z.ZodError) {

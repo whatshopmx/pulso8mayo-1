@@ -13,12 +13,12 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
   - [x] Crear `tests/unit/inventory/inventory-tenant-isolation.test.ts`
   - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/inventory-tenant-isolation.test.ts` (8/8 passed)
 
-- [ ] **INV-REM-02 (M)** — Blindar RBAC y alcance en recetas, producción y ubicaciones
-  - [ ] Exigir `hasPermission` y `companyId` en `recipes/route.ts` y `recipes/[id]/route.ts`
-  - [ ] Exigir `hasPermission` en `POST /api/inventory/production/route.ts`
-  - [ ] Eliminar fallback `?? "ADMIN"` y validar `assertBranchOfCompany` en `storage-locations/route.ts`
-  - [ ] Crear `tests/unit/inventory/inventory-rbac-write.test.ts`
-  - **Verify:** `pnpm test:unit tests/unit/inventory/inventory-rbac-write.test.ts`
+- [x] **INV-REM-02 (M)** — Blindar RBAC y alcance en recetas, producción y ubicaciones
+  - [x] Exigir `hasPermission` y `companyId` en `recipes/route.ts` y `recipes/[id]/route.ts`
+  - [x] Exigir `hasPermission` en `POST /api/inventory/production/route.ts`
+  - [x] Eliminar fallback `?? "ADMIN"` y validar `assertBranchOfCompany` en `storage-locations/route.ts`
+  - [x] Crear `tests/unit/inventory/inventory-rbac-write.test.ts`
+  - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/inventory-rbac-write.test.ts` (4/4 passed)
 
 - [ ] **INV-REM-03 (M)** — Blindar RBAC y alcance en periodos, auditoría, claims, notas de crédito y sugerencias
   - [ ] Aplicar `hasPermission` + `enforceBranchScope` + `assertBranchOfCompany` en `periods`, `audit`, `claims`, `credit-notes` y `suggested-orders`

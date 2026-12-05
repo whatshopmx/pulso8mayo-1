@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { hasPermission, type Role } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { recipes, recipeItems } from "@/lib/db/schema";
 import { RecipeService } from "@/lib/services/recipe-service";
@@ -15,6 +16,11 @@ export async function GET(
         const session = await getSession();
         if (!session?.user?.id || !session?.user?.companyId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "read")) {
+            return NextResponse.json({ error: "No tienes permisos para consultar recetas" }, { status: 403 });
         }
 
         const resolvedParams = await params;
@@ -55,7 +61,20 @@ export async function PUT(
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "update")) {
+            return NextResponse.json({ error: "No tienes permisos para editar recetas" }, { status: 403 });
+        }
+
         const resolvedParams = await params;
+        const [existingRecipe] = await db.select({ id: recipes.id })
+            .from(recipes)
+            .where(and(eq(recipes.id, resolvedParams.id), eq(recipes.companyId, session.user.companyId)))
+            .limit(1);
+
+        if (!existingRecipe) {
+            return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
+        }
         const body = await req.json();
         const validated = updateRecipeSchema.parse(body);
 
@@ -150,6 +169,11 @@ export async function DELETE(
         const session = await getSession();
         if (!session?.user?.id || !session?.user?.companyId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "delete")) {
+            return NextResponse.json({ error: "No tienes permisos para eliminar recetas" }, { status: 403 });
         }
 
         const resolvedParams = await params;

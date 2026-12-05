@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getSession } from "@/lib/auth";
+import { hasPermission, type Role } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { recipes, recipeItems } from "@/lib/db/schema";
 import { RecipeService } from "@/lib/services/recipe-service";
@@ -13,6 +14,11 @@ export async function GET(req: NextRequest) {
         const session = await getSession();
         if (!session?.user?.id || !session?.user?.companyId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "read")) {
+            return NextResponse.json({ error: "No tienes permisos para consultar recetas" }, { status: 403 });
         }
 
         const list = await db.select()
@@ -31,6 +37,11 @@ export async function POST(req: NextRequest) {
         const session = await getSession();
         if (!session?.user?.id || !session?.user?.companyId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "create")) {
+            return NextResponse.json({ error: "No tienes permisos para crear recetas" }, { status: 403 });
         }
 
         const body = await req.json();
