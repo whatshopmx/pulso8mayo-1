@@ -131,7 +131,7 @@ export const POST = withRoleAuth(MANAGEMENT_ROLES, async (request: NextRequest, 
         targetRoles: data.targetRoles ?? null,
       },
     });
-    if (!scope.ok) {
+    if ('code' in scope) {
       const status = scope.code === 'BRANCH_SCOPE' || scope.code === 'INSUFFICIENT_ROLE' ? 403 : 400;
       return NextResponse.json({ error: scope.message, code: scope.code }, { status });
     }

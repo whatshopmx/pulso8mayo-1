@@ -126,9 +126,9 @@ export const POST = withRoleAuth(MANAGEMENT_ROLES, async (request: NextRequest, 
   });
   const scope = validateAnnouncementScope(actor, {
     branchId: scopedBranchId,
-    audience: { targetType: data.targetType, targetIds: data.targetIds, targetRoles: data.targetRoles },
+    audience: { targetType: data.targetType, targetIds: data.targetIds },
   });
-  if (!scope.ok) {
+  if ('code' in scope) {
     if (scope.code === 'INSUFFICIENT_ROLE' || scope.code === 'BRANCH_SCOPE') {
       throw ApiError.forbidden(scope.message);
     }
@@ -229,7 +229,7 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
         targetRoles: Array.isArray(draft.targetRoles) ? draft.targetRoles as string[] : null,
       },
     });
-    if (!scope.ok) {
+    if ('code' in scope) {
       return NextResponse.json(
         { error: scope.message },
         { status: scope.code === 'BRANCH_SCOPE' || scope.code === 'INSUFFICIENT_ROLE' ? 403 : 400 }
