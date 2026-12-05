@@ -1113,6 +1113,8 @@ export const inventoryBatches = pgTable("inventory_batches", {
     id: uuid("id").default(sql`gen_random_uuid()`).primaryKey().notNull(),
     itemId: uuid("item_id").notNull(), // References inventoryItems.id
     branchId: uuid("branch_id").notNull(),
+    /** INV-REM-14: ubicación física del lote (Cámara Fría, Congelador, Barra, Seco). */
+    storageLocationId: uuid("storage_location_id"),
     supplierId: uuid("supplier_id"),
     lotNumber: text("lot_number"),
     productionDate: timestamp("production_date"),

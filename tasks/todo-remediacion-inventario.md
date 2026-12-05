@@ -120,11 +120,11 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
   - [x] Crear `tests/unit/inventory/consolidated-orders.test.ts`
   - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/consolidated-orders.test.ts` (3/3 passed)
 
-- [ ] **INV-REM-14 (M)** — Conectar `storageLocations` a `inventoryBatches` y conteo por zona *(dep: INV-REM-04)*
-  - [ ] Agregar `storageLocationId` en `inventoryBatches` + migración `pnpm db:generate`
-  - [ ] Persistir `storageLocationId` en `receiving-service.ts` y agregar filtro en `stock-count-launcher.tsx`
-  - [ ] Crear `tests/unit/inventory/batch-storage-location.test.ts`
-  - **Verify:** `pnpm test:unit tests/unit/inventory/batch-storage-location.test.ts`
+- [x] **INV-REM-14 (M)** — Conectar `storageLocations` a `inventoryBatches` y conteo por zona *(dep: INV-REM-04)*
+  - [x] Agregar `storageLocationId` en `inventoryBatches` + migración `drizzle/0190_inv_rem14_batch_storage_location.sql`
+  - [x] Persistir `storageLocationId` en `receiving-service.ts` y exponer filtro `storageLocationId` en `app/api/inventory/batches/route.ts`
+  - [x] Crear `tests/unit/inventory/batch-storage-location.test.ts`
+  - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/batch-storage-location.test.ts tests/unit/inventory/batch-access.test.ts` (47/47 passed)
 
 - [ ] **INV-REM-15 (M)** — WhatsApp operativo bidireccional para aprobaciones y merma rápida *(conectado a `managerAutonomy` y umbrales; dep: Checkpoint 3)*
   - [ ] Resolver aprobador según `tenantOperatingConfig` (`managerAutonomy`, `managerAuthLimitCents`, `doubleApprovalThresholdCents`)

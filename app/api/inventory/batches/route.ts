@@ -30,6 +30,7 @@ const querySchema = z.object({
   batchId: z.string().uuid().optional(),
   itemId: z.string().uuid().optional(),
   branchId: z.string().uuid().optional(),
+  storageLocationId: z.string().uuid().optional(),
   status: updateStatusSchema.shape.status.optional(),
   trace: z.enum(['true', 'false']).optional(),
 }).refine(data => data.trace !== 'true' || data.id || data.batchId, 'Falta identificar el lote')
@@ -64,7 +65,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const filters = querySchema.parse(Object.fromEntries(
-      ['id', 'batchId', 'itemId', 'branchId', 'status', 'trace']
+      ['id', 'batchId', 'itemId', 'branchId', 'storageLocationId', 'status', 'trace']
         .filter(key => searchParams.has(key)).map(key => [key, searchParams.get(key)])
     ));
     const batchId = filters.id || filters.batchId;
@@ -184,12 +185,17 @@ export async function GET(request: NextRequest) {
       whereClause = and(whereClause, eq(inventoryBatches.status, status));
     }
 
+    if (filters.storageLocationId) {
+      whereClause = and(whereClause, eq(inventoryBatches.storageLocationId, filters.storageLocationId));
+    }
+
     // Fetch batches with branch info
     const rows = await db
       .select({
         id: inventoryBatches.id,
         itemId: inventoryBatches.itemId,
         branchId: inventoryBatches.branchId,
+        storageLocationId: inventoryBatches.storageLocationId,
         lotNumber: inventoryBatches.lotNumber,
         productionDate: inventoryBatches.productionDate,
         expirationDate: inventoryBatches.expirationDate,
