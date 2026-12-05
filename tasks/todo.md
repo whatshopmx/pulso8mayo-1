@@ -368,7 +368,7 @@ Paquete revisable: [qsr-merge-readiness.json](qsr-merge-readiness.json). No cier
 
 - [ ] **Checkpoint CF-07–09** — evidencia por ID, verificación focal, validador documental; tipos/lint/build si cambió código. Registrar fallos y próximos hijos sin ampliar el alcance de aceptación.
 
-- [ ] **CF-10 (S–M)** — Aceptar M03: Workflows y ejecución operativa. Dep.: CF-05, CF-06, CF-07, CF-08.
+- [x] **CF-10 (S–M)** — Aceptar M03: Workflows y ejecución operativa. Dep.: CF-05, CF-06, CF-07, CF-08. [Evidencia M03](evidencia/2026-12-01/CIERRE-FALTANTES/M03.md) (filas `03.01`–`03.07` cerradas en aislamiento; `faltantes-m03.spec.ts` 2/2 E2E reales en Chromium `1.3m` sobre `BUILD_ID: _0Lj40lkvL4VqCx0JwYgE`: Builder -> Schedule DAILY -> Execute -> 2 pasos `COMPLETED` con oráculos SQL, casos vacío/error `400`/`404`, bloqueos `403` para `EMPLEADO` y `GERENTE` de otra sucursal y aislamiento `OWNER_B`; `tests/unit/workflows/` 28/28 archivos / 257/257 PASS; ESLint 0 errores/warnings).
 - [ ] **CF-11 (S–M)** — Aceptar M04: Evidencia y verificación. Dep.: CF-05, CF-06, CF-07, CF-10.
 - [ ] **CF-12 (S–M)** — Aceptar M05: Excepciones, incidentes y acciones correctivas. Dep.: CF-05, CF-06, CF-07, CF-10, CF-11.
 
