@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { db } from "@/lib/db";
 import { inventoryItems, inventoryBatches, inventoryMovements, suppliers, inventoryPriceHistory, inventoryTransfers, inventoryTransferItems, inventoryTransferAllocations, inventoryWaste, inventoryPeriods, companies, branches } from "@/lib/db/schema";
 import { eq, and, sql, desc, inArray, gte, lte, or, ilike, ne, isNull } from "drizzle-orm";
@@ -534,19 +535,12 @@ export class InventoryService {
             );
         }
         return await db.transaction(async (tx) => {
-            // Generate sequential transfer number: TRF-YYYYMM-XXXX
+            // INV-REM-09: folio único sin race condition (antes count(*) + 1
+            // colisionaba con 23505 entre transferencias concurrentes).
             const now = new Date();
             const yearMonth = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
-            const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-            const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-            const [{ count: monthCount }] = await tx.select({ count: sql<number>`count(*)` })
-              .from(inventoryTransfers)
-              .where(and(
-                gte(inventoryTransfers.createdAt, monthStart),
-                lte(inventoryTransfers.createdAt, monthEnd)
-              ));
-            const sequential = String((monthCount || 0) + 1).padStart(4, '0');
-            const transferNumber = `TRF-${yearMonth}-${sequential}`;
+            const uniqueSuffix = randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
+            const transferNumber = `TRF-${yearMonth}-${uniqueSuffix}`;
 
             // Create transfer header
             const [transfer] = await tx.insert(inventoryTransfers).values({
@@ -1080,7 +1074,8 @@ export class InventoryService {
                 unit: inventoryItem.unit || 'UNIT',
                 reason: 'DAMAGED',
                 costPerUnit: unitCost,
-                totalLoss: merma * unitCost,
+                // INV-REM-09: totalLoss es integer (centavos); redondear cuando merma es fraccionaria.
+                totalLoss: Math.round(merma * unitCost),
                 recordedBy: receivedBy,
                 notes: `Merma de transporte en transferencia ${transfer.transferNumber}${entrada.lotNumber ? `, lote ${entrada.lotNumber}` : ''}. Encontrado en recepción.`,
               });
@@ -1088,7 +1083,9 @@ export class InventoryService {
               await tx.insert(inventoryMovements).values({
                 branchId: transfer.toBranchId,
                 itemId: item.itemId,
-                batchId: entrada.sourceBatchId,
+                // INV-REM-09: el lote de origen pertenece a fromBranchId; dejar batchId null en destino
+                // para cumplir la política RLS de inventory_movements (batch.branch_id = movement.branch_id).
+                batchId: null,
                 type: 'WASTE',
                 quantityChange: String(-merma),
                 reason: `Merma de transporte en transferencia ${transfer.transferNumber}`,
@@ -1125,6 +1122,60 @@ export class InventoryService {
     metadata?: { systemQuantity?: number; physicalQuantity?: number };
   }, executor?: DbExecutor) {
     const exec = executor ?? db;
+
+    // INV-REM-09: bajas sin batchId explícito se reparten en orden FEFO sin dejar
+    // lotes en saldo negativo y marcando CONSUMED los que lleguen a 0.
+    if (!data.batchId && data.quantityChange < 0) {
+      const runNegative = async (q: DbExecutor) => {
+        const availableBatches = await q.select({
+          id: inventoryBatches.id,
+          currentQuantity: inventoryBatches.currentQuantity,
+        })
+          .from(inventoryBatches)
+          .where(and(
+            eq(inventoryBatches.itemId, data.itemId),
+            eq(inventoryBatches.branchId, data.branchId),
+            eq(inventoryBatches.status, 'AVAILABLE'),
+            sql`${inventoryBatches.currentQuantity} > 0`,
+          ))
+          .orderBy(sql`${inventoryBatches.expirationDate} ASC NULLS LAST`, inventoryBatches.receivedAt);
+
+        let remaining = Math.round(Math.abs(data.quantityChange) * 10_000) / 10_000;
+        let lastMovement: typeof inventoryMovements.$inferSelect | null = null;
+
+        for (const batch of availableBatches) {
+          if (remaining <= 0) break;
+          const avail = Number(batch.currentQuantity);
+          if (avail <= 0) continue;
+
+          const take = Math.round(Math.min(avail, remaining) * 10_000) / 10_000;
+          const nextQty = Math.round((avail - take) * 10_000) / 10_000;
+
+          lastMovement = await this.recordMovement({
+            ...data,
+            batchId: batch.id,
+            quantityChange: -take,
+            type: 'ADJUSTMENT',
+          }, q);
+
+          if (nextQty <= 0) {
+            await q.update(inventoryBatches)
+              .set({ status: 'CONSUMED', updatedAt: new Date() })
+              .where(eq(inventoryBatches.id, batch.id));
+          }
+
+          remaining = Math.round((remaining - take) * 10_000) / 10_000;
+        }
+
+        return lastMovement;
+      };
+
+      if (!executor || executor === db) {
+        return db.transaction((tx) => runNegative(tx));
+      }
+      return runNegative(executor);
+    }
+
     let batchId = data.batchId;
 
     if (!batchId) {

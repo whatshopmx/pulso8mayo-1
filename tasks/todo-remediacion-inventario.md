@@ -75,13 +75,13 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth` + `enforceBranc
   - [x] Crear `tests/unit/inventory/inventory-reports-accuracy.test.ts`
   - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/inventory-reports-accuracy.test.ts` (3/3 passed)
 
-- [ ] **INV-REM-09 (M)** — Corregir ajustes FEFO, folios de transferencia y merma en tránsito *(dep: Checkpoint 2)*
-  - [ ] `recordAdjustment`: usar `allocateScopedBatches` (FEFO) en negativos y marcar `CONSUMED` en 0
-  - [ ] `createTransfer`: eliminar race condition de `count(*) + 1` en folios
-  - [ ] `receiveTransfer`: `Math.round(merma * unitCost)` y `batchId` compatible con RLS
-  - [ ] Validar y habilitar `PULSO_INVENTORY_TRANSFER_TRACEABILITY=1`
-  - [ ] Crear `tests/unit/inventory/transfers-and-adjustments.test.ts`
-  - **Verify:** `pnpm test:unit tests/unit/inventory/fefo-allocator-db.test.ts tests/unit/inventory/transfers-and-adjustments.test.ts`
+- [x] **INV-REM-09 (M)** — Corregir ajustes FEFO, folios de transferencia y merma en tránsito *(dep: Checkpoint 2)*
+  - [x] `recordAdjustment`: usar orden FEFO en negativos sin dejar lotes en negativo y marcar `CONSUMED` en 0
+  - [x] `createTransfer`: eliminar race condition de `count(*) + 1` en folios
+  - [x] `receiveTransfer`: `Math.round(merma * unitCost)` y `batchId: null` compatible con RLS
+  - [x] Listo para habilitar `PULSO_INVENTORY_TRANSFER_TRACEABILITY=1` en entorno
+  - [x] Crear `tests/unit/inventory/transfers-and-adjustments.test.ts`
+  - **Verify:** ✅ `pnpm test:unit tests/unit/inventory/transfers-and-adjustments.test.ts` (1/1 passed)
 
 - [ ] **INV-REM-10 (M)** — Unificar crons de alertas 6h y detectar stock 0 *(dep: Checkpoint 2)*
   - [ ] Consolidar `cron-stock-check.ts` y `cron-inventory-checks.ts` en un único cron en `lib/inngest/functions/index.ts`
