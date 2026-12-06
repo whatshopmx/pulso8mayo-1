@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { evaluateFoodCostStatus } from "@/lib/inventory/inventory-navigation";
 
 interface RecipeItem {
     itemId: string;
@@ -100,6 +101,10 @@ interface RecipeVersion {
 export default function RecipesPage() {
     const [recipesList, setRecipesList] = useState<Recipe[]>([]);
     const [dbItems, setDbItems] = useState<InventoryProduct[]>([]);
+    const [foodCostTargets, setFoodCostTargets] = useState<{
+        foodCostTargetPercent: number;
+        foodCostWarnPercent: number;
+    }>({ foodCostTargetPercent: 30, foodCostWarnPercent: 35 });
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState("list");
 
@@ -138,9 +143,10 @@ export default function RecipesPage() {
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [recipesRes, itemsRes] = await Promise.all([
+            const [recipesRes, itemsRes, configRes] = await Promise.all([
                 fetch("/api/inventory/recipes"),
                 fetch("/api/inventory/products"),
+                fetch("/api/company/operating-config").catch(() => null),
             ]);
 
             if (recipesRes.ok) {
@@ -151,6 +157,16 @@ export default function RecipesPage() {
             if (itemsRes.ok) {
                 const data = await itemsRes.json();
                 setDbItems(Array.isArray(data) ? data : data.products || []);
+            }
+
+            if (configRes && configRes.ok) {
+                const cfgJson = await configRes.json().catch(() => null);
+                const target = Number(cfgJson?.data?.foodCostTargetPercent ?? 30);
+                const warn = Number(cfgJson?.data?.foodCostWarnPercent ?? 35);
+                setFoodCostTargets({
+                    foodCostTargetPercent: Number.isFinite(target) && target > 0 ? target : 30,
+                    foodCostWarnPercent: Number.isFinite(warn) && warn >= target ? warn : Math.max(target + 5, 35),
+                });
             }
         } catch (error) {
             console.error("Error loading recipes or items:", error);
@@ -396,10 +412,12 @@ export default function RecipesPage() {
 
             if (selectedCategory === "PORTION") return r.unit === "PORTION";
             if (selectedCategory === "BULK") return r.unit === "KG" || r.unit === "L";
-            if (selectedCategory === "ALERT") return Number(r.foodCostPercentage || 0) > 35;
+            if (selectedCategory === "ALERT") {
+                return evaluateFoodCostStatus(Number(r.foodCostPercentage || 0), foodCostTargets) === "CRITICAL";
+            }
             return true;
         });
-    }, [recipesList, searchQuery, selectedCategory]);
+    }, [recipesList, searchQuery, selectedCategory, foodCostTargets]);
 
     // KPI Summary Metrics
     const metrics = useMemo(() => {
@@ -413,8 +431,9 @@ export default function RecipesPage() {
         recipesList.forEach(r => {
             const fc = Number(r.foodCostPercentage || 0);
             sumFoodCost += fc;
-            if (fc <= 30 && fc > 0) optimal++;
-            if (fc > 35) alerts++;
+            const status = evaluateFoodCostStatus(fc, foodCostTargets);
+            if (status === "HEALTHY" && fc > 0) optimal++;
+            if (status === "CRITICAL") alerts++;
         });
 
         return {
@@ -423,7 +442,7 @@ export default function RecipesPage() {
             optimalCount: optimal,
             alertCount: alerts,
         };
-    }, [recipesList]);
+    }, [recipesList, foodCostTargets]);
 
     return (
         <PageContainer>
@@ -443,17 +462,25 @@ export default function RecipesPage() {
                     <span className="text-xs text-muted-foreground font-medium block">Food Cost Promedio</span>
                     <span className={cn(
                         "text-2xl font-bold font-mono mt-1 block",
-                        metrics.avgFoodCost > 35 ? "text-destructive" : metrics.avgFoodCost > 30 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400"
+                        evaluateFoodCostStatus(metrics.avgFoodCost, foodCostTargets) === "CRITICAL"
+                            ? "text-destructive"
+                            : evaluateFoodCostStatus(metrics.avgFoodCost, foodCostTargets) === "WARNING"
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-emerald-600 dark:text-emerald-400"
                     )}>
                         {metrics.avgFoodCost.toFixed(1)}%
                     </span>
                 </Card>
                 <Card className="p-4 border bg-card">
-                    <span className="text-xs text-muted-foreground font-medium block">Margen Óptimo (≤30%)</span>
+                    <span className="text-xs text-muted-foreground font-medium block">
+                        Margen Óptimo (≤{foodCostTargets.foodCostTargetPercent}%)
+                    </span>
                     <span className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1 block">{metrics.optimalCount}</span>
                 </Card>
                 <Card className="p-4 border bg-card">
-                    <span className="text-xs text-muted-foreground font-medium block">En Alerta de Costo (&gt;35%)</span>
+                    <span className="text-xs text-muted-foreground font-medium block">
+                        En Alerta de Costo (&gt;{foodCostTargets.foodCostWarnPercent}%)
+                    </span>
                     <span className="text-2xl font-bold font-mono text-destructive mt-1 block">{metrics.alertCount}</span>
                 </Card>
             </div>
@@ -567,7 +594,13 @@ export default function RecipesPage() {
                                                     </CardDescription>
                                                 </div>
                                                 <Badge
-                                                    variant={costPct > 35 ? "destructive" : costPct > 30 ? "secondary" : "default"}
+                                                    variant={
+                                                        evaluateFoodCostStatus(costPct, foodCostTargets) === "CRITICAL"
+                                                            ? "destructive"
+                                                            : evaluateFoodCostStatus(costPct, foodCostTargets) === "WARNING"
+                                                                ? "secondary"
+                                                                : "default"
+                                                    }
                                                     className="font-mono shrink-0 text-xs"
                                                 >
                                                     {costPct.toFixed(1)}% FC
@@ -699,7 +732,7 @@ export default function RecipesPage() {
                                                         </td>
                                                         <td className={cn(
                                                             "px-4 py-3 text-right font-mono font-semibold",
-                                                            simulatedFoodCost > 35 ? "text-destructive" : (simulatedFoodCost > currentFoodCost ? "text-amber-600 dark:text-amber-400" : "text-foreground")
+                                                            evaluateFoodCostStatus(simulatedFoodCost, foodCostTargets) === "CRITICAL" ? "text-destructive" : (simulatedFoodCost > currentFoodCost ? "text-amber-600 dark:text-amber-400" : "text-foreground")
                                                         )}>
                                                             {simulatedFoodCost.toFixed(1)}%
                                                         </td>
@@ -947,7 +980,7 @@ export default function RecipesPage() {
                                 <p className="text-xs text-muted-foreground">Food Cost Estimado</p>
                                 <p className={cn(
                                     "text-xl font-bold font-mono flex items-center gap-1 justify-end",
-                                    estimatedFoodCostPct > 35 ? "text-destructive" : "text-emerald-600 dark:text-emerald-400"
+                                    evaluateFoodCostStatus(estimatedFoodCostPct, foodCostTargets) === "CRITICAL" ? "text-destructive" : "text-emerald-600 dark:text-emerald-400"
                                 )}>
                                     <Percent className="w-4 h-4" />
                                     {estimatedFoodCostPct.toFixed(1)}%

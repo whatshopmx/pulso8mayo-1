@@ -1,13 +1,18 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Plus, Package, PackagePlus, ClipboardList, Trash2, ShoppingCart,
   ChevronRight, ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useBranch } from "@/lib/branch-context";
+import { useSession } from "@/hooks/use-session";
+import type { Role } from "@/lib/permissions";
+import { getInventoryNavigationGroups } from "@/lib/inventory/inventory-navigation";
 import { PageHeader, PageContainer } from "@/components/shared";
 import { useDashboard } from "@/hooks/queries";
 import { useRelativeTime } from "@/hooks/use-relative-time";
@@ -45,6 +50,38 @@ const DAILY_ACTIONS = [
 
 export default function InventoryPage() {
   const { branches, selectedBranchId } = useBranch();
+  const { session } = useSession();
+  const [operatingConfig, setOperatingConfig] = useState<{
+    purchasingStructure?: string | null;
+    foodProduction?: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/company/operating-config")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json?.data) return;
+        setOperatingConfig({
+          purchasingStructure: json.data.purchasingStructure ?? null,
+          foodProduction: json.data.foodProduction ?? null,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const navGroups = useMemo(
+    () =>
+      getInventoryNavigationGroups({
+        role: ((session?.user?.role as Role | undefined) ?? "GERENTE") as Role,
+        purchasingStructure: operatingConfig?.purchasingStructure,
+        foodProduction: operatingConfig?.foodProduction,
+      }),
+    [session?.user?.role, operatingConfig],
+  );
 
   // Scope now comes from the header BranchScopeControl (AD-1).
   // selectedBranchId = null => "Todas" => chain-wide rollup (Mariana's morning brief);
@@ -152,6 +189,40 @@ export default function InventoryPage() {
                 </div>
                 <ChevronRight className="h-3.5 w-3.5 text-muted-foreground sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0" aria-hidden="true" />
               </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* 4. Módulos de inventario agrupados por rol y modelo operativo (INV-REM-16) */}
+        <section aria-label="Módulos de inventario">
+          <h2 className="text-sm font-semibold mb-2">Módulos de inventario</h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {navGroups.map((group) => (
+              <div key={group.id} className="rounded-lg border bg-card p-4 space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  {group.title}
+                </h3>
+                <ul className="space-y-1">
+                  {group.items.map((item) => (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent/50 transition-colors"
+                      >
+                        <span className="truncate">{item.label}</span>
+                        <span className="inline-flex items-center gap-1.5 shrink-0">
+                          {item.badge && (
+                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                              {item.badge}
+                            </Badge>
+                          )}
+                          <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
           </div>
         </section>
