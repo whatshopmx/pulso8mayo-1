@@ -21,7 +21,7 @@ const createSchema = z.object({
       itemKey: z.string().min(1).max(120),
       originType: z.enum(["WORKFLOW", "EXCEPTION", "MAINTENANCE", "MANUAL"]),
       originId: z.string().nullable().optional(),
-      ownerId: z.string().min(1),
+      ownerId: z.string().min(1).optional(),
       title: z.string().min(1).max(200),
       notes: z.string().max(500).nullable().optional(),
     }),
@@ -70,7 +70,10 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
     incomingShift: data.incomingShift,
     handedOverBy: auth.user.id,
     summaryNotes: data.summaryNotes ?? null,
-    items: data.items,
+    items: data.items.map((item) => ({
+      ...item,
+      ownerId: item.ownerId?.trim() || auth.user.id,
+    })),
   });
   return ApiHandler.success(res);
 });

@@ -2,12 +2,13 @@
  * OPE-03.handoff — Servicio de entrega de turno con pendientes trazables,
  * aceptación explícita del receptor e idempotencia ante reintentos.
  */
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   branches,
   shiftHandoffItems,
   shiftHandoffs,
+  users,
 } from "@/lib/db/schema";
 import { ApiError } from "@/lib/api/error";
 
@@ -165,12 +166,68 @@ export async function listShiftHandoffs(params: {
   const conditions = [eq(shiftHandoffs.companyId, params.companyId)];
   if (params.branchId) conditions.push(eq(shiftHandoffs.branchId, params.branchId));
 
-  const handoffs = await db
-    .select()
+  const rows = await db
+    .select({
+      handoff: shiftHandoffs,
+      branchName: branches.name,
+    })
     .from(shiftHandoffs)
+    .leftJoin(branches, eq(shiftHandoffs.branchId, branches.id))
     .where(and(...conditions))
     .orderBy(desc(shiftHandoffs.handedOverAt))
     .limit(Math.min(100, Math.max(1, params.limit ?? 20)));
 
-  return handoffs;
+  if (rows.length === 0) return [];
+
+  const handoffIds = rows.map((r) => r.handoff.id);
+  const allItems = await db
+    .select()
+    .from(shiftHandoffItems)
+    .where(
+      and(
+        eq(shiftHandoffItems.companyId, params.companyId),
+        inArray(shiftHandoffItems.handoffId, handoffIds),
+      ),
+    );
+
+  const userIds = new Set<string>();
+  for (const r of rows) {
+    if (r.handoff.handedOverBy) userIds.add(r.handoff.handedOverBy);
+    if (r.handoff.acceptedBy) userIds.add(r.handoff.acceptedBy);
+  }
+  for (const item of allItems) {
+    if (item.ownerId) userIds.add(item.ownerId);
+  }
+
+  const userNameMap = new Map<string, string>();
+  if (userIds.size > 0) {
+    const userRows = await db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(inArray(users.id, Array.from(userIds)));
+    for (const u of userRows) {
+      if (u.name) userNameMap.set(u.id, u.name);
+    }
+  }
+
+  const itemsByHandoff = new Map<
+    string,
+    Array<(typeof allItems)[number] & { ownerName: string | null }>
+  >();
+  for (const item of allItems) {
+    const list = itemsByHandoff.get(item.handoffId) ?? [];
+    list.push({
+      ...item,
+      ownerName: userNameMap.get(item.ownerId) ?? null,
+    });
+    itemsByHandoff.set(item.handoffId, list);
+  }
+
+  return rows.map((r) => ({
+    ...r.handoff,
+    branchName: r.branchName ?? null,
+    handedOverByName: userNameMap.get(r.handoff.handedOverBy) ?? null,
+    acceptedByName: r.handoff.acceptedBy ? (userNameMap.get(r.handoff.acceptedBy) ?? null) : null,
+    items: itemsByHandoff.get(r.handoff.id) ?? [],
+  }));
 }

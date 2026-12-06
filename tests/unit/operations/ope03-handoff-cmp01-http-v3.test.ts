@@ -3,6 +3,8 @@
  * y `/api/compliance/action-plans/[id]/lifecycle`).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
@@ -124,6 +126,41 @@ describe("OPE-03.handoff — Contrato HTTP V3 (/api/operations/shift-handoffs)",
 
     const getOk = await getHandoffs(new NextRequest(`http://localhost/api/operations/shift-handoffs?branchId=${BRANCH_A}`));
     expect(getOk.status).toBe(200);
+  });
+
+  it("resuelve ownerId al usuario en sesión si el cliente lo omite y la UI prefija branchId sin FK inválido", async () => {
+    const res = await createHandoffRoute(
+      new NextRequest("http://localhost/api/operations/shift-handoffs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          branchId: BRANCH_A,
+          handoffKey: `${BRANCH_A}:2026-12-06:MATUTINO->VESPERTINO`,
+          outgoingShift: "MATUTINO",
+          incomingShift: "VESPERTINO",
+          items: [{ itemKey: "manual-1", originType: "MANUAL", title: "Revisar cámara 2" }],
+        }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.createOrSyncShiftHandoff).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [
+          expect.objectContaining({
+            itemKey: "manual-1",
+            ownerId: "u-ger",
+          }),
+        ],
+      }),
+    );
+
+    const ui = fs.readFileSync(
+      path.resolve(process.cwd(), "components/operations/shift-handoffs-panel.tsx"),
+      "utf8",
+    );
+    expect(ui).toContain("${branchId}:${today}:");
+    expect(ui).not.toContain('"shift-lead"');
+    expect(ui).not.toContain("text-[10px]");
   });
 });
 

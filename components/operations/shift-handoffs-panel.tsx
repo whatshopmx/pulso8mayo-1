@@ -15,25 +15,74 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AlertCircle, ArrowLeftRight, CheckCircle2, Loader2, Plus, RefreshCw } from "lucide-react";
+import { authClient } from "@/lib/auth-client";
+
+interface ShiftHandoffItemRow {
+  id: string;
+  itemKey: string;
+  originType: "WORKFLOW" | "EXCEPTION" | "MAINTENANCE" | "MANUAL" | string;
+  title: string;
+  ownerId: string;
+  ownerName?: string | null;
+  status: string;
+  notes?: string | null;
+}
 
 interface ShiftHandoffRow {
   id: string;
   branchId: string;
+  branchName?: string | null;
   handoffKey: string;
   outgoingShift: string;
   incomingShift: string;
   status: string;
   summaryNotes: string | null;
   handedOverBy: string;
+  handedOverByName?: string | null;
+  handedOverAt?: string;
   acceptedBy: string | null;
+  acceptedByName?: string | null;
+  acceptedAt?: string | null;
   createdAt: string;
+  items?: ShiftHandoffItemRow[];
 }
+
+const SHIFT_OPTIONS = [
+  { value: "MATUTINO", label: "Matutino" },
+  { value: "VESPERTINO", label: "Vespertino" },
+  { value: "NOCTURNO", label: "Nocturno" },
+  { value: "MIXTO", label: "Mixto" },
+] as const;
+
+const SHIFT_LABELS: Record<string, string> = {
+  MATUTINO: "Matutino",
+  VESPERTINO: "Vespertino",
+  NOCTURNO: "Nocturno",
+  MIXTO: "Mixto",
+};
+
+const STATUS_LABELS: Record<string, { label: string; variant: "secondary" | "outline" | "destructive" }> = {
+  PENDING_ACCEPTANCE: { label: "Pendiente de recepción", variant: "outline" },
+  ACCEPTED: { label: "Recibido", variant: "secondary" },
+  REJECTED: { label: "Rechazado", variant: "destructive" },
+};
+
+const ORIGIN_LABELS: Record<string, string> = {
+  WORKFLOW: "Rutina",
+  EXCEPTION: "Excepción",
+  MAINTENANCE: "Equipo",
+  MANUAL: "Nota de turno",
+};
 
 interface Props {
   branchId: string;
 }
 
 export function ShiftHandoffsPanel({ branchId }: Props) {
+  const { data: session } = authClient.useSession();
+  const currentUserId = session?.user?.id ?? null;
+  const showBranchColumn = !branchId || branchId === "all";
+
   const [handoffs, setHandoffs] = useState<ShiftHandoffRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -77,18 +126,23 @@ export function ShiftHandoffsPanel({ branchId }: Props) {
       setError("Selecciona una sucursal específica en el encabezado para registrar una entrega de turno.");
       return;
     }
+    if (outgoingShift === incomingShift) {
+      setError("El turno saliente y el entrante deben ser distintos.");
+      return;
+    }
     setSubmitting(true);
     setError(null);
     setFeedback(null);
     try {
       const today = new Date().toISOString().slice(0, 10);
-      const handoffKey = `${today}:${outgoingShift.trim()}->${incomingShift.trim()}`;
+      // Incluir branchId evita colisiones entre sucursales del mismo grupo.
+      const handoffKey = `${branchId}:${today}:${outgoingShift.trim()}->${incomingShift.trim()}`;
       const items = itemTitle.trim()
         ? [
             {
               itemKey: `manual-${Date.now()}`,
               originType: "MANUAL" as const,
-              ownerId: "shift-lead",
+              ...(currentUserId ? { ownerId: currentUserId } : {}),
               title: itemTitle.trim(),
             },
           ]
@@ -192,11 +246,29 @@ export function ShiftHandoffsPanel({ branchId }: Props) {
           <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-5 gap-3 rounded-md border border-border bg-muted/20 p-3 items-end">
             <div className="space-y-1">
               <Label htmlFor="sh-out" className="text-xs">Turno saliente</Label>
-              <Input id="sh-out" value={outgoingShift} onChange={(e) => setOutgoingShift(e.target.value)} className="h-8 text-xs" />
+              <select
+                id="sh-out"
+                value={outgoingShift}
+                onChange={(e) => setOutgoingShift(e.target.value)}
+                className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+              >
+                {SHIFT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
             </div>
             <div className="space-y-1">
               <Label htmlFor="sh-in" className="text-xs">Turno entrante</Label>
-              <Input id="sh-in" value={incomingShift} onChange={(e) => setIncomingShift(e.target.value)} className="h-8 text-xs" />
+              <select
+                id="sh-in"
+                value={incomingShift}
+                onChange={(e) => setIncomingShift(e.target.value)}
+                className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+              >
+                {SHIFT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
             </div>
             <div className="space-y-1">
               <Label htmlFor="sh-item" className="text-xs">Pendiente clave</Label>
@@ -222,39 +294,89 @@ export function ShiftHandoffsPanel({ branchId }: Props) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Clave</TableHead>
+                  {showBranchColumn && <TableHead>Sucursal</TableHead>}
                   <TableHead>Traspaso</TableHead>
-                  <TableHead>Resumen</TableHead>
+                  <TableHead>Pendientes y resumen</TableHead>
+                  <TableHead>Responsables</TableHead>
                   <TableHead>Estado</TableHead>
                   <TableHead className="text-right">Acción</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {handoffs.map((h) => (
-                  <TableRow key={h.id}>
-                    <TableCell className="text-xs font-mono">{h.handoffKey}</TableCell>
-                    <TableCell className="text-xs">{h.outgoingShift} → {h.incomingShift}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{h.summaryNotes || "—"}</TableCell>
-                    <TableCell>
-                      <Badge variant={h.status === "ACCEPTED" ? "secondary" : "outline"} className="text-[10px]">
-                        {h.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {h.status !== "ACCEPTED" && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={acceptingId === h.id}
-                          onClick={() => handleAccept(h)}
-                          className="h-7 text-xs"
-                        >
-                          Aceptar recepción
-                        </Button>
+                {handoffs.map((h) => {
+                  const statusMeta = STATUS_LABELS[h.status] ?? { label: h.status, variant: "outline" as const };
+                  const isOwnHandoff = Boolean(currentUserId && h.handedOverBy === currentUserId);
+                  const items = Array.isArray(h.items) ? h.items : [];
+                  const timestamp = h.handedOverAt ?? h.createdAt;
+                  return (
+                    <TableRow key={h.id}>
+                      {showBranchColumn && (
+                        <TableCell className="text-xs font-medium">{h.branchName || "Sucursal"}</TableCell>
                       )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                      <TableCell className="text-xs whitespace-nowrap">
+                        <div className="font-medium">
+                          {SHIFT_LABELS[h.outgoingShift] ?? h.outgoingShift} → {SHIFT_LABELS[h.incomingShift] ?? h.incomingShift}
+                        </div>
+                        <div className="text-xs text-muted-foreground tabular-nums">
+                          {new Date(timestamp).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {items.length > 0 ? (
+                          <ul className="space-y-1">
+                            {items.map((item) => (
+                              <li key={item.id} className="flex flex-wrap items-center gap-1.5">
+                                <Badge variant="outline" className="text-xs font-normal">
+                                  {ORIGIN_LABELS[item.originType] ?? item.originType}
+                                </Badge>
+                                <span className="font-medium text-foreground">{item.title}</span>
+                                {item.ownerName && (
+                                  <span className="text-muted-foreground">({item.ownerName})</span>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                        {h.summaryNotes ? (
+                          <p className={`text-muted-foreground ${items.length > 0 ? "mt-1" : ""}`}>{h.summaryNotes}</p>
+                        ) : items.length === 0 ? (
+                          <span className="text-muted-foreground">Sin pendientes registrados</span>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        <div>Entrega: <span className="text-foreground">{h.handedOverByName || "Usuario"}</span></div>
+                        {h.acceptedBy && (
+                          <div>Recibe: <span className="text-foreground">{h.acceptedByName || "Usuario"}</span></div>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={statusMeta.variant} className="text-xs">
+                          {statusMeta.label}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {h.status !== "ACCEPTED" ? (
+                          isOwnHandoff ? (
+                            <span className="text-xs text-muted-foreground">Esperando relevo</span>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={acceptingId === h.id}
+                              onClick={() => handleAccept(h)}
+                              className="h-8 text-xs"
+                            >
+                              {acceptingId === h.id && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
+                              Aceptar recepción
+                            </Button>
+                          )
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Confirmada</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </div>
