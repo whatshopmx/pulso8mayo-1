@@ -759,7 +759,7 @@ function PayablesContent() {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="exception-reason"
-                      className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                      className="text-xs font-medium text-muted-foreground"
                     >
                       Justificación / Motivo de Auditoría <span className="text-destructive">*</span>
                     </label>

@@ -258,7 +258,7 @@ export function HoyCaseDossier({
                     ? "Requiere atención"
                     : "Normal"}
               </Badge>
-              <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
+              <span className="text-xs text-muted-foreground font-medium">
                 {selectedCase.sourceType === "expense"
                   ? "Gasto Operativo"
                   : selectedCase.sourceType === "cut_tpv"

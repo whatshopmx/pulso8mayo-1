@@ -455,7 +455,7 @@ export function PaymentRunDetail({ runId }: { runId: string }) {
             run.status === "COMPLETED") &&
             summary.total > 0 && (
               <div className="mb-6 p-4 rounded-lg bg-card border border-border space-y-2">
-                <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                   <span>Seguimiento de Liquidación por Partida</span>
                   <span>
                     {summary.confirmed + summary.failed} de {summary.total} resueltas

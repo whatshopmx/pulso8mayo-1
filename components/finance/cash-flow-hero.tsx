@@ -54,7 +54,7 @@ export function CashFlowHero({
           <CardContent className="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
             <div className="space-y-3 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-primary" /> Caja Proyectada (Estimación)
                 </span>
                 <Badge variant="outline" className="text-xs font-medium">
@@ -161,7 +161,7 @@ export function CashFlowHero({
         {/* Card Resumen de Flujo Proyectado (Estimación) */}
         <Card className="border-border bg-card">
           <CardContent className="p-6 space-y-4">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-medium text-muted-foreground">
               Flujo Proyectado a {horizonDays} Días (Estimación)
             </span>
 

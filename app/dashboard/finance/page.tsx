@@ -359,7 +359,7 @@ export default function FinanceTodayPage() {
                             handleSelectCase(item.id);
                           }
                         }}
-                        className={`flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-all ${
+                        className={`flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors ${
                           isSelected
                             ? "border-primary bg-primary/5 ring-1 ring-primary/20"
                             : "border-border hover:bg-muted/40 hover:border-muted-foreground/30"

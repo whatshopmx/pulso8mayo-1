@@ -426,7 +426,7 @@ function CategoryBar({ label, amountCents, percentage, maxPct }: {
       <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
         {amountCents > 0 && (
           <div
-            className="h-full rounded-full transition-all"
+            className="h-full rounded-full transition-[width]"
             style={{ width: `${Math.max(widthPct, 2)}%`, backgroundColor: color }}
           />
         )}

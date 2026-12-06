@@ -298,7 +298,7 @@ export default function PettyCashPage() {
                 </div>
                 <div className="relative w-full h-2.5 rounded-full bg-muted overflow-hidden">
                   <div
-                    className={`absolute inset-y-0 left-0 rounded-full transition-all ${
+                    className={`absolute inset-y-0 left-0 rounded-full transition-[width] ${
                       isLowBalance ? "bg-destructive" : "bg-success"
                     }`}
                     style={{ width: `${Math.min(Math.max(balancePercentage ?? 0, 0), 100)}%` }}
