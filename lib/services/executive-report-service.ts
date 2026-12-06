@@ -6,6 +6,7 @@ import {
     branches, workflowInstances, workflowTemplates
 } from "@/lib/db/schema";
 import { eq, and, gte, lte, sql, desc } from "drizzle-orm";
+import { isStoreBranch } from "@/lib/db/schema/core";
 import { wasteLossEligible } from "@/lib/inventory/waste-kpi";
 import { saleRevenueComplete } from "./sale-revenue-coverage";
 import { ApiError } from "@/lib/api/error";
@@ -95,6 +96,49 @@ export interface ExecutiveReport {
     period: { start: string; end: string };
 }
 
+interface RecipeCostLookup {
+    yieldByRecipeId: Map<string, number>;
+    itemsByRecipeId: Map<string, Array<{ itemId: string; quantity: number; isSubRecipe: boolean }>>;
+    unitCostByItemId: Map<string, number>;
+}
+
+/**
+ * Calcula el costo en centavos de una receta (con sub-recetas anidadas)
+ * completamente en memoria a partir del catálogo precargado de la empresa.
+ * Protege contra ciclos y conserva exactamente el redondeo por línea del motor.
+ */
+export function computeRecipeCostFromLookup(
+    lookup: RecipeCostLookup,
+    recipeId: string,
+    quantitySold: number,
+    visited: Set<string> = new Set()
+): number {
+    if (visited.has(recipeId)) return 0;
+    const baseYield = lookup.yieldByRecipeId.get(recipeId);
+    if (baseYield === undefined) return 0;
+
+    const items = lookup.itemsByRecipeId.get(recipeId);
+    if (!items || items.length === 0) return 0;
+
+    visited.add(recipeId);
+    let totalCost = 0;
+    try {
+        for (const item of items) {
+            const qty = (item.quantity * quantitySold) / baseYield;
+            if (item.isSubRecipe) {
+                totalCost += computeRecipeCostFromLookup(lookup, item.itemId, qty, visited);
+            } else {
+                const unitCost = lookup.unitCostByItemId.get(item.itemId);
+                if (unitCost === undefined) continue;
+                totalCost += Math.round(qty * unitCost);
+            }
+        }
+    } finally {
+        visited.delete(recipeId);
+    }
+    return totalCost;
+}
+
 export class ExecutiveReportService {
     static async getReport(
         companyId: string,
@@ -103,12 +147,24 @@ export class ExecutiveReportService {
         branchId?: string
     ): Promise<ExecutiveReport> {
         return withCompanyContext({ companyId, branchId }, async tx => {
-            const branchList = await tx.select({ id: branches.id, name: branches.name }).from(branches)
+            const rawBranchList = await tx.select({
+                id: branches.id,
+                name: branches.name,
+                branchType: branches.branchType,
+            }).from(branches)
                 .where(and(eq(branches.companyId, companyId), branchId ? eq(branches.id, branchId) : undefined));
-            if (branchId && branchList.length === 0) throw ApiError.forbidden('Sucursal fuera de la empresa');
+            if (branchId && rawBranchList.length === 0) throw ApiError.forbidden('Sucursal fuera de la empresa');
+
+            // En reporte consolidado de cadena, excluir CEDIS para no diluir Food Cost de tiendas;
+            // cuando se solicita una sucursal específica sí se muestra individualmente.
+            const branchList = branchId ? rawBranchList : rawBranchList.filter(isStoreBranch);
+
+            // Precarga en bloque del árbol de recetas y costos unitarios de la empresa
+            // (3 consultas fijas en lugar de N+1 consultas por cada venta y cada ingrediente).
+            const costLookup = await this.loadRecipeCostLookup(tx, companyId);
 
             const byBranch = await Promise.all(branchList.map(b =>
-                this.calculateBranchKPI(tx, b, startDate, endDate)
+                this.calculateBranchKPI(tx, b, startDate, endDate, costLookup)
             ));
 
             const consolidated = this.consolidateKPIs(byBranch, startDate, endDate);
@@ -121,15 +177,66 @@ export class ExecutiveReportService {
         });
     }
 
+    private static async loadRecipeCostLookup(
+        tx: ReportTransaction,
+        companyId: string
+    ): Promise<RecipeCostLookup> {
+        const [companyRecipes, companyRecipeItems, companyItems] = await Promise.all([
+            tx.select({ id: recipes.id, baseYield: recipes.baseYield })
+                .from(recipes)
+                .where(eq(recipes.companyId, companyId)),
+            tx.select({
+                recipeId: recipeItems.recipeId,
+                itemId: recipeItems.itemId,
+                quantity: recipeItems.quantity,
+                isSubRecipe: recipeItems.isSubRecipe,
+            })
+                .from(recipeItems)
+                .innerJoin(recipes, eq(recipeItems.recipeId, recipes.id))
+                .where(eq(recipes.companyId, companyId)),
+            tx.select({
+                id: inventoryItems.id,
+                averageCost: inventoryItems.averageCost,
+                lastCost: inventoryItems.lastCost,
+            })
+                .from(inventoryItems)
+                .where(eq(inventoryItems.companyId, companyId)),
+        ]);
+
+        const yieldByRecipeId = new Map<string, number>();
+        for (const r of companyRecipes) {
+            yieldByRecipeId.set(r.id, parseFloat(r.baseYield || "1") || 1);
+        }
+
+        const itemsByRecipeId = new Map<string, Array<{ itemId: string; quantity: number; isSubRecipe: boolean }>>();
+        for (const line of companyRecipeItems) {
+            const list = itemsByRecipeId.get(line.recipeId) ?? [];
+            list.push({
+                itemId: line.itemId,
+                quantity: parseFloat(line.quantity),
+                isSubRecipe: Boolean(line.isSubRecipe),
+            });
+            itemsByRecipeId.set(line.recipeId, list);
+        }
+
+        const unitCostByItemId = new Map<string, number>();
+        for (const item of companyItems) {
+            unitCostByItemId.set(item.id, item.averageCost || item.lastCost || 0);
+        }
+
+        return { yieldByRecipeId, itemsByRecipeId, unitCostByItemId };
+    }
+
     private static async calculateBranchKPI(
         tx: ReportTransaction,
         branch: Pick<typeof branches.$inferSelect, 'id' | 'name'>,
         startDate: Date,
-        endDate: Date
+        endDate: Date,
+        costLookup: RecipeCostLookup
     ): Promise<BranchKPI> {
         const [revenueData, cogsData, endStockValue, wasteTotal, fillRate, countAccuracy] = await Promise.all([
             this.calcRevenueCoverage(tx, branch.id, startDate, endDate),
-            this.calcCOGS(tx, branch.id, startDate, endDate),
+            this.calcCOGS(tx, branch.id, startDate, endDate, costLookup),
             this.calcEndStockValue(tx, branch.id),
             this.calcWasteTotal(tx, branch.id, startDate, endDate),
             this.calcFillRate(tx, branch.id),
@@ -189,7 +296,8 @@ export class ExecutiveReportService {
         tx: ReportTransaction,
         branchId: string,
         startDate: Date,
-        endDate: Date
+        endDate: Date,
+        costLookup: RecipeCostLookup
     ): Promise<{ totalCostCents: number }> {
         const sales = await tx.select({ recipeId: salesEntries.recipeId, quantitySold: salesEntries.quantitySold })
             .from(salesEntries)
@@ -202,41 +310,10 @@ export class ExecutiveReportService {
         let totalCostCents = 0;
         for (const sale of sales) {
             const qtySold = parseFloat(sale.quantitySold);
-            const cost = await this.getRecipeCost(tx, sale.recipeId, qtySold);
-            totalCostCents += cost;
+            totalCostCents += computeRecipeCostFromLookup(costLookup, sale.recipeId, qtySold);
         }
 
         return { totalCostCents };
-    }
-
-    private static async getRecipeCost(tx: ReportTransaction, recipeId: string, quantitySold: number): Promise<number> {
-        const items = await tx.select({ itemId: recipeItems.itemId, quantity: recipeItems.quantity, isSubRecipe: recipeItems.isSubRecipe })
-            .from(recipeItems)
-            .where(eq(recipeItems.recipeId, recipeId));
-
-        const [recipe] = await tx.select({ baseYield: recipes.baseYield })
-            .from(recipes)
-            .where(eq(recipes.id, recipeId));
-
-        if (!recipe) return 0;
-        const baseYield = parseFloat(recipe.baseYield || "1") || 1;
-
-        let totalCost = 0;
-        for (const item of items) {
-            const qty = parseFloat(item.quantity) * quantitySold / baseYield;
-
-            if (item.isSubRecipe) {
-                totalCost += await this.getRecipeCost(tx, item.itemId, qty);
-            } else {
-                const [invItem] = await tx.select({ averageCost: inventoryItems.averageCost, lastCost: inventoryItems.lastCost })
-                    .from(inventoryItems)
-                    .where(eq(inventoryItems.id, item.itemId));
-                if (!invItem) continue;
-                const unitCost = invItem.averageCost || invItem.lastCost || 0;
-                totalCost += Math.round(qty * unitCost);
-            }
-        }
-        return totalCost;
     }
 
     private static async calcEndStockValue(tx: ReportTransaction, branchId: string): Promise<number> {

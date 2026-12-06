@@ -80,8 +80,21 @@ async function probe(check: (tx: Tx, f: { company: string[]; branch: string[]; r
     const migration = readFileSync('drizzle/0154_inv01b_cogs_reader.sql', 'utf8');
     if (migration.trim()) await tx.execute(sql.raw(migration));
     await tx.execute(sql.raw(readFileSync('drizzle/0157_inv01b_executive_reader.sql', 'utf8')));
-    for (const statement of readFileSync('drizzle/0158_inv01b_executive_sources.sql', 'utf8').split('--> statement-breakpoint')) {
-      if (statement.trim()) await tx.execute(sql.raw(statement));
+    for (const [idx, statement] of readFileSync('drizzle/0158_inv01b_executive_sources.sql', 'utf8').split('--> statement-breakpoint').entries()) {
+      if (!statement.trim()) continue;
+      await tx.execute(sql.raw(`SAVEPOINT sp_0158_${idx}`));
+      try {
+        await tx.execute(sql.raw(statement));
+        await tx.execute(sql.raw(`RELEASE SAVEPOINT sp_0158_${idx}`));
+      } catch (err: unknown) {
+        const code = (err as { code?: string; cause?: { code?: string } })?.code ?? (err as { cause?: { code?: string } })?.cause?.code;
+        if (code === '42710') {
+          await tx.execute(sql.raw(`ROLLBACK TO SAVEPOINT sp_0158_${idx}`));
+          await tx.execute(sql.raw(`RELEASE SAVEPOINT sp_0158_${idx}`));
+        } else {
+          throw err;
+        }
+      }
     }
     await tx.execute(sql.raw('SET LOCAL ROLE pulso_app'));
     const role = (await tx.execute(sql`SELECT rolbypassrls, rolsuper FROM pg_roles WHERE rolname=current_user`)).rows[0];
