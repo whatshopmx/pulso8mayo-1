@@ -53,6 +53,7 @@ import {
   type BranchCommissions,
 } from "@/lib/services/commission-types";
 import { getVatRatePercent, resolveSalesBase } from "@/lib/services/sales-base";
+import { getLaborBurden } from "@/lib/services/labor-burden";
 import { cierreDelPeriodo } from "@/lib/company/period-close";
 import {
   SECTOR_FOOD_COST_PERCENT,
@@ -65,11 +66,12 @@ import {
 import type {
   BranchPnL,
   CommissionBreakdownItem,
+  CorporatePnLOverhead,
   LineSource,
   PnLLine,
 } from "@/lib/services/pnl-types";
 
-export type { BranchPnL, LineSource, PnLLine } from "@/lib/services/pnl-types";
+export type { BranchPnL, CorporatePnLOverhead, LineSource, PnLLine } from "@/lib/services/pnl-types";
 export { weakestOf, isFirm } from "@/lib/services/pnl-types";
 
 /** Días de referencia para la cobertura de ventas cuando no se acota el período. */
@@ -183,11 +185,25 @@ export function buildPnlCommissionPresentation(
   return { commissionsLine, commissionsByChannel };
 }
 
+export interface PnLReport {
+  branches: BranchPnL[];
+  corporate: CorporatePnLOverhead | null;
+}
+
 export async function getPnLByBranch(
   companyId: string,
   startDate?: string,
   endDate?: string,
 ): Promise<BranchPnL[]> {
+  const report = await getPnLReport(companyId, startDate, endDate);
+  return report.branches;
+}
+
+export async function getPnLReport(
+  companyId: string,
+  startDate?: string,
+  endDate?: string,
+): Promise<PnLReport> {
   const { startDate: startDay, endDate: endDay } = resolvePnlPeriod(startDate, endDate);
   const periodDays = daysBetween(startDay, endDay);
 
@@ -196,7 +212,7 @@ export async function getPnLByBranch(
     .from(branches)
     .where(eq(branches.companyId, companyId));
 
-  if (branchList.length === 0) return [];
+  if (branchList.length === 0) return { branches: [], corporate: null };
 
   // 4 consultas en paralelo, todas agregadas por company. Ninguna escala con
   // el número de sucursales.
@@ -267,19 +283,36 @@ export async function getPnLByBranch(
       .groupBy(pettyCashFunds.branchId),
   ]);
 
-  // Una sola lectura de la tasa para todo el grupo: es configuración del
-  // inquilino, no de la sucursal. Con la tasa vigente al cierre del periodo
+  // Una sola lectura de tasas para todo el grupo: son configuración del
+  // inquilino, no de la sucursal. Con los valores vigentes al cierre del periodo
   // (C14.3), para que el P&L de un mes ya cerrado no cambie hoy.
-  const vatRatePercent = await getVatRatePercent(companyId, cierreDelPeriodo(endDay));
+  const cierre = cierreDelPeriodo(endDay);
+  const [vatRatePercent, laborBurdenConfig] = await Promise.all([
+    getVatRatePercent(companyId, cierre),
+    getLaborBurden(companyId, cierre),
+  ]);
 
   const salesByBranch = new Map(salesRows.map((r) => [r.branchId, r]));
-  const expenseByBranch = new Map(expenseRows.map((r) => [r.branchId, r]));
+  const expenseByBranch = new Map(
+    expenseRows.filter((r) => r.branchId !== null).map((r) => [r.branchId as string, r]),
+  );
+  const corporateExpenseRow = expenseRows.find((r) => r.branchId === null);
+  const corporateExpCents = Number(corporateExpenseRow?.totalExp ?? 0);
+  const corporateExpCount = Number(corporateExpenseRow?.expenseCount ?? 0);
+  const corporate: CorporatePnLOverhead | null =
+    corporateExpCount > 0 && corporateExpCents > 0
+      ? {
+          operatingExpensesCents: corporateExpCents,
+          expenseCount: corporateExpCount,
+          note: `${corporateExpCount} gasto(s) corporativo(s) sin sucursal asignada imputado(s) al período.`,
+        }
+      : null;
   const foodByBranch = new Map(foodCosts.map((f) => [f.branchId, f]));
   const laborByBranch = new Map(laborCosts.map((l) => [l.branchId, l]));
   const commissionByBranch = new Map(commissions.map((c) => [c.branchId, c]));
   const pettyCashByBranch = new Map(pettyCashRows.map((p) => [p.branchId, p]));
 
-  return branchList.map((branch) => {
+  const branchResults = branchList.map((branch) => {
     const salesRow = salesByBranch.get(branch.id);
     const totalSalesCents = Number(salesRow?.totalSales ?? 0);
     const cutsCount = Number(salesRow?.cutsCount ?? 0);
@@ -363,16 +396,33 @@ export async function getPnLByBranch(
     // --- Nómina -----------------------------------------------------------
     const labor = laborByBranch.get(branch.id);
     let laborLine: PnLLine;
+    let laborBurden: BranchPnL["laborBurden"];
 
     if (labor && labor.source !== "NO_DATA") {
       // CONTRACT_ONLY es plantilla teórica, no asistencia: DERIVED.
       const laborSource: LineSource = labor.source === "MEASURED" ? "MEASURED" : "DERIVED";
+      const burdenApplied = laborBurdenConfig.totalPercent !== null;
+      const effectiveLaborCents = burdenApplied
+        ? Math.round(labor.totalCostCents * (1 + (laborBurdenConfig.totalPercent ?? 0) / 100))
+        : labor.totalCostCents;
+      const burdenCents = effectiveLaborCents - labor.totalCostCents;
+
+      laborBurden = {
+        grossCents: labor.totalCostCents,
+        burdenCents,
+        factorPercent: laborBurdenConfig.factorPercent,
+        stateTaxPercent: laborBurdenConfig.stateTaxPercent,
+        totalPercent: laborBurdenConfig.totalPercent,
+        applied: burdenApplied,
+        note: laborBurdenConfig.nota,
+      };
+
       laborLine = line(
-        labor.totalCostCents,
+        effectiveLaborCents,
         baseCents,
         laborSource,
         labor.coveragePercent,
-        labor.note,
+        `${labor.note}${laborBurdenConfig.nota ? ` ${laborBurdenConfig.nota}` : ""}`,
       );
     } else if (totalSalesCents > 0) {
       laborLine = line(
@@ -514,6 +564,9 @@ export async function getPnLByBranch(
       operatingProfit,
       weakestLine,
       salesBase,
+      laborBurden,
     };
   });
+
+  return { branches: branchResults, corporate };
 }

@@ -20,7 +20,7 @@ import {
 import { noDataLine } from "@/lib/services/pnl-types";
 import { netPnLView } from "@/lib/services/pnl-net-view";
 import { pnlConfidence } from "@/lib/services/pnl-confidence";
-import type { BranchPnL, LineSource, PnLLine } from "@/lib/services/pnl-types";
+import type { BranchPnL, CorporatePnLOverhead, LineSource, PnLLine } from "@/lib/services/pnl-types";
 import type { DateRange } from "@/components/finance/period-selector";
 import { format } from "date-fns";
 
@@ -349,6 +349,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
   );
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [corporate, setCorporate] = useState<CorporatePnLOverhead | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [onlyRed, setOnlyRed] = useState(false);
   const [sort, setSort] = useState<{
@@ -500,6 +501,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
         return;
       }
       setPnlData((json.data?.branches ?? []).map(netPnLView));
+      setCorporate(json.data?.corporate ?? null);
       setPeriod(json.data?.meta?.period ?? null);
     } catch (err) {
       if (request !== pnlRequest.current) return;
@@ -557,13 +559,18 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
       }
       if (b.operatingProfit.source !== "NO_DATA") acc.operatingProfit += b.operatingProfit.cents;
     }
+    if (corporate && corporate.operatingExpensesCents > 0) {
+      acc.operatingExpenses += corporate.operatingExpensesCents;
+      acc.operatingProfit -= corporate.operatingExpensesCents;
+      lineHasData.operatingExpenses = true;
+    }
     return { ...acc, lineHasData,
       salesComplete: pnlData.length > 0 && pnlData.every(b => b.sales.source !== 'NO_DATA'),
       profitHasData: pnlData.some(b => b.operatingProfit.source !== 'NO_DATA'),
       profitComplete: pnlData.length > 0 && pnlData.every(b => b.operatingProfit.source !== 'NO_DATA'),
       lineComplete: { foodCost: pnlData.every(b => b.foodCost.source !== 'NO_DATA'),
         labor: pnlData.every(b => b.labor.source !== 'NO_DATA') } };
-  }, [pnlData]);
+  }, [pnlData, corporate]);
   const confidence = useMemo(() => pnlConfidence(pnlData), [pnlData]);
 
   const groupCount = pnlData.length;
@@ -610,10 +617,16 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
     if (all.some((l) => l.source === "NO_DATA")) {
       lines.push('"—" = sin datos capturados en el período. No es un cero: es un renglón que falta.');
     }
-    lines.push(
-      "La nómina es sueldo bruto: no incluye IMSS, INFONAVIT ni provisiones (aguinaldo, vacaciones, prima). " +
-        "El número de tu contador será mayor.",
-    );
+    const hasAppliedBurden = pnlData.some((b) => b.laborBurden?.applied);
+    if (hasAppliedBurden) {
+      lines.push(
+        "La nómina incluye carga patronal e ISN configurados para tu empresa (alineado con Costo Laboral).",
+      );
+    } else {
+      lines.push(
+        "La nómina es sueldo bruto: no incluye IMSS, INFONAVIT ni ISN. Configura el factor de carga patronal en Objetivos y semáforos de costo para reflejar el costo real en el P&L.",
+      );
+    }
     return lines;
   }, [pnlData]);
 
@@ -936,6 +949,41 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
                       </TableRow>
                     );
                   })}
+
+                  {corporate && corporate.operatingExpensesCents > 0 && (
+                    <TableRow className="bg-muted/30 hover:bg-muted/50 text-xs border-t border-border">
+                      <TableCell className="md:sticky md:left-0 md:z-10 bg-muted/30 font-medium text-foreground">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>Corporativo (sin sucursal)</span>
+                          <Badge variant="secondary" className="text-[10px] py-0 font-normal">
+                            Grupo
+                          </Badge>
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right text-muted-foreground">—</TableCell>
+                      <TableCell className="text-right text-muted-foreground">—</TableCell>
+                      <TableCell className="text-right text-muted-foreground">—</TableCell>
+                      <TableCell className="text-right text-muted-foreground">—</TableCell>
+                      <TableCell className="text-right font-medium">
+                        <NoteTip note={corporate.note}>
+                          <span>{formatCents(corporate.operatingExpensesCents)}</span>
+                        </NoteTip>
+                      </TableCell>
+                      <TableCell className="text-right text-muted-foreground">—</TableCell>
+                      <TableCell className="text-right font-bold bg-destructive/5 text-destructive">
+                        <NoteTip note={corporate.note}>
+                          <span>{formatCents(-corporate.operatingExpensesCents)}</span>
+                        </NoteTip>
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <ConfidenceDot
+                          approximate={false}
+                          label="Medido"
+                          detail={corporate.note}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  )}
 
                   {paginated.length === 0 && (
                     <TableRow>

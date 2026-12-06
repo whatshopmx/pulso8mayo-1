@@ -164,7 +164,53 @@ export const ROUTE_PERMISSIONS: RoutePermission[] = [
     description: 'Branch performance comparison and ranking'
   },
 
-  // === Finance module (Caja Chica abierta a SUPERVISOR; Finanzas corporativas desde GERENTE) ===
+  // === Finance module (Caja Chica abierta a SUPERVISOR; Finanzas operativas desde GERENTE;
+  //     Tesorería corporativa, contabilidad, fiscal y configuración bancaria solo ADMIN+) ===
+  {
+    path: '/dashboard/finance/treasury',
+    allowedRoles: ['SUPER_ADMIN', 'OWNER', 'ADMIN'],
+    description: 'Corporate treasury and SPEI payment runs'
+  },
+  {
+    path: '/dashboard/finance/bank-reconciliation',
+    allowedRoles: ['SUPER_ADMIN', 'OWNER', 'ADMIN'],
+    description: 'Corporate bank statement reconciliation'
+  },
+  {
+    path: '/dashboard/finance/results/accounting',
+    allowedRoles: ['SUPER_ADMIN', 'OWNER', 'ADMIN'],
+    description: 'Accounting trial balance, income statement and balance sheet'
+  },
+  {
+    path: '/dashboard/finance/control-interno/polizas',
+    allowedRoles: ['SUPER_ADMIN', 'OWNER', 'ADMIN'],
+    description: 'Accounting journal entries (pólizas)'
+  },
+  {
+    path: '/dashboard/finance/fiscal',
+    allowedRoles: ['SUPER_ADMIN', 'OWNER', 'ADMIN'],
+    description: 'Fiscal CFDI inbox, validation and payroll stamping'
+  },
+  {
+    path: '/dashboard/finance/settings',
+    allowedRoles: ['SUPER_ADMIN', 'OWNER', 'ADMIN'],
+    description: 'Finance corporate settings (own bank accounts, terminals, accounting)'
+  },
+  {
+    path: '/dashboard/finance/payees',
+    allowedRoles: ['SUPER_ADMIN', 'OWNER', 'ADMIN'],
+    description: 'Expense payees directory'
+  },
+  {
+    path: '/dashboard/finance/payee-bank-accounts',
+    allowedRoles: ['SUPER_ADMIN', 'OWNER', 'ADMIN'],
+    description: 'Payee CLABE bank account verification'
+  },
+  {
+    path: '/dashboard/finance/supplier-bank-accounts',
+    allowedRoles: ['SUPER_ADMIN', 'OWNER', 'ADMIN'],
+    description: 'Supplier CLABE bank account verification'
+  },
   {
     path: '/dashboard/finance/petty-cash',
     allowedRoles: ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR'],
@@ -173,7 +219,7 @@ export const ROUTE_PERMISSIONS: RoutePermission[] = [
   {
     path: '/dashboard/finance',
     allowedRoles: ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE'],
-    description: 'Finance module: expenses, authorizations, cash flow, payables and results'
+    description: 'Finance module: branch operational expenses, authorizations, cash flow, payables and results'
   },
 
   // === Sales module (Cortes de caja / ventas abiertos a SUPERVISOR) ===

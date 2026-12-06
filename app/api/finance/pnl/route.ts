@@ -4,7 +4,7 @@ import { maskSensitive } from "@/lib/rbac/masking";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { resolveBranchScope } from "@/lib/branch-scope";
-import { getPnLByBranch, resolvePnlPeriod } from "@/lib/services/pnl-service";
+import { getPnLReport, resolvePnlPeriod } from "@/lib/services/pnl-service";
 
 /**
  * GET /api/finance/pnl
@@ -50,11 +50,13 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const todas = await getPnLByBranch(ctx.userCompanyId, startDate, endDate);
+    const report = await getPnLReport(ctx.userCompanyId, startDate, endDate);
     const pnl =
       alcance.kind === "BRANCH"
-        ? todas.filter((b) => b.branchId === alcance.branchId)
-        : todas;
+        ? report.branches.filter((b) => b.branchId === alcance.branchId)
+        : report.branches;
+    // Gastos corporativos (branchId = null) solo aplican al consolidado de grupo.
+    const corporate = alcance.kind === "ALL" ? report.corporate : null;
 
     // `meta` se calcula sobre lo que de verdad se devuelve: describir el grupo
     // en la respuesta de una sola sucursal es la misma mentira, corrida un
@@ -77,7 +79,7 @@ export async function GET(req: NextRequest) {
           : null,
     };
 
-    return ApiHandler.success(maskSensitive({ branches: pnl, meta }, decision));
+    return ApiHandler.success(maskSensitive({ branches: pnl, corporate, meta }, decision));
   } catch (error) {
     return ApiHandler.error(error);
   }

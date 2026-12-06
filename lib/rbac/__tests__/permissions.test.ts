@@ -89,6 +89,44 @@ describe('hasAccess — sub-rutas heredan la entrada más específica', () => {
         expect(hasAccess('SUPERVISOR', '/dashboard/finance/settings/bank-accounts')).toBe(false);
         expect(hasAccess('GERENTE', '/dashboard/finance/expenses')).toBe(true);
     });
+
+    it('GERENTE accede a Finanzas operativas de sucursal pero NO a tesorería corporativa, contabilidad, fiscal ni configuración bancaria', () => {
+        const gerenteAllowed = [
+            '/dashboard/finance',
+            '/dashboard/finance/expenses',
+            '/dashboard/finance/petty-cash',
+            '/dashboard/finance/payables',
+            '/dashboard/finance/cash-flow',
+            '/dashboard/finance/results',
+            '/dashboard/finance/labor-cost',
+            '/dashboard/finance/commissions',
+            '/dashboard/finance/control-interno',
+        ];
+        for (const path of gerenteAllowed) {
+            expect(hasAccess('GERENTE', path), `GERENTE → ${path}`).toBe(true);
+        }
+
+        const corporateOnly = [
+            '/dashboard/finance/treasury',
+            '/dashboard/finance/treasury/runs/run-1',
+            '/dashboard/finance/bank-reconciliation',
+            '/dashboard/finance/results/accounting',
+            '/dashboard/finance/control-interno/polizas',
+            '/dashboard/finance/fiscal',
+            '/dashboard/finance/settings/bank-accounts',
+            '/dashboard/finance/settings/terminals',
+            '/dashboard/finance/settings/accounting',
+            '/dashboard/finance/payees',
+            '/dashboard/finance/payees/payee-1',
+            '/dashboard/finance/payee-bank-accounts',
+            '/dashboard/finance/supplier-bank-accounts',
+        ];
+        for (const path of corporateOnly) {
+            expect(hasAccess('GERENTE', path), `GERENTE → ${path}`).toBe(false);
+            expect(hasAccess('OWNER', path), `OWNER → ${path}`).toBe(true);
+            expect(hasAccess('ADMIN', path), `ADMIN → ${path}`).toBe(true);
+        }
+    });
     it('EMPLEADO accede a sub-ruta de workflows (su entrada específica lo permite)', () => {
         expect(hasAccess('EMPLEADO', '/dashboard/workflows')).toBe(true);
         expect(hasAccess('EMPLEADO', '/dashboard/workflows/paso-1')).toBe(true);

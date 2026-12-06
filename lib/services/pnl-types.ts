@@ -148,6 +148,31 @@ export interface BranchPnL {
     cutsCount: number;
     note: string;
   };
+  /**
+   * Carga patronal (IMSS/Infonavit/provisiones + ISN) aplicada al renglón `labor`
+   * cuando el inquilino configuró el factor en `tenant_operating_config`.
+   * Opcional para compatibilidad con `pnl_snapshots` congelados previamente.
+   */
+  laborBurden?: {
+    grossCents: number;
+    burdenCents: number;
+    factorPercent: number | null;
+    stateTaxPercent: number | null;
+    totalPercent: number | null;
+    applied: boolean;
+    note: string;
+  };
+}
+
+/**
+ * Gastos corporativos (sin sucursal asignada, `branch_id IS NULL`) del período.
+ * Solo se incluyen en la vista consolidada de grupo; nunca se atribuyen a una
+ * sucursal individual.
+ */
+export interface CorporatePnLOverhead {
+  operatingExpensesCents: number;
+  expenseCount: number;
+  note: string;
 }
 
 /** Una línea del desglose de comisiones por canal, para el tooltip de la tabla. */
