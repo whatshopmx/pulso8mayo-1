@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
-import { InventoryReportsService } from "@/lib/services/inventory-reports-service";
+import { SuggestedOrderService } from "@/lib/services/suggested-order-service";
 import { CostingService } from "@/lib/services/costing-service";
 import { StockAlertService } from "@/lib/services/stock-alert-service";
 
@@ -88,24 +88,24 @@ function mockSelectQueue(responses: Array<unknown[]>) {
 beforeEach(() => {
   vi.clearAllMocks();
   setAuth(adminA);
-  vi.spyOn(InventoryReportsService, "getParLevelReport").mockResolvedValue({
-    branchId: SUCURSAL_A_1,
-    belowParCount: 1,
-    rows: [
-      {
-        itemId: "item-1",
-        itemName: "Pollo",
-        unit: "KG",
-        currentStock: 2,
-        minLevel: 10,
-        maxLevel: 30,
-        avgWeeklyUsage: 14,
-        parLevel: 12,
-        suggestedOrderQty: 10,
-        status: "BELOW_MIN",
-      },
-    ],
-  });
+  vi.spyOn(SuggestedOrderService, "calculate").mockResolvedValue([
+    {
+      itemId: "item-1",
+      itemName: "Pollo",
+      sku: "POL-01",
+      currentStock: 2,
+      inTransitQty: 0,
+      minLevel: 10,
+      maxLevel: 30,
+      leadTimeDays: 1,
+      avgDailyConsumption: 2,
+      reorderPoint: 12,
+      suggestedQty: 10,
+      supplierId: null,
+      supplierName: null,
+      unitCostCents: 10000,
+    },
+  ]);
   vi.spyOn(CostingService, "getRecipeCostDetail").mockResolvedValue({
     recipeId: "00000000-0000-4000-8000-000000000101",
     recipeName: "Tacos",
@@ -175,7 +175,7 @@ describe("INV-REM-01: aislamiento multi-tenant e IDOR en 5 endpoints de inventar
     );
     const res = await getPoSuggestions(req);
     expect(res.status).toBe(400);
-    expect(InventoryReportsService.getParLevelReport).not.toHaveBeenCalled();
+    expect(SuggestedOrderService.calculate).not.toHaveBeenCalled();
   });
 
   it("GET /api/inventory/purchase-orders/suggestions fija al GERENTE a su propia sucursal", async () => {
@@ -186,7 +186,9 @@ describe("INV-REM-01: aislamiento multi-tenant e IDOR en 5 endpoints de inventar
     );
     const res = await getPoSuggestions(req);
     expect(res.status).toBe(200);
-    expect(InventoryReportsService.getParLevelReport).toHaveBeenCalledWith(SUCURSAL_A_1);
+    expect(SuggestedOrderService.calculate).toHaveBeenCalledWith(EMPRESA_A, SUCURSAL_A_1);
+    const body = await res.json();
+    expect(body.data.suggestions[0].suggestedOrderQty).toBe(10);
   });
 
   it("GET /api/inventory/costing/recipe/[id] rechaza sucursal ajena y receta ajena", async () => {

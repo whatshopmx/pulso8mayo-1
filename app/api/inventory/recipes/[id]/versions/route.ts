@@ -1,6 +1,7 @@
 // app/api/inventory/recipes/[id]/versions/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { hasPermission, type Role } from "@/lib/permissions";
 import { RecipeService } from "@/lib/services/recipe-service";
 
 export async function GET(
@@ -11,6 +12,14 @@ export async function GET(
         const session = await getSession();
         if (!session?.user?.id || !session?.user?.companyId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "read")) {
+            return NextResponse.json(
+                { error: "No tienes permisos para consultar versiones de recetas" },
+                { status: 403 }
+            );
         }
 
         const { id: recipeId } = await params;
