@@ -9,7 +9,7 @@
 // sin conexión a DB); la escritura idempotente vive server-side en la ruta
 // bulk. El mapeo se auto-adivina con `guessMapping` y se guarda por empresa.
 
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/components/ui/card";
@@ -76,6 +76,7 @@ export function SalesEntryClient({
     new Date().toISOString().slice(0, 10)
   );
   const [mapping, setMapping] = useState<SalesColumnMapping | null>(null);
+  const [companyProfiles, setCompanyProfiles] = useState<Array<{ mapping: SalesColumnMapping; name: string }>>([]);
   const [submitting, setSubmitting] = useState(false);
   const [reading, setReading] = useState(false);
   const fileRead = useRef(0);
@@ -101,6 +102,54 @@ export function SalesEntryClient({
       ? `sales-entry-mapping:${window.location.hostname}`
       : "";
 
+  // QSR-INV-04 (Task 6): cargar plantillas corporativas desde BD para heredar
+  // el mapeo en las 3–15 sucursales sin depender de localStorage.
+  useEffect(() => {
+    let active = true;
+    fetch("/api/inventory/sales-entry/mapping-profiles?source=pos")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !Array.isArray(json?.profiles)) return;
+        setCompanyProfiles(
+          json.profiles.map((p: { mapping: SalesColumnMapping; name?: string }) => ({
+            mapping: p.mapping,
+            name: p.name ?? "Plantilla Principal",
+          })),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function resolveInitialMapping(cols: string[]): SalesColumnMapping | null {
+    const isValid = (candidate: SalesColumnMapping | null | undefined): candidate is SalesColumnMapping =>
+      Boolean(
+        candidate &&
+        cols.includes(candidate.recipeRef) &&
+        cols.includes(candidate.quantitySold) &&
+        [candidate.productKey, candidate.saleDate, candidate.totalRevenue].every(
+          (column) => !column || cols.includes(column),
+        ),
+      );
+
+    for (const profile of companyProfiles) {
+      if (isValid(profile.mapping)) return profile.mapping;
+    }
+
+    try {
+      const raw = localStorage.getItem(mappingKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SalesColumnMapping;
+        if (isValid(parsed)) return parsed;
+      }
+    } catch {
+      // localStorage indisponible
+    }
+    return guessMapping(cols);
+  }
+
   async function onFile(file: File) {
     const read = ++fileRead.current;
     setResult(null);
@@ -110,6 +159,34 @@ export function SalesEntryClient({
     setMapping(null);
     setReading(true);
     try {
+      const lower = file.name.toLowerCase();
+      const isExcel =
+        lower.endsWith(".xlsx") ||
+        lower.endsWith(".xls") ||
+        file.type === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+        file.type === "application/vnd.ms-excel";
+
+      if (isExcel) {
+        const form = new FormData();
+        form.append("file", file);
+        const res = await fetch("/api/inventory/sales-entry/parse-file", {
+          method: "POST",
+          body: form,
+        });
+        const data = await res.json();
+        if (read !== fileRead.current) return;
+        if (!res.ok) {
+          setResult({ error: data.error || "No se pudo leer el archivo Excel." });
+          return;
+        }
+        const cols: string[] = Array.isArray(data.headers) ? data.headers : [];
+        setCsvText(String(data.csvText ?? ""));
+        setDelimiter(data.delimiter || ",");
+        setHeaders(cols);
+        setMapping(resolveInitialMapping(cols));
+        return;
+      }
+
       const text = await file.text();
       if (read !== fileRead.current) return;
       setCsvText(text);
@@ -117,23 +194,7 @@ export function SalesEntryClient({
       setDelimiter(delim);
       const cols = (splitCsv(text, delim)[0] ?? []).filter(Boolean);
       setHeaders(cols);
-
-      // Mapeo guardado de la última importación que siga siendo válido; si no,
-      // intento adivinarlo de los encabezados.
-      let saved: SalesColumnMapping | null = null;
-      try {
-        const raw = localStorage.getItem(mappingKey);
-        if (raw) {
-          const parsed = JSON.parse(raw) as SalesColumnMapping;
-          const valid =
-            cols.includes(parsed.recipeRef) && cols.includes(parsed.quantitySold)
-            && [parsed.productKey, parsed.saleDate, parsed.totalRevenue].every(column => !column || cols.includes(column));
-          if (valid) saved = parsed;
-        }
-      } catch {
-        // localStorage indisponible: solo se pierde el recordatorio del mapeo
-      }
-      setMapping(saved ?? guessMapping(cols));
+      setMapping(resolveInitialMapping(cols));
     } catch {
       if (read === fileRead.current) setResult({ error: "No se pudo leer el archivo. Selecciónalo de nuevo." });
     } finally {
@@ -149,6 +210,23 @@ export function SalesEntryClient({
     } catch {
       // ídem
     }
+    // Persistir plantilla corporativa en servidor (best-effort; no bloquea la importación)
+    fetch("/api/inventory/sales-entry/mapping-profiles", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        source: "pos",
+        mapping: m,
+        delimiter: delimiter === "\t" ? "\t" : delimiter === ";" ? ";" : ",",
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json?.profile?.mapping) {
+          setCompanyProfiles([{ mapping: json.profile.mapping, name: json.profile.name ?? "Plantilla Principal" }]);
+        }
+      })
+      .catch(() => undefined);
   }
 
   const preview = useMemo(() => {
@@ -202,8 +280,9 @@ export function SalesEntryClient({
           <div>
             <CardTitle>Archivo del POS</CardTitle>
             <CardDescription>
-              CSV genérico con columnas de producto, cantidad y fecha. El
-              delimitador (coma, punto y coma o tabulador) se detecta solo.
+              Archivo Excel (.xlsx) o CSV con columnas de producto, cantidad y
+              fecha. Los encabezados y el delimitador se detectan solos y la
+              plantilla se recuerda para todas las sucursales.
             </CardDescription>
           </div>
           <Button
@@ -223,12 +302,12 @@ export function SalesEntryClient({
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-2">
-            <Label htmlFor="pos-file">Archivo CSV</Label>
+            <Label htmlFor="pos-file">Archivo Excel (.xlsx) o CSV</Label>
             {!clientReady && <p role="status" className="text-sm text-muted-foreground">Preparando carga de ventas…</p>}
             <input
               id="pos-file"
               type="file"
-              accept=".csv,text/csv,text/plain,.txt,.tsv"
+              accept=".xlsx,.csv,text/csv,text/plain,.txt,.tsv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               className="text-sm file:mr-3 file:h-8 file:rounded-md file:border-0 file:bg-primary file:px-3 file:text-sm file:text-primary-foreground hover:file:bg-primary/90"
               onChange={(e) => {
                 const f = e.target.files?.[0];

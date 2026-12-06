@@ -17,9 +17,9 @@ import { linkPosCutFileRecord } from "@/lib/services/pos-cut-file-service";
 import {
   SalesIngestService,
   guessMapping,
-  detectDelimiter,
-  splitCsv,
 } from "@/lib/services/sales-ingest-service";
+import { parsePosSpreadsheetBuffer } from "@/lib/services/pos-spreadsheet-parser";
+import { resolveCompanyMappingForHeaders } from "@/lib/services/pos-mapping-profile-service";
 
 const uploadScope = z.object({ branchId: z.string().uuid(), businessDate: z.string().refine(value => {
   try { validateSaleDay(value); return true; } catch { return false; }
@@ -108,13 +108,19 @@ export async function POST(req: NextRequest) {
       let parseWarning: string | undefined;
 
       try {
-        const csvText = await file.text();
-        const delimiter = detectDelimiter(csvText);
-        const headers = splitCsv(csvText, delimiter)[0] ?? [];
-        const mapping =
-          (formData.get("mapping")
-            ? mappingSchema.parse(JSON.parse(formData.get("mapping") as string))
-            : guessMapping(headers));
+        const parsedSheet = await parsePosSpreadsheetBuffer(
+          buffer,
+          file.name,
+          file.type || undefined,
+        );
+        const { csvText, delimiter, headers } = parsedSheet;
+        const explicitMapping = formData.get("mapping")
+          ? mappingSchema.parse(JSON.parse(formData.get("mapping") as string))
+          : null;
+        const savedCompanyMapping = explicitMapping
+          ? null
+          : await resolveCompanyMappingForHeaders(tenant.id, headers, "pos");
+        const mapping = explicitMapping ?? savedCompanyMapping ?? guessMapping(headers);
 
         if (!mapping) {
           parseWarning =

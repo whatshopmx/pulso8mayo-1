@@ -5,8 +5,14 @@
 import { inngest } from "../client";
 import { db } from "@/lib/db";
 import { branches, dailySalesCuts, users } from "@/lib/db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, gte, lte } from "drizzle-orm";
 import { NotificationQueue } from "@/lib/notifications/notification-queue";
+import { getTenantOperatingConfig } from "@/lib/services/tenant-config-service";
+import {
+  computeCadenceWindow,
+  resolveSalesMixCadence,
+  shouldSendCadenceReminder,
+} from "@/lib/inventory/sales-cadence";
 
 export const cronSalesCutReminder = inngest.createFunction(
   {
@@ -29,33 +35,39 @@ export const cronSalesCutReminder = inngest.createFunction(
 
     if (activeBranches.length === 0) return { checked: 0 };
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const now = new Date();
     let missingCount = 0;
 
     for (const branch of activeBranches) {
+      if (!branch.companyId) continue;
       await step.run(`check-sales-cut-${branch.id}`, async () => {
-        // Check if cut exists for today
+        const config = await getTenantOperatingConfig(branch.companyId!);
+        const cadence = resolveSalesMixCadence(config.salesMixCadence);
+        const window = computeCadenceWindow(cadence, now);
+
         const existing = await db
           .select({ id: dailySalesCuts.id })
           .from(dailySalesCuts)
           .where(
             and(
-              eq(dailySalesCuts.companyId, branch.companyId),
+              eq(dailySalesCuts.companyId, branch.companyId!),
               eq(dailySalesCuts.branchId, branch.id),
-              eq(dailySalesCuts.businessDate, todayStr)
+              gte(dailySalesCuts.businessDate, window.startDate),
+              lte(dailySalesCuts.businessDate, window.endDate),
             )
           )
           .limit(1);
 
-        if (existing.length === 0 && branch.managerId) {
+        const shouldNotify = shouldSendCadenceReminder(cadence, now, existing.length > 0);
+        if (shouldNotify && branch.managerId) {
           missingCount++;
 
           const smartLinkUrl = `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/dashboard/sales?branchId=${branch.id}`;
 
           await NotificationQueue.enqueue({
             userId: branch.managerId,
-            title: "💰 Alerta: Corte de Caja Faltante",
-            message: `El corte de ventas de la sucursal ${branch.name} para hoy (${todayStr}) aún no se ha registrado.`,
+            title: "💰 Alerta: Corte de Ventas Faltante",
+            message: `El ${window.label} de la sucursal ${branch.name} aún no se ha registrado.`,
             type: "warning",
             eventType: "sales_cut_missing",
             actionUrl: `/dashboard/sales?branchId=${branch.id}`,
@@ -63,11 +75,12 @@ export const cronSalesCutReminder = inngest.createFunction(
             metadata: {
               branchName: branch.name,
               shift: "COMPLETO",
-              businessDate: todayStr,
+              cadence,
+              businessDate: window.endDate,
+              periodKey: window.periodKey,
               smartLinkUrl,
-              // C35.2: una sucursal sin corte avisa una sola vez al día, no una
-              // vez por hora. Inngest deduplica por id dentro de su ventana.
-              dedupeKey: `sales-cut-missing:${branch.id}:${todayStr}`,
+              // C35.2 / Task 14a: deduplicación alineada a la cadencia de la empresa.
+              dedupeKey: `sales-cut-missing:${branch.id}:${window.periodKey}`,
             },
           });
         }
