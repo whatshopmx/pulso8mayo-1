@@ -218,13 +218,27 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  html {
     scroll-behavior: auto !important;
+  }
+
+  /* Remove decorative/vestibular animations while preserving brief color and
+     opacity state transitions so focus, hover, selection, and status feedback
+     remain legible without spatial motion. */
+  .animate-ping,
+  .animate-pulse {
+    animation: none !important;
+  }
+
+  [data-state="open"],
+  [data-state="closed"] {
+    animation-duration: 120ms !important;
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-exit-scale: 1 !important;
   }
 
   /* Preserve functional indicators: spinners & busy indicators must communicate background activity */
