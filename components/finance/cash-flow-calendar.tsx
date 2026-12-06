@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,16 +31,18 @@ import {
   ArrowRight,
   ShieldCheck,
 } from "lucide-react";
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-} from "recharts";
+
+const CashFlowBarChart = dynamic(
+  () => import("@/components/finance/cash-flow-bar-chart").then((m) => m.CashFlowBarChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-full w-full rounded-md bg-muted/40 flex items-center justify-center text-xs text-muted-foreground">
+        Cargando gráfica de flujo...
+      </div>
+    ),
+  }
+);
 
 // ── Types ────────────────────────────────────────────────────────
 
@@ -1391,55 +1394,7 @@ export function CashFlowCalendar({
                 role="img"
                 aria-label={`Flujo de efectivo: entradas vs salidas de los próximos ${horizonte} días`}
               >
-                <ResponsiveContainer width="100%" height="100%">
-                {/* `left: 8` para que las etiquetas del eje no queden cortadas
-                    contra el borde de la tarjeta. */}
-                <BarChart
-                  data={chartData}
-                  margin={{ top: 10, right: 10, left: 8, bottom: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
-                  <XAxis dataKey="fecha" tickLine={false} style={{ fontSize: "12px" }} />
-                  {/* Los ticks decían "1500000". En miles se leen de un vistazo,
-                      que es para lo que sirve un eje. */}
-                  <YAxis
-                    tickLine={false}
-                    width={52}
-                    style={{ fontSize: "12px" }}
-                    tickFormatter={(v: number) =>
-                      Math.abs(v) >= 1000
-                        ? `$${Math.round(v / 1000)}k`
-                        : `$${Math.round(v)}`
-                    }
-                  />
-                  {/* El segundo elemento es el nombre de la serie y venía como
-                      `""`, así que el tooltip mostraba un monto sin decir si era
-                      lo que entra o lo que sale. */}
-                  <Tooltip
-                    formatter={(val, name) => [
-                      `$${Number(val).toLocaleString("es-MX", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}`,
-                      name,
-                    ]}
-                  />
-                  <Legend wrapperStyle={{ fontSize: "12px" }} />
-                  <Bar
-                    dataKey="Entradas"
-                    fill="var(--chart-3)"
-                    radius={[4, 4, 0, 0]}
-                  />
-                  {/* Eran 14+ barras en `--chart-5` (h=0, un carmesí): la mitad
-                      de la tinta de la gráfica en rojo por dibujar egresos
-                      normales. Gastar es lo que hace un negocio. */}
-                  <Bar
-                    dataKey="Salidas"
-                    fill="var(--chart-4)"
-                    radius={[4, 4, 0, 0]}
-                  />
-                </BarChart>
-                </ResponsiveContainer>
+                <CashFlowBarChart data={chartData} />
               </div>
             </div>
             <table className="sr-only" data-sr-table>

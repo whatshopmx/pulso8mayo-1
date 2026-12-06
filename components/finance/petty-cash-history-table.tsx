@@ -172,7 +172,9 @@ export function PettyCashHistoryTable({ transactions }: PettyCashHistoryTablePro
             {selectedPhoto && (
               <img
                 src={selectedPhoto}
-                alt="Ticket Evidence"
+                alt="Evidencia fotográfica del ticket de caja chica"
+                loading="lazy"
+                decoding="async"
                 className="max-h-96 object-contain rounded border"
               />
             )}
