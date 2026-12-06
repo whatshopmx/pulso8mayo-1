@@ -14,6 +14,7 @@ import {
   type LaborLawSnapshot,
   type LaborOverridesValue,
 } from "@/components/company/labor-law-overrides-card";
+import { ElectronicRegistryReadinessCard } from "@/components/compliance/electronic-registry-readiness-card";
 import { Button } from "@/components/ui/button";
 import { AlertTriangle, Sliders } from "lucide-react";
 
@@ -141,12 +142,13 @@ export default function OperatingConfigPage() {
       ) : (
         <div className="space-y-6">
           <OperatingConfigForm initialConfig={config} onSuccess={() => void refrescarSilencioso()} />
-          <section id="laboral" aria-label="Parámetros laborales LFT" className="scroll-mt-24">
+          <section id="laboral" aria-label="Parámetros laborales LFT" className="scroll-mt-24 space-y-6">
             <LaborLawOverridesCard
               laborLaw={config?.laborLaw}
               initialOverrides={config?.laborOverrides}
               onSaved={() => void refrescarSilencioso()}
             />
+            <ElectronicRegistryReadinessCard />
           </section>
           <section id="canales" aria-label="Canales de venta" className="scroll-mt-24 space-y-6">
             <SalesChannelsSection />
