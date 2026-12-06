@@ -25,6 +25,7 @@ interface StorageLocation {
     name: string;
     type: string;
     orgType: string | null;
+    sortOrder?: number | null;
     active: boolean;
     createdAt: string;
     updatedAt: string;
@@ -39,6 +40,7 @@ export function LocationManager() {
     const [formName, setFormName] = useState("");
     const [formType, setFormType] = useState("DRY_STORAGE");
     const [formOrgType, setFormOrgType] = useState("CENTRAL");
+    const [formSortOrder, setFormSortOrder] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
     const { selectedBranchId } = useBranch();
 
@@ -70,6 +72,7 @@ export function LocationManager() {
         setFormName("");
         setFormType("DRY_STORAGE");
         setFormOrgType("CENTRAL");
+        setFormSortOrder("");
     };
 
     const openEdit = (location: StorageLocation) => {
@@ -77,6 +80,7 @@ export function LocationManager() {
         setFormName(location.name);
         setFormType(location.type);
         setFormOrgType(location.orgType || "CENTRAL");
+        setFormSortOrder(location.sortOrder != null ? String(location.sortOrder) : "");
         setIsFormOpen(true);
     };
 
@@ -94,10 +98,16 @@ export function LocationManager() {
                 : "/api/inventory/storage-locations";
             const method = editingLocation ? "PATCH" : "POST";
 
+            const parsedSort = formSortOrder.trim() === "" ? null : Number(formSortOrder);
             const response = await fetch(url, {
                 method,
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: formName.trim(), type: formType, orgType: formOrgType }),
+                body: JSON.stringify({
+                    name: formName.trim(),
+                    type: formType,
+                    orgType: formOrgType,
+                    sortOrder: parsedSort !== null && Number.isInteger(parsedSort) && parsedSort >= 0 ? parsedSort : null,
+                }),
             });
 
             const result = await response.json();
@@ -225,6 +235,19 @@ export function LocationManager() {
                                     </SelectContent>
                                 </Select>
                             </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="sortOrder">Orden de recorrido (Shelf-to-Sheet)</Label>
+                                <Input
+                                    id="sortOrder"
+                                    type="number"
+                                    min="0"
+                                    max="9999"
+                                    step="1"
+                                    value={formSortOrder}
+                                    onChange={(e) => setFormSortOrder(e.target.value)}
+                                    placeholder="Ej. 1 = Cámara fría, 2 = Congelador..."
+                                />
+                            </div>
                             <DialogFooter>
                                 <Button type="button" variant="outline" onClick={() => { setIsFormOpen(false); setEditingLocation(null); resetForm(); }}>
                                     Cancelar
@@ -273,6 +296,11 @@ export function LocationManager() {
                                 <div className="flex items-start justify-between">
                                     <div className="space-y-1 flex-1">
                                         <div className="flex items-center gap-2">
+                                            {location.sortOrder != null && (
+                                                <Badge variant="secondary" className="text-xs font-mono">
+                                                    #{location.sortOrder}
+                                                </Badge>
+                                            )}
                                             <CardTitle className="text-lg">{location.name}</CardTitle>
                                             {!location.active && (
                                                 <Badge variant="destructive" className="text-xs">Inactivo</Badge>

@@ -1,3 +1,10 @@
+/** Presentación alternativa que convierte a la unidad base del producto (Task 11). */
+export interface StockCountAlternateUnit {
+  unit: string;
+  /** Factor multiplicativo hacia la unidad base (ej. 1 CAJA = 12 KG => factorToBase = 12). */
+  factorToBase: number;
+}
+
 /** Frozen at launch; the client may supply quantities, never replace this scope. */
 export interface StockCountRow {
   itemId: string;
@@ -8,6 +15,62 @@ export interface StockCountRow {
   lotNumber: string | null;
   expirationDate?: string | null;
   systemQuantity: number;
+  /** QSR-INV-06 (Task 10): nombre de la ubicación física (shelf-to-sheet). */
+  storageLocationName?: string | null;
+  /** QSR-INV-06 (Task 11): presentaciones alternativas desde `unit_conversions`. */
+  alternateUnits?: StockCountAlternateUnit[];
+}
+
+/**
+ * Calcula la cantidad total en unidad base a partir de una cantidad suelta en
+ * unidad base más cantidades capturadas en presentaciones alternativas
+ * (ej. 2 CAJAS × 12 KG + 0.5 KG = 24.5000 KG).
+ */
+export function computeMultiUnitBaseTotal(
+  baseQty: number,
+  parts: Array<{ quantity: number; factorToBase: number }>,
+): number {
+  let total = Number.isFinite(baseQty) && baseQty > 0 ? baseQty : 0;
+  for (const part of parts) {
+    if (
+      Number.isFinite(part.quantity) &&
+      part.quantity > 0 &&
+      Number.isFinite(part.factorToBase) &&
+      part.factorToBase > 0
+    ) {
+      total += part.quantity * part.factorToBase;
+    }
+  }
+  return Math.round(total * 10000) / 10000;
+}
+
+/**
+ * Deriva presentaciones alternativas para una unidad base a partir de las
+ * conversiones registradas del tenant (directas e inversas, sin duplicar).
+ */
+export function extractAlternateUnitsForBase(
+  baseUnit: string,
+  conversions: Array<{ fromUnit: string; toUnit: string; factor: number }>,
+): StockCountAlternateUnit[] {
+  const normBase = baseUnit.trim().toUpperCase();
+  if (!normBase) return [];
+
+  const byUnit = new Map<string, number>();
+  for (const edge of conversions) {
+    const from = edge.fromUnit.trim().toUpperCase();
+    const to = edge.toUnit.trim().toUpperCase();
+    if (!from || !to || from === to || !Number.isFinite(edge.factor) || edge.factor <= 0) continue;
+
+    if (to === normBase && !byUnit.has(from)) {
+      byUnit.set(from, Math.round(edge.factor * 1_000_000) / 1_000_000);
+    } else if (from === normBase && !byUnit.has(to)) {
+      byUnit.set(to, Math.round((1 / edge.factor) * 1_000_000) / 1_000_000);
+    }
+  }
+
+  return [...byUnit.entries()]
+    .map(([unit, factorToBase]) => ({ unit, factorToBase }))
+    .sort((a, b) => b.factorToBase - a.factorToBase || a.unit.localeCompare(b.unit));
 }
 
 export interface StockCountValue {

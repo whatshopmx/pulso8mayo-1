@@ -1,10 +1,17 @@
 // lib/services/stock-count-service.ts
 import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
-import { inventoryItems, inventoryBatches, inventoryMovements, workflowTemplates, workflowInstances, workflowInstanceSteps, users, branches } from "@/lib/db/schema";
+import { inventoryItems, inventoryBatches, inventoryMovements, storageLocations, workflowTemplates, workflowInstances, workflowInstanceSteps, users, branches } from "@/lib/db/schema";
 import { eq, and, sql, desc, asc, inArray, gt } from "drizzle-orm";
 import { ApiError } from "@/lib/api/error";
-import { normalizeStockCount, stockCountTotals, stockCountRowKey, type StockCountRow } from "@/lib/workflows/stock-count-grid";
+import {
+  extractAlternateUnitsForBase,
+  normalizeStockCount,
+  stockCountTotals,
+  stockCountRowKey,
+  type StockCountRow,
+} from "@/lib/workflows/stock-count-grid";
+import { loadTenantUnitConversions } from "./recipe-cost-engine";
 import { InventoryService } from "./inventory-service";
 import { AuditService } from "./audit-service";
 import { lockAndEvaluateBatchForOvercount } from "./receiving-overcount-service";
@@ -63,6 +70,43 @@ export function roundQty(n: number): number {
   return Math.round(n * 10000) / 10000;
 }
 
+export interface StockCountScopeDescriptor {
+  categories: string[];
+  storageLocationId?: string | null;
+}
+
+/**
+ * QSR-INV-06 (Task 9): determina si dos conteos activos de la misma sucursal
+ * se traslapan. Dos áreas disjuntas (p. ej. distinta categoría o distinta
+ * ubicación física) pueden contarse en paralelo por dos usuarios.
+ *
+ * Fail-closed: si un conteo legado no declaró categorías, se asume traslape
+ * contra cualquier otro conteo de la sucursal.
+ */
+export function stockCountScopesOverlap(
+  existing: StockCountScopeDescriptor,
+  incoming: StockCountScopeDescriptor,
+): boolean {
+  const existingCats = existing.categories.map((c) => c.trim().toLowerCase()).filter(Boolean);
+  const incomingCats = incoming.categories.map((c) => c.trim().toLowerCase()).filter(Boolean);
+
+  // Conteo legado sin categorías conocidas -> bloquear por seguridad
+  if (existingCats.length === 0 || incomingCats.length === 0) {
+    return true;
+  }
+
+  const incomingSet = new Set(incomingCats);
+  const categoriesIntersect = existingCats.some((c) => incomingSet.has(c));
+  if (!categoriesIntersect) {
+    return false;
+  }
+
+  const locA = existing.storageLocationId?.trim() || null;
+  const locB = incoming.storageLocationId?.trim() || null;
+  // Si cualquiera cubre toda la sucursal (null) o ambos apuntan a la misma ubicación -> traslape
+  return locA === null || locB === null || locA === locB;
+}
+
 export class StockCountService {
   static async getCountRows(
     companyId: string,
@@ -87,20 +131,37 @@ export class StockCountService {
       unit: inventoryItems.unit, batchId: inventoryBatches.id,
       lotNumber: inventoryBatches.lotNumber, expirationDate: inventoryBatches.expirationDate,
       quantity: inventoryBatches.currentQuantity,
+      storageLocationName: storageLocations.name,
     }).from(inventoryItems);
-    const joined = storageLocationId
+    const joined = (storageLocationId
       ? baseSelect.innerJoin(inventoryBatches, joinConditions)
-      : baseSelect.leftJoin(inventoryBatches, joinConditions);
-    const rows = await joined.where(and(
-      eq(inventoryItems.companyId, companyId), eq(inventoryItems.active, true),
-      eq(inventoryItems.category, category),
-      highValueOnly ? eq(inventoryItems.isHighValue, true) : undefined,
-    )).orderBy(asc(inventoryItems.name), asc(inventoryBatches.expirationDate), asc(inventoryBatches.id));
-    return rows.map(r => ({
-      itemId: r.itemId, batchId: r.batchId, name: r.name, sku: r.sku || '', unit: r.unit || 'UNIT',
-      lotNumber: r.lotNumber, expirationDate: r.expirationDate ? new Date(r.expirationDate).toISOString().slice(0, 10) : null,
-      systemQuantity: roundQty(Number(r.quantity ?? 0)),
-    }));
+      : baseSelect.leftJoin(inventoryBatches, joinConditions))
+      .leftJoin(storageLocations, eq(inventoryBatches.storageLocationId, storageLocations.id));
+    const [rows, conversions] = await Promise.all([
+      joined.where(and(
+        eq(inventoryItems.companyId, companyId), eq(inventoryItems.active, true),
+        eq(inventoryItems.category, category),
+        highValueOnly ? eq(inventoryItems.isHighValue, true) : undefined,
+      )).orderBy(
+        sql`${storageLocations.sortOrder} ASC NULLS LAST`,
+        sql`${inventoryItems.shelfSortOrder} ASC NULLS LAST`,
+        asc(inventoryItems.name),
+        asc(inventoryBatches.expirationDate),
+        asc(inventoryBatches.id),
+      ),
+      loadTenantUnitConversions(companyId).catch(() => []),
+    ]);
+    return rows.map(r => {
+      const baseUnit = r.unit || 'UNIT';
+      const alternateUnits = extractAlternateUnitsForBase(baseUnit, conversions);
+      return {
+        itemId: r.itemId, batchId: r.batchId, name: r.name, sku: r.sku || '', unit: baseUnit,
+        lotNumber: r.lotNumber, expirationDate: r.expirationDate ? new Date(r.expirationDate).toISOString().slice(0, 10) : null,
+        systemQuantity: roundQty(Number(r.quantity ?? 0)),
+        ...(r.storageLocationName ? { storageLocationName: r.storageLocationName } : {}),
+        ...(alternateUnits.length > 0 ? { alternateUnits } : {}),
+      };
+    });
   }
 
   static async resolveCountSteps(steps: any[], companyId: string, branchId: string): Promise<any[]> {
@@ -283,7 +344,7 @@ export class StockCountService {
   }
 
   static async getActiveCountForBranch(branchId: string) {
-    const active = await db.select({ id: workflowInstances.id })
+    const active = await db.select({ id: workflowInstances.id, data: workflowInstances.data })
       .from(workflowInstances)
       .innerJoin(workflowTemplates, eq(workflowInstances.workflowTemplateId, workflowTemplates.id))
       .where(and(
@@ -294,6 +355,48 @@ export class StockCountService {
       .limit(1);
 
     return active.length > 0 ? active[0] : null;
+  }
+
+  /**
+   * QSR-INV-06 (Task 9): busca un conteo activo cuyo alcance `(categories, storageLocationId)`
+   * se traslape con el nuevo conteo. Permite conteos simultáneos de áreas disjuntas.
+   */
+  static async findOverlappingActiveCount(
+    branchId: string,
+    incoming: StockCountScopeDescriptor,
+  ): Promise<{ id: string } | null> {
+    const activeRows = await db.select({ id: workflowInstances.id, data: workflowInstances.data })
+      .from(workflowInstances)
+      .innerJoin(workflowTemplates, eq(workflowInstances.workflowTemplateId, workflowTemplates.id))
+      .where(and(
+        eq(workflowInstances.branchId, branchId),
+        eq(workflowInstances.status, "IN_PROGRESS"),
+        inArray(workflowTemplates.name, [STOCK_COUNT_TEMPLATE_NAME, "📊 Conteo de Inventario"]),
+      ));
+
+    for (const row of activeRows) {
+      const payload = (row.data ?? {}) as Record<string, unknown>;
+      const existingCats = Array.isArray(payload.categories)
+        ? payload.categories.filter((c): c is string => typeof c === "string")
+        : typeof payload.category === "string" && payload.category.trim()
+          ? payload.category.split(",").map((c) => c.trim()).filter(Boolean)
+          : [];
+      const existingLocation =
+        typeof payload.storageLocationId === "string" && payload.storageLocationId.trim()
+          ? payload.storageLocationId.trim()
+          : null;
+
+      if (
+        stockCountScopesOverlap(
+          { categories: existingCats, storageLocationId: existingLocation },
+          incoming,
+        )
+      ) {
+        return { id: row.id };
+      }
+    }
+
+    return null;
   }
 
   static async createStockCountInstance(data: {
@@ -314,10 +417,13 @@ export class StockCountService {
   }) {
     const categories = [...new Set(data.categories ?? (data.categoryValue ? [data.categoryValue] : []))];
     if (!categories.length || categories.some(category => typeof category !== 'string' || !category.trim())) throw ApiError.badRequest('Selecciona al menos una categoría.');
-    const activeCount = await this.getActiveCountForBranch(data.branchId);
-    if (activeCount) throw ApiError.conflict('Ya existe un conteo activo para esta sucursal. ID: ' + activeCount.id);
-    const isHighOnly = data.highOnlyValue === true;
     const storageLocationId = data.storageLocationId?.trim() || undefined;
+    const overlapping = await this.findOverlappingActiveCount(data.branchId, {
+      categories,
+      storageLocationId: storageLocationId ?? null,
+    });
+    if (overlapping) throw ApiError.conflict('Ya existe un conteo activo para esta área/categoría en la sucursal. ID: ' + overlapping.id);
+    const isHighOnly = data.highOnlyValue === true;
     const steps = await this.resolveCountSteps(categories.map((category, index) => ({
       id: 'stock-count-' + index, type: 'STOCK_COUNT', title: 'Conteo · ' + category,
       description: 'Registra cada producto y lote. El conteo quedará pendiente de revisión.',
@@ -344,7 +450,7 @@ export class StockCountService {
       const [created] = await tx.insert(workflowInstances).values({
         workflowTemplateId: template.id, branchId: data.branchId, assigneeId: data.assigneeId,
         status: 'IN_PROGRESS', startedAt: new Date(),
-        data: { stockCountGrid: true, categories, category: categories.join(', '), productCount: products.length,
+        data: { stockCountGrid: true, categories, category: categories.join(', '), storageLocationId: storageLocationId ?? null, productCount: products.length,
           highValueOnly: isHighOnly, startTime: new Date().toISOString() },
       }).returning();
       await tx.insert(workflowInstanceSteps).values(steps.map((step, index) => ({

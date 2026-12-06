@@ -192,6 +192,7 @@ export function WasteHistoryClient({
                   workflow_merma: "Workflow WhatsApp",
                   diferencia_conteo: "Varianza de conteo",
                   lote_insuficiente: "Producción",
+                  recipe_waste: "Platillo / Receta",
                 }).map(([value, label]) => (
                   <SelectItem key={value} value={value}>{label}</SelectItem>
                 ))}
@@ -307,7 +308,9 @@ export function WasteHistoryClient({
                       <span className="block text-xs text-muted-foreground">
                         {r.item.id
                           ? [r.item.sku, r.item.category].filter(Boolean).join(" · ") || "—"
-                          : "Producción"}
+                          : r.waste.origin === "recipe_waste"
+                            ? "Platillo / Receta"
+                            : "Producción"}
                       </span>
                     </TableCell>
                     <TableCell className="text-right font-medium tabular-nums">

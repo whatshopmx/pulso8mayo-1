@@ -113,22 +113,55 @@ type BatchLimit = { maxQuantity: number; unit: string } | null;
 function buildWasteFormSchema(limitRef: { current: BatchLimit }) {
   return z
     .object({
-      itemId: z.string().min(1, 'Selecciona un producto'),
-      batchId: z.string().min(1, 'Selecciona un lote'),
+      targetType: z.enum(['ITEM', 'RECIPE']).default('ITEM'),
+      itemId: z.string().optional().default(''),
+      batchId: z.string().optional().default(''),
       quantity: z.coerce.number().positive('La cantidad debe ser mayor a 0'),
       unit: z.string().min(1, 'Unidad es requerida'),
       reason: z.enum(REASON_ORDER as [WasteReason, ...WasteReason[]]),
       costPerUnit: z.coerce.number().min(0).optional(),
       notes: z.string().optional(),
-      // Task 11 (§8.1): solo para PREPARATION — contra qué ficha se procesó y
-      // cuánto en bruto, para comparar la merma con el rendimiento esperado.
+      // Task 11 (§8.1) y QSR-INV-05 (Task 8): `recipeId` se usa tanto en
+      // PREPARATION (insumo crudo) como en targetType === 'RECIPE' (platillo).
       recipeId: z.string().optional(),
       processedQuantity: z.coerce.number().positive().optional(),
     })
     .superRefine((data, ctx) => {
+      if (data.targetType === 'RECIPE') {
+        if (!data.recipeId) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['recipeId'],
+            message: 'Selecciona un platillo o receta',
+          });
+        }
+        if (data.reason === 'PREPARATION') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['reason'],
+            message: 'La merma por preparación aplica solo a insumos crudos',
+          });
+        }
+        return;
+      }
+
+      if (!data.itemId) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['itemId'],
+          message: 'Selecciona un producto',
+        });
+      }
+      if (!data.batchId) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['batchId'],
+          message: 'Selecciona un lote',
+        });
+      }
+
       const limit = limitRef.current;
-      if (!limit) return;
-      if (data.quantity > limit.maxQuantity) {
+      if (limit && data.quantity > limit.maxQuantity) {
         ctx.addIssue({
           code: 'custom',
           path: ['quantity'],
@@ -177,7 +210,10 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
   const [batches, setBatches] = useState<Batch[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [loadingBatches, setLoadingBatches] = useState(false);
-  const [recipes, setRecipes] = useState<{ id: string; name: string }[]>([]);
+  const [recipes, setRecipes] = useState<
+    { id: string; name: string; unit?: string | null; calculatedCost?: number | null }[]
+  >([]);
+  const [loadingRecipes, setLoadingRecipes] = useState(false);
   const [pendingSubmission, setPendingSubmission] = useState<WasteFormValues | null>(null);
   const router = useRouter();
 
@@ -188,6 +224,7 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
   const form = useForm({
     resolver: zodResolver(wasteFormSchema),
     defaultValues: {
+      targetType: 'ITEM' as 'ITEM' | 'RECIPE',
       itemId: '',
       batchId: '',
       quantity: 1,
@@ -203,16 +240,20 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
   // Los campos numéricos guardan el texto crudo mientras se escribe (para que
   // "2." no colapse a 2 y bloquee el punto decimal); Zod lo coacciona al validar
   // y aquí se coacciona para el cálculo en vivo de la pérdida.
+  const targetType = form.watch('targetType') ?? 'ITEM';
+  const isRecipeMode = targetType === 'RECIPE';
   const quantity = Number(form.watch('quantity')) || 0;
   const costPerUnit = Number(form.watch('costPerUnit')) || 0;
   const totalLoss = quantity * costPerUnit;
 
-  // Task 11: recetas para la merma por preparación. Se cargan sólo cuando el
-  // motivo lo pide — la mayoría de las mermas no las necesita.
+  // Task 11 / QSR-INV-05 (Task 8): cargar recetas cuando el usuario selecciona
+  // modo Platillo/Receta o motivo PREPARATION.
   const selectedReason = form.watch('reason');
+  const selectedRecipeId = form.watch('recipeId');
   useEffect(() => {
-    if (selectedReason !== 'PREPARATION' || recipes.length > 0) return;
+    if ((!isRecipeMode && selectedReason !== 'PREPARATION') || recipes.length > 0) return;
     let cancelado = false;
+    setLoadingRecipes(true);
     (async () => {
       try {
         const res = await fetch('/api/inventory/recipes');
@@ -222,12 +263,25 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
         if (!cancelado) setRecipes(lista);
       } catch {
         toast.error('No se cargaron las recetas');
+      } finally {
+        if (!cancelado) setLoadingRecipes(false);
       }
     })();
     return () => {
       cancelado = true;
     };
-  }, [selectedReason, recipes.length]);
+  }, [isRecipeMode, selectedReason, recipes.length]);
+
+  // En modo platillo, autocompletar unidad y costo estimado desde la receta.
+  useEffect(() => {
+    if (!isRecipeMode || !selectedRecipeId) return;
+    const found = recipes.find((r) => r.id === selectedRecipeId);
+    if (!found) return;
+    form.setValue('unit', found.unit || 'PORTION');
+    if (typeof found.calculatedCost === 'number' && found.calculatedCost > 0) {
+      form.setValue('costPerUnit', Number((found.calculatedCost / 100).toFixed(2)));
+    }
+  }, [isRecipeMode, selectedRecipeId, recipes, form]);
 
   // Load products on mount
   useEffect(() => {
@@ -317,19 +371,33 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
     try {
       setSubmitting(true);
 
+      const isRecipeSubmission = data.targetType === 'RECIPE';
       const response = await fetch('/api/inventory/waste', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...data,
-          // Los campos de preparación solo viajan con su motivo: la API rechaza
-          // una receta colgada de cualquier otra causa (PREPARATION_INVALID).
-          recipeId: data.reason === 'PREPARATION' ? data.recipeId || undefined : undefined,
-          processedQuantity:
-            data.reason === 'PREPARATION' && data.recipeId ? data.processedQuantity : undefined,
-          branchId,
-          totalLoss,
-        }),
+        body: JSON.stringify(
+          isRecipeSubmission
+            ? {
+                targetType: 'RECIPE',
+                recipeId: data.recipeId,
+                quantity: data.quantity,
+                unit: data.unit,
+                reason: data.reason,
+                notes: data.notes,
+                branchId,
+              }
+            : {
+                ...data,
+                targetType: 'ITEM',
+                // Los campos de preparación solo viajan con su motivo: la API rechaza
+                // una receta colgada de cualquier otra causa (PREPARATION_INVALID).
+                recipeId: data.reason === 'PREPARATION' ? data.recipeId || undefined : undefined,
+                processedQuantity:
+                  data.reason === 'PREPARATION' && data.recipeId ? data.processedQuantity : undefined,
+                branchId,
+                totalLoss,
+              }
+        ),
       });
 
       // Envelope de la API: { success, data } | { success:false, error:{ message, details } }.
@@ -348,13 +416,18 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
       }
 
       setPendingSubmission(null);
+      const targetLabel = isRecipeSubmission
+        ? (selectedRecipe?.name ?? 'platillo')
+        : (selectedProduct?.name ?? 'producto');
       // Task 3 (§8.1): STAFF/COURTESY nacen pendientes — el mensaje no puede
       // decir "se dieron de baja": el descuento ocurre al aprobar.
       const pendiente = payload?.data?.waste?.approvalStatus === 'PENDING_APPROVAL';
       toast.success(pendiente ? 'Merma enviada a aprobación' : 'Merma registrada', {
         description: pendiente
-          ? `Un gerente debe aprobarla para que se descuente el inventario (${data.quantity} ${data.unit} de ${selectedProduct?.name ?? 'producto'}).`
-          : `Se dieron de baja ${data.quantity} ${data.unit} de ${selectedProduct?.name ?? 'producto'}.`,
+          ? `Un gerente debe aprobarla para que se descuente el inventario (${data.quantity} ${data.unit} de ${targetLabel}).`
+          : isRecipeSubmission
+            ? `Se dieron de baja ${data.quantity} ${data.unit} de ${targetLabel} y se descontaron sus ingredientes por FEFO.`
+            : `Se dieron de baja ${data.quantity} ${data.unit} de ${targetLabel}.`,
         action: {
           label: 'Ver registro',
           onClick: () => router.push('/dashboard/inventory/movements'),
@@ -377,15 +450,36 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
   }
 
   const selectedProduct = products.find(p => p.id === selectedItemId);
+  const selectedRecipe = recipes.find(r => r.id === selectedRecipeId);
   const selectedBatch = batches.find(b => b.id === selectedBatchId);
-  // Sin lote elegido no hay máximo que imponer (`batchId` es obligatorio, así
-  // que el formulario no llega a enviarse). El viejo fallback `|| 1` venía de la
-  // era integer y habría rechazado cualquier merma mayor a 1.
-  const maxQuantity = selectedBatch ? Number(selectedBatch.currentQuantity) : null;
+  // Sin lote elegido no hay máximo que imponer (`batchId` es obligatorio en modo ITEM).
+  const maxQuantity = !isRecipeMode && selectedBatch ? Number(selectedBatch.currentQuantity) : null;
   batchLimitRef.current =
-    maxQuantity === null
+    isRecipeMode || maxQuantity === null
       ? null
       : { maxQuantity, unit: selectedProduct?.unit ?? form.getValues('unit') };
+
+  const availableReasons = isRecipeMode
+    ? REASON_ORDER.filter((r) => r !== 'PREPARATION')
+    : REASON_ORDER;
+
+  const switchTargetType = (next: 'ITEM' | 'RECIPE') => {
+    form.setValue('targetType', next);
+    form.clearErrors();
+    if (next === 'RECIPE') {
+      form.setValue('itemId', '');
+      form.setValue('batchId', '');
+      form.setValue('unit', 'PORTION');
+      form.setValue('costPerUnit', 0);
+      if (form.getValues('reason') === 'PREPARATION' || form.getValues('reason') === 'EXPIRED') {
+        form.setValue('reason', 'CUSTOMER_RETURN');
+      }
+    } else {
+      form.setValue('recipeId', '');
+      form.setValue('unit', selectedProduct?.unit || 'UNIT');
+      form.setValue('costPerUnit', 0);
+    }
+  };
 
   return (
     <Form {...form}>
@@ -404,7 +498,70 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
           </div>
         </div>
 
+        {/* QSR-INV-05 (Task 8): selector rápido Insumo crudo vs Platillo / Receta */}
+        <div className="grid grid-cols-2 gap-2 rounded-lg border bg-muted/30 p-1" role="radiogroup" aria-label="Tipo de merma">
+          <Button
+            type="button"
+            variant={!isRecipeMode ? 'default' : 'ghost'}
+            size="sm"
+            onClick={() => switchTargetType('ITEM')}
+          >
+            Insumo crudo (por lote)
+          </Button>
+          <Button
+            type="button"
+            variant={isRecipeMode ? 'default' : 'ghost'}
+            size="sm"
+            onClick={() => switchTargetType('RECIPE')}
+          >
+            Platillo / Receta (FEFO)
+          </Button>
+        </div>
+
         <div className="grid grid-cols-1 gap-4">
+          {isRecipeMode ? (
+            <FormField
+              control={form.control}
+              name="recipeId"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Platillo / Receta del menú</FormLabel>
+                  <Select
+                    onValueChange={field.onChange}
+                    value={(field.value as string) ?? ''}
+                    disabled={loadingRecipes}
+                  >
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder={loadingRecipes ? 'Cargando recetas...' : 'Selecciona un platillo'} />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {recipes.length === 0 ? (
+                        <SelectItem value="empty" disabled>
+                          No hay recetas configuradas
+                        </SelectItem>
+                      ) : (
+                        recipes.map((recipe) => (
+                          <SelectItem key={recipe.id} value={recipe.id}>
+                            {recipe.name}
+                            {typeof recipe.calculatedCost === 'number' && recipe.calculatedCost > 0
+                              ? ` · $${(recipe.calculatedCost / 100).toFixed(2)}`
+                              : ''}
+                          </SelectItem>
+                        ))
+                      )}
+                    </SelectContent>
+                  </Select>
+                  <FormDescription>
+                    Al confirmar, sus ingredientes se descontarán automáticamente por FEFO.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          ) : (
+          <>
           <FormField
             control={form.control}
             name="itemId"
@@ -494,6 +651,8 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
               </FormItem>
             )}
           />
+          </>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -571,13 +730,14 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
+                    <SelectItem value="PORTION">Porciones</SelectItem>
                     <SelectItem value="UNIT">Unidades</SelectItem>
                     <SelectItem value="KG">Kilogramos</SelectItem>
                     <SelectItem value="L">Litros</SelectItem>
                     <SelectItem value="BOX">Cajas</SelectItem>
                   </SelectContent>
                 </Select>
-                <FormDescription>Auto-asignada del producto</FormDescription>
+                <FormDescription>{isRecipeMode ? 'Unidad de la receta' : 'Auto-asignada del producto'}</FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -596,7 +756,7 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
-                    {REASON_ORDER.map((value) => (
+                    {availableReasons.map((value) => (
                       <SelectItem key={value} value={value}>
                         {REASON_LABELS[value].label}
                       </SelectItem>
@@ -612,7 +772,7 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
         {/* Task 11 (§8.1): la merma de proceso se mide contra el rendimiento de
             la ficha. Opcional — sin receta se registra como merma de preparación
             sin contraste, que sigue siendo mejor que un OTHER. */}
-        {selectedReason === 'PREPARATION' && (
+        {!isRecipeMode && selectedReason === 'PREPARATION' && (
           <div className="grid gap-4 md:grid-cols-2 rounded-md border p-3">
             <FormField
               control={form.control}
@@ -756,8 +916,13 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
                   <strong>
                     {pendingSubmission?.quantity} {pendingSubmission?.unit}
                   </strong>{' '}
-                  de <strong>{selectedProduct?.name}</strong>
-                  {selectedBatch?.lotNumber && (
+                  de{' '}
+                  <strong>
+                    {pendingSubmission?.targetType === 'RECIPE'
+                      ? selectedRecipe?.name
+                      : selectedProduct?.name}
+                  </strong>
+                  {pendingSubmission?.targetType !== 'RECIPE' && selectedBatch?.lotNumber && (
                     <> (lote {selectedBatch.lotNumber})</>
                   )}
                   {' '}por <strong>{reasonLabels[pendingSubmission?.reason ?? 'OTHER']}</strong>.
@@ -768,7 +933,11 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
                   </p>
                 )}
                 <p className="text-xs">
-                  Esta acción descuenta el stock de inmediato y no se puede deshacer.
+                  {pendingSubmission?.reason === 'STAFF' || pendingSubmission?.reason === 'COURTESY'
+                    ? 'Se enviará a aprobación de gerencia antes de descontar stock.'
+                    : pendingSubmission?.targetType === 'RECIPE'
+                      ? 'Esta acción explotará la receta y descontará sus ingredientes por FEFO de inmediato.'
+                      : 'Esta acción descuenta el stock de inmediato y no se puede deshacer.'}
                 </p>
               </div>
             </AlertDialogDescription>

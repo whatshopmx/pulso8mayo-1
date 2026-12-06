@@ -46,6 +46,8 @@ export const ORIGIN_LABELS: Record<string, { label: string; variant: BadgeVarian
   // quedó desatendida, y eso es una señal operativa, no un detalle técnico.
   hold_time: { label: "Retención (confirmada)", variant: "outline" },
   hold_time_auto: { label: "Retención (sin confirmar)", variant: "warning" },
+  // QSR-INV-05 (Task 7): merma de platillo terminado explotada por FEFO.
+  recipe_waste: { label: "Platillo / Receta", variant: "outline" },
 };
 
 /** Origen null → captura manual. Función para no duplicar el default. */

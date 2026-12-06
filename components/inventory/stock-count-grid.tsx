@@ -3,7 +3,12 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { readStockCount, stockCountRowKey, type StockCountRow } from "@/lib/workflows/stock-count-grid";
+import {
+  computeMultiUnitBaseTotal,
+  readStockCount,
+  stockCountRowKey,
+  type StockCountRow,
+} from "@/lib/workflows/stock-count-grid";
 
 export interface StockCountGridHandle { flush: () => Promise<void> }
 interface Props {
@@ -22,6 +27,8 @@ export const StockCountGrid = forwardRef<StockCountGridHandle, Props>(function S
   const [query, setQuery] = useState("");
   const [pendingOnly, setPendingOnly] = useState(false);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const [expandedMultiKey, setExpandedMultiKey] = useState<string | null>(null);
+  const [multiParts, setMultiParts] = useState<Record<string, Record<string, string>>>({});
   const [saveState, setSaveState] = useState<"saved" | "pending" | "saving" | "error">("saved");
   const root = useRef<HTMLDivElement>(null);
   const latest = useRef<string | null>(null);
@@ -85,6 +92,25 @@ export const StockCountGrid = forwardRef<StockCountGridHandle, Props>(function S
     }
   };
 
+  const changeMultiUnitPart = (row: StockCountRow, unitKey: string, val: string) => {
+    const rowKey = stockCountRowKey(row);
+    const nextRowParts = { ...(multiParts[rowKey] ?? {}), [unitKey]: val };
+    setMultiParts((prev) => ({ ...prev, [rowKey]: nextRowParts }));
+
+    const baseVal = Number(nextRowParts.__base__ ?? "");
+    const parts = (row.alternateUnits ?? []).map((alt) => ({
+      quantity: Number(nextRowParts[alt.unit] ?? ""),
+      factorToBase: alt.factorToBase,
+    }));
+    const hasAnyInput = Object.values(nextRowParts).some((v) => v.trim() !== "");
+    if (!hasAnyInput) {
+      change(row, "");
+      return;
+    }
+    const total = computeMultiUnitBaseTotal(baseVal, parts);
+    change(row, String(total));
+  };
+
   if (!rows.length) return <p className="text-sm text-muted-foreground">Los productos y lotes de esta categoría se cargarán al iniciar el conteo en la sucursal.</p>;
   return <div ref={root} className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -102,10 +128,25 @@ export const StockCountGrid = forwardRef<StockCountGridHandle, Props>(function S
       {visible.map(row => {
         const key = stockCountRowKey(row);
         const invalid = quantity(row) !== "" && !valid(row);
-        return <div key={key} className="grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,1fr)_8rem]">
-          <div className="min-w-0"><p className="break-words text-sm font-medium">{row.name}</p><p className="text-xs text-muted-foreground">{row.sku} · {row.unit}</p>
+        return <div key={key} className="p-3 space-y-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,1fr)_8rem]">
+          <div className="min-w-0">
+            <p className="break-words text-sm font-medium">{row.name}</p>
+            <p className="text-xs text-muted-foreground">
+              {row.sku} · {row.unit}
+              {row.storageLocationName ? ` · ${row.storageLocationName}` : ""}
+            </p>
             <p className="mt-1 text-xs text-muted-foreground sm:hidden">Lote: {row.lotNumber || "Sin lote"}{row.expirationDate ? ` · Vence ${row.expirationDate}` : ""}</p>
             {!blindCount && <p className="mt-1 text-xs text-muted-foreground">Sistema: {row.systemQuantity} {row.unit}</p>}
+            {!readOnly && row.alternateUnits && row.alternateUnits.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setExpandedMultiKey(expandedMultiKey === key ? null : key)}
+                className="mt-1 text-xs font-medium text-primary hover:underline"
+              >
+                {expandedMultiKey === key ? "Ocultar presentaciones" : "+ Capturar por presentación"}
+              </button>
+            )}
           </div>
           <div className="hidden text-sm sm:block"><p>{row.lotNumber || "Sin lote"}</p>{row.expirationDate && <p className="text-xs text-muted-foreground">Vence {row.expirationDate}</p>}</div>
           <div>{readOnly ? <p className="text-right text-sm tabular-nums">{quantity(row) === "" ? "Pendiente" : quantity(row)} {row.unit}</p> : <>
@@ -118,6 +159,46 @@ export const StockCountGrid = forwardRef<StockCountGridHandle, Props>(function S
             }} className="h-11 text-right tabular-nums" />
             {invalid && <p className="mt-1 text-xs text-destructive">Ingresa una cantidad válida.</p>}
           </>}</div>
+          </div>
+          {!readOnly && expandedMultiKey === key && row.alternateUnits && row.alternateUnits.length > 0 && (
+            <div className="rounded-md border bg-muted/30 p-2.5 space-y-2">
+              <p className="text-xs text-muted-foreground">
+                Suma rápida en presentaciones (se convierte automáticamente a <strong>{row.unit}</strong>):
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {row.alternateUnits.map((alt) => (
+                  <label key={alt.unit} className="space-y-1 text-xs">
+                    <span className="block font-medium">
+                      {alt.unit} <span className="text-muted-foreground">(×{alt.factorToBase} {row.unit})</span>
+                    </span>
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      placeholder="0"
+                      value={multiParts[key]?.[alt.unit] ?? ""}
+                      onChange={(e) => changeMultiUnitPart(row, alt.unit, e.target.value)}
+                      className="h-9 text-right tabular-nums"
+                    />
+                  </label>
+                ))}
+                <label className="space-y-1 text-xs">
+                  <span className="block font-medium">Suelto ({row.unit})</span>
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="0.001"
+                    placeholder="0"
+                    value={multiParts[key]?.__base__ ?? ""}
+                    onChange={(e) => changeMultiUnitPart(row, "__base__", e.target.value)}
+                    className="h-9 text-right tabular-nums"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
         </div>;
       })}
       {!visible.length && <p className="p-4 text-sm text-muted-foreground">{query ? "No hay coincidencias." : "Todos los lotes están capturados."}</p>}
