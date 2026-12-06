@@ -1,15 +1,29 @@
 import { db } from "@/lib/db";
-import { inventoryWaste, purchaseOrders, users } from "@/lib/db/schema";
-import { and, eq, or } from "drizzle-orm";
+import {
+  companies,
+  inventoryBatches,
+  inventoryMovements,
+  inventoryWaste,
+  purchaseOrders,
+  users,
+} from "@/lib/db/schema";
+import { and, eq, gte, or, sql } from "drizzle-orm";
 import { getTenantOperatingConfig } from "@/lib/services/tenant-config-service";
 import { PurchaseOrderService } from "@/lib/services/purchase-order-service";
 import { AuditService } from "@/lib/services/audit-service";
+import { evaluateApproval } from "@/lib/inventory/waste-approval";
 
 export type InventoryWaCommand =
   | { kind: "PO"; action: "APPROVE" | "REJECT"; target: string; reason?: string }
   | { kind: "WASTE"; action: "APPROVE" | "REJECT"; target: string; reason?: string };
 
 const CMD_RE = /^\s*(APROBAR|RECHAZAR)\s+(OC|MERMA)\s+([A-Za-z0-9-]+)(?:\s+(.+))?$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HEX_PREFIX_RE = /^[0-9a-f]{6,32}$/i;
+
+export function isUuidString(value: string): boolean {
+  return UUID_RE.test(value.trim());
+}
 
 export function parseInventoryWhatsAppCommand(text: string): InventoryWaCommand | null {
   const match = CMD_RE.exec(text.trim());
@@ -99,15 +113,14 @@ export async function tryHandleInventoryWhatsAppCommand(params: {
   const config = await getTenantOperatingConfig(actor.companyId);
 
   if (cmd.kind === "PO") {
+    const poFilter = isUuidString(cmd.target)
+      ? or(eq(purchaseOrders.poNumber, cmd.target), eq(purchaseOrders.id, cmd.target))
+      : eq(purchaseOrders.poNumber, cmd.target);
+
     const [po] = await db
       .select()
       .from(purchaseOrders)
-      .where(
-        and(
-          eq(purchaseOrders.companyId, actor.companyId),
-          or(eq(purchaseOrders.poNumber, cmd.target), eq(purchaseOrders.id, cmd.target)),
-        ),
-      )
+      .where(and(eq(purchaseOrders.companyId, actor.companyId), poFilter))
       .limit(1);
 
     if (!po) {
@@ -116,6 +129,19 @@ export async function tryHandleInventoryWhatsAppCommand(params: {
 
     if (actor.role === "GERENTE" && actor.branchId && po.branchId !== actor.branchId) {
       return { handled: true, reply: "Solo puedes aprobar órdenes de compra de tu propia sucursal." };
+    }
+
+    if (cmd.action === "APPROVE" && po.status === "APPROVED") {
+      return { handled: true, reply: `ℹ️ La OC ${po.poNumber} ya estaba aprobada.` };
+    }
+    if (cmd.action === "REJECT" && po.status === "REJECTED") {
+      return { handled: true, reply: `ℹ️ La OC ${po.poNumber} ya estaba rechazada.` };
+    }
+    if (po.status !== "PENDING_APPROVAL" && po.status !== "DRAFT") {
+      return {
+        handled: true,
+        reply: `La OC ${po.poNumber} no está pendiente de aprobación (estado actual: ${po.status}).`,
+      };
     }
 
     const auth = canActorApproveByOperatingConfig({
@@ -141,16 +167,39 @@ export async function tryHandleInventoryWhatsAppCommand(params: {
     }
   }
 
-  // WASTE approval/rejection
-  const [waste] = await db
-    .select()
-    .from(inventoryWaste)
-    .where(and(eq(inventoryWaste.companyId, actor.companyId), eq(inventoryWaste.id, cmd.target)))
-    .limit(1);
+  // WASTE approval/rejection (soporta UUID completo o prefijo hex seguro sin error 22P02)
+  let wasteMatches: Array<typeof inventoryWaste.$inferSelect> = [];
+  if (isUuidString(cmd.target)) {
+    wasteMatches = await db
+      .select()
+      .from(inventoryWaste)
+      .where(and(eq(inventoryWaste.companyId, actor.companyId), eq(inventoryWaste.id, cmd.target)))
+      .limit(1);
+  } else if (HEX_PREFIX_RE.test(cmd.target)) {
+    const prefix = `${cmd.target.toLowerCase()}%`;
+    wasteMatches = await db
+      .select()
+      .from(inventoryWaste)
+      .where(
+        and(
+          eq(inventoryWaste.companyId, actor.companyId),
+          sql`${inventoryWaste.id}::text LIKE ${prefix}`,
+        ),
+      )
+      .limit(2);
+  }
 
-  if (!waste) {
+  if (wasteMatches.length === 0) {
     return { handled: true, reply: `No se encontró el registro de merma ${cmd.target}.` };
   }
+  if (wasteMatches.length > 1) {
+    return {
+      handled: true,
+      reply: `El código ${cmd.target} coincide con varias mermas; envía el identificador completo.`,
+    };
+  }
+  const waste = wasteMatches[0];
+
   if (waste.approvalStatus !== "PENDING_APPROVAL") {
     return { handled: true, reply: `La merma ya fue procesada (estado actual: ${waste.approvalStatus}).` };
   }
@@ -167,33 +216,153 @@ export async function tryHandleInventoryWhatsAppCommand(params: {
     return { handled: true, reply: auth.reason };
   }
 
-  const nextStatus = cmd.action === "APPROVE" ? "APPROVED" : "REJECTED";
-  await db
-    .update(inventoryWaste)
-    .set({
-      approvalStatus: nextStatus,
-      approvedBy: actor.id,
-      approvedAt: new Date(),
-    })
-    .where(eq(inventoryWaste.id, waste.id));
+  if (cmd.action === "APPROVE") {
+    const [company] = await db
+      .select({ capCents: companies.courtesyWasteMonthlyCapCents })
+      .from(companies)
+      .where(eq(companies.id, actor.companyId))
+      .limit(1);
 
-  await AuditService.logInventoryAction({
-    companyId: actor.companyId,
-    branchId: waste.branchId,
-    action: "UPDATE",
-    entityType: "WASTE",
-    entityId: waste.id,
-    oldValue: { approvalStatus: waste.approvalStatus },
-    newValue: { approvalStatus: nextStatus, via: "WHATSAPP" },
-    performedBy: actor.id,
-    reason: cmd.reason || `Resolución de merma vía WhatsApp (${nextStatus})`,
+    const monthStart = new Date();
+    monthStart.setDate(1);
+    monthStart.setHours(0, 0, 0, 0);
+
+    const [monthAgg] = await db
+      .select({
+        approvedCents: sql<string>`coalesce(sum(${inventoryWaste.totalLoss}), 0)`,
+      })
+      .from(inventoryWaste)
+      .where(
+        and(
+          eq(inventoryWaste.companyId, actor.companyId),
+          eq(inventoryWaste.approvalStatus, "APPROVED"),
+          sql`${inventoryWaste.reason} IN ('STAFF', 'COURTESY')`,
+          gte(inventoryWaste.recordedAt, monthStart),
+        ),
+      );
+
+    const decision = evaluateApproval({
+      role: actor.role ?? "EMPLEADO",
+      capCents: company?.capCents ?? null,
+      monthApprovedCents: Number(monthAgg?.approvedCents ?? 0),
+      thisLossCents: waste.totalLoss ?? 0,
+    });
+    if (!decision.allowed) {
+      return {
+        handled: true,
+        reply:
+          decision.errorCode === "CAP_EXCEEDED_ELEVATED_REQUIRED"
+            ? "El tope mensual de cortesías/consumo está excedido: requiere aprobación de ADMIN u OWNER."
+            : "Tu rol no tiene permisos para aprobar esta merma.",
+      };
+    }
+
+    const txOutcome = await db.transaction(async (tx) => {
+      if (waste.batchId) {
+        const [batch] = await tx
+          .select({
+            id: inventoryBatches.id,
+            currentQuantity: inventoryBatches.currentQuantity,
+            status: inventoryBatches.status,
+          })
+          .from(inventoryBatches)
+          .where(eq(inventoryBatches.id, waste.batchId))
+          .for("update")
+          .limit(1);
+
+        if (!batch) {
+          return { ok: false as const, error: "El lote asociado a la merma ya no existe." };
+        }
+
+        const remaining = Number(batch.currentQuantity) - Number(waste.quantity);
+        if (remaining < 0) {
+          return {
+            ok: false as const,
+            error: `El lote solo tiene ${batch.currentQuantity} ${waste.unit} disponibles.`,
+          };
+        }
+
+        await tx
+          .update(inventoryBatches)
+          .set({
+            currentQuantity: String(remaining),
+            status: Number(remaining.toFixed(4)) === 0 ? "DEPLETED" : batch.status,
+            updatedAt: new Date(),
+          })
+          .where(eq(inventoryBatches.id, batch.id));
+
+        await tx.insert(inventoryMovements).values({
+          branchId: waste.branchId,
+          itemId: waste.itemId,
+          batchId: waste.batchId,
+          type: "USAGE",
+          quantityChange: String(-Number(waste.quantity)),
+          reason: waste.reason === "STAFF" ? "Consumo de Personal" : "Cortesía a Cliente",
+          performedBy: actor.id,
+          timestamp: new Date(),
+        });
+      }
+
+      await tx
+        .update(inventoryWaste)
+        .set({
+          approvalStatus: "APPROVED",
+          approvedBy: actor.id,
+          approvedAt: new Date(),
+        })
+        .where(eq(inventoryWaste.id, waste.id));
+
+      await AuditService.logCriticalInventoryAction(
+        {
+          companyId: actor.companyId,
+          branchId: waste.branchId,
+          action: "UPDATE",
+          entityType: "WASTE",
+          entityId: waste.id,
+          oldValue: { approvalStatus: waste.approvalStatus },
+          newValue: { approvalStatus: "APPROVED", via: "WHATSAPP" },
+          performedBy: actor.id,
+          reason: cmd.reason || `Aprobación de merma vía WhatsApp (${waste.reason})`,
+          metadata: { batchId: waste.batchId, totalLoss: waste.totalLoss },
+        },
+        tx,
+      );
+
+      return { ok: true as const };
+    });
+
+    if (!txOutcome.ok) {
+      return { handled: true, reply: `⚠️ No se pudo aprobar la merma: ${txOutcome.error}` };
+    }
+
+    return { handled: true, reply: `✅ Merma ${waste.id.slice(0, 8)} aprobada y descontada de inventario.` };
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(inventoryWaste)
+      .set({
+        approvalStatus: "REJECTED",
+        approvedBy: actor.id,
+        approvedAt: new Date(),
+      })
+      .where(eq(inventoryWaste.id, waste.id));
+
+    await AuditService.logCriticalInventoryAction(
+      {
+        companyId: actor.companyId,
+        branchId: waste.branchId,
+        action: "UPDATE",
+        entityType: "WASTE",
+        entityId: waste.id,
+        oldValue: { approvalStatus: waste.approvalStatus },
+        newValue: { approvalStatus: "REJECTED", via: "WHATSAPP" },
+        performedBy: actor.id,
+        reason: cmd.reason || "Rechazo de merma vía WhatsApp",
+      },
+      tx,
+    );
   });
 
-  return {
-    handled: true,
-    reply:
-      nextStatus === "APPROVED"
-        ? `✅ Merma ${waste.id.slice(0, 8)} aprobada.`
-        : `❌ Merma ${waste.id.slice(0, 8)} rechazada.`,
-  };
+  return { handled: true, reply: `❌ Merma ${waste.id.slice(0, 8)} rechazada.` };
 }
