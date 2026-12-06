@@ -106,6 +106,8 @@ export const DEFAULT_TENANT_OPERATING_CONFIG: Omit<TenantOperatingConfigData, "c
     // inquilino MIXED puede capturar `effectiveSalaryCents` en contratos.
     payrollPracticeMode: null,
     aguinaldoBase: null,
+    // LEG-01: overrides laborales más restrictivos que la LFT (null = usar ley vigente).
+    laborOverrides: null,
 };
 
 /**

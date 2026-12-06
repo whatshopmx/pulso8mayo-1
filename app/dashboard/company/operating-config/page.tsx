@@ -9,6 +9,11 @@ import {
   type OperatingConfigValues,
 } from "@/components/company/operating-config-form";
 import { OperatingConfigSkeleton } from "@/components/company/operating-config-skeleton";
+import {
+  LaborLawOverridesCard,
+  type LaborLawSnapshot,
+  type LaborOverridesValue,
+} from "@/components/company/labor-law-overrides-card";
 import { Button } from "@/components/ui/button";
 import { AlertTriangle, Sliders } from "lucide-react";
 
@@ -31,12 +36,18 @@ import { AlertTriangle, Sliders } from "lucide-react";
 const SECCIONES = [
   { href: "#umbrales", label: "Umbrales" },
   { href: "#costos", label: "Costos y fiscales" },
+  { href: "#laboral", label: "LFT y política laboral" },
   { href: "#modelo", label: "Modelo operativo" },
   { href: "#canales", label: "Compras y canales" },
 ];
 
+type LoadedOperatingConfig = OperatingConfigValues & {
+  laborLaw?: LaborLawSnapshot | null;
+  laborOverrides?: LaborOverridesValue | null;
+};
+
 export default function OperatingConfigPage() {
-  const [config, setConfig] = useState<OperatingConfigValues | null>(null);
+  const [config, setConfig] = useState<LoadedOperatingConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Ignora respuestas anteriores: un reintento lento no debe pisar una más nueva.
@@ -130,6 +141,13 @@ export default function OperatingConfigPage() {
       ) : (
         <div className="space-y-6">
           <OperatingConfigForm initialConfig={config} onSuccess={() => void refrescarSilencioso()} />
+          <section id="laboral" aria-label="Parámetros laborales LFT" className="scroll-mt-24">
+            <LaborLawOverridesCard
+              laborLaw={config?.laborLaw}
+              initialOverrides={config?.laborOverrides}
+              onSaved={() => void refrescarSilencioso()}
+            />
+          </section>
           <section id="canales" aria-label="Canales de venta" className="scroll-mt-24 space-y-6">
             <SalesChannelsSection />
           </section>

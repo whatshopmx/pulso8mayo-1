@@ -13,6 +13,11 @@ import {
   upsertTenantOperatingConfig,
   type UpsertTenantOperatingConfigInput,
 } from "@/lib/services/tenant-config-service";
+import {
+  mergeCompanyLaborOverride,
+  resolveLaborLawRules,
+  type CompanyLaborOverride,
+} from "@/lib/services/labor-rules-resolver";
 
 /**
  * Configuración del modelo operativo del grupo (diseño §2) + umbrales.
@@ -95,6 +100,17 @@ const updateConfigSchema = z
     // `null` = default (FORMAL / REGISTERED) — inquilino sin configurar.
     payrollPracticeMode: z.enum(["FORMAL", "MIXED"]).nullable(),
     aguinaldoBase: z.enum(["REGISTERED", "EFFECTIVE"]).nullable(),
+    // LEG-01: overrides laborales más restrictivos que la LFT (nunca más laxos).
+    laborOverrides: z
+      .object({
+        maxWeeklyHours: z.number().int().min(1).max(60).optional(),
+        maxDoubleOvertimeHours: z.number().int().min(0).max(24).optional(),
+        maxTripleOvertimeHours: z.number().int().min(0).max(24).optional(),
+        maxExtraHoursPerDay: z.number().int().min(0).max(12).optional(),
+        maxExtraDaysPerWeek: z.number().int().min(0).max(7).optional(),
+      })
+      .strict()
+      .nullable(),
   })
   .partial()
   .superRefine((data, ctx) => {
@@ -151,7 +167,7 @@ const PERCENT_FIELDS = [
   "payrollStateTaxPercent",
 ] as const;
 
-export async function GET() {
+export async function GET(req?: NextRequest) {
   try {
     const tenant = await requireTenant();
     const { user } = await requireAuth();
@@ -163,12 +179,27 @@ export async function GET() {
       throw ApiError.forbidden("No tienes permiso para consultar la configuración operativa.");
     }
 
-    const config = await getTenantOperatingConfig(tenant.id);
-    const courtesyWaste = await leerCourtesyWaste(tenant.id);
+    const dateParam = req?.url ? new URL(req.url).searchParams.get("date") : null;
+    const referenceDate =
+      dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)
+        ? new Date(`${dateParam}T12:00:00Z`)
+        : new Date();
+    if (Number.isNaN(referenceDate.getTime())) {
+      throw ApiError.badRequest("El parámetro date debe tener formato YYYY-MM-DD.");
+    }
+
+    const [config, courtesyWaste, laborLaw] = await Promise.all([
+      getTenantOperatingConfig(tenant.id),
+      leerCourtesyWaste(tenant.id),
+      resolveLaborLawRules(referenceDate),
+    ]);
+    const mergedLabor = mergeCompanyLaborOverride(laborLaw, config.laborOverrides ?? null);
 
     return ApiHandler.success({
       ...config,
       courtesyWasteMonthlyCapCents: courtesyWaste,
+      laborLaw,
+      effectiveLaborRule: mergedLabor.rule,
     });
   } catch (error) {
     return ApiHandler.error(error);
@@ -194,6 +225,20 @@ export async function PUT(req: NextRequest) {
 
     if (Object.keys(data).length === 0) {
       throw ApiError.badRequest("No se enviaron campos para actualizar.");
+    }
+
+    // LEG-01: validar server-side que ningún override laboral sea más laxo que la LFT vigente.
+    const currentLaw = await resolveLaborLawRules(new Date());
+    if (data.laborOverrides !== undefined && data.laborOverrides !== null) {
+      const check = mergeCompanyLaborOverride(
+        currentLaw,
+        data.laborOverrides as CompanyLaborOverride,
+      );
+      if (check.rejectedOverrideFields.length > 0) {
+        throw ApiError.badRequest(
+          `Override laboral rechazado: no puede ser más laxo que la LFT vigente (${check.rejectedOverrideFields.join(", ")}).`,
+        );
+      }
     }
 
     // El valor anterior se lee directo de BD (sin caché stale-while-revalidate)
@@ -288,9 +333,12 @@ export async function PUT(req: NextRequest) {
       data.courtesyWasteMonthlyCapCents !== undefined
         ? data.courtesyWasteMonthlyCapCents
         : await leerCourtesyWaste(tenant.id);
+    const mergedLabor = mergeCompanyLaborOverride(currentLaw, updated.laborOverrides ?? null);
     return ApiHandler.success({
       ...updated,
       courtesyWasteMonthlyCapCents: courtesyWaste,
+      laborLaw: currentLaw,
+      effectiveLaborRule: mergedLabor.rule,
     });
   } catch (error) {
     return ApiHandler.error(error);

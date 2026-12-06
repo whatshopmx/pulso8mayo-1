@@ -40,6 +40,15 @@ function cambio(campo: string, anterior: unknown, nuevo: unknown): ConfigChange 
   const antes = normaliza(anterior);
   const despues = normaliza(nuevo);
   if (antes === despues) return null;
+  if (
+    antes !== null &&
+    despues !== null &&
+    typeof antes === "object" &&
+    typeof despues === "object" &&
+    JSON.stringify(antes) === JSON.stringify(despues)
+  ) {
+    return null;
+  }
   return { campo, anterior: antes, nuevo: despues };
 }
 

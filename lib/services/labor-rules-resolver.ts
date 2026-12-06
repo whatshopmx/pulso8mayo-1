@@ -155,10 +155,12 @@ const cachedLoader = (dateKey: string) =>
  */
 async function loadLaborRows(): Promise<LaborLawCalendarRule[]> {
     try {
-        return await cachedLoader(new Date().toISOString().slice(0, 10))();
+        const cached = await cachedLoader(new Date().toISOString().slice(0, 10))();
+        return Array.isArray(cached) ? cached : [];
     } catch {
         try {
-            return await db.select().from(laborLawCalendarRules);
+            const rows = await db.select().from(laborLawCalendarRules);
+            return Array.isArray(rows) ? rows : [];
         } catch {
             return [];
         }
@@ -254,4 +256,25 @@ export async function resolveLaborRulesForCompany(
 ): Promise<MergeResult> {
     const law = await resolveLaborLawRules(date);
     return mergeCompanyLaborOverride(law, override);
+}
+
+/**
+ * LEG-01: Resuelve la regla laboral efectiva para una empresa leyendo su
+ * `tenant_operating_config.laborOverrides` y fusionándola con la ley vigente
+ * para la fecha dada.
+ */
+export async function resolveEffectiveLaborRulesForCompany(
+    companyId: string,
+    date: Date = new Date(),
+    opts?: { bypassCache?: boolean }
+): Promise<{ law: ResolvedLaborRule; effective: MergeResult }> {
+    const { getTenantOperatingConfig } = await import("./tenant-config-service");
+    const [law, config] = await Promise.all([
+        resolveLaborLawRules(date),
+        getTenantOperatingConfig(companyId, opts),
+    ]);
+    return {
+        law,
+        effective: mergeCompanyLaborOverride(law, config.laborOverrides ?? null),
+    };
 }

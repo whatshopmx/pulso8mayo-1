@@ -3913,6 +3913,19 @@ export const tenantOperatingConfig = pgTable("tenant_operating_config", {
      */
     payrollStateTaxPercent: numeric("payroll_state_tax_percent", { precision: 5, scale: 2 }),
 
+    /**
+     * LEG-01: Overrides laborales más restrictivos que la LFT (contrato colectivo
+     * o política interna). Nunca pueden ser más laxos que la ley; el servidor
+     * rechaza cualquier valor que relaje un tope legal (Art. 52 LFT).
+     */
+    laborOverrides: jsonb("labor_overrides").$type<{
+        maxWeeklyHours?: number;
+        maxDoubleOvertimeHours?: number;
+        maxTripleOvertimeHours?: number;
+        maxExtraHoursPerDay?: number;
+        maxExtraDaysPerWeek?: number;
+    } | null>(),
+
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => ({
