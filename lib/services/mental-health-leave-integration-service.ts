@@ -114,7 +114,7 @@ export async function submitMentalHealthLeaveRequest(
           companyId,
           name: MENTAL_HEALTH_LEAVE_TYPE_NAME,
           isPaid: true,
-          active: true,
+          isActive: true,
         })
         .returning({ id: leaveTypes.id });
       mentalTypeId = createdType.id;

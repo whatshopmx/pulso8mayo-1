@@ -36,7 +36,8 @@ import {
 } from "@/lib/services/aguinaldo-reminder-service";
 
 export interface AguinaldoReminderStepRunner {
-  run: <T>(id: string, fn: () => Promise<T> | T) => Promise<T>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  run: <T>(id: string, fn: () => Promise<T> | T) => Promise<any>;
 }
 
 export interface AguinaldoReminderJobDeps {

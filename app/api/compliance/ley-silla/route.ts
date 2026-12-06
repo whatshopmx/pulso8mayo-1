@@ -23,7 +23,7 @@ const createAssessmentSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     const requestedBranchId = new URL(req.url).searchParams.get("branchId") || undefined;
-    const { ctx } = await requirePermissionApi("compliance", "read", {
+    const { ctx } = await requirePermissionApi("workflows", "read", {
       targetBranchId: requestedBranchId,
       audit: { action: "READ", req },
     });
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parsed = createAssessmentSchema.parse(body);
 
-    const { ctx } = await requirePermissionApi("compliance", "create", {
+    const { ctx } = await requirePermissionApi("workflows", "create", {
       targetBranchId: parsed.branchId,
       audit: { action: "UPDATE", resourceId: parsed.branchId, req },
     });

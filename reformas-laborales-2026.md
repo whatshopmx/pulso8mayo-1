@@ -21,6 +21,11 @@
 - [x] `LEG-01`: Lectura de ley vigente con fuente DOF y overrides laborales más restrictivos validados server-side y auditados en `operating-config`.
 - [x] `LEG-02`: Captura y lectura por sucursal de `electronic_registry_readiness` (`OFF`/`WIRING`/`READY`) con auditoría y alcance multi-tenant.
 - [x] `LEG-03`: Regresiones de límites Art. 66/68 y separación explícita ley/política/iniciativa.
+- [x] `REF-01`: Persistencia (`0192_ref01_ley_silla.sql`), API `/api/compliance/ley-silla` y panel UI `LeySillaPanel`.
+- [x] `REF-02`: Persistencia (`0193_ref02_off_hours_events.sql`) y API `/api/labor/off-hours-events` como política interna (`POLICY`).
+- [x] `REF-03`: Solicitudes de salud mental reutilizando `leave_requests`/`leave_types` con candado de concurrencia y `/api/labor/mental-health-leave`.
+- [x] `REF-04` / `REF-05`: Historial auditable de finiquitos (`0194_ref04_severance_simulations.sql`), separación de prima IA opcional, `/api/labor/severance` y vínculo idempotente en `PUT /api/employees/[id]`.
+- [x] `REF-06`: Cron Inngest `cronLaborReformReminders` con reloj controlado y deduplicación por evento/destinatario/ventana.
 
 ## Verificación real ejecutada (2026-12-05)
 - `lib/__tests__/labor-validation.test.ts` — 61 passed
@@ -31,3 +36,8 @@
 - `tests/unit/labor/leg01-labor-overrides.test.ts` — 5 passed
 - `tests/unit/compliance/leg02-electronic-registry.test.ts` — 4 passed
 - `tests/unit/labor/leg03-art66-68-boundaries.test.ts` — 3 passed
+- `tests/unit/compliance/ref01-ley-silla.test.ts` — 3 passed
+- `tests/unit/labor/ref02-off-hours-events.test.ts` — 3 passed
+- `tests/unit/labor/ref03-mental-health-leave.test.ts` — 3 passed
+- `tests/unit/labor/ref04-ref05-severance.test.ts` — 2 passed
+- `tests/unit/labor/ref06-reform-reminders.test.ts` — 1 passed

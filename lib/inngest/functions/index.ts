@@ -64,3 +64,4 @@ export { exceptionsSync } from "./exceptions-sync";
 export { exceptionsSlaSweep } from "./exceptions-sla-sweep";
 export { accountingPost, accountingRecoverySweep } from "./accounting-post";
 export { cronMaintenanceSchedules } from "./cron-maintenance-schedules";
+export { cronLaborReformReminders } from "./cron-labor-reform-reminders";

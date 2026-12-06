@@ -27,7 +27,7 @@ const upsertSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     const requestedBranchId = new URL(req.url).searchParams.get("branchId") || undefined;
-    const { ctx } = await requirePermissionApi("compliance", "read", {
+    const { ctx } = await requirePermissionApi("settings", "read", {
       targetBranchId: requestedBranchId,
       audit: { action: "READ", req },
     });
@@ -50,7 +50,7 @@ export async function PUT(req: NextRequest) {
     const body = await req.json();
     const parsed = upsertSchema.parse(body);
 
-    const { ctx } = await requirePermissionApi("compliance", "update", {
+    const { ctx } = await requirePermissionApi("settings", "update", {
       targetBranchId: parsed.branchId,
       audit: { action: "UPDATE", resourceId: parsed.branchId, req },
     });

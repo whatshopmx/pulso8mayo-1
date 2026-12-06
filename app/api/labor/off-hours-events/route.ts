@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   try {
     const url = new URL(req.url);
     const requestedBranchId = url.searchParams.get("branchId") || undefined;
-    const { ctx } = await requirePermissionApi("shifts", "read", {
+    const { ctx } = await requirePermissionApi("workflows", "read", {
       targetBranchId: requestedBranchId,
       audit: { action: "READ", req },
     });
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parsed = createSchema.parse(body);
 
-    const { ctx } = await requirePermissionApi("shifts", "create", {
+    const { ctx } = await requirePermissionApi("workflows", "create", {
       targetBranchId: parsed.branchId,
       audit: { action: "UPDATE", resourceId: parsed.branchId, req },
     });
@@ -82,7 +82,7 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
     const parsed = selectRestSchema.parse(body);
 
-    const { ctx } = await requirePermissionApi("shifts", "update", {
+    const { ctx } = await requirePermissionApi("workflows", "update", {
       audit: { action: "UPDATE", resourceId: parsed.eventId, req },
     });
 

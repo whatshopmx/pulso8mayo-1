@@ -17,7 +17,7 @@ const createSchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
-    const { ctx } = await requirePermissionApi("leave", "read", {
+    const { ctx } = await requirePermissionApi("profile", "read", {
       audit: { action: "READ", req },
     });
     const url = new URL(req.url);
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parsed = createSchema.parse(body);
 
-    const { ctx } = await requirePermissionApi("leave", "create", {
+    const { ctx } = await requirePermissionApi("profile", "create", {
       audit: { action: "UPDATE", req },
     });
 
