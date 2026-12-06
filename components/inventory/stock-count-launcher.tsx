@@ -13,6 +13,7 @@ import { buildInitialValues, parseActiveCountId } from "@/lib/inventory/stock-co
 
 interface BranchOption { id: string; name: string }
 interface CategoryOption { value: string; label: string; count: number }
+interface StorageLocationOption { id: string; name: string; type?: string }
 
 interface Props {
   branches: BranchOption[];
@@ -32,6 +33,8 @@ interface Props {
 export function StockCountLauncher({ branches, scopedBranch, categories, hasHighValueItems, blindCount, defaultCategory }: Props) {
   const router = useRouter();
   const [branchId, setBranchId] = useState(scopedBranch?.id ?? "");
+  const [storageLocations, setStorageLocations] = useState<StorageLocationOption[]>([]);
+  const [storageLocationId, setStorageLocationId] = useState("");
   const [selected, setSelected] = useState<string[]>(defaultCategory ? [defaultCategory] : []);
   const [highOnly, setHighOnly] = useState(false);
   const [rowsByCategory, setRowsByCategory] = useState<Record<string, StockCountRow[]>>({});
@@ -40,13 +43,31 @@ export function StockCountLauncher({ branches, scopedBranch, categories, hasHigh
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [reload, setReload] = useState(0);
-  const scopeRef = useRef(`${scopedBranch?.id ?? ""}|false`);
+  const scopeRef = useRef(`${scopedBranch?.id ?? ""}|false|`);
 
   const toggle = (value: string) =>
     setSelected(previous => previous.includes(value) ? previous.filter(item => item !== value) : [...previous, value]);
 
   useEffect(() => {
-    const scope = `${branchId}|${highOnly}`;
+    setStorageLocationId("");
+    if (!branchId) {
+      setStorageLocations([]);
+      return;
+    }
+    const controller = new AbortController();
+    fetch(`/api/inventory/storage-locations?branchId=${encodeURIComponent(branchId)}`, { signal: controller.signal })
+      .then(res => (res.ok ? res.json() : { locations: [] }))
+      .then(data => {
+        setStorageLocations(Array.isArray(data?.locations) ? data.locations : []);
+      })
+      .catch(() => {
+        setStorageLocations([]);
+      });
+    return () => controller.abort();
+  }, [branchId]);
+
+  useEffect(() => {
+    const scope = `${branchId}|${highOnly}|${storageLocationId}`;
     if (scopeRef.current !== scope) {
       scopeRef.current = scope;
       setValues({});
@@ -62,6 +83,7 @@ export function StockCountLauncher({ branches, scopedBranch, categories, hasHigh
     setError("");
     Promise.all(selected.map(async category => {
       const params = new URLSearchParams({ branchId, category, highValueOnly: String(highOnly) });
+      if (storageLocationId) params.set("storageLocationId", storageLocationId);
       const response = await fetch(`/api/inventory/stock-count/rows?${params.toString()}`, { signal: controller.signal });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "No se pudieron cargar los productos.");
@@ -76,7 +98,7 @@ export function StockCountLauncher({ branches, scopedBranch, categories, hasHigh
       if (active && err?.name !== "AbortError") setError(err instanceof Error ? err.message : "No se pudieron cargar los productos.");
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; controller.abort(); };
-  }, [branchId, highOnly, selected, reload]);
+  }, [branchId, highOnly, storageLocationId, selected, reload]);
 
   const start = async () => {
     if (!branchId || selected.length === 0) return;
@@ -90,6 +112,7 @@ export function StockCountLauncher({ branches, scopedBranch, categories, hasHigh
           branchId,
           categories: selected,
           highValueOnly: highOnly,
+          ...(storageLocationId ? { storageLocationId } : {}),
           initialValues: buildInitialValues(values),
         }),
       });
@@ -143,6 +166,23 @@ export function StockCountLauncher({ branches, scopedBranch, categories, hasHigh
             </select>
           )}
         </div>
+
+        {storageLocations.length > 0 && (
+          <div className="grid gap-2">
+            <Label htmlFor="storageLocationId">Ubicación / Zona (opcional)</Label>
+            <select
+              id="storageLocationId"
+              value={storageLocationId}
+              onChange={event => setStorageLocationId(event.target.value)}
+              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <option value="">Todas las ubicaciones</option>
+              {storageLocations.map(loc => (
+                <option key={loc.id} value={loc.id}>{loc.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <fieldset className="grid gap-2">
           <legend className="mb-2 text-sm font-medium">Categorías</legend>

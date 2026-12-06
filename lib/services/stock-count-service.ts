@@ -64,21 +64,34 @@ export function roundQty(n: number): number {
 }
 
 export class StockCountService {
-  static async getCountRows(companyId: string, branchId: string, category: string, highValueOnly = false): Promise<StockCountRow[]> {
+  static async getCountRows(
+    companyId: string,
+    branchId: string,
+    category: string,
+    highValueOnly = false,
+    storageLocationId?: string,
+  ): Promise<StockCountRow[]> {
     const branch = await db.query.branches.findFirst({
       where: and(eq(branches.id, branchId), eq(branches.companyId, companyId)),
       columns: { id: true },
     });
     if (!branch) throw ApiError.badRequest('La sucursal no pertenece a tu empresa.');
-    const rows = await db.select({
+    const joinConditions = and(
+      eq(inventoryBatches.itemId, inventoryItems.id),
+      eq(inventoryBatches.branchId, branchId),
+      eq(inventoryBatches.status, 'AVAILABLE'),
+      storageLocationId ? eq(inventoryBatches.storageLocationId, storageLocationId) : undefined,
+    );
+    const baseSelect = db.select({
       itemId: inventoryItems.id, name: inventoryItems.name, sku: inventoryItems.sku,
       unit: inventoryItems.unit, batchId: inventoryBatches.id,
       lotNumber: inventoryBatches.lotNumber, expirationDate: inventoryBatches.expirationDate,
       quantity: inventoryBatches.currentQuantity,
-    }).from(inventoryItems).leftJoin(inventoryBatches, and(
-      eq(inventoryBatches.itemId, inventoryItems.id), eq(inventoryBatches.branchId, branchId),
-      eq(inventoryBatches.status, 'AVAILABLE'),
-    )).where(and(
+    }).from(inventoryItems);
+    const joined = storageLocationId
+      ? baseSelect.innerJoin(inventoryBatches, joinConditions)
+      : baseSelect.leftJoin(inventoryBatches, joinConditions);
+    const rows = await joined.where(and(
       eq(inventoryItems.companyId, companyId), eq(inventoryItems.active, true),
       eq(inventoryItems.category, category),
       highValueOnly ? eq(inventoryItems.isHighValue, true) : undefined,
@@ -97,7 +110,10 @@ export class StockCountService {
       if (step.type !== 'STOCK_COUNT') { resolved.push(step); continue; }
       const category = step.config?.category;
       if (typeof category !== 'string' || !category.trim()) throw ApiError.badRequest('Selecciona una categoría para el conteo.');
-      const rows = await this.getCountRows(companyId, branchId, category, step.config?.highValueOnly === true);
+      const storageLocationId = typeof step.config?.storageLocationId === 'string' && step.config.storageLocationId.trim()
+        ? step.config.storageLocationId.trim()
+        : undefined;
+      const rows = await this.getCountRows(companyId, branchId, category, step.config?.highValueOnly === true, storageLocationId);
       if (!rows.length) throw ApiError.badRequest(`No hay productos activos para contar en "${category}".`);
       for (const row of rows) {
         const key = stockCountRowKey(row);
@@ -287,6 +303,8 @@ export class StockCountService {
     categoryValue?: string;
     categories?: string[];
     highOnlyValue?: boolean;
+    /** INV-REM-14: filtrar conteo físico a lotes de una ubicación específica. */
+    storageLocationId?: string;
     /**
      * Captura hecha en la pantalla antes de crear la instancia, por categoría.
      * El servidor NO confía en las filas: re-resuelve el alcance y valida el
@@ -299,10 +317,11 @@ export class StockCountService {
     const activeCount = await this.getActiveCountForBranch(data.branchId);
     if (activeCount) throw ApiError.conflict('Ya existe un conteo activo para esta sucursal. ID: ' + activeCount.id);
     const isHighOnly = data.highOnlyValue === true;
+    const storageLocationId = data.storageLocationId?.trim() || undefined;
     const steps = await this.resolveCountSteps(categories.map((category, index) => ({
       id: 'stock-count-' + index, type: 'STOCK_COUNT', title: 'Conteo · ' + category,
       description: 'Registra cada producto y lote. El conteo quedará pendiente de revisión.',
-      required: true, config: { category, highValueOnly: isHighOnly },
+      required: true, config: { category, highValueOnly: isHighOnly, ...(storageLocationId ? { storageLocationId } : {}) },
     })), data.companyId, data.branchId);
     const productMap = new Map<string, { id: string; name: string; sku: string; unit: string; currentStock: number }>();
     for (const step of steps) for (const row of step.config.rows as StockCountRow[]) {

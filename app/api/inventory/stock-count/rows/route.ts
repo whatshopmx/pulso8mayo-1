@@ -20,12 +20,19 @@ export async function GET(request: NextRequest) {
     const branchId = params.get('branchId') || actor.branchId || '';
     const category = params.get('category') || '';
     const highValueOnly = params.get('highValueOnly') === 'true';
+    const storageLocationId = params.get('storageLocationId')?.trim() || undefined;
 
     if (!branchId) throw ApiError.badRequest('Selecciona una sucursal para cargar los productos.');
     if (!category.trim()) throw ApiError.badRequest('Selecciona una categoría para cargar los productos.');
 
     await assertBranchDestino(actor, branchId);
-    const rows = await StockCountService.getCountRows(actor.companyId, branchId, category, highValueOnly);
+    const rows = await StockCountService.getCountRows(
+      actor.companyId,
+      branchId,
+      category,
+      highValueOnly,
+      storageLocationId,
+    );
     return NextResponse.json({ rows });
   } catch (error) {
     return NextResponse.json(
