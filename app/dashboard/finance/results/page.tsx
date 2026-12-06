@@ -64,13 +64,13 @@ export default function FinanceResultsPage() {
       </div>
 
       {/* Accesos rápidos a análisis específicos de resultados */}
-      <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" asChild className="h-8 text-xs gap-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" asChild className="min-h-11 sm:min-h-8 text-xs gap-1.5">
           <Link href="/dashboard/finance/labor-cost">
             <Users className="w-3.5 h-3.5 text-muted-foreground" /> Costo Laboral por Sucursal
           </Link>
         </Button>
-        <Button variant="outline" size="sm" asChild className="h-8 text-xs gap-1.5">
+        <Button variant="outline" size="sm" asChild className="min-h-11 sm:min-h-8 text-xs gap-1.5">
           <Link href="/dashboard/finance/commissions">
             <Percent className="w-3.5 h-3.5 text-muted-foreground" /> Comisiones por Canal
           </Link>

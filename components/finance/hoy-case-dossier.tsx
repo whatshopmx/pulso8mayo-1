@@ -368,7 +368,7 @@ export function HoyCaseDossier({
                       {selectedCase.budgetContext.ok ? "Dentro de presupuesto" : "Excede presupuesto"}
                     </Badge>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 pt-1 border-t border-border/50">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 border-t border-border/50">
                     <div>
                       <span className="text-muted-foreground text-xs block">Presupuestado</span>
                       <span className="font-medium text-foreground tabular-nums text-xs">
@@ -635,7 +635,7 @@ export function HoyCaseDossier({
             </Button>
           )}
 
-          <Button variant="ghost" size="sm" asChild className="w-full h-7 text-xs text-muted-foreground">
+          <Button variant="ghost" size="sm" asChild className="w-full min-h-11 sm:min-h-8 text-xs text-muted-foreground">
             <Link href={selectedCase.href}>
               Ver en pantalla de origen <ExternalLink className="w-3 h-3 ml-1.5" />
             </Link>

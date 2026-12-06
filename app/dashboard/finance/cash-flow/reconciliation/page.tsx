@@ -510,7 +510,7 @@ function ReconciliationContent() {
               </Select>
             </div>
 
-            <div className="w-[160px]">
+            <div className="w-full sm:w-[160px]">
               <Label className="text-xs text-muted-foreground mb-1 block">
                 Desde
               </Label>
@@ -522,7 +522,7 @@ function ReconciliationContent() {
               />
             </div>
 
-            <div className="w-[160px]">
+            <div className="w-full sm:w-[160px]">
               <Label className="text-xs text-muted-foreground mb-1 block">
                 Hasta
               </Label>
@@ -566,8 +566,8 @@ function ReconciliationContent() {
 
       {/* Pestañas: Transacciones y Auditoría de Comisiones */}
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="w-full space-y-4">
-        <div className="flex items-center justify-between">
-          <TabsList className="grid grid-cols-3 w-[560px]">
+        <div className="flex items-center justify-between overflow-x-auto no-scrollbar">
+          <TabsList className="grid grid-cols-3 w-full sm:w-auto sm:min-w-[480px]">
             <TabsTrigger value="transactions" className="text-xs">
               Transacciones ({totalCount})
             </TabsTrigger>
@@ -607,7 +607,7 @@ function ReconciliationContent() {
                     onValueChange={(val) => handleAssignDestination(val)}
                     disabled={assigning}
                   >
-                    <SelectTrigger className="h-7 w-[240px] text-xs">
+                    <SelectTrigger className="h-11 sm:h-8 w-full sm:w-[240px] text-xs">
                       <SelectValue placeholder="Elegir cuenta del catálogo" />
                     </SelectTrigger>
                     <SelectContent>
@@ -621,7 +621,7 @@ function ReconciliationContent() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-7 text-xs"
+                    className="min-h-11 sm:min-h-8 text-xs"
                     onClick={() => setSelectedTxIds(new Set())}
                     disabled={assigning}
                   >

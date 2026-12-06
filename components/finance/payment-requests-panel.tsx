@@ -185,11 +185,11 @@ export function PaymentRequestsPanel({ branchId }: Props) {
           </CardDescription>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={load} disabled={loading} className="h-8 text-xs">
+          <Button variant="outline" size="sm" onClick={load} disabled={loading} className="min-h-11 sm:min-h-8 text-xs">
             <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
             Recargar
           </Button>
-          <Button size="sm" onClick={() => setShowForm((v) => !v)} className="h-8 text-xs">
+          <Button size="sm" onClick={() => setShowForm((v) => !v)} className="min-h-11 sm:min-h-8 text-xs">
             <Plus className="h-3.5 w-3.5 mr-1.5" />
             Nueva solicitud
           </Button>
@@ -239,7 +239,7 @@ export function PaymentRequestsPanel({ branchId }: Props) {
               <Label htmlFor="pr-amount" className="text-xs">Monto (MXN)</Label>
               <Input id="pr-amount" type="number" step="0.01" min="0.01" placeholder="12500.00" value={amountMxn} onChange={(e) => setAmountMxn(e.target.value)} className="h-8 text-xs tabular-nums" />
             </div>
-            <Button type="submit" size="sm" disabled={creating} className="h-8 text-xs">
+            <Button type="submit" size="sm" disabled={creating} className="min-h-11 sm:min-h-8 text-xs">
               {creating && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
               Registrar
             </Button>
@@ -299,7 +299,7 @@ export function PaymentRequestsPanel({ branchId }: Props) {
                     <TableCell className="text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5 justify-end">
                         {item.paymentRunId && (
-                          <Button variant="ghost" size="sm" asChild className="h-7 text-xs px-2">
+                          <Button variant="ghost" size="sm" asChild className="min-h-11 sm:min-h-8 text-xs px-2">
                             <Link href={`/dashboard/finance/treasury/runs/${item.paymentRunId}`}>
                               Corrida <ArrowUpRight className="h-3 w-3 ml-0.5" />
                             </Link>
@@ -311,7 +311,7 @@ export function PaymentRequestsPanel({ branchId }: Props) {
                             size="sm"
                             disabled={busyId === item.id}
                             onClick={() => handleApprove(item.id)}
-                            className="h-7 text-xs"
+                            className="min-h-11 sm:min-h-8 text-xs"
                           >
                             Aprobar
                           </Button>
@@ -319,7 +319,7 @@ export function PaymentRequestsPanel({ branchId }: Props) {
                         {item.approvalStatus === "APPROVED" && item.remainingBalanceCents > 0 && (
                           <>
                             {!item.paymentRunId && (
-                              <Button variant="outline" size="sm" asChild className="h-7 text-xs">
+                              <Button variant="outline" size="sm" asChild className="min-h-11 sm:min-h-8 text-xs">
                                 <Link href="/dashboard/finance/treasury">
                                   Tesorería <ArrowUpRight className="h-3 w-3 ml-0.5" />
                                 </Link>

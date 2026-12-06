@@ -173,7 +173,7 @@ export function FinanceSubnav() {
                 href={tab.href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-2 min-h-9 px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-colors whitespace-nowrap",
+                  "flex items-center gap-2 min-h-11 sm:min-h-9 px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-colors whitespace-nowrap",
                   isActive
                     ? "bg-primary/10 text-primary font-semibold"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
@@ -195,7 +195,7 @@ export function FinanceSubnav() {
                   size="sm"
                   aria-label="Configuración de finanzas"
                   className={cn(
-                    "h-8 text-xs font-medium gap-1.5 text-muted-foreground hover:text-foreground",
+                    "min-h-11 sm:min-h-8 text-xs font-medium gap-1.5 text-muted-foreground hover:text-foreground",
                     isConfigActive && "bg-secondary text-secondary-foreground font-semibold"
                   )}
                 >
@@ -248,7 +248,7 @@ export function FinanceSubnav() {
                   href={sub.href}
                   aria-current={isSubActive ? "page" : undefined}
                   className={cn(
-                    "px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap",
+                    "inline-flex items-center min-h-11 sm:min-h-8 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap",
                     isSubActive
                       ? "bg-background text-foreground border border-border/80 font-semibold"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted/60"

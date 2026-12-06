@@ -512,7 +512,7 @@ function ExpensesContent() {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <CardTitle className="text-base font-bold">Listado de Gastos Operativos</CardTitle>
             {focusId && (
-              <Button variant="outline" size="sm" asChild className="h-8 text-xs font-medium self-start sm:self-auto">
+              <Button variant="outline" size="sm" asChild className="min-h-11 sm:min-h-8 text-xs font-medium self-start sm:self-auto">
                 <Link href="/dashboard/finance">
                   <ArrowLeft className="w-3.5 h-3.5 mr-1.5" /> Volver a Hoy (Pendientes)
                 </Link>
@@ -530,7 +530,7 @@ function ExpensesContent() {
                   </strong>
                 </span>
               </div>
-              <Button variant="ghost" size="sm" className="h-7 text-xs px-2 hover:bg-primary/20" asChild>
+              <Button variant="ghost" size="sm" className="min-h-11 sm:min-h-8 text-xs px-2 hover:bg-primary/20" asChild>
                 <Link href="/dashboard/finance/expenses">Limpiar filtro</Link>
               </Button>
             </div>
