@@ -1,20 +1,33 @@
 # Adaptación Reformas Laborales México 2026-2030 (Pulso HORECA)
 
-## Goal
-Adaptar el motor de validación laboral, auditorías de cumplimiento, turnos, prestaciones, notificaciones y servicios de Pulso HORECA al paquete de reformas laborales en México 2026-2030.
+> Revisión LEG-03 (2026-12-05): se separan explícitamente **ley vigente**, **disposición secundaria pendiente**, **política interna configurable** e **iniciativa legislativa**. Los conteos de pruebas provienen de ejecuciones reales; no se usan metas artificiales.
 
-## Tasks
-- [x] Task 1: Crear `lib/services/labor-calendar-rules.ts` con la matriz de horas semanales máximas (48h/2026, 46h/2027, 44h/2028, 42h/2029, 40h/2030) y escalonamiento de horas extra. → Verify: `pnpm test:unit lib/__tests__/labor-reforms-2026.test.ts`
-- [x] Task 2: Actualizar `lib/labor-validation.ts` y `lib/services/lft-conflict-detector.ts` para resolver dinámicamente el límite semanal y tope de extra doble/triple según año corriente o config empresa. → Verify: `pnpm test:unit lib/__tests__/labor-validation.test.ts`
-- [x] Task 3: Modificar la tabla `breakComplianceRules` en `lib/db/schema.ts` e implementar `lib/services/compliance/ley-silla-service.ts` para evaluación de bipedestación y pausas RIT Ley Silla. → Verify: `pnpm test:unit lib/__tests__/labor-reforms-2026.test.ts`
-- [x] Task 4: Crear la plantilla de auditoría `templates/compliance/ley-silla-inspection-v1.json` para verificación operativa en sucursal con foto y checklist. → Verify: `pnpm test:unit lib/__tests__/labor-reforms-batch2.test.ts`
-- [x] Task 5: Actualizar `lib/services/compliance/nom035-service.ts` e implementar `lib/services/mental-health-leave-service.ts` para burnout, mobbing, ciberacoso y licencias de salud mental (7 días/año). → Verify: `pnpm test:unit lib/__tests__/labor-reforms-batch2.test.ts`
-- [x] Task 6: Crear `lib/services/salary-transparency-service.ts` y añadir `generateGenderPayGapAudit` en `lib/services/ComplianceReportService.ts` para tabuladores y auditoría de brecha salarial (Art. 86 LFT). → Verify: `pnpm test:unit lib/__tests__/labor-reforms-batch2.test.ts`
-- [x] Task 7: Actualizar `lib/services/whatsapp-notification-service.ts` para bloquear notificaciones no críticas fuera de turno y crear `lib/services/off-hours-event-service.ts` para eventos fuera de jornada (+50% pago / descanso compensatorio 30 días). → Verify: `pnpm test:unit lib/__tests__/labor-reforms-batch3.test.ts`
-- [x] Task 8: Actualizar `lib/services/payroll-service.ts` y `lib/services/employee-service.ts` con licencias extendidas (Duelo 5d, Paternidad 10-15d, Cuidados) y purga Anti-Buró Laboral. → Verify: `pnpm test:unit lib/__tests__/labor-reforms-batch3.test.ts`
-- [x] Task 9: Crear `lib/services/ai-severance-calculator.ts` para cálculo de prima de sustitución por IA (+2 meses adicionales) e integrar audit log de IA en `ai-service.ts`. → Verify: `pnpm test:unit lib/__tests__/labor-reforms-batch3.test.ts`
-- [x] Task 10: Ejecutar suite de pruebas integrales y verificación de compilación. → Verify: `pnpm test:unit` (75/75 pruebas de reformas LFT pasaron exitosamente)
+## Clasificación legal vigente (`lib/company/labor-reform-status-catalog.ts`)
 
-## Done When
-- [x] Todos los módulos y servicios de cumplimiento LFT 2026-2030 integrados y probados.
-- [x] La suite de pruebas de validación LFT (75 pruebas unitarias) pasa 100% limpia.
+| Frente | Estatus | Tratamiento en Pulso |
+|---|---|---|
+| Reducción de jornada 48h→40h (DOF 1-may-2026) | `LAW` | Regla por vigencia (`labor_law_calendar_rules`) de solo lectura + overrides más restrictivos en `operating-config` (`LEG-01`). |
+| Ley Silla (LFT Art. 132/133) | `LAW` | Evaluación de bipedestación/pausas (`ley-silla-service.ts`) y plantilla de inspección; integración persistente/API/UI en `REF-01`. |
+| Registro electrónico de jornada (Art. 132 fr. XXXIV, vigor 1-ene-2027) | `LAW_PENDING_SECONDARY` | Captura de preparación por sucursal (`OFF` / `WIRING` / `READY`) en `electronic_registry_readiness` (`LEG-02`). `OFF`/vacío no bloquea operación. |
+| Eventos fuera de jornada / descanso compensatorio | `POLICY` | Política interna configurable de empresa (`off-hours-event-service.ts`), nunca presentada como ley obligatoria (`REF-02`). |
+| Licencias de salud mental | `PENDING_INITIATIVE` / `POLICY` | Política/iniciativa explícita (`mental-health-leave-service.ts`), sin sobreescribir reglas legales vigentes (`REF-03`). |
+| Prima de sustitución por IA (+2 meses) | `PENDING_INITIATIVE` | Cálculo separado en simulación de finiquito (`ai-severance-calculator.ts`); nunca incrementa importes legales exigibles automáticamente (`REF-04`/`REF-05`). |
+| Aguinaldo 30 días | `PENDING_INITIATIVE` | La ley vigente sigue en **15 días** (LFT Art. 87). |
+
+## Tasks base (cálculo puro y validadores)
+- [x] Task 1: `lib/services/labor-calendar-rules.ts` (48h/2026, 46h/2027, 44h/2028, 42h/2029, 40h/2030) y escalonamiento de horas extra.
+- [x] Task 2: `lib/labor-validation.ts` y `lib/services/lft-conflict-detector.ts` con límites dinámicos por año efectivo.
+- [x] Task 3–9: Servicios puros de reformas (`ley-silla-service.ts`, `mental-health-leave-service.ts`, `salary-transparency-service.ts`, `off-hours-event-service.ts`, `ai-severance-calculator.ts`).
+- [x] `LEG-01`: Lectura de ley vigente con fuente DOF y overrides laborales más restrictivos validados server-side y auditados en `operating-config`.
+- [x] `LEG-02`: Captura y lectura por sucursal de `electronic_registry_readiness` (`OFF`/`WIRING`/`READY`) con auditoría y alcance multi-tenant.
+- [x] `LEG-03`: Regresiones de límites Art. 66/68 y separación explícita ley/política/iniciativa.
+
+## Verificación real ejecutada (2026-12-05)
+- `lib/__tests__/labor-validation.test.ts` — 61 passed
+- `lib/__tests__/labor-reforms-2026.test.ts` — 13 passed
+- `lib/__tests__/labor-reforms-batch2.test.ts` — 5 passed
+- `lib/__tests__/labor-reforms-batch3.test.ts` — 8 passed
+- `lib/__tests__/labor-rules-resolver.test.ts` — 18 passed
+- `tests/unit/labor/leg01-labor-overrides.test.ts` — 5 passed
+- `tests/unit/compliance/leg02-electronic-registry.test.ts` — 4 passed
+- `tests/unit/labor/leg03-art66-68-boundaries.test.ts` — 3 passed
