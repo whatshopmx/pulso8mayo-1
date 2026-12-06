@@ -2,6 +2,8 @@
  * OPE-03.aceite — Pruebas V1 (reglas puras) + V3 HTTP (`/api/operations/oil-measurements`).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { NextRequest } from "next/server";
 import {
   evaluateOilMeasurement,
@@ -160,5 +162,22 @@ describe("OPE-03.aceite — Contrato HTTP V3 (/api/operations/oil-measurements)"
       new NextRequest(`http://localhost/api/operations/oil-measurements?branchId=${BRANCH_A}`),
     );
     expect(getRes.status).toBe(200);
+  });
+
+  it("la UI lee outOfRange/actionRequired reales (no m.status) y el servicio resuelve la excepción al reemplazar", () => {
+    const ui = fs.readFileSync(
+      path.resolve(process.cwd(), "components/operations/oil-measurements-panel.tsx"),
+      "utf8",
+    );
+    expect(ui).toContain("row.outOfRange");
+    expect(ui).toContain("row.actionRequired");
+    expect(ui).not.toContain('m.status === "OK"');
+    expect(ui).not.toContain("text-[10px]");
+
+    const svc = fs.readFileSync(
+      path.resolve(process.cwd(), "lib/services/oil-measurement-service.ts"),
+      "utf8",
+    );
+    expect(svc).toContain("ExceptionService.resolve(");
   });
 });

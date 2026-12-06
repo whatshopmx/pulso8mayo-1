@@ -16,16 +16,42 @@ import {
 } from "@/components/ui/table";
 import { AlertCircle, CheckCircle2, Droplets, Loader2, Plus, RefreshCw } from "lucide-react";
 
+type OilUnit = "TPM_PERCENT" | "TEST_STRIP_LEVEL" | "COLOR_SCALE";
+type OilActionRequired = "NONE" | "REPLACE_OIL" | "DISCARD_AND_CLEAN";
+
 interface OilMeasurementRow {
   id: string;
   branchId: string;
+  branchName?: string | null;
   stationName: string;
   readingValue: string | number;
-  unit: "TPM_PERCENT" | "TEST_STRIP_LEVEL" | "COLOR_SCALE";
+  unit: OilUnit;
   maxAllowedValue: string | number;
-  status: string;
+  outOfRange: boolean;
+  actionRequired: OilActionRequired;
   oilReplaced: boolean;
+  replacedAt?: string | null;
+  notes?: string | null;
   measuredAt: string;
+}
+
+const UNIT_LABELS: Record<OilUnit, string> = {
+  TPM_PERCENT: "% TPM",
+  TEST_STRIP_LEVEL: "Tira reactiva",
+  COLOR_SCALE: "Escala color",
+};
+
+function getOilStatusBadge(row: OilMeasurementRow): {
+  label: string;
+  variant: "secondary" | "destructive" | "outline";
+} {
+  if (!row.outOfRange) {
+    return { label: "En rango", variant: "secondary" };
+  }
+  if (row.actionRequired === "DISCARD_AND_CLEAN") {
+    return { label: "Descartar y limpiar", variant: "destructive" };
+  }
+  return { label: "Cambiar aceite", variant: "destructive" };
 }
 
 interface Props {
@@ -33,6 +59,7 @@ interface Props {
 }
 
 export function OilMeasurementsPanel({ branchId }: Props) {
+  const showBranchColumn = !branchId || branchId === "all";
   const [measurements, setMeasurements] = useState<OilMeasurementRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +68,8 @@ export function OilMeasurementsPanel({ branchId }: Props) {
 
   const [stationName, setStationName] = useState("Freidora 1");
   const [readingValue, setReadingValue] = useState("18");
-  const [unit, setUnit] = useState<OilMeasurementRow["unit"]>("TPM_PERCENT");
+  const [unit, setUnit] = useState<OilUnit>("TPM_PERCENT");
+  const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [replacingId, setReplacingId] = useState<string | null>(null);
 
@@ -92,6 +120,7 @@ export function OilMeasurementsPanel({ branchId }: Props) {
           stationName: stationName.trim(),
           readingValue: numericVal,
           unit,
+          notes: notes.trim() || null,
         }),
       });
       const json = await res.json().catch(() => null);
@@ -100,6 +129,7 @@ export function OilMeasurementsPanel({ branchId }: Props) {
         return;
       }
       setFeedback("Medición de aceite registrada.");
+      setNotes("");
       setShowForm(false);
       await load();
     } catch {
@@ -128,7 +158,7 @@ export function OilMeasurementsPanel({ branchId }: Props) {
         setError(json?.error?.message ?? json?.error ?? "No se pudo registrar el recambio.");
         return;
       }
-      setFeedback("Recambio de aceite registrado.");
+      setFeedback("Recambio de aceite registrado y alerta actualizada.");
       await load();
     } catch {
       setError("Error de red al registrar recambio de aceite.");
@@ -137,6 +167,8 @@ export function OilMeasurementsPanel({ branchId }: Props) {
     }
   };
 
+  const pendingReplacements = measurements.filter((m) => m.outOfRange && !m.oilReplaced).length;
+
   return (
     <Card className="border-border bg-card shadow-none">
       <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3">
@@ -144,6 +176,11 @@ export function OilMeasurementsPanel({ branchId }: Props) {
           <CardTitle className="text-base font-semibold flex items-center gap-2">
             <Droplets className="h-4 w-4 text-muted-foreground" />
             Control de Calidad de Aceite
+            {pendingReplacements > 0 && (
+              <Badge variant="destructive" className="text-xs">
+                {pendingReplacements} recambio{pendingReplacements === 1 ? "" : "s"} pendiente{pendingReplacements === 1 ? "" : "s"}
+              </Badge>
+            )}
           </CardTitle>
           <CardDescription>
             Registro de TPM / tiras / color con límite vigente, alertas automáticas fuera de rango y recambio trazable.
@@ -176,7 +213,7 @@ export function OilMeasurementsPanel({ branchId }: Props) {
         )}
 
         {showForm && (
-          <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded-md border border-border bg-muted/20 p-3 items-end">
+          <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-5 gap-3 rounded-md border border-border bg-muted/20 p-3 items-end">
             <div className="space-y-1">
               <Label htmlFor="oil-station" className="text-xs">Estación / Freidora</Label>
               <Input id="oil-station" value={stationName} onChange={(e) => setStationName(e.target.value)} className="h-8 text-xs" />
@@ -190,13 +227,17 @@ export function OilMeasurementsPanel({ branchId }: Props) {
               <select
                 id="oil-unit"
                 value={unit}
-                onChange={(e) => setUnit(e.target.value as OilMeasurementRow["unit"])}
+                onChange={(e) => setUnit(e.target.value as OilUnit)}
                 className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
               >
                 <option value="TPM_PERCENT">% TPM</option>
                 <option value="TEST_STRIP_LEVEL">Tira reactiva</option>
                 <option value="COLOR_SCALE">Escala color</option>
               </select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="oil-notes" className="text-xs">Notas (opcional)</Label>
+              <Input id="oil-notes" placeholder="Color oscuro / espuma" value={notes} onChange={(e) => setNotes(e.target.value)} className="h-8 text-xs" />
             </div>
             <Button type="submit" size="sm" disabled={submitting} className="h-8 text-xs">
               {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
@@ -214,45 +255,69 @@ export function OilMeasurementsPanel({ branchId }: Props) {
             <Table>
               <TableHeader>
                 <TableRow>
+                  {showBranchColumn && <TableHead>Sucursal</TableHead>}
                   <TableHead>Estación</TableHead>
                   <TableHead className="text-right">Lectura</TableHead>
                   <TableHead className="text-right">Límite</TableHead>
                   <TableHead>Estado</TableHead>
                   <TableHead>Recambio</TableHead>
+                  <TableHead>Fecha</TableHead>
                   <TableHead className="text-right">Acción</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {measurements.map((m) => (
-                  <TableRow key={m.id}>
-                    <TableCell className="text-xs font-medium">{m.stationName}</TableCell>
-                    <TableCell className="text-right text-xs tabular-nums">
-                      {m.readingValue} ({m.unit})
-                    </TableCell>
-                    <TableCell className="text-right text-xs tabular-nums">{m.maxAllowedValue}</TableCell>
-                    <TableCell>
-                      <Badge variant={m.status === "OK" ? "secondary" : "destructive"} className="text-[10px]">
-                        {m.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {m.oilReplaced ? "Reemplazado" : "Pendiente"}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {!m.oilReplaced && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={replacingId === m.id}
-                          onClick={() => handleMarkReplaced(m)}
-                          className="h-7 text-xs"
-                        >
-                          Marcar recambio
-                        </Button>
+                {measurements.map((m) => {
+                  const statusBadge = getOilStatusBadge(m);
+                  const unitLabel = UNIT_LABELS[m.unit] ?? m.unit;
+                  return (
+                    <TableRow key={m.id}>
+                      {showBranchColumn && (
+                        <TableCell className="text-xs font-medium">{m.branchName || "Sucursal"}</TableCell>
                       )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                      <TableCell className="text-xs font-medium">
+                        <div>{m.stationName}</div>
+                        {m.notes && <div className="text-xs text-muted-foreground font-normal">{m.notes}</div>}
+                      </TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">
+                        {m.readingValue} {unitLabel}
+                      </TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">
+                        {m.maxAllowedValue} {unitLabel}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={statusBadge.variant} className="text-xs">
+                          {statusBadge.label}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {m.oilReplaced ? (
+                          <span className="text-foreground">Reemplazado</span>
+                        ) : m.outOfRange ? (
+                          <span className="font-medium text-destructive">Pendiente</span>
+                        ) : (
+                          <span className="text-muted-foreground">No requerido</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                        {new Date(m.measuredAt).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {!m.oilReplaced && (
+                          <Button
+                            variant={m.outOfRange ? "default" : "outline"}
+                            size="sm"
+                            disabled={replacingId === m.id}
+                            onClick={() => handleMarkReplaced(m)}
+                            className="h-8 text-xs"
+                          >
+                            {replacingId === m.id && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
+                            Marcar recambio
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </div>

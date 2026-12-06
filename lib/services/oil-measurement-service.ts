@@ -207,6 +207,21 @@ export async function markOilMeasurementReplaced(params: {
       .where(eq(fryerOilMeasurements.id, existing.id))
       .returning();
 
+    // Al confirmar el recambio, resuelve la excepción de inocuidad asociada si sigue abierta.
+    if (existing.actionExceptionId) {
+      try {
+        await ExceptionService.resolve(
+          existing.actionExceptionId,
+          params.companyId,
+          params.replacedBy,
+          params.notes?.trim() || "Recambio de aceite confirmado",
+          tx,
+        );
+      } catch {
+        // Si la excepción ya fue cerrada o no existe en entorno mínimo, no bloquea el recambio.
+      }
+    }
+
     return updated;
   });
 }
@@ -216,7 +231,7 @@ export async function listOilMeasurements(params: {
   branchId?: string;
   equipmentId?: string;
   limit?: number;
-}): Promise<OilMeasurementRow[]> {
+}): Promise<Array<OilMeasurementRow & { branchName: string | null }>> {
   const conditions = [eq(fryerOilMeasurements.companyId, params.companyId)];
   if (params.branchId) {
     conditions.push(eq(fryerOilMeasurements.branchId, params.branchId));
@@ -225,10 +240,19 @@ export async function listOilMeasurements(params: {
     conditions.push(eq(fryerOilMeasurements.equipmentId, params.equipmentId));
   }
 
-  return db
-    .select()
+  const rows = await db
+    .select({
+      measurement: fryerOilMeasurements,
+      branchName: branches.name,
+    })
     .from(fryerOilMeasurements)
+    .leftJoin(branches, eq(fryerOilMeasurements.branchId, branches.id))
     .where(and(...conditions))
     .orderBy(desc(fryerOilMeasurements.measuredAt))
     .limit(Math.min(200, Math.max(1, params.limit ?? 50)));
+
+  return rows.map((r) => ({
+    ...r.measurement,
+    branchName: r.branchName ?? null,
+  }));
 }
