@@ -2,69 +2,91 @@
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { OverviewTab } from "./overview-tab";
 import { ScheduledTab } from "./scheduled-tab";
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { RecentWorkflowsTable, type WorkflowInstance } from "../recent-workflows-table";
 import { TemperatureMonitor } from "./temperature-monitor";
+import { CompletionRateChart, type CompletionDataPoint } from "./completion-rate-chart";
+import { ActiveWorkflowsList, type ActiveFlow } from "./active-workflows-list";
+import { ShiftHandoffsPanel } from "@/components/operations/shift-handoffs-panel";
+import { OilMeasurementsPanel } from "@/components/operations/oil-measurements-panel";
+import { DeliveryAvailabilityPanel } from "@/components/operations/delivery-availability-panel";
 import { ErrorState } from "@/components/shared/error-state";
 
+export type OperationsTabKey = "turno" | "handoff" | "inocuidad" | "delivery";
+
 interface OperationsTabsProps {
-  recentWorkflows: WorkflowInstance[];
+  completionRate: CompletionDataPoint[];
+  activeWorkflows: ActiveFlow[];
   period?: string;
-  branchId?: string;
-  /** /dashboard/operations ya está limitado a roles operativos por el proxy. */
-  canExecute?: boolean;
-  activityLoading?: boolean;
-  activityError?: string | null;
-  onActivityRetry?: () => void;
+  branchId: string;
+  initialTab?: OperationsTabKey;
+  statsLoading?: boolean;
+  statsError?: string | null;
+  onStatsRetry?: () => void;
 }
 
-export function OperationsTabs({ recentWorkflows, period = "30d", branchId, canExecute = true, activityLoading, activityError, onActivityRetry }: OperationsTabsProps) {
-    return (
-        <Tabs defaultValue="overview" className="space-y-4">
-            <TabsList className="flex h-auto w-full flex-wrap justify-start sm:w-auto" aria-label="Vistas de operaciones">
-                <TabsTrigger value="overview">Resumen</TabsTrigger>
-                <TabsTrigger value="activity">Actividad</TabsTrigger>
-                <TabsTrigger value="scheduled">Programación</TabsTrigger>
-                <TabsTrigger value="templates">Plantillas</TabsTrigger>
-            </TabsList>
-    <TabsContent value="overview" className="space-y-4">
-      <OverviewTab branchId={branchId} period={period} />
-      <TemperatureMonitor period={period} branchId={branchId} />
-    </TabsContent>
-            <TabsContent value="activity" className="space-y-4">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Actividad reciente</CardTitle>
-                        <CardDescription>
-                            Últimas ejecuciones en el alcance de sucursales seleccionado.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        {activityLoading ? <p role="status" className="py-6 text-sm text-muted-foreground">Cargando actividad…</p>
-                          : activityError ? <ErrorState message={activityError} onRetry={onActivityRetry} />
-                          : <RecentWorkflowsTable workflows={recentWorkflows} canExecute={canExecute} />}
-                    </CardContent>
-                </Card>
-            </TabsContent>
-            <TabsContent value="scheduled" className="space-y-4">
-                <ScheduledTab branchId={branchId} />
-            </TabsContent>
-            <TabsContent value="templates" className="space-y-4">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Plantillas de trabajo</CardTitle>
-                        <CardDescription>
-                            Elige una plantilla y una sucursal para iniciar una tarea o asignarla a tu equipo.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        {canExecute && <Button asChild><Link href="/dashboard/execute">Elegir plantilla</Link></Button>}
-                    </CardContent>
-                </Card>
-            </TabsContent>
-        </Tabs>
-    );
+export function OperationsTabs({
+  completionRate,
+  activeWorkflows,
+  period = "30d",
+  branchId,
+  initialTab = "turno",
+  statsLoading,
+  statsError,
+  onStatsRetry,
+}: OperationsTabsProps) {
+  return (
+    <Tabs defaultValue={initialTab} className="space-y-4">
+      <TabsList className="flex h-auto w-full flex-wrap justify-start sm:w-auto" aria-label="Vistas de operación de turno">
+        <TabsTrigger value="turno">Turno hoy</TabsTrigger>
+        <TabsTrigger value="handoff">Entrega de turno</TabsTrigger>
+        <TabsTrigger value="inocuidad">Inocuidad NOM-251</TabsTrigger>
+        <TabsTrigger value="delivery">Delivery</TabsTrigger>
+      </TabsList>
+
+      <TabsContent value="turno" className="space-y-4">
+        {statsError ? (
+          <ErrorState message={statsError} onRetry={onStatsRetry} />
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
+            <Card className="md:col-span-1 lg:col-span-4">
+              <CardHeader>
+                <CardTitle>Cumplimiento real de rutinas</CardTitle>
+                <CardDescription>
+                  Ejecuciones completadas sobre el total programado e iniciado en el período.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pl-2">
+                <CompletionRateChart data={completionRate} loading={statsLoading} />
+              </CardContent>
+            </Card>
+            <Card className="md:col-span-1 lg:col-span-3">
+              <CardHeader>
+                <CardTitle>Rutinas en curso y vencidas</CardTitle>
+                <CardDescription>
+                  Abre cualquier rutina para ejecutarla o revisar su avance.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ActiveWorkflowsList workflows={activeWorkflows} loading={statsLoading} />
+              </CardContent>
+            </Card>
+          </div>
+        )}
+        <ScheduledTab branchId={branchId} />
+      </TabsContent>
+
+      <TabsContent value="handoff" className="space-y-4">
+        <ShiftHandoffsPanel branchId={branchId} />
+      </TabsContent>
+
+      <TabsContent value="inocuidad" className="space-y-4">
+        <TemperatureMonitor period={period} branchId={branchId} />
+        <OilMeasurementsPanel branchId={branchId} />
+      </TabsContent>
+
+      <TabsContent value="delivery" className="space-y-4">
+        <DeliveryAvailabilityPanel branchId={branchId} />
+      </TabsContent>
+    </Tabs>
+  );
 }

@@ -114,4 +114,32 @@ describe("Operations APIs — multi-tenant isolation, branch scope, and stats ma
     });
     expect(mocks.assertBranchOfCompany).not.toHaveBeenCalled();
   });
+
+  it("exposes /dashboard/operations in sidebar, surfaces byBranch in TemperatureMonitor, and organizes the 4 ICP tabs cleanly", () => {
+    const sidebar = fs.readFileSync(
+      path.resolve(process.cwd(), "components/app-sidebar.tsx"),
+      "utf8",
+    );
+    expect(sidebar).toContain('url: "/dashboard/operations"');
+
+    const tempMonitor = fs.readFileSync(
+      path.resolve(process.cwd(), "components/dashboard/operations/temperature-monitor.tsx"),
+      "utf8",
+    );
+    expect(tempMonitor).toContain("byBranch");
+    expect(tempMonitor).not.toContain("border-l-2");
+    expect(tempMonitor).not.toContain("#2563eb");
+    expect(tempMonitor).not.toContain("#dc2626");
+
+    const tabs = fs.readFileSync(
+      path.resolve(process.cwd(), "components/dashboard/operations/operations-tabs.tsx"),
+      "utf8",
+    );
+    expect(tabs).toContain('value="turno"');
+    expect(tabs).toContain('value="handoff"');
+    expect(tabs).toContain('value="inocuidad"');
+    expect(tabs).toContain('value="delivery"');
+    expect(tabs).not.toContain("EmployeeLeaderboard");
+    expect(tabs).not.toContain("InventoryActivityFeed");
+  });
 });

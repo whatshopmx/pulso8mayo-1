@@ -1,26 +1,38 @@
 "use client";
 
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 
-interface CompletionDataPoint {
+export interface CompletionDataPoint {
   date: string;
   rate: number;
+  total?: number;
+  completed?: number;
 }
 
 interface CompletionRateChartProps {
   branchId?: string;
   period?: string;
+  data?: CompletionDataPoint[];
+  loading?: boolean;
 }
 
-export function CompletionRateChart({ branchId, period = "7d" }: CompletionRateChartProps) {
-  const { theme } = useTheme();
-  const [data, setData] = useState<CompletionDataPoint[]>([]);
-  const [loading, setLoading] = useState(true);
+export function CompletionRateChart({
+  branchId,
+  period = "30d",
+  data: providedData,
+  loading: providedLoading,
+}: CompletionRateChartProps) {
+  const isControlled = providedData !== undefined;
+  const requestKey = `${branchId ?? "all"}:${period}`;
+  const [fetched, setFetched] = useState<{ key: string; data: CompletionDataPoint[] }>({
+    key: "",
+    data: [],
+  });
 
   useEffect(() => {
-    setLoading(true);
+    if (isControlled) return;
+    const controller = new AbortController();
     const params = new URLSearchParams();
     const days = period === "7d" ? "7" : period === "90d" ? "90" : "30";
     params.set("days", days);
@@ -28,35 +40,49 @@ export function CompletionRateChart({ branchId, period = "7d" }: CompletionRateC
       params.set("branchId", branchId);
     }
 
-    fetch(`/api/reports/stats?${params.toString()}`)
-      .then(res => res.json())
-      .then(data => {
-        setData(data.completionRate || []);
-        setLoading(false);
+    fetch(`/api/reports/stats?${params.toString()}`, { signal: controller.signal })
+      .then((res) => res.json())
+      .then((payload) => {
+        if (!controller.signal.aborted) {
+          setFetched({ key: requestKey, data: payload.completionRate || [] });
+        }
       })
-      .catch(() => setLoading(false));
-  }, [branchId, period]);
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setFetched({ key: requestKey, data: [] });
+        }
+      });
+    return () => controller.abort();
+  }, [branchId, period, isControlled, requestKey]);
+
+  const data = isControlled ? providedData : fetched.key === requestKey ? fetched.data : [];
+  const loading = isControlled ? Boolean(providedLoading) : fetched.key !== requestKey;
 
   if (loading) {
-    return <div className="flex items-center justify-center h-[350px] text-muted-foreground">Cargando...</div>;
+    return <div className="flex items-center justify-center h-[300px] text-sm text-muted-foreground">Cargando…</div>;
   }
 
   if (data.length === 0) {
-    return <div className="flex items-center justify-center h-[350px] text-muted-foreground">Sin datos de completitud</div>;
+    return (
+      <div className="flex items-center justify-center h-[300px] text-sm text-muted-foreground">
+        Sin ejecuciones registradas en este período.
+      </div>
+    );
   }
 
   return (
-    <ResponsiveContainer width="100%" height={350}>
+    <ResponsiveContainer width="100%" height={300}>
       <LineChart data={data}>
         <XAxis
           dataKey="date"
-          stroke="#888888"
+          stroke="var(--muted-foreground)"
           fontSize={12}
           tickLine={false}
           axisLine={false}
         />
         <YAxis
-          stroke="#888888"
+          domain={[0, 100]}
+          stroke="var(--muted-foreground)"
           fontSize={12}
           tickLine={false}
           axisLine={false}
@@ -64,19 +90,19 @@ export function CompletionRateChart({ branchId, period = "7d" }: CompletionRateC
         />
         <Tooltip
           contentStyle={{
-            backgroundColor: "hsl(var(--popover))",
-            border: "1px solid hsl(var(--border))",
+            backgroundColor: "var(--popover)",
+            border: "1px solid var(--border)",
             borderRadius: "6px",
-            color: "hsl(var(--popover-foreground))",
+            color: "var(--popover-foreground)",
             fontSize: "12px",
           }}
-          formatter={(value: number) => [`${value}%`, 'Tasa de Completitud']}
+          formatter={(value: number) => [`${value}%`, "Cumplimiento"]}
         />
         <Line
           type="monotone"
           dataKey="rate"
-          stroke="#2563eb"
-          activeDot={{ r: 8 }}
+          stroke="var(--chart-1)"
+          activeDot={{ r: 6 }}
           strokeWidth={2}
         />
       </LineChart>

@@ -1,9 +1,20 @@
 "use client";
 
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ErrorState } from "@/components/shared/error-state";
 import { authClient } from "@/lib/auth-client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { Thermometer, AlertTriangle, CheckCircle } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -20,6 +31,19 @@ interface TemperatureStats {
   violationsToday: number;
 }
 
+interface BranchTemperatureSummary {
+  branchId: string;
+  branchName: string;
+  totalReadings: number;
+  compliantReadings: number;
+  complianceRate: number;
+  lastReading: {
+    value: number;
+    timestamp: string;
+    location: string;
+  } | null;
+}
+
 interface TrendPoint {
   date: string;
   total: number;
@@ -32,13 +56,14 @@ interface Violation {
   readingValue: number;
   unit: string;
   location: string;
-  minThreshold: number;
-  maxThreshold: number;
+  minThreshold: number | null;
+  maxThreshold: number | null;
   timestamp: string;
 }
 
 interface TemperatureData {
   summary: TemperatureStats;
+  byBranch?: BranchTemperatureSummary[];
   trend: TrendPoint[];
   recentViolations: Violation[];
 }
@@ -54,7 +79,9 @@ export function TemperatureMonitor({ period = "30d", branchId }: TemperatureMoni
       const response = await fetch(`/api/analytics/temperature-monitoring?${params}`, { signal });
       if (!response.ok) throw new Error("No se pudieron cargar las temperaturas.");
       const result = await response.json();
-      if (!result.summary || !Array.isArray(result.trend) || !Array.isArray(result.recentViolations)) throw new Error("La información de temperatura no es válida.");
+      if (!result.summary || !Array.isArray(result.trend) || !Array.isArray(result.recentViolations)) {
+        throw new Error("La información de temperatura no es válida.");
+      }
       return result;
     },
   });
@@ -82,13 +109,31 @@ export function TemperatureMonitor({ period = "30d", branchId }: TemperatureMoni
     );
   }
 
-  if (query.isError) return <ErrorState message="No se pudieron cargar las temperaturas. Vuelve a intentarlo." onRetry={() => void query.refetch()} />;
-
-  if (!data || !data.summary || data.summary.totalReadings === 0) {
+  if (query.isError) {
     return (
-      <div className="flex items-center justify-center h-[300px] text-muted-foreground">
-        Sin lecturas de temperatura en este período y alcance de sucursales.
-      </div>
+      <ErrorState
+        message="No se pudieron cargar las temperaturas. Vuelve a intentarlo."
+        onRetry={() => void query.refetch()}
+      />
+    );
+  }
+
+  const byBranch = Array.isArray(data?.byBranch) ? data.byBranch : [];
+  const branchesWithoutReadings = byBranch.filter((b) => b.totalReadings === 0).length;
+
+  if (!data || !data.summary || (data.summary.totalReadings === 0 && byBranch.length === 0)) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center justify-center gap-3 py-10 text-center">
+          <Thermometer className="h-6 w-6 text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">
+            Sin lecturas de temperatura en este período y alcance de sucursales.
+          </p>
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/dashboard/execute">Registrar lectura de frío</Link>
+          </Button>
+        </CardContent>
+      </Card>
     );
   }
 
@@ -98,12 +143,12 @@ export function TemperatureMonitor({ period = "30d", branchId }: TemperatureMoni
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-md bg-blue-50 text-blue-600">
+              <div className="p-2 rounded-md bg-info/10 text-info">
                 <Thermometer className="h-4 w-4" />
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Total Lecturas</p>
-                <p className="text-2xl font-bold">{data.summary.totalReadings.toLocaleString()}</p>
+                <p className="text-xs text-muted-foreground">Total lecturas</p>
+                <p className="text-2xl font-bold tabular-nums">{data.summary.totalReadings.toLocaleString("es-MX")}</p>
               </div>
             </div>
           </CardContent>
@@ -111,12 +156,14 @@ export function TemperatureMonitor({ period = "30d", branchId }: TemperatureMoni
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-md bg-green-50 text-green-600">
+              <div className="p-2 rounded-md bg-success/10 text-success">
                 <CheckCircle className="h-4 w-4" />
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Cumplimiento</p>
-                <p className="text-2xl font-bold">{data.summary.complianceRate.toFixed(1)}%</p>
+                <p className="text-xs text-muted-foreground">Cumplimiento NOM-251</p>
+                <p className="text-2xl font-bold tabular-nums">
+                  {data.summary.totalReadings > 0 ? `${data.summary.complianceRate.toFixed(1)}%` : "Sin datos"}
+                </p>
               </div>
             </div>
           </CardContent>
@@ -124,117 +171,191 @@ export function TemperatureMonitor({ period = "30d", branchId }: TemperatureMoni
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-md bg-red-50 text-orange-600">
+              <div className="p-2 rounded-md bg-destructive/10 text-destructive">
                 <AlertTriangle className="h-4 w-4" />
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Violaciones Hoy</p>
-                <p className="text-2xl font-bold">{data.summary.violationsToday}</p>
+                <p className="text-xs text-muted-foreground">Fuera de rango hoy</p>
+                <p className="text-2xl font-bold tabular-nums">{data.summary.violationsToday}</p>
               </div>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-sm font-medium">Tendencia de Temperatura</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {data.trend.length === 0 ? (
-            <div className="flex items-center justify-center h-[250px] text-muted-foreground text-sm">
-              Sin datos de tendencia
+      {byBranch.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3">
+            <div>
+              <CardTitle className="text-base font-semibold flex flex-wrap items-center gap-2">
+                Cadena de frío por sucursal
+                {branchesWithoutReadings > 0 && (
+                  <Badge variant="outline" className="text-xs bg-warning/10 text-warning-text border-warning/30">
+                    {branchesWithoutReadings} sin lectura en período
+                  </Badge>
+                )}
+              </CardTitle>
+              <CardDescription>
+                Última lectura registrada y porcentaje en rango NOM-251 por unidad.
+              </CardDescription>
             </div>
-          ) : (
-            <ResponsiveContainer width="100%" height={250}>
-              <AreaChart data={data.trend}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis
-                  dataKey="date"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                  className="text-muted-foreground"
-                />
-                <YAxis
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                  className="text-muted-foreground"
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--popover))",
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: "6px",
-                    fontSize: "12px",
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="total"
-                  name="Lecturas"
-                  stroke="#2563eb"
-                  fill="#2563eb"
-                  fillOpacity={0.1}
-                  strokeWidth={2}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="violations"
-                  name="Violaciones"
-                  stroke="#dc2626"
-                  fill="#dc2626"
-                  fillOpacity={0.2}
-                  strokeWidth={2}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
-        </CardContent>
-      </Card>
+            <Button variant="outline" size="sm" className="h-8 text-xs" asChild>
+              <Link href="/dashboard/execute">Registrar lectura</Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto rounded-md border border-border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Sucursal</TableHead>
+                    <TableHead className="text-right">Lecturas</TableHead>
+                    <TableHead className="text-right">Cumplimiento</TableHead>
+                    <TableHead>Última lectura</TableHead>
+                    <TableHead>Estado</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {byBranch.map((b) => {
+                    const hasReadings = b.totalReadings > 0;
+                    const statusBadge = !hasReadings
+                      ? { label: "Sin lectura", variant: "outline" as const, className: "bg-warning/10 text-warning-text border-warning/30" }
+                      : b.complianceRate >= 95
+                        ? { label: "En rango", variant: "secondary" as const, className: "" }
+                        : { label: "Atención", variant: "destructive" as const, className: "" };
+                    return (
+                      <TableRow key={b.branchId}>
+                        <TableCell className="text-xs font-medium">{b.branchName}</TableCell>
+                        <TableCell className="text-right text-xs tabular-nums">{b.totalReadings}</TableCell>
+                        <TableCell className="text-right text-xs tabular-nums">
+                          {hasReadings ? `${b.complianceRate.toFixed(1)}%` : "—"}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {b.lastReading ? (
+                            <span className="tabular-nums">
+                              <strong className="text-foreground">{b.lastReading.value} °C</strong> · {b.lastReading.location}{" "}
+                              ({formatDistanceToNow(new Date(b.lastReading.timestamp), { addSuffix: true, locale: es })})
+                            </span>
+                          ) : (
+                            "Sin registro"
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={statusBadge.variant} className={`text-xs ${statusBadge.className}`}>
+                            {statusBadge.label}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {data.summary.totalReadings > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-medium">Tendencia de lecturas y desviaciones</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {data.trend.length === 0 ? (
+              <div className="flex items-center justify-center h-[250px] text-muted-foreground text-sm">
+                Sin datos de tendencia
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height={250}>
+                <AreaChart data={data.trend}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                  <XAxis
+                    dataKey="date"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    className="text-muted-foreground"
+                  />
+                  <YAxis
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={false}
+                    className="text-muted-foreground"
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "var(--popover)",
+                      border: "1px solid var(--border)",
+                      borderRadius: "6px",
+                      color: "var(--popover-foreground)",
+                      fontSize: "12px",
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="total"
+                    name="Lecturas"
+                    stroke="var(--chart-4)"
+                    fill="var(--chart-4)"
+                    fillOpacity={0.12}
+                    strokeWidth={2}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="violations"
+                    name="Fuera de rango"
+                    stroke="var(--destructive)"
+                    fill="var(--destructive)"
+                    fillOpacity={0.2}
+                    strokeWidth={2}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {data.recentViolations.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-orange-500" />
-              Violaciones Recientes
+              <AlertTriangle className="h-4 w-4 text-destructive" />
+              Desviaciones recientes de temperatura
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="max-h-48 overflow-y-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="text-xs text-muted-foreground border-b">
-                    <th className="text-left py-2 pr-4 font-medium">Sucursal</th>
-                    <th className="text-left py-2 pr-4 font-medium">Lectura</th>
-                    <th className="text-left py-2 pr-4 font-medium">Ubicación</th>
-                    <th className="text-left py-2 pr-4 font-medium">Límites</th>
-                    <th className="text-left py-2 font-medium">Hora</th>
-                  </tr>
-                </thead>
-                <tbody>
+            <div className="max-h-56 overflow-y-auto rounded-md border border-border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Sucursal</TableHead>
+                    <TableHead className="text-right">Lectura</TableHead>
+                    <TableHead>Ubicación</TableHead>
+                    <TableHead className="text-right">Límites</TableHead>
+                    <TableHead>Hace</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {data.recentViolations.map((v) => (
-                    <tr
-                      key={v.id}
-                      className="text-sm border-b last:border-0 border-l-2 border-l-orange-400"
-                    >
-                      <td className="py-2 pr-4">{v.branchName}</td>
-                      <td className="py-2 pr-4 font-medium text-orange-600">
-                        {v.readingValue}{v.unit}
-                      </td>
-                      <td className="py-2 pr-4 text-muted-foreground">{v.location}</td>
-                      <td className="py-2 pr-4 text-muted-foreground">
-                        {v.minThreshold} - {v.maxThreshold} °C
-                      </td>
-                      <td className="py-2 text-xs text-muted-foreground">
+                    <TableRow key={v.id}>
+                      <TableCell className="text-xs font-medium">{v.branchName}</TableCell>
+                      <TableCell className="text-right text-xs font-semibold text-destructive tabular-nums">
+                        {v.readingValue} °{v.unit.replace("°", "")}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{v.location}</TableCell>
+                      <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
+                        {v.minThreshold !== null && v.maxThreshold !== null
+                          ? `${v.minThreshold} – ${v.maxThreshold} °C`
+                          : "—"}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
                         {formatDistanceToNow(new Date(v.timestamp), { addSuffix: true, locale: es })}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           </CardContent>
         </Card>

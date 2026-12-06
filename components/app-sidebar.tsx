@@ -83,6 +83,10 @@ export const APP_SIDEBAR_NAV = [
         url: "/dashboard/workflows",
       },
       {
+        title: "Operación de Turno",
+        url: "/dashboard/operations",
+      },
+      {
         title: "Mis Tareas",
         url: "/dashboard/my-tasks",
       },
