@@ -11,6 +11,7 @@ import {
   enumerarEmpresasRecordatorio,
   leerEstadoAguinaldo,
 } from "@/lib/services/aguinaldo-reminder-service";
+import { executeAguinaldoReminderJob } from "@/lib/inngest/functions/cron-aguinaldo-reminder";
 import { RUNTIME_ROLE, runtimeUrl } from "./helpers/runtime-role";
 import { applyNominaRlsBatch, NOMINA_RLS_TABLES } from "./helpers/nomina-rls-batch";
 
@@ -49,9 +50,10 @@ const runtimePool = new Pool({
   options,
 });
 const runtime = drizzle(runtimePool, { schema });
-const tables = [...NOMINA_RLS_TABLES, "users"];
+const tables = [...NOMINA_RLS_TABLES, "users", "notifications"];
 const companyA = randomUUID();
 const companyB = randomUUID();
+const companyC = randomUUID();
 let created = false;
 
 async function seedRun(companyId: string, status: string, anioFiscal = 2026) {
@@ -100,14 +102,20 @@ describe("OPS-02.nomina.F.1 — lectura del recordatorio con el lote real 0123",
         `CREATE TABLE "${namespace}".${table} (LIKE public.${table} INCLUDING ALL)`,
       );
     }
-    // 0122 aún no está aplicada en esta base (OPS-01): la copia necesita la
-    // columna que el esquema ya declara para poder insertar corridas.
+    // 0122 y 0166 pueden no estar aplicadas en la base de pruebas: asegurar
+    // las columnas que el esquema actual declara para poder insertar corridas.
     await admin.query(
-      `ALTER TABLE "${namespace}".payroll_runs ADD COLUMN IF NOT EXISTS aguinaldo_snapshot jsonb`,
+      `ALTER TABLE "${namespace}".payroll_runs
+         ADD COLUMN IF NOT EXISTS aguinaldo_snapshot jsonb,
+         ADD COLUMN IF NOT EXISTS snapshot_version integer DEFAULT 0 NOT NULL,
+         ADD COLUMN IF NOT EXISTS input_fingerprint text,
+         ADD COLUMN IF NOT EXISTS approved_by text,
+         ADD COLUMN IF NOT EXISTS approved_at timestamp,
+         ADD COLUMN IF NOT EXISTS ordinary_snapshot jsonb`,
     );
 
     await admin.query(`GRANT USAGE ON SCHEMA "${namespace}" TO "${RUNTIME_ROLE}"`);
-    for (const table of ["users"]) {
+    for (const table of ["users", "notifications"]) {
       await admin.query(
         `GRANT SELECT,INSERT,UPDATE,DELETE ON "${namespace}".${table} TO "${RUNTIME_ROLE}"`,
       );
@@ -232,5 +240,100 @@ describe("OPS-02.nomina.F.1 — lectura del recordatorio con el lote real 0123",
     } finally {
       await secondPool.end();
     }
+  });
+
+  it("OPS-02.nomina.F.2 — handler completo del cron bajo RLS 0123: dedupe, transición y canal simulado", async () => {
+    // Agregamos una tercera empresa con ADMIN válido y sin corrida (SIN_CORRIDA),
+    // mientras companyA tiene TIMBRADO y companyB sólo tiene OWNER (sinDestinatario).
+    const adminC = randomUUID();
+    await admin.query(
+      `INSERT INTO "${namespace}".users
+        (id,name,email,company_id,role,active,created_at,updated_at) VALUES
+        ($1,'Admin C',$2,$3,'ADMIN',true,now(),now())`,
+      [adminC, `${randomUUID()}@nomina-d.test`, companyC],
+    );
+    await seedRun(companyA, "COMPLETED", 2026);
+
+    const sent: Array<{
+      userId: string;
+      title: string;
+      message: string;
+      metadata?: Record<string, unknown>;
+    }> = [];
+    const step = {
+      run: async <T,>(_id: string, fn: () => Promise<T> | T): Promise<T> => fn(),
+    };
+    const simulatedSend = async (payload: {
+      userId: string;
+      title: string;
+      message: string;
+      type?: "info" | "warning" | "error";
+      metadata?: Record<string, unknown>;
+    }) => {
+      sent.push({
+        userId: payload.userId,
+        title: payload.title,
+        message: payload.message,
+        metadata: payload.metadata,
+      });
+      // Persistimos en `notifications` igual que NotificationDispatcher in-app
+      // para comprobar la deduplicación real de la segunda corrida.
+      await runtime.insert(schema.notifications).values({
+        userId: payload.userId,
+        title: payload.title,
+        message: payload.message,
+        type: payload.type ?? "info",
+      });
+      return { success: true, channelsSent: ["IN_APP"] as const };
+    };
+
+    const first = await executeAguinaldoReminderJob({
+      step,
+      client: runtime,
+      sendNotification: simulatedSend as never,
+      now: new Date("2026-12-05T14:00:00Z"),
+    });
+
+    // companyA (2 destinatarios: ADMIN + SUPER_ADMIN) + companyC (1 destinatario: ADMIN) = 3 avisos.
+    // companyB sólo tiene OWNER → sinDestinatario = 1.
+    expect(first).toEqual({
+      anio: 2026,
+      empresas: 2,
+      sinDestinatario: 1,
+      notificadas: 3,
+    });
+    expect(sent).toHaveLength(3);
+    const avisosA = sent.filter((s) => s.metadata?.companyId === companyA);
+    const avisosC = sent.filter((s) => s.metadata?.companyId === companyC);
+    expect(avisosA).toHaveLength(2);
+    expect(avisosA.every((a) => a.metadata?.estado === "TIMBRADO")).toBe(true);
+    expect(avisosA[0].message).toContain("no puede confirmar el pago");
+    expect(avisosC).toHaveLength(1);
+    expect(avisosC[0].metadata?.estado).toBe("SIN_CORRIDA");
+
+    // Segunda corrida idéntica → dedupe real por título/destinatario: 0 avisos nuevos.
+    const second = await executeAguinaldoReminderJob({
+      step,
+      client: runtime,
+      sendNotification: simulatedSend as never,
+      now: new Date("2026-12-06T14:00:00Z"),
+    });
+    expect(second.notificadas).toBe(0);
+    expect(sent).toHaveLength(3);
+
+    // Transición en companyC (SIN_CORRIDA → TIMBRADO): avisa sólo a companyC sin duplicar companyA.
+    await seedRun(companyC, "COMPLETED", 2026);
+    const third = await executeAguinaldoReminderJob({
+      step,
+      client: runtime,
+      sendNotification: simulatedSend as never,
+      now: new Date("2026-12-07T14:00:00Z"),
+    });
+    expect(third.notificadas).toBe(1);
+    expect(sent).toHaveLength(4);
+    expect(sent[3].metadata).toMatchObject({ companyId: companyC, estado: "TIMBRADO" });
+
+    // Pool max=1 no fuga contexto tras terminar el job.
+    expect((await runtimePool.query("SELECT * FROM payroll_runs")).rows).toHaveLength(0);
   });
 });
