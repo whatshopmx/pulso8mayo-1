@@ -498,8 +498,17 @@ export function TreasuryDashboard() {
             setStatusFilter("ALL");
             setPage(1);
           }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setView("active");
+              setStatusFilter("ALL");
+              setPage(1);
+            }
+          }}
           tabIndex={0}
           role="button"
+          aria-pressed={view === "active" && statusFilter === "ALL"}
           aria-label="Ver corridas activas por pagar"
         >
           <div>
@@ -524,8 +533,17 @@ export function TreasuryDashboard() {
             setStatusFilter("COMPLETED");
             setPage(1);
           }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setView("history");
+              setStatusFilter("COMPLETED");
+              setPage(1);
+            }
+          }}
           tabIndex={0}
           role="button"
+          aria-pressed={view === "history" && statusFilter === "COMPLETED"}
           aria-label="Filtrar corridas ya pagadas"
         >
           <div>
@@ -549,8 +567,17 @@ export function TreasuryDashboard() {
             setStatusFilter("PENDING_APPROVAL");
             setPage(1);
           }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setView("active");
+              setStatusFilter("PENDING_APPROVAL");
+              setPage(1);
+            }
+          }}
           tabIndex={0}
           role="button"
+          aria-pressed={view === "active" && statusFilter === "PENDING_APPROVAL"}
           aria-label="Filtrar corridas pendientes de autorización"
         >
           <div>

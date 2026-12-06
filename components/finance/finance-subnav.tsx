@@ -171,6 +171,7 @@ export function FinanceSubnav() {
               <Link
                 key={tab.href}
                 href={tab.href}
+                aria-current={isActive ? "page" : undefined}
                 className={cn(
                   "flex items-center gap-2 min-h-9 px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-colors whitespace-nowrap",
                   isActive
@@ -192,6 +193,7 @@ export function FinanceSubnav() {
                 <Button
                   variant={isConfigActive ? "secondary" : "ghost"}
                   size="sm"
+                  aria-label="Configuración de finanzas"
                   className={cn(
                     "h-8 text-xs font-medium gap-1.5 text-muted-foreground hover:text-foreground",
                     isConfigActive && "bg-secondary text-secondary-foreground font-semibold"
@@ -244,6 +246,7 @@ export function FinanceSubnav() {
                 <Link
                   key={sub.href}
                   href={sub.href}
+                  aria-current={isSubActive ? "page" : undefined}
                   className={cn(
                     "px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap",
                     isSubActive

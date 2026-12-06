@@ -201,6 +201,7 @@ export default function FinanceTodayPage() {
             onClick={() => loadCases()}
             disabled={loading}
             className="h-9 text-xs gap-1.5"
+            aria-label="Recargar bandeja de pendientes"
             title="Recargar bandeja (Ctrl+Shift+R)"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />

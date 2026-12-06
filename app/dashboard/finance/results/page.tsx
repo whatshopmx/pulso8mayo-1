@@ -54,6 +54,7 @@ export default function FinanceResultsPage() {
             type="button"
             onClick={refresh}
             className="self-start sm:self-center inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-input bg-background text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="Recargar resultados"
             title="Recargar (Ctrl+Shift+R)"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
