@@ -24,6 +24,11 @@ export const createRecipeSchema = z.object({
      * Null/ausente = la receta no maneja hold time.
      */
     holdTimeMinutes: z.number().int().positive().nullable().optional(),
+    /**
+     * INV-REM-12: insumo de salida (sub-receta / comisariato) que recibe lote
+     * `origin = 'PRODUCTION'` cuando `foodProduction` es COCINA_CENTRAL o MIXTO.
+     */
+    outputItemId: z.string().uuid().nullable().optional(),
     items: z.array(recipeItemInputSchema).default([]),
 });
 
@@ -34,6 +39,7 @@ export const updateRecipeSchema = z.object({
     unit: z.string(),
     priceSelling: z.number().nonnegative(),
     holdTimeMinutes: z.number().int().positive().nullable().optional(),
+    outputItemId: z.string().uuid().nullable().optional(),
     items: z.array(recipeItemInputSchema),
 });
 

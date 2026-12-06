@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { shouldCreateOutputBatch } from "@/lib/services/recipe-production";
+import { createRecipeSchema, updateRecipeSchema } from "@/lib/validators/recipes";
 import { recipes } from "@/lib/db/schema";
 
 describe("INV-REM-12: lote de salida en producción de sub-recetas conectado a foodProduction", () => {
@@ -12,5 +13,36 @@ describe("INV-REM-12: lote de salida en producción de sub-recetas conectado a f
     expect(shouldCreateOutputBatch({ outputItemId: "item-salsa", foodProduction: "MIXTO" })).toBe(true);
     expect(shouldCreateOutputBatch({ outputItemId: "item-salsa", foodProduction: "IN_SITU" })).toBe(false);
     expect(shouldCreateOutputBatch({ outputItemId: null, foodProduction: "COCINA_CENTRAL" })).toBe(false);
+  });
+
+  it("createRecipeSchema y updateRecipeSchema aceptan outputItemId UUID o null y rechazan formato inválido", () => {
+    const validUuid = "11111111-2222-4333-8444-555555555555";
+    const created = createRecipeSchema.parse({
+      name: "Salsa Madre Roja",
+      baseYield: 5,
+      unit: "L",
+      priceSelling: 0,
+      outputItemId: validUuid,
+      items: [],
+    });
+    expect(created.outputItemId).toBe(validUuid);
+
+    const updatedNull = updateRecipeSchema.parse({
+      name: "Salsa Madre Roja",
+      baseYield: 5,
+      unit: "L",
+      priceSelling: 0,
+      outputItemId: null,
+      items: [],
+    });
+    expect(updatedNull.outputItemId).toBeNull();
+
+    expect(() =>
+      createRecipeSchema.parse({
+        name: "Salsa Inválida",
+        outputItemId: "no-es-uuid",
+        items: [],
+      }),
+    ).toThrow();
   });
 });

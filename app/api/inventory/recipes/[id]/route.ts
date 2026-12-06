@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { hasPermission, type Role } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { recipes, recipeItems } from "@/lib/db/schema";
+import { inventoryItems, recipes, recipeItems } from "@/lib/db/schema";
 import { RecipeService } from "@/lib/services/recipe-service";
 import { updateRecipeSchema } from "@/lib/validators/recipes";
 import { eq, and } from "drizzle-orm";
@@ -91,6 +91,25 @@ export async function PUT(
             );
         }
 
+        if (validated.outputItemId) {
+            const [outItem] = await db
+                .select({ id: inventoryItems.id })
+                .from(inventoryItems)
+                .where(
+                    and(
+                        eq(inventoryItems.id, validated.outputItemId),
+                        eq(inventoryItems.companyId, session.user.companyId),
+                    )
+                )
+                .limit(1);
+            if (!outItem) {
+                return NextResponse.json(
+                    { error: "El insumo de salida (outputItemId) no pertenece a esta empresa" },
+                    { status: 400 }
+                );
+            }
+        }
+
         await db.transaction(async (tx) => {
             // 1. Update recipe header
             await tx.update(recipes)
@@ -101,6 +120,9 @@ export async function PUT(
                     unit: validated.unit,
                     priceSelling: Math.round(validated.priceSelling * 100),
                     holdTimeMinutes: validated.holdTimeMinutes ?? null,
+                    ...(validated.outputItemId !== undefined
+                        ? { outputItemId: validated.outputItemId }
+                        : {}),
                     updatedAt: new Date(),
                 })
                 .where(

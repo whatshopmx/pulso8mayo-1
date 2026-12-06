@@ -3,10 +3,10 @@ import { randomUUID } from "crypto";
 import { getSession } from "@/lib/auth";
 import { hasPermission, type Role } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { recipes, recipeItems } from "@/lib/db/schema";
+import { inventoryItems, recipes, recipeItems } from "@/lib/db/schema";
 import { RecipeService } from "@/lib/services/recipe-service";
 import { createRecipeSchema } from "@/lib/validators/recipes";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 export async function GET(req: NextRequest) {
@@ -62,6 +62,25 @@ export async function POST(req: NextRequest) {
             );
         }
 
+        if (validated.outputItemId) {
+            const [outItem] = await db
+                .select({ id: inventoryItems.id })
+                .from(inventoryItems)
+                .where(
+                    and(
+                        eq(inventoryItems.id, validated.outputItemId),
+                        eq(inventoryItems.companyId, session.user.companyId),
+                    )
+                )
+                .limit(1);
+            if (!outItem) {
+                return NextResponse.json(
+                    { error: "El insumo de salida (outputItemId) no pertenece a esta empresa" },
+                    { status: 400 }
+                );
+            }
+        }
+
         const [newRecipe] = await db.transaction(async (tx) => {
             const [recipe] = await tx.insert(recipes).values({
                 id: recipeId,
@@ -73,6 +92,7 @@ export async function POST(req: NextRequest) {
                 priceSelling: Math.round(validated.priceSelling * 100), // convert to cents
                 // Task 4 (§6.4): null = la receta no maneja tiempo de retención.
                 holdTimeMinutes: validated.holdTimeMinutes ?? null,
+                outputItemId: validated.outputItemId ?? null,
                 calculatedCost: 0,
                 foodCostPercentage: "0.00",
             }).returning();
