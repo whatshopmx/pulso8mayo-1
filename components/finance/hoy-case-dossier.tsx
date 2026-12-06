@@ -53,7 +53,7 @@ const ROLE_LABELS: Record<string, string> = {
   READONLY: "Solo lectura",
 };
 
-export type CaseSourceType = "expense" | "cut" | "cut_cash" | "cut_tpv" | "violation";
+export type CaseSourceType = "expense" | "cut" | "cut_cash" | "cut_tpv" | "violation" | "approval";
 
 export interface HoyCaseItem {
   id: string;
@@ -107,6 +107,13 @@ export interface HoyCaseItem {
     ruleCode?: string;
     description?: string;
     severity?: string;
+  };
+  // Metadata de aprobación unificada (OC, OS, Corrida de pago)
+  approvalMeta?: {
+    source: "OC" | "OS" | "PAYMENT_RUN";
+    sourceLabel: string;
+    docId: string;
+    requesterName?: string | null;
   };
 }
 
@@ -579,6 +586,26 @@ export function HoyCaseDossier({
 
               <p className="text-muted-foreground">
                 Las excepciones de control interno requieren revisión y justificación firmada para cerrar el período sin observaciones.
+              </p>
+            </div>
+          )}
+
+          {selectedCase.sourceType === "approval" && selectedCase.approvalMeta && (
+            <div className="rounded-md border border-border bg-muted/30 p-3 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Flujo</span>
+                <Badge variant="outline" className="text-xs font-medium">
+                  {selectedCase.approvalMeta.sourceLabel}
+                </Badge>
+              </div>
+              {selectedCase.approvalMeta.requesterName && (
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Solicitó</span>
+                  <span className="font-medium text-foreground">{selectedCase.approvalMeta.requesterName}</span>
+                </div>
+              )}
+              <p className="text-muted-foreground pt-1">
+                Este documento está listo para tu firma con segregación de funciones validada en servidor.
               </p>
             </div>
           )}

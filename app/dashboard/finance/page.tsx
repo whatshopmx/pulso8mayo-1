@@ -25,6 +25,7 @@ import {
   BarChart3,
   Loader2,
   ChevronRight,
+  Inbox,
 } from "lucide-react";
 
 function daysSince(iso: string): number {
@@ -81,6 +82,7 @@ export default function FinanceTodayPage() {
           if (statuses.violations === "unavailable") failures.push("excepciones de control");
           if (statuses.expenses === "unavailable") failures.push("gastos por autorizar");
           if (statuses.cuts === "unavailable") failures.push("arqueos y conciliaciones TPV");
+          if (statuses.approvals === "unavailable") failures.push("compras y corridas por firmar");
           setFailedSources(failures);
 
           setItems(collected);
@@ -168,6 +170,7 @@ export default function FinanceTodayPage() {
         (i) => i.sourceType === "cut" || i.sourceType === "cut_cash" || i.sourceType === "cut_tpv"
       ).length,
       violation: all.filter((i) => i.sourceType === "violation").length,
+      approval: all.filter((i) => i.sourceType === "approval").length,
     };
   }, [items]);
 
@@ -280,6 +283,23 @@ export default function FinanceTodayPage() {
           </span>
         </button>
 
+        <button
+          type="button"
+          aria-pressed={activeFilter === "approval"}
+          onClick={() => setActiveFilter("approval")}
+          className={`flex items-center gap-1.5 min-h-11 sm:min-h-8 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors shrink-0 ${
+            activeFilter === "approval"
+              ? "bg-foreground text-background border-foreground font-semibold"
+              : "border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted/50"
+          }`}
+        >
+          <Inbox className="w-3.5 h-3.5" />
+          <span>Compras y pagos</span>
+          <span className="px-1.5 py-0.5 rounded-full text-xs font-semibold bg-muted/40">
+            {counts.approval}
+          </span>
+        </button>
+
         {counts.high > 0 && (
           <span className="ml-auto inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full border border-destructive/20 bg-destructive/10 text-destructive font-semibold shrink-0">
             <AlertCircle className="w-3.5 h-3.5" /> {counts.high} caso{counts.high === 1 ? "" : "s"} crítico{counts.high === 1 ? "" : "s"}
@@ -376,7 +396,9 @@ export default function FinanceTodayPage() {
                         >
                           {item.sourceType === "expense" ? (
                             <Receipt className="w-3.5 h-3.5" />
-                          ) : item.sourceType === "cut" ? (
+                          ) : item.sourceType === "approval" ? (
+                            <Inbox className="w-3.5 h-3.5" />
+                          ) : item.sourceType === "cut" || item.sourceType === "cut_cash" || item.sourceType === "cut_tpv" ? (
                             <Wallet className="w-3.5 h-3.5" />
                           ) : (
                             <ShieldAlert className="w-3.5 h-3.5" />

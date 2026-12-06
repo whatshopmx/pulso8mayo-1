@@ -15,10 +15,10 @@ Plan completo: `tasks/plan-remediacion-finanzas-horeca.md`
 - [x] **Checkpoint 2:** Tests de cash-flow en verde, `pnpm run build` limpio y validación de liquidez 30 días.
 
 ## Phase 3: Reducción de Fricción Operativa Diaria (P1)
-- [ ] **Task 7 (M):** Unificar `Aprobaciones` (OC, OS, Corridas de Pago) dentro de `Hoy` (`attention-service.ts`, `hoy-case-dossier.tsx`, `app/dashboard/finance/page.tsx`) y retirar pestaña duplicada en `finance-subnav.tsx`.
-- [ ] **Task 8 (M):** Conectar timbrado en `app/dashboard/finance/fiscal/page.tsx` con `payrollRuns`/`payrollPayslips` (captura manual 1×1 solo como modo excepcional).
-- [ ] **Task 9 (S):** Unificar navegación de contrapartes ("Proveedores y beneficiarios") en `finance-subnav.tsx` y `app/dashboard/finance/payees/page.tsx`.
-- [ ] **Checkpoint 3:** `pnpm run build` y `pnpm run lint` limpios; verificación manual de bandeja única, timbrado y contrapartes.
+- [x] **Task 7 (M):** Unificar `Aprobaciones` (OC, OS, Corridas de Pago) dentro de `Hoy` (`attention-service.ts`, `hoy-case-dossier.tsx`, `app/dashboard/finance/page.tsx`) y retirar pestaña duplicada en `finance-subnav.tsx`.
+- [x] **Task 8 (M):** Conectar timbrado en `app/dashboard/finance/fiscal/page.tsx` con `payrollRuns`/`payrollPayslips` (captura manual 1×1 solo como modo excepcional).
+- [x] **Task 9 (S):** Unificar navegación de contrapartes ("Proveedores y beneficiarios") en `finance-subnav.tsx` y `app/dashboard/finance/payees/page.tsx`.
+- [x] **Checkpoint 3:** `pnpm run build` y `pnpm run lint` limpios; verificación manual de bandeja única, timbrado y contrapartes.
 
 ## Phase 4: Alineación Estratégica HORECA México (P2)
 - [ ] **Task 10 (M):** Implementar `INVENTORY_DIFF` en `lib/services/food-cost-service.ts` desde `inventoryPeriodSnapshots` / conteos físicos + tests.

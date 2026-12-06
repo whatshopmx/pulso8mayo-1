@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { CounterpartiesNavTabs } from "@/components/finance/counterparties-nav-tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
@@ -274,6 +275,7 @@ export default function PayeesPage() {
 
   return (
     <div className="container mx-auto py-6 space-y-6">
+      <CounterpartiesNavTabs />
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">

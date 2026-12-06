@@ -35,8 +35,8 @@ export async function GET(req: NextRequest) {
     if (alcance.kind === "NONE") {
       return ApiHandler.success({
         items: [],
-        counts: { total: 0, high: 0, medium: 0, low: 0, expense: 0, cutCash: 0, cutTpv: 0, violation: 0 },
-        sourceStatuses: { violations: "available", expenses: "available", cuts: "available" },
+        counts: { total: 0, high: 0, medium: 0, low: 0, expense: 0, cutCash: 0, cutTpv: 0, violation: 0, approval: 0 },
+        sourceStatuses: { violations: "available", expenses: "available", cuts: "available", approvals: "available" },
         scope: { branchId: null, branchName: null, kind: "NONE" as const },
       });
     }
@@ -53,7 +53,11 @@ export async function GET(req: NextRequest) {
       branchName = b?.name ?? null;
     }
 
-    const summary = await getAttentionSummary(ctx.userCompanyId, effectiveBranchId);
+    const summary = await getAttentionSummary(ctx.userCompanyId, effectiveBranchId, {
+      id: ctx.userId,
+      role: ctx.userRole,
+      scope: alcance,
+    });
 
     return ApiHandler.success({
       ...summary,

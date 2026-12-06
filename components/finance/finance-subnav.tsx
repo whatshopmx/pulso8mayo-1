@@ -10,7 +10,6 @@ import {
   TrendingUp,
   BarChart3,
   ShieldCheck,
-  Inbox,
   Settings,
   ChevronDown,
 } from "lucide-react";
@@ -42,9 +41,7 @@ interface NavTab {
 }
 
 const FINANCE_CONFIG_ITEMS = [
-  { href: "/dashboard/finance/payees", label: "Beneficiarios de gastos", group: "primary" },
-  { href: "/dashboard/finance/payee-bank-accounts", label: "Cuentas de contrapartes", group: "primary" },
-  { href: "/dashboard/finance/supplier-bank-accounts", label: "Cuentas de proveedores", group: "primary" },
+  { href: "/dashboard/finance/payees", label: "Proveedores y beneficiarios", group: "primary" },
   { href: "/dashboard/finance/settings/bank-accounts", label: "Cuentas de origen (propias)", group: "primary" },
   { href: "/dashboard/finance/settings/terminals", label: "Terminales TPV", group: "primary" },
   { href: "/dashboard/finance/settings/accounting", label: "Preparar contabilidad", group: "primary" },
@@ -58,6 +55,7 @@ const FINANCE_TABS: NavTab[] = [
     href: "/dashboard/finance",
     icon: Clock,
     exact: true,
+    aliases: ["/dashboard/finance/approvals"],
   },
   {
     name: "Gastos",
@@ -102,12 +100,6 @@ const FINANCE_TABS: NavTab[] = [
     ],
   },
   {
-    name: "Aprobaciones",
-    href: "/dashboard/finance/approvals",
-    icon: Inbox,
-    exact: true,
-  },
-  {
     name: "Cierre y control",
     href: "/dashboard/finance/control-interno",
     icon: ShieldCheck,
@@ -148,7 +140,8 @@ export function FinanceSubnav() {
 
   const isTabActive = (tab: NavTab) =>
     tab.exact
-      ? pathname === tab.href
+      ? pathname === tab.href ||
+        Boolean(tab.aliases?.some((a) => pathname === a || pathname.startsWith(`${a}/`)))
       : pathname === tab.href ||
         pathname.startsWith(`${tab.href}/`) ||
         Boolean(tab.aliases?.some((a) => pathname === a || pathname.startsWith(`${a}/`)));

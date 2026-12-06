@@ -5,8 +5,10 @@ import { detectViolations, type Violation } from "@/lib/services/control-interno
 import { getOperatingExpenses } from "@/lib/services/expense-service";
 import { computeCashVariance, computeTpvVariance } from "@/lib/sales/cash-variance";
 import { checkBudgetAvailability } from "@/lib/services/budget-service";
+import { listUnifiedApprovalInbox } from "@/lib/services/unified-approval-inbox-service";
+import type { BranchScope } from "@/lib/branch-scope";
 
-export type AttentionSourceType = "expense" | "cut_cash" | "cut_tpv" | "violation";
+export type AttentionSourceType = "expense" | "cut_cash" | "cut_tpv" | "violation" | "approval";
 export type AttentionSeverity = "HIGH" | "MEDIUM" | "LOW";
 
 export interface AttentionItem {
@@ -60,6 +62,12 @@ export interface AttentionItem {
     description?: string;
     severity?: string;
   };
+  approvalMeta?: {
+    source: "OC" | "OS" | "PAYMENT_RUN";
+    sourceLabel: string;
+    docId: string;
+    requesterName?: string | null;
+  };
 }
 
 export interface AttentionSummary {
@@ -73,11 +81,13 @@ export interface AttentionSummary {
     cutCash: number;
     cutTpv: number;
     violation: number;
+    approval: number;
   };
   sourceStatuses: {
     violations: "available" | "unavailable";
     expenses: "available" | "unavailable";
     cuts: "available" | "unavailable";
+    approvals: "available" | "unavailable";
   };
 }
 
@@ -101,13 +111,15 @@ function daysSince(isoOrDate: string | Date): number {
  */
 export async function getAttentionSummary(
   companyId: string,
-  branchId?: string | null
+  branchId?: string | null,
+  actor?: { id: string; role: string; scope: BranchScope }
 ): Promise<AttentionSummary> {
   const collected: AttentionItem[] = [];
   const sourceStatuses = {
     violations: "available" as "available" | "unavailable",
     expenses: "available" as "available" | "unavailable",
     cuts: "available" as "available" | "unavailable",
+    approvals: "available" as "available" | "unavailable",
   };
 
   // 1. Excepciones de control interno
@@ -296,6 +308,51 @@ export async function getAttentionSummary(
     sourceStatuses.cuts = "unavailable";
   }
 
+  // 4. Aprobaciones unificadas de OC, OS y Corridas de Pago (sin duplicar gastos)
+  if (actor && actor.scope.kind !== "NONE") {
+    try {
+      const inboxItems = await listUnifiedApprovalInbox({
+        companyId,
+        actorId: actor.id,
+        actorRole: actor.role,
+        scope: actor.scope,
+      });
+
+      for (const a of inboxItems) {
+        if (a.source === "EXPENSE") continue;
+        if (branchId && a.branchId && a.branchId !== branchId) continue;
+        const age = daysSince(a.createdAt);
+        collected.push({
+          id: `approval-${a.source.toLowerCase()}-${a.docId}`,
+          rawId: a.docId,
+          sourceType: "approval",
+          severity: a.source === "PAYMENT_RUN" || age >= 2 ? "HIGH" : "MEDIUM",
+          title: `${a.sourceLabel}: ${a.title}`,
+          detail:
+            `${a.branchName || "Corporativo"}` +
+            (a.requesterName ? ` · solicitó ${a.requesterName}` : "") +
+            (age > 0 ? ` · lleva ${age}d esperando` : " · hoy"),
+          amountCents: a.amountCents,
+          href: a.actionHref,
+          branchName: a.branchName || "Corporativo",
+          branchId: a.branchId || undefined,
+          dateOrAge: age > 0 ? `Hace ${age} días` : "Hoy",
+          requiredRole: a.requiredRole || undefined,
+          requestedByName: a.requesterName || undefined,
+          approvalMeta: {
+            source: a.source,
+            sourceLabel: a.sourceLabel,
+            docId: a.docId,
+            requesterName: a.requesterName,
+          },
+        });
+      }
+    } catch (err) {
+      console.error("[AttentionService] Error fetching unified approvals:", err);
+      sourceStatuses.approvals = "unavailable";
+    }
+  }
+
   // Ordenar por severidad y luego por monto descendente
   collected.sort((a, b) => {
     const bySev = SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity];
@@ -312,6 +369,7 @@ export async function getAttentionSummary(
     cutCash: collected.filter((i) => i.sourceType === "cut_cash").length,
     cutTpv: collected.filter((i) => i.sourceType === "cut_tpv").length,
     violation: collected.filter((i) => i.sourceType === "violation").length,
+    approval: collected.filter((i) => i.sourceType === "approval").length,
   };
 
   return {

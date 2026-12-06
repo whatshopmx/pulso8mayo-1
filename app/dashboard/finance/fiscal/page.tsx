@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FiscalInvoiceValidator } from "@/components/finance/fiscal-invoice-validator";
 import { FiscalCfdiBuzonPanel } from "@/components/finance/fiscal-cfdi-buzon-panel";
+import { FiscalPayrollStampingPanel } from "@/components/finance/fiscal-payroll-stamping-panel";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -232,15 +233,22 @@ export default function FiscalPage() {
           <FiscalInvoiceValidator />
         </TabsContent>
 
-        <TabsContent value="nomina">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base font-bold flex items-center gap-2">
+        <TabsContent value="nomina" className="space-y-4">
+          <FiscalPayrollStampingPanel />
+
+          <details className="rounded-lg border border-border bg-card">
+            <summary className="cursor-pointer px-4 py-3 text-xs font-medium text-muted-foreground hover:text-foreground">
+              Timbrado manual excepcional (captura 1×1)
+            </summary>
+            <div className="px-4 pb-4">
+          <Card className="border-0 shadow-none">
+            <CardHeader className="px-0 pt-2">
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
                 <Receipt className="w-4 h-4" />
-                Timbrar CFDI de Nómina
+                Timbrar CFDI de Nómina (manual)
               </CardTitle>
               <CardDescription className="text-xs">
-                Genera el timbrado fiscal de un comprobante de nómina. Requiere FiscalAPI configurado.
+                Solo para casos excepcionales fuera de una corrida de nómina. Requiere FiscalAPI configurado.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -402,6 +410,8 @@ export default function FiscalPage() {
               )}
             </CardContent>
           </Card>
+            </div>
+          </details>
         </TabsContent>
       </Tabs>
 
