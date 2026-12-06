@@ -6,6 +6,13 @@ import { planSaleConsumptionDelta } from "./sale-consumption-delta";
 import { buildSaleRecipeSnapshot, saleSnapshotDemand } from "./sale-consumption-snapshot";
 import { publishedSaleRecipeReader, saleRecipeReader } from "./sale-consumption-reader";
 import { allocateScopedBatches } from "./fefo-allocator";
+import {
+  getCompanySaleShortfallPolicy,
+  getOpenShortfallsForIdentity,
+  recordSaleShortfall,
+  waiveOpenShortfallsForIdentity,
+  type RecordedSaleShortfall,
+} from "./sale-shortfall-service";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Head = typeof revisions.$inferSelect;
@@ -142,7 +149,20 @@ async function checkAllocations(tx: Tx, identity: SaleConsumptionIdentity, ident
     let required;
     try { required = saleSnapshotDemand(head.recipeSnapshot, head.quantitySold); } catch { pending("Snapshot previo desconocido: requiere recuperación con evidencia"); }
     const delta = planSaleConsumptionDelta(allocations, required);
-    if (delta.consume.length || delta.returns.length) pending("Consumo anterior incompleto: requiere recuperación con evidencia");
+    if (delta.returns.length) pending("Consumo anterior incompleto: requiere recuperación con evidencia");
+    if (delta.consume.length) {
+      const openShortfalls = await getOpenShortfallsForIdentity(tx, identity.companyId, identityId);
+      const shortfallByItem = new Map<string, bigint>();
+      for (const sf of openShortfalls) {
+        const key = `${sf.itemId}|${sf.unit}`;
+        shortfallByItem.set(key, (shortfallByItem.get(key) ?? zero) + ticks(sf.remainingQuantity));
+      }
+      const uncovered = delta.consume.some(row => {
+        const key = `${row.itemId}|${row.unit}`;
+        return (shortfallByItem.get(key) ?? zero) < ticks(row.quantity);
+      });
+      if (uncovered) pending("Consumo anterior incompleto: requiere recuperación con evidencia");
+    }
   }
 }
 
@@ -174,9 +194,13 @@ async function applyRevision(tx: Tx, input: ApplySaleConsumptionInput) {
       publication.policy?.mode === 'FINISHED_PRODUCT_ON_SALE' ? [publication.policy.inventoryItemId] : []
     )
   );
-  if (head && head.quantitySold === quantity && head.totalRevenue === input.totalRevenueCents && head.recipeId === recipeId && head.recipeSnapshot.versionKey === snapshot.versionKey) return { identityId: key.id, revision: head.revision, applied: false, created: false, movementIds: [] as string[], revenueComplete: [...totals.values()].every(total => total.unknownRevenue === 0) };
+  if (head && head.quantitySold === quantity && head.totalRevenue === input.totalRevenueCents && head.recipeId === recipeId && head.recipeSnapshot.versionKey === snapshot.versionKey) return { identityId: key.id, revision: head.revision, applied: false, created: false, movementIds: [] as string[], revenueComplete: [...totals.values()].every(total => total.unknownRevenue === 0), deferredShortfalls: [] as RecordedSaleShortfall[] };
   const next = nextSaleConsumptionRevision(head ?? null, quantity);
   const delta = planSaleConsumptionDelta(head?.allocations ?? [], target, !!head && head.recipeSnapshot.versionKey !== snapshot.versionKey);
+  const shortfallPolicy = await getCompanySaleShortfallPolicy(tx, identity.companyId);
+  if (head) {
+    await waiveOpenShortfallsForIdentity(tx, identity.companyId, key.id);
+  }
   const itemIds = [...new Set([...target.map(row => row.itemId), ...(head?.allocations ?? []).map(row => row.itemId)])];
   const locked = itemIds.length ? await tx.select({ id: inventoryBatches.id, itemId: inventoryBatches.itemId, unit: inventoryItems.unit, current: inventoryBatches.currentQuantity })
     .from(inventoryBatches).innerJoin(inventoryItems, eq(inventoryBatches.itemId, inventoryItems.id))
@@ -202,6 +226,7 @@ async function applyRevision(tx: Tx, input: ApplySaleConsumptionInput) {
     movementRefs.push({ movementId: movement.id, itemId, batchId, unit, quantityChange: decimal(amount), reversesMovementId: original });
     return movement.id;
   }
+  const deferredShortfalls: RecordedSaleShortfall[] = [];
   for (const row of delta.returns) await move(row.itemId, row.batchId, row.unit, ticks(row.quantity), row.movementId);
   for (const row of delta.consume.sort((a, b) => a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0)) {
     const isFinishedProduct = finishedItemIds.has(row.itemId);
@@ -212,7 +237,7 @@ async function applyRevision(tx: Tx, input: ApplySaleConsumptionInput) {
       quantity: row.quantity,
       ...(isFinishedProduct ? { requiredOrigin: 'PRODUCTION' } : {}),
     });
-    if (plan.shortfallQuantity > 0) {
+    if (plan.shortfallQuantity > 0 && shortfallPolicy !== "DEFER_RECONCILE") {
       throw new SaleConsumptionError(
         "INSUFFICIENT_STOCK",
         isFinishedProduct
@@ -224,6 +249,18 @@ async function applyRevision(tx: Tx, input: ApplySaleConsumptionInput) {
       const amount = allocation.quantity.toFixed(4);
       const movementId = await move(row.itemId, allocation.batchId, row.unit, -ticks(amount), null);
       allocations.push({ itemId: row.itemId, batchId: allocation.batchId, unit: row.unit, movementId, remainingQuantity: amount });
+    }
+    if (plan.shortfallQuantity > 0 && shortfallPolicy === "DEFER_RECONCILE") {
+      const recorded = await recordSaleShortfall(tx, {
+        companyId: identity.companyId,
+        branchId: identity.branchId,
+        itemId: row.itemId,
+        unit: row.unit,
+        identityId: key.id,
+        saleRevision: next.revision,
+        quantity: plan.shortfallQuantity,
+      });
+      deferredShortfalls.push(recorded);
     }
   }
   if (head) { const old = totals.get(head.recipeId)!; old.quantity -= ticks(head.quantitySold, 2); old.revenue -= BigInt(head.totalRevenue ?? 0); if (head.totalRevenue === null) old.unknownRevenue--; }
@@ -237,7 +274,7 @@ async function applyRevision(tx: Tx, input: ApplySaleConsumptionInput) {
   }
   await tx.insert(revisions).values({ identityId: key.id, companyId: identity.companyId, branchId: identity.branchId, ...next, totalRevenue: input.totalRevenueCents,
     recipeId, recipeSnapshot: snapshot, allocations, movementRefs, recordedBy: input.userId });
-  return { identityId: key.id, revision: next.revision, applied: true, created: !head, movementIds: movementRefs.map(row => row.movementId), revenueComplete: [...totals.values()].every(total => total.unknownRevenue === 0) };
+  return { identityId: key.id, revision: next.revision, applied: true, created: !head, movementIds: movementRefs.map(row => row.movementId), revenueComplete: [...totals.values()].every(total => total.unknownRevenue === 0), deferredShortfalls };
 }
 
 /** Unidad atómica propia incluso si el llamador captura el error y conserva su transacción. */

@@ -23,6 +23,7 @@ import { NotificationDispatcher } from "./notification-dispatcher";
 import { ApiError } from "@/lib/api/error";
 import { isAccountingPostingEnabled } from "./accounting/expense-adapter";
 import { capturePurchaseReceiptIn } from "./accounting/purchase-adapter";
+import { reconcileShortfallsForReceivedBatch } from "./sale-shortfall-service";
 
 export const receivingSchema = z.object({
     businessDate: z.iso.date().refine(value => value >= "0001-01-01").optional(),
@@ -262,6 +263,7 @@ export async function processReceiving(
         batchId: string;
         batchNumber: string | null;
         quantity: number;
+        reconciledShortfallQty?: number;
         expirationDate: Date | null;
         movementId: string;
     }>;
@@ -540,12 +542,27 @@ export async function processReceiving(
                     });
                 }
 
+                let reconciledShortfallQty = 0;
+                if (!temperatureCheck.quarantined) {
+                    const reconciliation = await reconcileShortfallsForReceivedBatch(tx, {
+                        companyId,
+                        branchId,
+                        itemId,
+                        batchId: batch.id,
+                        availableQuantity: quantity,
+                        actorId: actor.user.id,
+                        receivingReportId: created.id,
+                    });
+                    reconciledShortfallQty = reconciliation.reconciledQuantity;
+                }
+
                 results.push({
                     itemId,
                     itemName: item.name,
                     batchId: batch.id,
                     batchNumber: batch.lotNumber,
                     quantity,
+                    reconciledShortfallQty,
                     expirationDate: batch.expirationDate,
                     movementId: movement.id,
                 });

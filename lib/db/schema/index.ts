@@ -70,3 +70,6 @@ export * from './payment-requests';
 
 // INT-01 & INT-02: versioned channel SKU mappings & idempotent channel import batches.
 export * from './channel-integrations';
+
+// QSR-INV-03: deferred POS sale consumption shortfalls reconciled on receiving.
+export * from './inventory-shortfalls';

@@ -31,6 +31,7 @@ interface ExpiringItem {
 interface QuickAlertsProps {
   topLowStock?: LowStockItem[];
   topExpiring?: ExpiringItem[];
+  openShortfallsCount?: number;
   isError?: boolean;
   onRetry?: () => void;
   showBranchAttribution?: boolean;
@@ -55,7 +56,7 @@ function BranchChip({ branchId, branchName }: { branchId: string; branchName: st
   );
 }
 
-export function QuickAlerts({ topLowStock, topExpiring, isError, onRetry, showBranchAttribution }: QuickAlertsProps) {
+export function QuickAlerts({ topLowStock, topExpiring, openShortfallsCount, isError, onRetry, showBranchAttribution }: QuickAlertsProps) {
   if (isError) {
     return (
       <Card>
@@ -68,6 +69,30 @@ export function QuickAlerts({ topLowStock, topExpiring, isError, onRetry, showBr
   }
 
   return (
+    <div className="space-y-4">
+      {Boolean(openShortfallsCount && openShortfallsCount > 0) && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="h-4 w-4 text-warning shrink-0" aria-hidden="true" />
+            <span>
+              <strong>{openShortfallsCount}</strong>{" "}
+              {openShortfallsCount === 1
+                ? "déficit de venta POS pendiente de conciliar"
+                : "déficits de ventas POS pendientes de conciliar"}
+              {" — se liquidarán automáticamente al capturar la recepción pendiente."}
+            </span>
+          </div>
+          <Link
+            href="/dashboard/inventory/receiving"
+            className="text-xs font-semibold text-primary hover:underline shrink-0"
+          >
+            Ir a Recepción →
+          </Link>
+        </div>
+      )}
     <div className="grid gap-4 md:grid-cols-2">
       <Card>
         <CardHeader className="pb-3">
@@ -143,6 +168,7 @@ export function QuickAlerts({ topLowStock, topExpiring, isError, onRetry, showBr
           )}
         </CardContent>
       </Card>
+    </div>
     </div>
   );
 }

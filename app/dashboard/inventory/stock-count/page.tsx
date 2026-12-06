@@ -16,16 +16,24 @@ import Link from "next/link";
 import { PageHeader, PageContainer } from "@/components/shared";
 import { BRANCH_COOKIE_NAME } from "@/lib/branch-cookies";
 import { StockCountLauncher } from "@/components/inventory/stock-count-launcher";
+import {
+  canManageBlindStockCount,
+  updateBlindStockCountSetting,
+} from "@/lib/inventory/blind-count-setting";
 
 async function toggleBlindCountSetting(formData: FormData) {
   "use server";
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user?.companyId) return;
+  if (!session?.user?.id || !session?.user?.companyId) return;
+  if (!canManageBlindStockCount(session.user.role)) return;
 
   const value = formData.get("blindCount") === "true";
-  await db.update(companies)
-    .set({ blindStockCount: value })
-    .where(eq(companies.id, session.user.companyId));
+  await updateBlindStockCountSetting({
+    companyId: session.user.companyId,
+    actorId: session.user.id,
+    role: session.user.role,
+    enabled: value,
+  });
   revalidatePath("/dashboard/inventory/stock-count");
 }
 
@@ -87,6 +95,7 @@ export default async function StockCountPage(props: {
     .limit(1);
 
     const isBlindCount = company?.blindStockCount || false;
+    const canManageBlindCount = canManageBlindStockCount(session.user.role);
 
     const formatDate = (date: Date | null | undefined) => {
         if (!date) return "En progreso";
@@ -154,29 +163,31 @@ export default async function StockCountPage(props: {
                         defaultCategory={searchParams?.category}
                     />
 
-                    {/* Settings Card */}
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="text-base flex items-center gap-2">
-                                <Settings className="h-4 w-4" /> Configuración de Conteo
-                            </CardTitle>
-                            <CardDescription>
-                                Modifica el comportamiento de las auditorías de inventario de tu empresa.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <form action={toggleBlindCountSetting} className="flex items-center justify-between p-4 rounded-lg border bg-muted/20">
-                                <div className="space-y-0.5 max-w-[70%]">
-                                    <Label className="text-sm font-semibold">Conteo Físico Ciego</Label>
-                                    <p className="text-xs text-muted-foreground">Oculta las existencias teóricas del sistema a los auditores para forzar conteos reales.</p>
-                                </div>
-                                <input type="hidden" name="blindCount" value={isBlindCount ? "false" : "true"} />
-                                <Button type="submit" variant={isBlindCount ? "default" : "outline"} size="sm">
-                                    {isBlindCount ? "Activo (Ciego)" : "Inactivo (Ver teórico)"}
-                                </Button>
-                            </form>
-                        </CardContent>
-                    </Card>
+                    {/* Settings Card (solo roles corporativos: QSR-INV-02 / Task 3) */}
+                    {canManageBlindCount && (
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="text-base flex items-center gap-2">
+                                    <Settings className="h-4 w-4" /> Configuración de Conteo
+                                </CardTitle>
+                                <CardDescription>
+                                    Modifica el comportamiento de las auditorías de inventario de tu empresa.
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                <form action={toggleBlindCountSetting} className="flex items-center justify-between p-4 rounded-lg border bg-muted/20">
+                                    <div className="space-y-0.5 max-w-[70%]">
+                                        <Label className="text-sm font-semibold">Conteo Físico Ciego</Label>
+                                        <p className="text-xs text-muted-foreground">Oculta las existencias teóricas del sistema a los auditores para forzar conteos reales.</p>
+                                    </div>
+                                    <input type="hidden" name="blindCount" value={isBlindCount ? "false" : "true"} />
+                                    <Button type="submit" variant={isBlindCount ? "default" : "outline"} size="sm">
+                                        {isBlindCount ? "Activo (Ciego)" : "Inactivo (Ver teórico)"}
+                                    </Button>
+                                </form>
+                            </CardContent>
+                        </Card>
+                    )}
 
                     {history.length > 0 && (
                         <Card>

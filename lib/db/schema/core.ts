@@ -10,6 +10,13 @@ import { users } from "./auth";
  */
 export const branchOwnershipEnum = pgEnum("branch_ownership", ['OWNED', 'FRANCHISE']);
 
+/** QSR-INV-09 (Task 15): distingue sucursales de venta de centros de producción/abasto (CEDIS). */
+export type BranchType = "STORE" | "CEDIS" | "DARK_KITCHEN";
+
+export function isStoreBranch(branch: { branchType?: string | null }): boolean {
+  return (branch.branchType ?? "STORE") !== "CEDIS";
+}
+
 // Companies table - Core entity for multi-tenant architecture
 export const companies = pgTable("companies", {
   id: uuid("id").default(sql`gen_random_uuid()`).primaryKey().notNull(),
@@ -63,6 +70,8 @@ export const branches = pgTable("branches", {
 
   // ── Pilar 4: franchise isolation (docs §8.2) ──
   ownershipType: branchOwnershipEnum("ownership_type").default('OWNED').notNull(),
+  /** QSR-INV-09 (Task 15): tipo de unidad ('STORE' | 'CEDIS' | 'DARK_KITCHEN'). */
+  branchType: text("branch_type").$type<BranchType>().default("STORE").notNull(),
   /** If FRANCHISE, the Pulso user_id of the franchisee responsible for this branch. */
   franchiseeUserId: text("franchisee_user_id"),
   /** External reference to the franchise agreement (contract id). */

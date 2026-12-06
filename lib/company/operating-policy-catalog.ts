@@ -896,6 +896,18 @@ export const PARAMETROS_CONSUMIDOS: ReadonlyArray<{
     etiqueta: "Umbral de varianza para merma automática",
     consumidor: "excedeUmbralMerma (lib/services/stock-count-from-workflow.ts)",
   },
+  {
+    campo: "saleShortfallPolicy",
+    input: "saleShortfallPolicy",
+    etiqueta: "Política ante stock insuficiente en ventas POS",
+    consumidor: "resolveSaleShortfallPolicy (lib/services/sale-shortfall-service.ts)",
+  },
+  {
+    campo: "salesMixCadence",
+    input: "salesMixCadence",
+    etiqueta: "Cadencia de cortes y mix de ventas POS",
+    consumidor: "resolveSalesMixCadence (lib/inventory/sales-cadence.ts)",
+  },
 ];
 
 export function politicaPorCampo(campo: string): PoliticaOperativa | undefined {

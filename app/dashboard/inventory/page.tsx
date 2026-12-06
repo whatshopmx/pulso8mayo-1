@@ -148,6 +148,7 @@ export default function InventoryPage() {
         <QuickAlerts
           topLowStock={dashboardData?.topLowStock}
           topExpiring={dashboardData?.topExpiring}
+          openShortfallsCount={dashboardData?.openShortfallsCount}
           isError={dashboardError}
           onRetry={retry}
           showBranchAttribution={isAll}

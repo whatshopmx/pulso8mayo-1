@@ -9,10 +9,13 @@ import {
   integer,
   bigint,
   numeric,
+  boolean,
+  jsonb,
   timestamp,
   uniqueIndex,
   index,
 } from "drizzle-orm/pg-core";
+import type { SalesColumnMapping } from "@/lib/services/sales-ingest-pure";
 import { sql } from "drizzle-orm";
 import { branches, companies } from "./core";
 import { users } from "./auth";
@@ -122,5 +125,107 @@ export const channelImportRows = pgTable(
   },
   (table) => ({
     batchRowIdx: index("channel_import_rows_batch_idx").on(table.batchId, table.rowNumber),
+  }),
+);
+
+/**
+ * QSR-INV-04 (Task 6) — Plantillas corporativas de mapeo de columnas POS/canal
+ * persistidas en BD por empresa (`pos_csv_mapping_profiles`).
+ *
+ * Reemplaza el almacenamiento en `localStorage` para que las 3–15 sucursales
+ * hereden automáticamente la plantilla configurada una sola vez por corporativo
+ * en web, workflows (`upload-pos`) y correo entrante.
+ */
+export const posCsvMappingProfiles = pgTable(
+  "pos_csv_mapping_profiles",
+  {
+    id: uuid("id").default(sql`gen_random_uuid()`).primaryKey().notNull(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id),
+    source: text("source").$type<ChannelImportSource>().notNull().default("pos"),
+    name: text("name").notNull().default("Plantilla Principal"),
+    mapping: jsonb("mapping").$type<SalesColumnMapping>().notNull(),
+    delimiter: text("delimiter"),
+    isDefault: boolean("is_default").notNull().default(true),
+    updatedBy: text("updated_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    companySourceDefaultUnique: uniqueIndex("pos_csv_mapping_profiles_default_unique")
+      .on(table.companyId, table.source)
+      .where(sql`${table.isDefault} = true`),
+    companyIdx: index("pos_csv_mapping_profiles_company_idx").on(table.companyId),
+  }),
+);
+
+export type RecipeModifierAction = "ADD" | "REMOVE" | "REPLACE";
+export type PackagingChannel = "DINE_IN" | "TAKEOUT" | "UBER" | "RAPPI" | "DIDI" | "OTHER";
+export type PackagingRuleScope = "PER_ORDER" | "PER_RECIPE" | "PER_CATEGORY";
+
+/**
+ * QSR-INV-07 (Task 12) — Modificadores POS (`ADD` / `REMOVE` / `REPLACE`)
+ * vinculados a códigos externos del POS para ajustar demanda teórica de recetas.
+ */
+export const recipeModifiers = pgTable(
+  "recipe_modifiers",
+  {
+    id: uuid("id").default(sql`gen_random_uuid()`).primaryKey().notNull(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id),
+    name: text("name").notNull(),
+    externalCode: text("external_code").notNull(),
+    action: text("action").$type<RecipeModifierAction>().notNull(),
+    itemId: uuid("item_id").notNull(),
+    /** Solo para `REPLACE`: insumo original de la receta que se sustituye por `itemId`. */
+    replaceItemId: uuid("replace_item_id"),
+    quantity: numeric("quantity", { precision: 12, scale: 4 }).notNull(),
+    unit: text("unit").notNull(),
+    priceDeltaCents: integer("price_delta_cents").notNull().default(0),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    companyCodeUnique: uniqueIndex("recipe_modifiers_company_code_unique").on(
+      table.companyId,
+      table.externalCode,
+    ),
+    companyIdx: index("recipe_modifiers_company_idx").on(table.companyId),
+  }),
+);
+
+/**
+ * QSR-INV-07 (Task 13) — Reglas de empaques/desechables por canal de venta
+ * (`DINE_IN`, `TAKEOUT`, `UBER`, `RAPPI`, `DIDI`, `OTHER`).
+ */
+export const channelPackagingRules = pgTable(
+  "channel_packaging_rules",
+  {
+    id: uuid("id").default(sql`gen_random_uuid()`).primaryKey().notNull(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => companies.id),
+    channel: text("channel").$type<PackagingChannel>().notNull(),
+    scope: text("scope").$type<PackagingRuleScope>().notNull().default("PER_RECIPE"),
+    recipeId: uuid("recipe_id"),
+    category: text("category"),
+    itemId: uuid("item_id").notNull(),
+    quantity: numeric("quantity", { precision: 12, scale: 4 }).notNull(),
+    unit: text("unit").notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    companyChannelIdx: index("channel_packaging_rules_company_channel_idx").on(
+      table.companyId,
+      table.channel,
+      table.active,
+    ),
   }),
 );

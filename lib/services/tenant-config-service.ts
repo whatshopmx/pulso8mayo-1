@@ -108,6 +108,11 @@ export const DEFAULT_TENANT_OPERATING_CONFIG: Omit<TenantOperatingConfigData, "c
     aguinaldoBase: null,
     // LEG-01: overrides laborales más restrictivos que la LFT (null = usar ley vigente).
     laborOverrides: null,
+    // QSR-INV-03 (Task 4): default conservador para tenants existentes; QSR puede
+    // activar DEFER_RECONCILE para no perder ventas POS cuando la recepción llega después.
+    saleShortfallPolicy: "BLOCK",
+    // QSR-INV-08 (Task 14a): cadencia de cortes/PMIX para recordatorios y workflows.
+    salesMixCadence: "DAILY",
 };
 
 /**

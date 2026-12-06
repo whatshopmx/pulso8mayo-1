@@ -14,6 +14,10 @@ import { GET as getAudit } from "@/app/api/inventory/audit/route";
 import { GET as getClaims, POST as postClaims } from "@/app/api/inventory/claims/route";
 import { POST as postCreditNotes } from "@/app/api/inventory/credit-notes/route";
 import { POST as postSuggestedOrders } from "@/app/api/inventory/suggested-orders/route";
+import {
+  canManageBlindStockCount,
+  updateBlindStockCountSetting,
+} from "@/lib/inventory/blind-count-setting";
 
 import {
   SUCURSAL_A_1,
@@ -188,5 +192,65 @@ describe("INV-REM-03: RBAC y alcance en periodos, auditoría, claims, notas de c
     );
     expect(res.status).toBe(200);
     expect(PeriodService.getPeriods).toHaveBeenCalledWith(gerenteA1.companyId, SUCURSAL_A_1);
+  });
+
+  it("QSR-INV-02 (Task 3): blindStockCount solo permite roles corporativos y registra auditoría", async () => {
+    expect(canManageBlindStockCount("SUPER_ADMIN")).toBe(true);
+    expect(canManageBlindStockCount("OWNER")).toBe(true);
+    expect(canManageBlindStockCount("ADMIN")).toBe(true);
+    expect(canManageBlindStockCount("GERENTE")).toBe(false);
+    expect(canManageBlindStockCount("SUPERVISOR")).toBe(false);
+    expect(canManageBlindStockCount("EMPLEADO")).toBe(false);
+    expect(canManageBlindStockCount("READONLY")).toBe(false);
+
+    const txSpy = vi.spyOn(AuditService, "withAuditTransaction");
+    for (const forbiddenRole of ["GERENTE", "SUPERVISOR", "EMPLEADO", "READONLY"]) {
+      await expect(
+        updateBlindStockCountSetting({
+          companyId: gerenteA1.companyId,
+          actorId: gerenteA1.id,
+          role: forbiddenRole,
+          enabled: false,
+        }),
+      ).rejects.toMatchObject({ statusCode: 403 });
+    }
+    expect(txSpy).not.toHaveBeenCalled();
+
+    const updateWhere = vi.fn().mockResolvedValue(undefined);
+    const updateSet = vi.fn().mockReturnValue({ where: updateWhere });
+    const fakeTx = {
+      select: vi.fn().mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([{ blindStockCount: false }]),
+          }),
+        }),
+      }),
+      update: vi.fn().mockReturnValue({ set: updateSet }),
+    };
+    txSpy.mockImplementation(async (work) => work(fakeTx as never));
+    const logSpy = vi
+      .spyOn(AuditService, "logCriticalConfigChange")
+      .mockResolvedValue({ id: "audit-1" });
+
+    const result = await updateBlindStockCountSetting({
+      companyId: adminA.companyId,
+      actorId: adminA.id,
+      role: "ADMIN",
+      enabled: true,
+    });
+
+    expect(result).toEqual({ previous: false, current: true, changed: true });
+    expect(fakeTx.update).toHaveBeenCalledTimes(1);
+    expect(logSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        companyId: adminA.companyId,
+        performedBy: adminA.id,
+        fieldName: "blind_stock_count",
+        oldValue: { blindStockCount: false },
+        newValue: { blindStockCount: true },
+      }),
+      fakeTx,
+    );
   });
 });

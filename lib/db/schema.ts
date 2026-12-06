@@ -1012,6 +1012,8 @@ export const storageLocations = pgTable("storage_locations", {
     name: text("name").notNull(),
     type: storageLocationTypeEnum("type").notNull().default('DRY_STORAGE'),
     orgType: storageLocationOrgTypeEnum("org_type").default('CENTRAL'),
+    /** QSR-INV-06 (Task 10): orden físico de recorrido (shelf-to-sheet) en conteos. */
+    sortOrder: integer("sort_order"),
     active: boolean("active").default(true),
     createdAt: timestamp("created_at").defaultNow(),
     updatedAt: timestamp("updated_at").defaultNow(),
@@ -1029,6 +1031,8 @@ export const inventoryItems = pgTable("inventory_items", {
     maxLevel: integer("max_level"),
     leadTimeDays: integer("lead_time_days").default(3),
     storageArea: text("storage_area"),
+    /** QSR-INV-06 (Task 10): orden de anaquel (shelf-to-sheet) dentro de su categoría/ubicación. */
+    shelfSortOrder: integer("shelf_sort_order"),
     allergenInfo: text("allergen_info"),
     storageRequirements: text("storage_requirements"), // Temp/Humidity text
     // Clasificación estructurada para validación de temperatura en recepción
@@ -3925,6 +3929,20 @@ export const tenantOperatingConfig = pgTable("tenant_operating_config", {
         maxExtraHoursPerDay?: number;
         maxExtraDaysPerWeek?: number;
     } | null>(),
+
+    /**
+     * QSR-INV-03 (Task 4): Política ante stock insuficiente al registrar ventas POS.
+     * - `BLOCK` (default): rechaza la revisión si falta stock físico en algún insumo.
+     * - `DEFER_RECONCILE`: consume lo disponible por FEFO y registra el faltante en
+     *   `inventory_consumption_shortfalls` para conciliarlo al recibir mercancía.
+     */
+    saleShortfallPolicy: text("sale_shortfall_policy").default("BLOCK"),
+
+    /**
+     * QSR-INV-08 (Task 14a): Cadencia de entrega de cortes/mix POS para
+     * workflows y recordatorios (`DAILY` | `WEEKLY` | `BIWEEKLY` | `MONTHLY`).
+     */
+    salesMixCadence: text("sales_mix_cadence").default("DAILY"),
 
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
