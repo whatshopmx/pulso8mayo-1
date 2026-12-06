@@ -327,7 +327,7 @@ export function CreatePaymentRunModal({
                 required
               />
               {isPastDate && (
-                <div className="flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 px-2.5 py-1 rounded-md">
+                <div className="flex items-center gap-1.5 text-xs text-warning-text bg-warning/10 border border-warning/25 px-2.5 py-1 rounded-md">
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                   <span>Fecha en el pasado. Se registrará como dispersión extemporánea.</span>
                 </div>

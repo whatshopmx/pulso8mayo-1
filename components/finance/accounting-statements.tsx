@@ -223,7 +223,7 @@ export function AccountingStatements() {
           <div
             className={`rounded-lg border p-3 text-xs ${
               data.unassignedCorporate.declared
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200"
+                ? "border-warning/40 bg-warning/10 text-warning-text"
                 : "bg-muted/40 text-muted-foreground"
             }`}
           >
@@ -388,7 +388,7 @@ export function AccountingStatements() {
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
                     data.balanceSheet.isBalanced
-                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                      ? "bg-success/15 text-success-text"
                       : "bg-destructive/15 text-destructive"
                   }`}
                 >

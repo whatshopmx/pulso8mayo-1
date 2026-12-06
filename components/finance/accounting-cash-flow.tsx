@@ -123,7 +123,7 @@ export function AccountingCashFlow({ branchId }: { branchId?: string | null }) {
               <p
                 className={`mt-1 inline-flex items-center gap-1 text-sm font-semibold ${
                   report.cashFlow.reconcilesWithCashBalances
-                    ? "text-emerald-600 dark:text-emerald-400"
+                    ? "text-success-text"
                     : "text-destructive"
                 }`}
               >
@@ -148,10 +148,10 @@ export function AccountingCashFlow({ branchId }: { branchId?: string | null }) {
                   <span className="text-sm font-bold tabular-nums">{formatMxn(bucket.netCents)}</span>
                 </div>
                 <div className="flex justify-between text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1 text-emerald-600">
+                  <span className="inline-flex items-center gap-1 text-success-text">
                     <ArrowDownLeft className="h-3.5 w-3.5" /> Entradas: {formatMxn(bucket.inflowsCents)}
                   </span>
-                  <span className="inline-flex items-center gap-1 text-rose-600">
+                  <span className="inline-flex items-center gap-1 text-destructive">
                     <ArrowUpRight className="h-3.5 w-3.5" /> Salidas: {formatMxn(bucket.outflowsCents)}
                   </span>
                 </div>

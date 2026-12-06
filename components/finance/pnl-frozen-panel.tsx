@@ -141,7 +141,7 @@ export function PnlFrozenPanel() {
               <Badge variant="secondary">{frozen.state}</Badge>
               <Badge variant="outline">{frozen.provisionality}</Badge>
               {frozen.payload?.laborConsistentWithApprovedPayroll && (
-                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                <span className="inline-flex items-center gap-1 text-success-text">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Nómina alineada a snapshot aprobado
                 </span>

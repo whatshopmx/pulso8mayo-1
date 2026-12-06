@@ -173,7 +173,7 @@ export function EconomicIndicatorsPanel() {
                 </div>
                 <div className="text-[11px] text-muted-foreground">{ind.base}</div>
                 {ind.limits.length > 0 && (
-                  <p className="text-[11px] text-amber-700 dark:text-amber-400">{ind.limits.join(" ")}</p>
+                  <p className="text-[11px] text-warning-text">{ind.limits.join(" ")}</p>
                 )}
               </div>
             ))}

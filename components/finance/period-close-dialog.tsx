@@ -71,7 +71,7 @@ export function PeriodCloseDialog({
           <DialogTitle className="flex items-center gap-2">
             {isClosed ? (
               <>
-                <Unlock className="h-5 w-5 text-amber-500" /> Reabrir Periodo Financiero
+                <Unlock className="h-5 w-5 text-warning-text" /> Reabrir Periodo Financiero
               </>
             ) : (
               <>
@@ -86,9 +86,9 @@ export function PeriodCloseDialog({
 
         <div className="space-y-4 py-3 text-sm">
           {!isClosed ? (
-            <div className="rounded-md border border-amber-500/20 bg-amber-500/10 p-3 space-y-2 text-amber-900 dark:text-amber-200">
+            <div className="rounded-md border border-warning/25 bg-warning/10 p-3 space-y-2 text-warning-text">
               <div className="flex items-center gap-2 font-semibold">
-                <AlertTriangle className="h-4 w-4 text-amber-600" /> ¡Atención!
+                <AlertTriangle className="h-4 w-4 text-warning-text" /> ¡Atención!
               </div>
               <p className="text-xs leading-relaxed">
                 Al cerrar el periodo mensual, **ningún usuario podrá registrar ni modificar
@@ -97,7 +97,7 @@ export function PeriodCloseDialog({
               </p>
             </div>
           ) : (
-            <div className="rounded-md border border-blue-500/20 bg-blue-500/10 p-3 text-blue-900 dark:text-blue-200 text-xs leading-relaxed">
+            <div className="rounded-md border border-info/25 bg-info/10 p-3 text-info text-xs leading-relaxed">
               Reabrir el periodo permitirá nuevamente modificaciones en gastos y ventas de {monthName} {year}.
             </div>
           )}

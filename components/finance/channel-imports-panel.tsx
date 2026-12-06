@@ -212,7 +212,7 @@ export function ChannelImportsPanel({ branches }: Props) {
           </div>
         )}
         {feedback && (
-          <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
+          <div className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-xs text-success-text flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             <span>{feedback}</span>
           </div>

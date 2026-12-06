@@ -286,7 +286,7 @@ export function CommissionsReconciliationPanel({ branches }: CommissionsReconcil
                     </td>
                     <td className="py-2.5 text-right">{formatMXN(s.grossSalesCents)}</td>
                     <td className="py-2.5 text-right text-muted-foreground">{formatMXN(s.commissionCents)}</td>
-                    <td className="py-2.5 text-right font-medium text-emerald-600 dark:text-emerald-400">
+                    <td className="py-2.5 text-right font-medium text-success-text">
                       {formatMXN(s.netDepositedCents)}
                     </td>
                     <td className="py-2.5 text-right">{formatMXN(s.posSalesCents)}</td>
@@ -294,18 +294,18 @@ export function CommissionsReconciliationPanel({ branches }: CommissionsReconcil
                       {s.varianceCents === 0 ? (
                         "$0.00"
                       ) : (
-                        <span className={s.varianceCents < 0 ? "text-destructive" : "text-amber-600"}>
+                        <span className={s.varianceCents < 0 ? "text-destructive" : "text-warning-text"}>
                           {formatMXN(s.varianceCents)}
                         </span>
                       )}
                     </td>
                     <td className="py-2.5 text-center">
                       {s.status === "RECONCILED" ? (
-                        <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20">
+                        <Badge variant="outline" className="bg-success/10 text-success-text border-success/20">
                           <CheckCircle2 className="w-3 h-3 mr-1" /> Conciliado
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="bg-amber-500/10 text-amber-600 border-amber-500/20">
+                        <Badge variant="outline" className="bg-warning/10 text-warning-text border-warning/20">
                           <AlertTriangle className="w-3 h-3 mr-1" /> Discrepancia
                         </Badge>
                       )}

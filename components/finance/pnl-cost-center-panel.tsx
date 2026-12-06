@@ -126,7 +126,7 @@ export function PnlCostCenterPanel({ branchId, dateRange }: Props) {
                     <Badge variant="outline">Sin prorrateo</Badge>
                     {branch.reconcilesWithBranch ? (
                       <Badge variant="secondary" className="gap-1">
-                        <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                        <CheckCircle2 className="h-3 w-3 text-success-text" />
                         Cuadre exacto
                       </Badge>
                     ) : (

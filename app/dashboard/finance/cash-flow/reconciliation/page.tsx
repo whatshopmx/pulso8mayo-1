@@ -1027,7 +1027,7 @@ function ReconciliationContent() {
                           <TableCell className="text-right font-bold">
                             {formatCents(row.netCents)}
                           </TableCell>
-                          <TableCell className="text-right font-semibold text-emerald-700">
+                          <TableCell className="text-right font-semibold text-success-text">
                             {formatCents(row.bankMatchedCents)}
                           </TableCell>
                           <TableCell className="text-right tabular-nums">
