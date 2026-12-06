@@ -99,7 +99,7 @@ export function OpeningBalanceCard({
               <Wallet className="w-4 h-4" />
             )}
             <span>{desc.sourceLabel}</span>
-            <Badge variant="outline" className="text-[11px] py-0">
+            <Badge variant="outline" className="text-xs py-0">
               {desc.isBankAnchored ? "Conciliado" : sinCapturar ? "Sin ancla" : "Supuesto manual"}
             </Badge>
           </div>

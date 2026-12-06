@@ -720,8 +720,8 @@ export function TreasuryDashboard() {
                                     variant="outline"
                                     className={
                                       run.folio.startsWith("DRAFT-")
-                                        ? "font-mono text-[11px] py-0 px-1.5 text-muted-foreground border-dashed"
-                                        : "font-mono text-[11px] py-0 px-1.5 bg-muted/60 text-foreground border-border"
+                                        ? "font-mono text-xs py-0 px-1.5 text-muted-foreground border-dashed"
+                                        : "font-mono text-xs py-0 px-1.5 bg-muted/60 text-foreground border-border"
                                     }
                                   >
                                     {run.folio}

@@ -300,11 +300,11 @@ export function ChannelImportsPanel({ branches }: Props) {
                 {batches.map((b) => (
                   <TableRow key={b.id}>
                     <TableCell>
-                      <Badge variant="outline" className="text-[10px] uppercase">{b.source}</Badge>
+                      <Badge variant="outline" className="text-xs uppercase">{b.source}</Badge>
                     </TableCell>
                     <TableCell className="text-xs">
                       <div className="font-medium">{b.importKey}</div>
-                      <div className="text-[11px] text-muted-foreground">{b.fileName}</div>
+                      <div className="text-xs text-muted-foreground">{b.fileName}</div>
                     </TableCell>
                     <TableCell className="text-xs tabular-nums">v{b.revision}</TableCell>
                     <TableCell className="text-xs tabular-nums">
@@ -313,11 +313,11 @@ export function ChannelImportsPanel({ branches }: Props) {
                         <span className="text-destructive ml-1">({b.errorRowCount} err)</span>
                       )}
                     </TableCell>
-                    <TableCell className="text-[11px] font-mono text-muted-foreground">
+                    <TableCell className="text-xs font-mono text-muted-foreground">
                       {b.fileHash.slice(0, 10)}…
                     </TableCell>
                     <TableCell>
-                      <Badge variant={b.status === "VOIDED" ? "destructive" : "secondary"} className="text-[10px]">
+                      <Badge variant={b.status === "VOIDED" ? "destructive" : "secondary"} className="text-xs">
                         {b.status}
                       </Badge>
                     </TableCell>

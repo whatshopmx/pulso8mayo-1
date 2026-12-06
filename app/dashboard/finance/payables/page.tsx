@@ -584,7 +584,7 @@ function PayablesContent() {
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5 mt-1 pl-5">
                             {(item.source === "OPERATING_EXPENSE" || item.source === "SERVICE_ORDER") && item.folio && (
-                              <Badge variant="outline" className="font-mono text-[11px] py-0 px-1.5 bg-muted/60 text-foreground border-border">
+                              <Badge variant="outline" className="font-mono text-xs py-0 px-1.5 bg-muted/60 text-foreground border-border">
                                 {item.folio}
                               </Badge>
                             )}

@@ -183,7 +183,7 @@ export function PnlFrozenPanel() {
                           {formatCents(b.operatingProfitCents)}
                         </TableCell>
                         <TableCell>
-                          <Badge variant="outline" className="text-[10px]">
+                          <Badge variant="outline" className="text-xs">
                             {b.weakestSource}
                           </Badge>
                         </TableCell>

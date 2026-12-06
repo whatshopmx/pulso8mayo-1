@@ -171,7 +171,7 @@ export function FiscalCfdiBuzonPanel() {
                   <TableRow key={item.id} className="hover:bg-muted/40">
                     <TableCell className="align-top py-2.5 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
-                        <Badge variant="outline" className="text-[11px] font-medium">
+                        <Badge variant="outline" className="text-xs font-medium">
                           {ORIGIN_LABELS[item.originType]}
                         </Badge>
                       </div>
@@ -183,11 +183,11 @@ export function FiscalCfdiBuzonPanel() {
                       <div className="font-medium text-xs leading-snug break-words">
                         {item.nombreEmisor || "Sin razón social"}
                       </div>
-                      <div className="font-mono text-[11px] text-muted-foreground mt-0.5">
+                      <div className="font-mono text-xs text-muted-foreground mt-0.5">
                         {item.rfcEmisor}
                       </div>
                     </TableCell>
-                    <TableCell className="align-top py-2.5 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                    <TableCell className="align-top py-2.5 font-mono text-xs text-muted-foreground whitespace-nowrap">
                       {item.uuid}
                     </TableCell>
                     <TableCell className="align-top py-2.5 text-xs text-muted-foreground whitespace-nowrap">
@@ -200,7 +200,7 @@ export function FiscalCfdiBuzonPanel() {
                       <div className="inline-flex flex-col items-center gap-1">
                         <Badge
                           variant="outline"
-                          className={`text-[11px] py-0 ${statusBadgeClasses(
+                          className={`text-xs py-0 ${statusBadgeClasses(
                             item.satStatus === "VIGENTE"
                               ? "success"
                               : item.satStatus === "CANCELADO"
@@ -212,7 +212,7 @@ export function FiscalCfdiBuzonPanel() {
                         </Badge>
                         <Badge
                           variant="outline"
-                          className={`text-[10px] py-0 ${statusBadgeClasses(
+                          className={`text-xs py-0 ${statusBadgeClasses(
                             item.paymentStatus === "PAID" ? "success" : "warning"
                           )}`}
                         >

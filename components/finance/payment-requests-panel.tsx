@@ -270,7 +270,7 @@ export function PaymentRequestsPanel({ branchId }: Props) {
                   <TableRow key={item.id}>
                     <TableCell className="text-xs font-mono whitespace-nowrap">
                       {item.folio ? (
-                        <Badge variant="outline" className="font-mono text-[11px] py-0 px-1.5 bg-muted/60 text-foreground border-border">
+                        <Badge variant="outline" className="font-mono text-xs py-0 px-1.5 bg-muted/60 text-foreground border-border">
                           {item.folio}
                         </Badge>
                       ) : (
@@ -278,7 +278,7 @@ export function PaymentRequestsPanel({ branchId }: Props) {
                       )}
                     </TableCell>
                     <TableCell className="text-xs font-mono">
-                      <Badge variant="outline" className="mr-1.5 text-[10px]">{item.obligationType}</Badge>
+                      <Badge variant="outline" className="mr-1.5 text-xs">{item.obligationType}</Badge>
                       {item.obligationId}
                     </TableCell>
                     <TableCell className="text-xs">{item.description}</TableCell>
@@ -287,12 +287,12 @@ export function PaymentRequestsPanel({ branchId }: Props) {
                       {formatCents(item.remainingBalanceCents)}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={item.approvalStatus === "APPROVED" ? "secondary" : "outline"} className="text-[10px]">
+                      <Badge variant={item.approvalStatus === "APPROVED" ? "secondary" : "outline"} className="text-xs">
                         {item.approvalStatus}
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={item.executionStatus === "PAID" ? "secondary" : "outline"} className="text-[10px]">
+                      <Badge variant={item.executionStatus === "PAID" ? "secondary" : "outline"} className="text-xs">
                         {item.executionStatus}
                       </Badge>
                     </TableCell>

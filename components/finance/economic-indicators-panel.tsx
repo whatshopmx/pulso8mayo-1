@@ -163,17 +163,17 @@ export function EconomicIndicatorsPanel() {
                   <span className="text-xs font-medium text-muted-foreground">
                     {LABELS[ind.code] ?? ind.code}
                   </span>
-                  <Badge variant={ind.status === "COMPUTED" ? "secondary" : "destructive"} className="text-[10px]">
+                  <Badge variant={ind.status === "COMPUTED" ? "secondary" : "destructive"} className="text-xs">
                     {ind.status}
                   </Badge>
                 </div>
                 <div className="text-lg font-semibold tabular-nums">{formatIndicatorValue(ind)}</div>
-                <div className="text-[11px] font-mono text-muted-foreground truncate" title={ind.formula}>
+                <div className="text-xs font-mono text-muted-foreground truncate" title={ind.formula}>
                   {ind.formula}
                 </div>
-                <div className="text-[11px] text-muted-foreground">{ind.base}</div>
+                <div className="text-xs text-muted-foreground">{ind.base}</div>
                 {ind.limits.length > 0 && (
-                  <p className="text-[11px] text-warning-text">{ind.limits.join(" ")}</p>
+                  <p className="text-xs text-warning-text">{ind.limits.join(" ")}</p>
                 )}
               </div>
             ))}

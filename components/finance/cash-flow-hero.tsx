@@ -57,7 +57,7 @@ export function CashFlowHero({
                 <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-primary" /> Caja Proyectada (Estimación)
                 </span>
-                <Badge variant="outline" className="text-[11px] font-medium">
+                <Badge variant="outline" className="text-xs font-medium">
                   Estimación operativa
                 </Badge>
                 {metrics.statusLevel === "UNANCHORED" && (

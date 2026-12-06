@@ -187,7 +187,7 @@ export function CashFlowSummaryCard({ branchId, dateRange: _dateRange }: { branc
                     <p className="text-lg font-bold tabular-nums">
                       {formatCents(summary.initialBalanceCents)}
                     </p>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                    <p className="text-xs text-muted-foreground mt-0.5">
                       {[
                         summary.effectiveAsOfDate ? `Al ${summary.effectiveAsOfDate}` : null,
                         summary.accountsSummary,
