@@ -65,13 +65,21 @@ export async function main() {
       .from(inventoryBatches).where(and(eq(inventoryBatches.branchId, branch.id), eq(inventoryBatches.status, "AVAILABLE")))
       .groupBy(inventoryBatches.itemId);
     const stockByItem = new Map(stock.map((row) => [row.itemId, Number(row.quantity)]));
+    const openingDate = localDateString(new Date(Date.now() - 5 * 86400000), "America/Mexico_City");
     for (const [index, item] of items.filter((row) => row.isHighValue).entries()) {
       const system = stockByItem.get(item.id) ?? 0;
+      const openingSystem = Number((system + 2).toFixed(4));
       const counted = Math.max(0, system - (index % 2 === 0 ? 0.25 : 0));
-      await db.insert(stockCounts).values({
-        companyId: COMPANY_ID, branchId: branch.id, itemId: item.id,
-        countDate: today, systemQuantity: String(system), countedQuantity: String(counted), countedBy: branch.operatorId,
-      });
+      await db.insert(stockCounts).values([
+        {
+          companyId: COMPANY_ID, branchId: branch.id, itemId: item.id,
+          countDate: openingDate, systemQuantity: String(openingSystem), countedQuantity: String(openingSystem), countedBy: branch.operatorId,
+        },
+        {
+          companyId: COMPANY_ID, branchId: branch.id, itemId: item.id,
+          countDate: today, systemQuantity: String(system), countedQuantity: String(counted), countedBy: branch.operatorId,
+        },
+      ]);
     }
     await InventorySnapshotService.buildSnapshot(COMPANY_ID, branch.id, today);
   }

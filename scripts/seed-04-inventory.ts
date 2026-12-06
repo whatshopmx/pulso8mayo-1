@@ -6,7 +6,7 @@ import {
   inventoryPriceHistory, inventoryAlerts, inventoryWaste,
   inventoryTransfers, inventoryTransferItems,
   temperatureLogs, costRecords, unitConversions,
-  storageLocations, suppliers, recipes, recipeItems,
+  storageLocations, suppliers, supplierItems, recipes, recipeItems,
 } from "@/lib/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { RecipeService } from "@/lib/services/recipe-service";
@@ -82,6 +82,7 @@ const ITEMS: ItemDef[] = [
 
 export async function main() {
   console.log("=== Phase 4: Inventory ===");
+  await db.delete(supplierItems).where(eq(supplierItems.companyId, COMPANY_ID));
   await db.delete(recipeItems).where(sql`1=1`);
   await db.delete(recipes).where(eq(recipes.companyId, COMPANY_ID));
   await db.delete(inventoryWaste).where(eq(inventoryWaste.companyId, COMPANY_ID));
@@ -135,6 +136,20 @@ export async function main() {
     active: true,
   }));
   const itemRows = await db.insert(inventoryItems).values(itemValues).returning({ id: inventoryItems.id });
+
+  console.log(`Inserting ${itemRows.length} primary supplier_items catalog entries...`);
+  await db.insert(supplierItems).values(
+    ITEMS.map((item, idx) => ({
+      companyId: COMPANY_ID,
+      supplierId: findSupplier(item.supplierIdx),
+      itemId: itemRows[idx].id,
+      supplierSku: `SUP-${item.sku}`,
+      price: item.lastCost,
+      presentation: item.unit,
+      leadTimeDays: item.shelfLifeDays <= 7 ? 1 : 3,
+      preferenceRank: 1,
+    }))
+  );
 
   console.log(`Inserting ${HORECA_CONVERSIONS.length} unit conversions...`);
   const convValues = HORECA_CONVERSIONS.map(conv => ({
@@ -279,11 +294,9 @@ export async function main() {
   console.log("Inserting waste records...");
   const wasteReasons = ["EXPIRED", "DAMAGED", "QUALITY", "SPILLAGE", "OTHER"] as const;
   const wasteValues: any[] = [];
-  for (let w = 0; w < 7; w++) {
-    const idx = wasteReasons.length > w ? w * 3 : w * 4;
-    if (idx >= itemRows.length) break;
-    const itemIdx = idx % itemRows.length;
-    const bid = branchIds[itemIdx % 3];
+  for (let w = 0; w < 9; w++) {
+    const itemIdx = (w * 3 + (w % 3)) % itemRows.length;
+    const bid = branchIds[w % 3];
     const item = ITEMS[itemIdx];
     const qty = randomInt(1, 5);
     const reason = wasteReasons[w % wasteReasons.length];
@@ -301,8 +314,8 @@ export async function main() {
       reason,
       costPerUnit: cost,
       totalLoss: qty * cost,
-      recordedBy: [USER_EMPLEADO_1, USER_EMPLEADO_2, USER_SUPERVISOR][itemIdx % 3],
-      recordedAt: randomDate(15),
+      recordedBy: [USER_EMPLEADO_1, USER_EMPLEADO_2, USER_EMPLEADO_3][w % 3],
+      recordedAt: randomDate(5),
       notes: `Merma por ${reason === "EXPIRED" ? "caducidad" : reason === "DAMAGED" ? "daño" : reason === "QUALITY" ? "calidad" : reason === "SPILLAGE" ? "derrame" : "otro motivo"} - ${item.name}`,
     });
   }

@@ -139,6 +139,7 @@ const BRANCHES = [
     id: BRANCH_CONDESA,
     companyId: COMPANY_ID,
     name: "Condesa",
+    code: "COND",
     address: "Av. Ámsterdam 123, Col. Condesa, 06100 CDMX",
     timezone: "America/Mexico_City",
     operatingHours: {
@@ -157,6 +158,7 @@ const BRANCHES = [
     id: BRANCH_POLANCO,
     companyId: COMPANY_ID,
     name: "Polanco",
+    code: "POL",
     address: "Av. Presidente Masaryk 456, Col. Polanco, 11550 CDMX",
     timezone: "America/Mexico_City",
     operatingHours: {
@@ -175,6 +177,7 @@ const BRANCHES = [
     id: BRANCH_ROMA,
     companyId: COMPANY_ID,
     name: "Roma",
+    code: "ROMA",
     address: "Av. Álvaro Obregón 789, Col. Roma, 06700 CDMX",
     timezone: "America/Mexico_City",
     operatingHours: {
