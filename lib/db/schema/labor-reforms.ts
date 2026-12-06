@@ -48,3 +48,43 @@ export const leySillaAssessments = pgTable(
 
 export type LeySillaAssessment = typeof leySillaAssessments.$inferSelect;
 export type NewLeySillaAssessment = typeof leySillaAssessments.$inferInsert;
+
+/**
+ * REF-02 — Eventos fuera de jornada y selección de descanso compensatorio.
+ *
+ * Política interna configurable (`legalStatus: "POLICY"`), nunca presentada como
+ * obligación DOF. Registra convocatoria, sobreprecio/estatus, fecha límite de
+ * selección (+30 días) y auditoría de actor.
+ */
+export const offHoursEvents = pgTable(
+  "off_hours_events",
+  {
+    id: uuid("id").default(sql`gen_random_uuid()`).primaryKey().notNull(),
+    companyId: uuid("company_id").notNull(),
+    branchId: uuid("branch_id").notNull(),
+    userId: text("user_id").notNull(),
+    eventTitle: text("event_title").notNull(),
+    eventDate: text("event_date").notNull(), // YYYY-MM-DD civil
+    hoursSpent: integer("hours_spent").notNull(),
+    isRestDayEvent: boolean("is_rest_day_event").notNull().default(false),
+    extraSurchargeRate: text("extra_surcharge_rate").notNull().default("1.0"),
+    justificationByEmployer: text("justification_by_employer").notNull(),
+    compensatoryRestStatus: text("compensatory_rest_status").notNull().default("PENDING_SELECTION"), // PENDING_SELECTION | SCHEDULED | TAKEN | EXPIRED
+    compensatoryRestChosenDate: text("compensatory_rest_chosen_date"), // YYYY-MM-DD civil
+    selectionDeadline: text("selection_deadline").notNull(), // YYYY-MM-DD (+30 días)
+    legalStatus: text("legal_status").notNull().default("POLICY"),
+    legalBasisNote: text("legal_basis_note").notNull(),
+    createdBy: text("created_by").notNull(),
+    selectedBy: text("selected_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("off_hours_events_company_branch_idx").on(table.companyId, table.branchId),
+    index("off_hours_events_company_user_idx").on(table.companyId, table.userId),
+    index("off_hours_events_company_status_idx").on(table.companyId, table.compensatoryRestStatus),
+  ],
+);
+
+export type OffHoursEventRecord = typeof offHoursEvents.$inferSelect;
+export type NewOffHoursEventRecord = typeof offHoursEvents.$inferInsert;
