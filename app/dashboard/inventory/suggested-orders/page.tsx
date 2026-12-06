@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,16 +13,18 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ShoppingCart, Package, RefreshCw, Loader2, AlertCircle } from "lucide-react";
+import { ShoppingCart, Package, RefreshCw, Loader2, AlertCircle, Building2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, PageContainer, EmptyState } from "@/components/shared";
 import { useBranch } from "@/lib/branch-context";
+import { useSession } from "@/hooks/use-session";
 
 interface SuggestedItem {
   itemId: string;
   itemName: string;
   sku: string | null;
   currentStock: number;
+  inTransitQty?: number;
   minLevel: number;
   maxLevel: number | null;
   leadTimeDays: number;
@@ -34,30 +35,69 @@ interface SuggestedItem {
   supplierName?: string | null;
 }
 
+interface ConsolidatedItem {
+  itemId: string;
+  itemName: string;
+  sku: string | null;
+  totalSuggestedQty: number;
+  supplierId: string | null;
+  supplierName: string | null;
+  unitCostCents: number;
+  branches: Array<{ branchId: string; branchName: string; suggestedQty: number }>;
+}
+
+interface ConsolidatedData {
+  operatingModel: {
+    purchasingStructure: string;
+    consolidatedEnabled: boolean;
+    managerAuthLimitCents: number | null;
+    doubleApprovalThresholdCents: number | null;
+    emergencyPurchaseCapCents: number | null;
+  };
+  consolidatedByItem: ConsolidatedItem[];
+}
+
 export default function SuggestedOrdersPage() {
-  const router = useRouter();
-  const { selectedBranchId } = useBranch();
+  const { branches, selectedBranchId } = useBranch();
+  const { session } = useSession();
+  const role = (session?.user?.role ?? "").toUpperCase();
+  const isCorporate = role === "SUPER_ADMIN" || role === "OWNER" || role === "ADMIN";
+  const isConsolidatedView = isCorporate && selectedBranchId == null;
+
   const [suggestions, setSuggestions] = React.useState<SuggestedItem[]>([]);
+  const [consolidated, setConsolidated] = React.useState<ConsolidatedData | null>(null);
+  const [consolidatedMode, setConsolidatedMode] = React.useState<"PER_BRANCH" | "CEDIS">("PER_BRANCH");
+  const [cedisBranchId, setCedisBranchId] = React.useState("");
   const [loading, setLoading] = React.useState(true);
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const [creating, setCreating] = React.useState(false);
 
   const fetchSuggestions = React.useCallback(async () => {
     setLoading(true);
+    setSelectedIds(new Set());
     try {
-      const url = selectedBranchId
-        ? `/api/inventory/suggested-orders?branchId=${encodeURIComponent(selectedBranchId)}`
-        : "/api/inventory/suggested-orders";
-      const res = await fetch(url);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Error al cargar sugerencias");
-      setSuggestions(data.suggestions || []);
+      if (isConsolidatedView) {
+        const res = await fetch("/api/inventory/suggested-orders/consolidated");
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "Error al cargar consolidado");
+        setConsolidated(json.data ?? null);
+        setSuggestions([]);
+      } else {
+        const url = selectedBranchId
+          ? `/api/inventory/suggested-orders?branchId=${encodeURIComponent(selectedBranchId)}`
+          : "/api/inventory/suggested-orders";
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Error al cargar sugerencias");
+        setSuggestions(data.suggestions || []);
+        setConsolidated(null);
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al cargar sugerencias");
     } finally {
       setLoading(false);
     }
-  }, [selectedBranchId]);
+  }, [selectedBranchId, isConsolidatedView]);
 
   React.useEffect(() => {
     fetchSuggestions();
@@ -79,6 +119,11 @@ export default function SuggestedOrdersPage() {
     return groups;
   }, [suggestions]);
 
+  const consolidatedItems = React.useMemo(
+    () => consolidated?.consolidatedByItem ?? [],
+    [consolidated],
+  );
+
   const toggleItem = (itemId: string) => {
     const next = new Set(selectedIds);
     if (next.has(itemId)) {
@@ -90,10 +135,13 @@ export default function SuggestedOrdersPage() {
   };
 
   const toggleAll = () => {
-    if (selectedIds.size === suggestions.length) {
+    const allIds = isConsolidatedView
+      ? consolidatedItems.map(i => i.itemId)
+      : suggestions.map(s => s.itemId);
+    if (selectedIds.size === allIds.length) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(suggestions.map(s => s.itemId)));
+      setSelectedIds(new Set(allIds));
     }
   };
 
@@ -116,29 +164,65 @@ export default function SuggestedOrdersPage() {
       return;
     }
 
+    if (isConsolidatedView && consolidatedMode === "CEDIS" && !cedisBranchId) {
+      toast.error("Selecciona la sucursal CEDIS/Comisariato destino");
+      return;
+    }
+
     setCreating(true);
     try {
-      const items = suggestions
-        .filter(s => selectedIds.has(s.itemId))
-        .map(s => ({ itemId: s.itemId, suggestedQty: s.suggestedQty }));
+      if (isConsolidatedView) {
+        const items = consolidatedItems
+          .filter(i => selectedIds.has(i.itemId))
+          .flatMap(i =>
+            i.branches.map(b => ({
+              itemId: i.itemId,
+              branchId: b.branchId,
+              suggestedQty: b.suggestedQty,
+            })),
+          );
 
-      const res = await fetch("/api/inventory/suggested-orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items, branchId: selectedBranchId ?? undefined }),
-      });
+        const res = await fetch("/api/inventory/suggested-orders/consolidated", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: consolidatedMode,
+            ...(consolidatedMode === "CEDIS" ? { cedisBranchId } : {}),
+            items,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "Error al crear órdenes consolidadas");
+        const ordersCount = json?.data?.ordersCount ?? 0;
+        const transfersCount = json?.data?.transfersCount ?? 0;
+        toast.success(
+          transfersCount > 0
+            ? `${ordersCount} OC(s) en CEDIS y ${transfersCount} borrador(es) de transferencia creados`
+            : `${ordersCount} orden(es) de compra generadas en lote por sucursal`,
+        );
+      } else {
+        const items = suggestions
+          .filter(s => selectedIds.has(s.itemId))
+          .map(s => ({ itemId: s.itemId, suggestedQty: s.suggestedQty }));
 
-      const data = await res.json();
+        const res = await fetch("/api/inventory/suggested-orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items, branchId: selectedBranchId ?? undefined }),
+        });
 
-      if (!res.ok) {
-        throw new Error(data.error || "Error al crear órdenes");
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || "Error al crear órdenes");
+        }
+
+        toast.success(
+          data.count === 1
+            ? "1 orden de compra consolidada creada"
+            : `${data.count} órdenes de compra creadas (1 consolidada por proveedor)`
+        );
       }
-
-      toast.success(
-        data.count === 1
-          ? "1 orden de compra consolidada creada"
-          : `${data.count} órdenes de compra creadas (1 consolidada por proveedor)`
-      );
       setSelectedIds(new Set());
       fetchSuggestions();
     } catch (err) {
@@ -148,48 +232,106 @@ export default function SuggestedOrdersPage() {
     }
   };
 
+  const activeCount = isConsolidatedView ? consolidatedItems.length : suggestions.length;
+  const canGenerateConsolidated =
+    !isConsolidatedView || Boolean(consolidated?.operatingModel?.consolidatedEnabled);
+
   return (
     <PageContainer>
       <PageHeader
-        title="Órdenes Sugeridas (PAR)"
-        description="Artículos que necesitan reorden según nivel mínimo, consumo y lead time"
+        title={isConsolidatedView ? "Compras Sugeridas Consolidadas" : "Órdenes Sugeridas (PAR)"}
+        description={
+          isConsolidatedView
+            ? "Resumen multi-sucursal descontando OCs abiertas y transferencias en tránsito"
+            : "Artículos que necesitan reorden según nivel mínimo, consumo, tránsito y lead time"
+        }
       >
         <div className="flex gap-2">
           <Button variant="outline" onClick={fetchSuggestions} disabled={loading}>
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
             Recalcular
           </Button>
-          <Button onClick={createPurchaseOrders} disabled={creating || selectedIds.size === 0}>
+          <Button
+            onClick={createPurchaseOrders}
+            disabled={creating || selectedIds.size === 0 || !canGenerateConsolidated}
+          >
             {creating ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
             ) : (
               <ShoppingCart className="h-4 w-4 mr-2" />
             )}
-            Crear PO ({selectedIds.size})
+            {isConsolidatedView
+              ? consolidatedMode === "CEDIS"
+                ? `Crear OC CEDIS (${selectedIds.size})`
+                : `Crear OCs en lote (${selectedIds.size})`
+              : `Crear PO (${selectedIds.size})`}
           </Button>
         </div>
       </PageHeader>
+
+      {isConsolidatedView && consolidated?.operatingModel && (
+        <Card className="mb-4">
+          <CardContent className="pt-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-2 text-sm">
+              <Building2 className="h-4 w-4 text-primary" />
+              <span className="font-medium">Estructura de compras:</span>
+              <Badge variant="secondary">{consolidated.operatingModel.purchasingStructure}</Badge>
+              {!consolidated.operatingModel.consolidatedEnabled && (
+                <span className="text-xs text-muted-foreground">
+                  Modo POR_SUCURSAL activo: selecciona una sucursal específica en el selector superior para generar OCs.
+                </span>
+              )}
+            </div>
+            {consolidated.operatingModel.consolidatedEnabled && (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Modo de generación consolidada"
+                  value={consolidatedMode}
+                  onChange={e => setConsolidatedMode(e.target.value as "PER_BRANCH" | "CEDIS")}
+                  className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+                >
+                  <option value="PER_BRANCH">Lote: 1 OC por proveedor/sucursal</option>
+                  <option value="CEDIS">CEDIS: 1 OC consolidada + transferencias</option>
+                </select>
+                {consolidatedMode === "CEDIS" && (
+                  <select
+                    aria-label="Sucursal CEDIS destino"
+                    value={cedisBranchId}
+                    onChange={e => setCedisBranchId(e.target.value)}
+                    className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+                  >
+                    <option value="">Seleccionar sucursal CEDIS</option>
+                    {branches.map(b => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
           <div>
             <CardTitle className="text-lg flex items-center gap-2">
               <Package className="h-5 w-5" />
-              Artículos por reordenar
+              {isConsolidatedView ? "Necesidades consolidadas de la cadena" : "Artículos por reordenar"}
             </CardTitle>
             <CardDescription>
-              Basado en niveles PAR, consumo promedio y lead time de proveedores
+              Basado en niveles PAR (INV-05), stock disponible e inventario ya en tránsito
             </CardDescription>
           </div>
-          {!loading && suggestions.length > 0 && (
+          {!loading && activeCount > 0 && (
             <div className="flex items-center gap-2 px-3 py-1.5 border rounded-md bg-muted/30">
               <Checkbox
                 id="select-all-suggestions"
-                checked={selectedIds.size === suggestions.length && suggestions.length > 0}
+                checked={selectedIds.size === activeCount && activeCount > 0}
                 onCheckedChange={toggleAll}
               />
               <label htmlFor="select-all-suggestions" className="text-xs font-medium cursor-pointer select-none">
-                Seleccionar todo ({suggestions.length})
+                Seleccionar todo ({activeCount})
               </label>
             </div>
           )}
@@ -199,12 +341,53 @@ export default function SuggestedOrdersPage() {
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
-          ) : suggestions.length === 0 ? (
+          ) : activeCount === 0 ? (
             <EmptyState
               icon={AlertCircle}
               title="Sin sugerencias"
               description="No hay artículos que necesiten reorden en este momento"
             />
+          ) : isConsolidatedView ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-10"></TableHead>
+                  <TableHead>Artículo</TableHead>
+                  <TableHead>Proveedor</TableHead>
+                  <TableHead>Desglose por sucursal</TableHead>
+                  <TableHead className="text-right font-bold">Total sugerido</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {consolidatedItems.map(item => (
+                  <TableRow key={item.itemId}>
+                    <TableCell>
+                      <Checkbox
+                        checked={selectedIds.has(item.itemId)}
+                        onCheckedChange={() => toggleItem(item.itemId)}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <div className="font-medium text-sm">{item.itemName}</div>
+                      {item.sku && <div className="text-xs text-muted-foreground">{item.sku}</div>}
+                    </TableCell>
+                    <TableCell className="text-sm">{item.supplierName || "Sin proveedor"}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        {item.branches.map(b => (
+                          <Badge key={b.branchId} variant="outline" className="text-xs">
+                            {b.branchName}: {b.suggestedQty}
+                          </Badge>
+                        ))}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right font-bold text-base">
+                      {item.totalSuggestedQty}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           ) : (
             <div className="space-y-8">
               {Object.entries(groupedSuggestions).map(([key, group]) => {
@@ -229,7 +412,7 @@ export default function SuggestedOrdersPage() {
                         </Badge>
                       </div>
                     </div>
-                    
+
                     {/* Supplier Items Table */}
                     <Table>
                       <TableHeader>
@@ -237,6 +420,7 @@ export default function SuggestedOrdersPage() {
                           <TableHead className="w-10"></TableHead>
                           <TableHead>Artículo</TableHead>
                           <TableHead className="text-right">Stock Actual</TableHead>
+                          <TableHead className="text-right">En Tránsito</TableHead>
                           <TableHead className="text-right">Min</TableHead>
                           <TableHead className="text-right">Max</TableHead>
                           <TableHead className="text-right">Consumo Prom.</TableHead>
@@ -265,6 +449,7 @@ export default function SuggestedOrdersPage() {
                                 {item.currentStock}
                               </Badge>
                             </TableCell>
+                            <TableCell className="text-right text-sm">{item.inTransitQty ?? 0}</TableCell>
                             <TableCell className="text-right text-sm">{item.minLevel}</TableCell>
                             <TableCell className="text-right text-sm">{item.maxLevel ?? "—"}</TableCell>
                             <TableCell className="text-right text-sm">{item.avgDailyConsumption}</TableCell>
