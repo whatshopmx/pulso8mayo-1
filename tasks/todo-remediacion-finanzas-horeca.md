@@ -9,10 +9,10 @@ Plan completo: `tasks/plan-remediacion-finanzas-horeca.md`
 - [x] **Checkpoint 1:** Tests de RBAC/P&L en verde, `pnpm run build` limpio y verificación manual por rol.
 
 ## Phase 2: Liquidez Real HORECA en Flujo de Efectivo (P0)
-- [ ] **Task 4 (S):** Eliminar doble conteo de OC `PARTIALLY_RECEIVED` con facturas recibidas en `lib/services/cash-flow-service.ts` + tests.
-- [ ] **Task 5 (M):** Proyectar entradas netas de comisiones y desfase TPV/Apps en `lib/services/cash-flow-service.ts` y reflejarlo en `components/finance/cash-flow-hero.tsx` + tests.
-- [ ] **Task 6 (M):** Soportar frecuencia de nómina (semanal/quincenal) y obligaciones fiscales estimadas (día 17) en `lib/services/cash-flow-service.ts` y calendario de flujo + tests.
-- [ ] **Checkpoint 2:** Tests de cash-flow en verde, `pnpm run build` limpio y validación de liquidez 30 días.
+- [x] **Task 4 (S):** Eliminar doble conteo de OC `PARTIALLY_RECEIVED` con facturas recibidas en `lib/services/cash-flow-service.ts` + tests.
+- [x] **Task 5 (M):** Proyectar entradas netas de comisiones y desfase TPV/Apps en `lib/services/cash-flow-service.ts` y reflejarlo en `components/finance/cash-flow-hero.tsx` + tests.
+- [x] **Task 6 (M):** Soportar frecuencia de nómina (semanal/quincenal) y obligaciones fiscales estimadas (día 17) en `lib/services/cash-flow-service.ts` y calendario de flujo + tests.
+- [x] **Checkpoint 2:** Tests de cash-flow en verde, `pnpm run build` limpio y validación de liquidez 30 días.
 
 ## Phase 3: Reducción de Fricción Operativa Diaria (P1)
 - [ ] **Task 7 (M):** Unificar `Aprobaciones` (OC, OS, Corridas de Pago) dentro de `Hoy` (`attention-service.ts`, `hoy-case-dossier.tsx`, `app/dashboard/finance/page.tsx`) y retirar pestaña duplicada en `finance-subnav.tsx`.

@@ -18,10 +18,18 @@ import {
   type CashFlowProjectionMeta,
   type ReconciledBankAccountBalance,
 } from "./cash-flow-balance-rules";
-import { dailySalesCuts, operatingExpenses, invoices, purchaseOrders, suppliers, employeeContracts, users, branches, cashFlowAssumptions, payees } from "@/lib/db/schema";
-import { eq, and, gte, lte, sql, inArray, asc, isNull } from "drizzle-orm";
+import { dailySalesCuts, operatingExpenses, invoices, purchaseOrders, suppliers, employeeContracts, users, branches, cashFlowAssumptions, payees, channelCommissionRates } from "@/lib/db/schema";
+import { eq, and, gte, lte, sql, inArray, asc, desc, isNull } from "drizzle-orm";
 import { addCalendarDays, localDateString } from "@/lib/workflows/today";
 import { projectRecurringContracts } from "@/lib/services/recurring-contract-projection";
+import { getLaborBurden } from "@/lib/services/labor-burden";
+import {
+  buildSettlementAwareInflowProjector,
+  computeRemainingPoCommitmentCents,
+  estimateDay17Obligations,
+  partitionPayrollByFrequency,
+  type HistoricalCutForCashFlow,
+} from "@/lib/services/cash-flow-horeca-rules";
 import { expenseOutstandingCents, invoiceOutstandingCents } from "./payable-balances";
 import { isStandalonePurchaseInvoice } from "./invoice-financial-source";
 import type { InvoiceDestination } from "@/lib/db/schema";
@@ -104,6 +112,12 @@ export interface InflowEstimate {
   lookbackDays: number;
   /** Promedio simple de los días con corte; `null` sin historial */
   avgDailyInflowCents: number | null;
+  /** Fase 2: true cuando se aplicó desfase de cobro (T+0/T+1/T+7) y/o comisiones configuradas. */
+  settlementAdjusted?: boolean;
+  /** Fase 2: comisión diaria promedio descontada según tarifas del inquilino. */
+  avgDailyCommissionCents?: number;
+  /** Fase 2: nota declarativa sobre si las entradas son netas/desfasadas o brutas T+0. */
+  adjustmentNote?: string;
 }
 
 export interface OutflowItem {
@@ -433,9 +447,15 @@ export async function getCashFlowProjection(
      * para ver sólo lo capturado.
      */
     includeRecurringContracts?: boolean;
+    /**
+     * Incluir obligaciones fiscales/IMSS estimadas del día 17. Por omisión sí,
+     * etiquetadas explícitamente como `ESTIMADO` (nunca inventa tasas si no hay datos).
+     */
+    includeEstimatedTaxes?: boolean;
   } = {}
 ): Promise<CashFlowProjection> {
   const incluirRecurrentes = opts.includeRecurringContracts !== false;
+  const incluirImpuestosEstimados = opts.includeEstimatedTaxes !== false;
   // Qué día es "hoy" se decide con el reloj de la sucursal, no con el del
   // servidor. `toISOString()` calcula en UTC: en UTC-6, después de las 6pm local
   // —la hora a la que una dueña revisa el dinero— la ventana se recorría un día
@@ -569,30 +589,81 @@ export async function getCashFlowProjection(
   const lookbackStart = addCalendarDays(startDateStr, -INFLOW_LOOKBACK_DAYS);
   const lookbackEnd = addCalendarDays(startDateStr, -1);
 
-  const salesByDate = await db
-    .select({
-      businessDate: dailySalesCuts.businessDate,
-      totalSales: sql<number>`COALESCE(SUM(${dailySalesCuts.totalSales}), 0)`,
-    })
-    .from(dailySalesCuts)
-    .where(
-      and(
-        eq(dailySalesCuts.companyId, companyId),
-        ...(branchId ? [eq(dailySalesCuts.branchId, branchId)] : []),
-        gte(dailySalesCuts.businessDate, lookbackStart),
-        lte(dailySalesCuts.businessDate, endDateStr)
+  const [rawCutRows, rateRows] = await Promise.all([
+    db
+      .select({
+        businessDate: dailySalesCuts.businessDate,
+        totalSales: dailySalesCuts.totalSales,
+        cashSales: dailySalesCuts.cashSales,
+        cardSales: dailySalesCuts.cardSales,
+        otherPayments: dailySalesCuts.otherPayments,
+        aggregatorSales: dailySalesCuts.aggregatorSales,
+        taxAmount: dailySalesCuts.taxAmount,
+      })
+      .from(dailySalesCuts)
+      .where(
+        and(
+          eq(dailySalesCuts.companyId, companyId),
+          ...(branchId ? [eq(dailySalesCuts.branchId, branchId)] : []),
+          gte(dailySalesCuts.businessDate, lookbackStart),
+          lte(dailySalesCuts.businessDate, endDateStr)
+        )
+      ),
+    db
+      .select({
+        channel: channelCommissionRates.channel,
+        rateBps: channelCommissionRates.rateBps,
+        vatBps: channelCommissionRates.vatBps,
+        branchId: channelCommissionRates.branchId,
+      })
+      .from(channelCommissionRates)
+      .where(
+        and(
+          eq(channelCommissionRates.companyId, companyId),
+          lte(channelCommissionRates.effectiveFrom, startDateStr)
+        )
       )
-    )
-    .groupBy(dailySalesCuts.businessDate);
+      .orderBy(desc(channelCommissionRates.effectiveFrom)),
+  ]);
 
-  /** Cortes que caen dentro de la ventana proyectada: venta real, no estimada. */
-  const actualSalesMap = new Map<string, number>(
+  const cutsByDateMap = new Map<string, HistoricalCutForCashFlow>();
+  for (const row of rawCutRows) {
+    const existing = cutsByDateMap.get(row.businessDate);
+    const aggObj =
+      row.aggregatorSales && typeof row.aggregatorSales === "object"
+        ? (row.aggregatorSales as Record<string, number>)
+        : null;
+    if (!existing) {
+      cutsByDateMap.set(row.businessDate, {
+        businessDate: row.businessDate,
+        totalSales: Number(row.totalSales || 0),
+        cashSales: row.cashSales !== null ? Number(row.cashSales) : null,
+        cardSales: row.cardSales !== null ? Number(row.cardSales) : null,
+        otherPayments: row.otherPayments !== null ? Number(row.otherPayments) : null,
+        aggregatorSales: aggObj ? { ...aggObj } : null,
+        taxAmount: row.taxAmount !== null ? Number(row.taxAmount) : null,
+      });
+    } else {
+      existing.totalSales += Number(row.totalSales || 0);
+      if (row.cashSales !== null) existing.cashSales = (existing.cashSales ?? 0) + Number(row.cashSales);
+      if (row.cardSales !== null) existing.cardSales = (existing.cardSales ?? 0) + Number(row.cardSales);
+      if (row.otherPayments !== null) existing.otherPayments = (existing.otherPayments ?? 0) + Number(row.otherPayments);
+      if (row.taxAmount !== null) existing.taxAmount = (existing.taxAmount ?? 0) + Number(row.taxAmount);
+      if (aggObj) {
+        existing.aggregatorSales = existing.aggregatorSales ?? {};
+        for (const [k, v] of Object.entries(aggObj)) {
+          existing.aggregatorSales[k] = (existing.aggregatorSales[k] ?? 0) + (Number(v) || 0);
+        }
+      }
+    }
+  }
+
+  const salesByDate = Array.from(cutsByDateMap.values());
+  const actualCutsMap = new Map<string, HistoricalCutForCashFlow>(
     salesByDate
       .filter((r) => r.businessDate >= startDateStr)
-      .map((r) => [r.businessDate, Number(r.totalSales || 0)])
+      .map((r) => [r.businessDate, r])
   );
-
-  /** Cortes anteriores a hoy: la muestra de la que sale la estimación. */
   const historial = salesByDate.filter((r) => r.businessDate <= lookbackEnd);
 
   const historyDays = historial.length;
@@ -603,24 +674,15 @@ export async function getCashFlowProjection(
   const avgDailyInflowCents =
     historyDays > 0 ? Math.round(historyTotalCents / historyDays) : null;
 
-  // Un día sin corte **no** cuenta como cero: significa "no se capturó", que no
-  // es lo mismo que "no se vendió". Promediar contra los días presentes es la
-  // lectura honesta; meter ceros por los ausentes hundiría la estimación de
-  // cualquier inquilino que capture de forma irregular, que son casi todos al
-  // principio.
-  const porDiaSemana = new Map<number, { totalCents: number; dias: number }>();
-  for (const row of historial) {
-    const dow = dayOfWeekOf(row.businessDate);
-    const acc = porDiaSemana.get(dow) ?? { totalCents: 0, dias: 0 };
-    acc.totalCents += Number(row.totalSales || 0);
-    acc.dias += 1;
-    porDiaSemana.set(dow, acc);
-  }
+  const historyTaxDays = historial.filter((r) => (r.taxAmount ?? 0) > 0);
+  const avgDailyTaxAmountCents =
+    historyTaxDays.length > 0
+      ? Math.round(
+          historyTaxDays.reduce((sum, r) => sum + Number(r.taxAmount || 0), 0) /
+            historyTaxDays.length
+        )
+      : null;
 
-  /**
-   * La procedencia se declara, no se asume: misma escalera que ya usan food
-   * cost y labor cost, y el copy de los tres casos ya está escrito en la UI.
-   */
   const inflowBasis: InflowBasis =
     historyDays >= MIN_DAYS_FOR_SEASONAL
       ? "SEASONAL"
@@ -628,29 +690,22 @@ export async function getCashFlowProjection(
         ? "AVERAGE"
         : "NONE";
 
-  /**
-   * Entradas del día: corte real si ya existe, estimación si no.
-   *
-   * Devuelve `null` —no `0`— cuando no hay de dónde estimar. Un cero afirma que
-   * no va a entrar dinero, y contra los egresos del mes pinta de rojo la
-   * pantalla entera de un inquilino que apenas está capturando. Todas las ramas
-   * de `null` aguas abajo (`netFlowCents`, `cumulativeBalanceCents`, la banda de
-   * concentración) ya existían y estaban muertas.
-   */
-  const inflowFor = (dateStr: string): number | null => {
-    const real = actualSalesMap.get(dateStr);
-    if (real !== undefined) return real;
+  const applicableRates = rateRows
+    .filter((r) => !branchId || r.branchId === branchId || r.branchId === null)
+    .sort((a, b) => {
+      if (branchId && a.branchId === branchId && b.branchId !== branchId) return -1;
+      if (branchId && b.branchId === branchId && a.branchId !== branchId) return 1;
+      return 0;
+    });
 
-    if (inflowBasis === "NONE") return null;
-    if (inflowBasis === "AVERAGE") return avgDailyInflowCents;
-
-    // Estacional: un sábado se proyecta con los sábados anteriores. Si ese día
-    // de la semana no tiene ninguna muestra —un local que cierra los lunes y
-    // acaba de empezar a capturar— cae al promedio simple y no a cero.
-    const muestra = porDiaSemana.get(dayOfWeekOf(dateStr));
-    if (!muestra || muestra.dias === 0) return avgDailyInflowCents;
-    return Math.round(muestra.totalCents / muestra.dias);
-  };
+  const { inflowFor, summary: inflowAdjustment } = buildSettlementAwareInflowProjector({
+    history: historial,
+    actualsByDate: actualCutsMap,
+    rates: applicableRates,
+    inflowBasis,
+    addDays: addCalendarDays,
+    dayOfWeekOf,
+  });
 
   // ── 2. Operating expenses (scheduled) ──────────────────────────
   //
@@ -735,6 +790,32 @@ export async function getCashFlowProjection(
     )
     .orderBy(asc(purchaseOrders.expectedDeliveryDate));
 
+  // ── 4b. Facturas ya ligadas a OC comprometidas (Task 4: evitar doble conteo) ──
+  const poIds = poRows.map((p) => p.id);
+  const invoicedByPoId = new Map<string, number>();
+  if (poIds.length > 0) {
+    const linkedInvRows = await db
+      .select({
+        purchaseOrderId: invoices.purchaseOrderId,
+        totalInvoiced: sql<number>`COALESCE(SUM(${invoices.total}), 0)`,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.companyId, companyId),
+          inArray(invoices.purchaseOrderId, poIds),
+          sql`COALESCE(${invoices.satStatus}, '') <> 'CANCELADO'`,
+          sql`COALESCE(${invoices.paymentStatus}, '') <> 'CANCELLED'`
+        )
+      )
+      .groupBy(invoices.purchaseOrderId);
+    for (const r of linkedInvRows) {
+      if (r.purchaseOrderId) {
+        invoicedByPoId.set(r.purchaseOrderId, Number(r.totalInvoiced || 0));
+      }
+    }
+  }
+
   // ── 5. Procurement invoices (CFDI recibidos y todavía sin pagar) ──
   //
   // Antes esta consulta traía TODAS las facturas de la empresa sin filtro, con
@@ -787,33 +868,33 @@ export async function getCashFlowProjection(
     ? invRowsRaw.filter((inv) => inv.branchId === null).length
     : 0;
 
-  // ── 6. Real payroll from active employee contracts ────────────
-  const activeEmployees = await db
-    .select({
-      userId: employeeContracts.userId,
-      monthlySalary: employeeContracts.monthlySalary,
-      baseSalary: employeeContracts.baseSalary,
-      branchId: users.branchId,
-    })
-    .from(employeeContracts)
-    .innerJoin(users, eq(employeeContracts.userId, users.id))
-    .where(
-      and(
-        eq(users.companyId, companyId),
-        // La nómina sigue a la sucursal del empleado (`users.branchId`), no a la
-        // del contrato: `employee_contracts.branch_id` es nullable y en la base
-        // sembrada viene vacío.
-        ...(branchId ? [eq(users.branchId, branchId)] : []),
-        eq(employeeContracts.status, "ACTIVE")
-      )
-    );
+  // ── 6. Real payroll from active employee contracts + burden for Day-17 ──
+  const [activeEmployees, laborBurden] = await Promise.all([
+    db
+      .select({
+        userId: employeeContracts.userId,
+        monthlySalary: employeeContracts.monthlySalary,
+        weeklySalary: employeeContracts.weeklySalary,
+        baseSalary: employeeContracts.baseSalary,
+        branchId: users.branchId,
+      })
+      .from(employeeContracts)
+      .innerJoin(users, eq(employeeContracts.userId, users.id))
+      .where(
+        and(
+          eq(users.companyId, companyId),
+          ...(branchId ? [eq(users.branchId, branchId)] : []),
+          eq(employeeContracts.status, "ACTIVE")
+        )
+      ),
+    getLaborBurden(companyId),
+  ]);
 
   const activeCount = activeEmployees.length;
-  const monthlyTotalCents = activeEmployees.reduce(
-    (sum, e) => sum + (e.monthlySalary || (e.baseSalary || 0) * 30),
-    0
-  );
-  const biweeklyPayrollCents = Math.round(monthlyTotalCents / 2);
+  const payrollSplit = partitionPayrollByFrequency(activeEmployees);
+  const monthlyTotalCents = payrollSplit.monthlyTotalCents;
+  const biweeklyPayrollCents = payrollSplit.biweeklyPayrollCents;
+  const weeklyPayrollCents = payrollSplit.weeklyPayrollCents;
   const payrollBranchSet = new Set(activeEmployees.map((e) => e.branchId).filter(Boolean));
 
   const payrollData = activeCount > 0 ? {
@@ -822,6 +903,14 @@ export async function getCashFlowProjection(
     biweeklyEstimateCents: biweeklyPayrollCents,
     branchCount: payrollBranchSet.size || 1,
   } : null;
+
+  const day17Obligations = incluirImpuestosEstimados
+    ? estimateDay17Obligations({
+        monthlyPayrollCents: monthlyTotalCents,
+        laborBurdenTotalPercent: laborBurden.totalPercent,
+        avgDailyTaxAmountCents,
+      })
+    : { imssIsnCents: 0, ivaCents: 0, totalCents: 0 };
 
   // ── 7. Build outflow items + by-date map ───────────────────────
   const allOutflowItems: OutflowItem[] = [];
@@ -892,6 +981,13 @@ export async function getCashFlowProjection(
       poDate = addCalendarDays(startDateStr, 14);
     }
 
+    // Task 4: descontar lo ya facturado de esta OC para no cobrarlo dos veces.
+    const remainingPoCents = computeRemainingPoCommitmentCents(
+      po.totalAmount || 0,
+      invoicedByPoId.get(po.id) ?? 0
+    );
+    if (remainingPoCents <= 0) continue;
+
     // Only include if within the projection window
     if (poDate >= startDateStr && poDate <= endDateStr) {
       const supplierLabel = po.supplierName || "Proveedor";
@@ -899,7 +995,7 @@ export async function getCashFlowProjection(
         id: po.id,
         date: poDate,
         description: `OC ${po.poNumber} — ${supplierLabel}`,
-        amountCents: po.totalAmount || 0,
+        amountCents: remainingPoCents,
         category: "COMPRAS",
         status: po.status,
         isPayroll: false,
@@ -909,10 +1005,10 @@ export async function getCashFlowProjection(
         branchName: nombreSucursal(po.branchId),
       });
       admitido.purchaseOrdersCount += 1;
-      admitido.purchaseOrdersTotalCents += po.totalAmount || 0;
+      admitido.purchaseOrdersTotalCents += remainingPoCents;
     } else {
       fueraDeVentana.purchaseOrdersCount += 1;
-      fueraDeVentana.purchaseOrdersTotalCents += po.totalAmount || 0;
+      fueraDeVentana.purchaseOrdersTotalCents += remainingPoCents;
     }
   }
 
@@ -1032,21 +1128,65 @@ export async function getCashFlowProjection(
     // instante: con datos reales la nómina caía en el 16 y el 31, no en el 15 y
     // el 30 (hallazgo de la Task 1).
     const dayOfMonth = dayOfMonthOf(dateStr);
-    const isPayrollDay =
+    const isBiweeklyPayrollDay =
       dayOfMonth === 15 ||
       dayOfMonth === 30 ||
       (dayOfMonth === 28 && monthOf(dateStr) === 2); // Feb
-    if (isPayrollDay && biweeklyPayrollCents > 0) {
+    if (isBiweeklyPayrollDay && biweeklyPayrollCents > 0) {
       addItem({
-        id: `payroll-${dateStr}`,
+        id: `payroll-biweekly-${dateStr}`,
         date: dateStr,
-        description: `Nómina quincenal (${activeCount} empleados)`,
+        description: `Nómina quincenal (${payrollSplit.biweeklyCount} empleados)`,
         amountCents: biweeklyPayrollCents,
         category: "NOMINA",
         status: "PROGRAMADO",
         isPayroll: true,
         source: "OPERATING_EXPENSE",
       });
+    }
+
+    // Nómina semanal los viernes (dayOfWeek === 5) para empleados con salario semanal.
+    if (dayOfWeekOf(dateStr) === 5 && weeklyPayrollCents > 0) {
+      addItem({
+        id: `payroll-weekly-${dateStr}`,
+        date: dateStr,
+        description: `Nómina semanal (${payrollSplit.weeklyCount} empleados)`,
+        amountCents: weeklyPayrollCents,
+        category: "NOMINA",
+        status: "PROGRAMADO",
+        isPayroll: true,
+        source: "OPERATING_EXPENSE",
+      });
+    }
+
+    // Obligaciones fiscales / patronales estimadas del día 17 (IMSS/ISN e IVA).
+    if (dayOfMonth === 17 && incluirImpuestosEstimados) {
+      if (day17Obligations.imssIsnCents > 0) {
+        addItem({
+          id: `tax-imss-${dateStr}`,
+          date: dateStr,
+          description: `IMSS / ISN estimado (día 17 — ${laborBurden.totalPercent}% carga patronal)`,
+          amountCents: day17Obligations.imssIsnCents,
+          category: "IMPUESTOS_IMSS",
+          status: "ESTIMADO",
+          isPayroll: false,
+          isEstimated: true,
+          source: "RECURRING_CONTRACT",
+        });
+      }
+      if (day17Obligations.ivaCents > 0) {
+        addItem({
+          id: `tax-iva-${dateStr}`,
+          date: dateStr,
+          description: "IVA trasladado estimado (día 17 — basado en cortes POS)",
+          amountCents: day17Obligations.ivaCents,
+          category: "IMPUESTOS_IMSS",
+          status: "ESTIMADO",
+          isPayroll: false,
+          isEstimated: true,
+          source: "RECURRING_CONTRACT",
+        });
+      }
     }
 
     const dayOutflows = outflowsByDate[dateStr] || { amount: 0, count: 0, items: [] };
@@ -1208,6 +1348,9 @@ export async function getCashFlowProjection(
       historyDays,
       lookbackDays: INFLOW_LOOKBACK_DAYS,
       avgDailyInflowCents,
+      settlementAdjusted: inflowAdjustment.settlementAdjusted,
+      avgDailyCommissionCents: inflowAdjustment.avgDailyCommissionCents,
+      adjustmentNote: inflowAdjustment.adjustmentNote,
     },
     scope: {
       branchId: branchId ?? null,

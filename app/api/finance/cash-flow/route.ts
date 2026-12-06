@@ -57,11 +57,14 @@ export async function GET(req: NextRequest) {
     const recurringParam = searchParams.get("recurring");
     const includeRecurringContracts = recurringParam !== "0" && recurringParam !== "false";
 
+    const taxesParam = searchParams.get("taxes");
+    const includeEstimatedTaxes = taxesParam !== "0" && taxesParam !== "false";
+
     const projection = await getCashFlowProjection(
       ctx.userCompanyId,
       days,
       effectiveBranchId ?? undefined,
-      { includeRecurringContracts }
+      { includeRecurringContracts, includeEstimatedTaxes }
     );
     return ApiHandler.success(maskSensitive(projection, decision));
   } catch (error) {

@@ -65,6 +65,9 @@ export interface InflowEstimate {
   historyDays: number;
   lookbackDays: number;
   avgDailyInflowCents: number | null;
+  settlementAdjusted?: boolean;
+  avgDailyCommissionCents?: number;
+  adjustmentNote?: string;
 }
 
 interface OutflowItem {
@@ -186,6 +189,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   PUBLICIDAD: "Publicidad",
   SERVICIOS_PROFESIONALES: "Serv. Profesionales",
   NOMINA: "Nómina",
+  IMPUESTOS_IMSS: "Impuestos e IMSS (día 17)",
   COMPRAS: "Compras (OC + Facturas)",
   OTROS: "Otros",
 };
@@ -239,6 +243,7 @@ const COLCHON_MINIMO_CENTS = 50_000_00;
  */
 const CATEGORY_COLORS: Record<string, string> = {
   NOMINA: "var(--chart-6)",
+  IMPUESTOS_IMSS: "var(--warning)",
   RENTA: "var(--chart-2)",
   SERVICIOS: "var(--chart-3)",
   MANTENIMIENTO: "var(--chart-7)",
@@ -520,11 +525,12 @@ export function CashFlowCalendar({
     {
       titulo: "Entradas por ventas",
       explicacion:
-        inflow?.basis === "SEASONAL"
+        (inflow?.basis === "SEASONAL"
           ? `Promedio por día de la semana sobre los últimos ${inflow.lookbackDays} días (${inflow.historyDays} días con corte). Un sábado se proyecta con los sábados anteriores, no con el promedio general.`
           : inflow?.basis === "AVERAGE"
             ? `Promedio simple de ${inflow.historyDays} días con corte. Con menos de dos semanas de historial no alcanza para separar por día de la semana.`
-            : "No hay cortes de venta capturados, así que no se estiman entradas. La proyección de saldo no se dibuja en vez de suponer cero.",
+            : "No hay cortes de venta capturados, así que no se estiman entradas. La proyección de saldo no se dibuja en vez de suponer cero.") +
+        (inflow?.adjustmentNote ? ` ${inflow.adjustmentNote}` : ""),
     },
     {
       titulo: "Fecha de pago de las OC",
