@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { isApiError } from "@/lib/api/error";
 import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { purchaseOrders, supplierClaims } from "@/lib/db/schema";
 import { eq, and, desc, not } from "drizzle-orm";
 
@@ -30,42 +30,44 @@ export async function GET(
             );
         }
 
-        // 1. Fetch Purchase Orders
-        const pos = await db.select({
-            id: purchaseOrders.id,
-            poNumber: purchaseOrders.poNumber,
-            status: purchaseOrders.status,
-            totalAmount: purchaseOrders.totalAmount,
-            dateOrdered: purchaseOrders.dateOrdered,
-            createdAt: purchaseOrders.createdAt,
-        })
-        .from(purchaseOrders)
-        .where(
-            and(
-                eq(purchaseOrders.supplierId, supplierId),
-                eq(purchaseOrders.companyId, tenantId)
+        const { pos, claimsList } = await withCompanyContext({ companyId: tenantId, actorId: user.id }, async (tx) => {
+            const orders = await tx.select({
+                id: purchaseOrders.id,
+                poNumber: purchaseOrders.poNumber,
+                status: purchaseOrders.status,
+                totalAmount: purchaseOrders.totalAmount,
+                dateOrdered: purchaseOrders.dateOrdered,
+                createdAt: purchaseOrders.createdAt,
+            })
+            .from(purchaseOrders)
+            .where(
+                and(
+                    eq(purchaseOrders.supplierId, supplierId),
+                    eq(purchaseOrders.companyId, tenantId)
+                )
             )
-        )
-        .orderBy(desc(purchaseOrders.createdAt));
+            .orderBy(desc(purchaseOrders.createdAt));
 
-        // 2. Fetch Supplier Claims
-        const claimsList = await db.select({
-            id: supplierClaims.id,
-            claimNumber: supplierClaims.claimNumber,
-            status: supplierClaims.status,
-            type: supplierClaims.type,
-            totalAmount: supplierClaims.totalAmount,
-            description: supplierClaims.description,
-            createdAt: supplierClaims.createdAt,
-        })
-        .from(supplierClaims)
-        .where(
-            and(
-                eq(supplierClaims.supplierId, supplierId),
-                eq(supplierClaims.companyId, tenantId)
+            const claims = await tx.select({
+                id: supplierClaims.id,
+                claimNumber: supplierClaims.claimNumber,
+                status: supplierClaims.status,
+                type: supplierClaims.type,
+                totalAmount: supplierClaims.totalAmount,
+                description: supplierClaims.description,
+                createdAt: supplierClaims.createdAt,
+            })
+            .from(supplierClaims)
+            .where(
+                and(
+                    eq(supplierClaims.supplierId, supplierId),
+                    eq(supplierClaims.companyId, tenantId)
+                )
             )
-        )
-        .orderBy(desc(supplierClaims.createdAt));
+            .orderBy(desc(supplierClaims.createdAt));
+
+            return { pos: orders, claimsList: claims };
+        });
 
         // 3. Compute Metrics
         const totalOrders = pos.length;

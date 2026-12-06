@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
-import type { Role } from "@/lib/permissions";
+import { hasPermission, type Role } from "@/lib/permissions";
 import { ReportsService } from "@/lib/services/reports-service";
 import { z } from "zod";
 
@@ -24,7 +24,13 @@ export async function GET(req: NextRequest) {
             endDate: url.searchParams.get("endDate") || undefined,
         });
 
-        const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "read") || !hasPermission(role, "reports", "read")) {
+            return NextResponse.json(
+                { error: "No tienes permisos para consultar el reporte de varianza" },
+                { status: 403 }
+            );
+        }
         const branchId = enforceBranchScope(role, session.user.branchId, url.searchParams.get("branchId"));
         if (!branchId) {
             return NextResponse.json(

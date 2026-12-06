@@ -6,6 +6,7 @@ import { withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { resolveBranchScope } from "@/lib/branch-scope";
+import { hasPermission, type Role } from "@/lib/permissions";
 import { PrepListService, PrepListError } from "@/lib/services/prep-list-service";
 
 /**
@@ -21,6 +22,10 @@ import { PrepListService, PrepListError } from "@/lib/services/prep-list-service
  * `BRANCH_REQUIRED` / `ORDER_REQUIRED`.
  */
 export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
+    const role = ((auth.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+    if (!hasPermission(role, "inventory", "update")) {
+        throw ApiError.forbidden("No tienes permisos para completar líneas de producción.");
+    }
     const body = await req.json().catch(() => ({}));
 
     const orderId = typeof body.orderId === "string" ? body.orderId : "";

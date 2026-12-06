@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
-import type { Role } from "@/lib/permissions";
+import { hasPermission, type Role } from "@/lib/permissions";
 import { InventoryService } from "@/lib/services/inventory-service";
 import { getTransferCapability } from "@/lib/inventory/transfer-capability";
 import { isApiError } from "@/lib/api/error";
@@ -36,7 +36,13 @@ export async function POST(req: NextRequest) {
         const body = await req.json();
         const validatedData = transferRequestSchema.parse(body);
 
-        const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "create")) {
+            return NextResponse.json(
+                { error: "No tienes permisos para solicitar transferencias" },
+                { status: 403 }
+            );
+        }
         const fromBranchId = enforceBranchScope(
             role,
             session.user.branchId,
@@ -107,7 +113,13 @@ export async function GET(req: NextRequest) {
         const role = searchParams.get("role") as 'from' | 'to' | 'both' || 'both';
         const status = searchParams.get("status");
 
-        const userRole = (session.user as { role?: Role }).role ?? "EMPLEADO";
+        const userRole = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(userRole, "inventory", "read")) {
+            return NextResponse.json(
+                { error: "No tienes permisos para consultar transferencias" },
+                { status: 403 }
+            );
+        }
         const branchId = enforceBranchScope(userRole, session.user.branchId, searchParams.get("branchId"));
         if (!branchId) {
             return NextResponse.json(

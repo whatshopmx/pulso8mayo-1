@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
-import { db } from '@/lib/db';
+import { withCompanyContext } from '@/lib/db/tenant-context';
 import { eq, and, gte, desc } from 'drizzle-orm';
 import { hasPermission, type Role } from '@/lib/permissions';
 import { resolveBranchScope } from '@/lib/branch-scope';
@@ -74,85 +74,92 @@ export async function GET(request: NextRequest) {
 
     // Trazabilidad profunda de un lote específico
     if (batchId && isTrace) {
-      const [batch] = await db
-        .select({
-          id: inventoryBatches.id,
-          itemId: inventoryBatches.itemId,
-          branchId: inventoryBatches.branchId,
-          supplierId: inventoryBatches.supplierId,
-          lotNumber: inventoryBatches.lotNumber,
-          productionDate: inventoryBatches.productionDate,
-          expirationDate: inventoryBatches.expirationDate,
-          receivedAt: inventoryBatches.receivedAt,
-          initialQuantity: inventoryBatches.initialQuantity,
-          currentQuantity: inventoryBatches.currentQuantity,
-          unitCost: inventoryBatches.unitCost,
-          status: inventoryBatches.status,
-          supplierBatchInfo: inventoryBatches.supplierBatchInfo,
-          origin: inventoryBatches.origin,
-          createdAt: inventoryBatches.createdAt,
-          branchName: branches.name,
-          itemName: inventoryItems.name,
-          itemSku: inventoryItems.sku,
-          itemUnit: inventoryItems.unit,
-          supplierName: suppliers.name,
-        })
-        .from(inventoryBatches)
-        .innerJoin(branches, eq(inventoryBatches.branchId, branches.id))
-        .innerJoin(inventoryItems, eq(inventoryBatches.itemId, inventoryItems.id))
-        .leftJoin(suppliers, and(eq(inventoryBatches.supplierId, suppliers.id), eq(suppliers.companyId, session.user.companyId)))
-        .where(and(scope, eq(inventoryBatches.id, batchId)))
-        .limit(1);
+      const traceResult = await withCompanyContext(
+        { companyId: session.user.companyId, branchId: filters.branchId ?? null, actorId: session.user.id },
+        async (tx) => {
+          const [batch] = await tx
+            .select({
+              id: inventoryBatches.id,
+              itemId: inventoryBatches.itemId,
+              branchId: inventoryBatches.branchId,
+              supplierId: inventoryBatches.supplierId,
+              lotNumber: inventoryBatches.lotNumber,
+              productionDate: inventoryBatches.productionDate,
+              expirationDate: inventoryBatches.expirationDate,
+              receivedAt: inventoryBatches.receivedAt,
+              initialQuantity: inventoryBatches.initialQuantity,
+              currentQuantity: inventoryBatches.currentQuantity,
+              unitCost: inventoryBatches.unitCost,
+              status: inventoryBatches.status,
+              supplierBatchInfo: inventoryBatches.supplierBatchInfo,
+              origin: inventoryBatches.origin,
+              createdAt: inventoryBatches.createdAt,
+              branchName: branches.name,
+              itemName: inventoryItems.name,
+              itemSku: inventoryItems.sku,
+              itemUnit: inventoryItems.unit,
+              supplierName: suppliers.name,
+            })
+            .from(inventoryBatches)
+            .innerJoin(branches, eq(inventoryBatches.branchId, branches.id))
+            .innerJoin(inventoryItems, eq(inventoryBatches.itemId, inventoryItems.id))
+            .leftJoin(suppliers, and(eq(inventoryBatches.supplierId, suppliers.id), eq(suppliers.companyId, session.user.companyId!)))
+            .where(and(scope, eq(inventoryBatches.id, batchId)))
+            .limit(1);
 
-      if (!batch) {
+          if (!batch) return null;
+
+          const productions = await tx
+            .select({
+              id: productionIngredients.id,
+              actualQuantity: productionIngredients.actualQuantity,
+              unit: productionIngredients.unit,
+              recipeName: recipes.name,
+              producedQuantity: productionResults.producedQuantity,
+              producedAt: productionResults.productionDate,
+            })
+            .from(productionIngredients)
+            .innerJoin(productionResults, eq(productionIngredients.resultId, productionResults.id))
+            .leftJoin(recipes, and(eq(productionResults.recipeId, recipes.id), eq(recipes.companyId, session.user.companyId!)))
+            .where(and(eq(productionIngredients.batchId, batchId), eq(productionIngredients.itemId, batch.itemId),
+              eq(productionResults.companyId, session.user.companyId!), eq(productionResults.branchId, batch.branchId)))
+            .orderBy(desc(productionResults.productionDate));
+
+          const wasteRecords = await tx
+            .select({
+              id: inventoryWaste.id,
+              quantity: inventoryWaste.quantity,
+              unit: inventoryWaste.unit,
+              reason: inventoryWaste.reason,
+              totalLoss: inventoryWaste.totalLoss,
+              createdAt: inventoryWaste.createdAt,
+            })
+            .from(inventoryWaste)
+            .where(and(eq(inventoryWaste.batchId, batchId), eq(inventoryWaste.companyId, session.user.companyId!),
+              eq(inventoryWaste.branchId, batch.branchId), eq(inventoryWaste.itemId, batch.itemId)))
+            .orderBy(desc(inventoryWaste.createdAt));
+
+          const movements = await tx
+            .select({
+              id: inventoryMovements.id,
+              type: inventoryMovements.type,
+              quantityChange: inventoryMovements.quantityChange,
+              reason: inventoryMovements.reason,
+              timestamp: inventoryMovements.timestamp,
+            })
+            .from(inventoryMovements)
+            .where(and(eq(inventoryMovements.batchId, batchId), eq(inventoryMovements.branchId, batch.branchId),
+              eq(inventoryMovements.itemId, batch.itemId)))
+            .orderBy(desc(inventoryMovements.timestamp));
+
+          return { batch, productions, wasteRecords, movements };
+        }
+      );
+
+      if (!traceResult) {
         return NextResponse.json({ error: 'Lote no encontrado' }, { status: 404 });
       }
-
-      // 1. Consumos en Producción
-      const productions = await db
-        .select({
-          id: productionIngredients.id,
-          actualQuantity: productionIngredients.actualQuantity,
-          unit: productionIngredients.unit,
-          recipeName: recipes.name,
-          producedQuantity: productionResults.producedQuantity,
-          producedAt: productionResults.productionDate,
-        })
-        .from(productionIngredients)
-        .innerJoin(productionResults, eq(productionIngredients.resultId, productionResults.id))
-        .leftJoin(recipes, and(eq(productionResults.recipeId, recipes.id), eq(recipes.companyId, session.user.companyId)))
-        .where(and(eq(productionIngredients.batchId, batchId), eq(productionIngredients.itemId, batch.itemId),
-          eq(productionResults.companyId, session.user.companyId), eq(productionResults.branchId, batch.branchId)))
-        .orderBy(desc(productionResults.productionDate));
-
-      // 2. Mermas registradas
-      const wasteRecords = await db
-        .select({
-          id: inventoryWaste.id,
-          quantity: inventoryWaste.quantity,
-          unit: inventoryWaste.unit,
-          reason: inventoryWaste.reason,
-          totalLoss: inventoryWaste.totalLoss,
-          createdAt: inventoryWaste.createdAt,
-        })
-        .from(inventoryWaste)
-        .where(and(eq(inventoryWaste.batchId, batchId), eq(inventoryWaste.companyId, session.user.companyId),
-          eq(inventoryWaste.branchId, batch.branchId), eq(inventoryWaste.itemId, batch.itemId)))
-        .orderBy(desc(inventoryWaste.createdAt));
-
-      // 3. Movimientos del kardex
-      const movements = await db
-        .select({
-          id: inventoryMovements.id,
-          type: inventoryMovements.type,
-          quantityChange: inventoryMovements.quantityChange,
-          reason: inventoryMovements.reason,
-          timestamp: inventoryMovements.timestamp,
-        })
-        .from(inventoryMovements)
-        .where(and(eq(inventoryMovements.batchId, batchId), eq(inventoryMovements.branchId, batch.branchId),
-          eq(inventoryMovements.itemId, batch.itemId)))
-        .orderBy(desc(inventoryMovements.timestamp));
+      const { batch, productions, wasteRecords, movements } = traceResult;
 
       return NextResponse.json({
         success: true,
@@ -189,31 +196,34 @@ export async function GET(request: NextRequest) {
       whereClause = and(whereClause, eq(inventoryBatches.storageLocationId, filters.storageLocationId));
     }
 
-    // Fetch batches with branch info
-    const rows = await db
-      .select({
-        id: inventoryBatches.id,
-        itemId: inventoryBatches.itemId,
-        branchId: inventoryBatches.branchId,
-        storageLocationId: inventoryBatches.storageLocationId,
-        lotNumber: inventoryBatches.lotNumber,
-        productionDate: inventoryBatches.productionDate,
-        expirationDate: inventoryBatches.expirationDate,
-        receivedAt: inventoryBatches.receivedAt,
-        initialQuantity: inventoryBatches.initialQuantity,
-        currentQuantity: inventoryBatches.currentQuantity,
-        unitCost: inventoryBatches.unitCost,
-        status: inventoryBatches.status,
-        branchName: branches.name,
-        itemName: inventoryItems.name,
-        itemSku: inventoryItems.sku,
-        itemUnit: inventoryItems.unit,
-      })
-      .from(inventoryBatches)
-      .innerJoin(branches, eq(inventoryBatches.branchId, branches.id))
-      .innerJoin(inventoryItems, eq(inventoryBatches.itemId, inventoryItems.id))
-      .where(whereClause)
-      .orderBy(inventoryBatches.expirationDate);
+    // Fetch batches with branch info inside RLS tenant context
+    const rows = await withCompanyContext(
+      { companyId: session.user.companyId, branchId: filters.branchId ?? null, actorId: session.user.id },
+      (tx) => tx
+        .select({
+          id: inventoryBatches.id,
+          itemId: inventoryBatches.itemId,
+          branchId: inventoryBatches.branchId,
+          storageLocationId: inventoryBatches.storageLocationId,
+          lotNumber: inventoryBatches.lotNumber,
+          productionDate: inventoryBatches.productionDate,
+          expirationDate: inventoryBatches.expirationDate,
+          receivedAt: inventoryBatches.receivedAt,
+          initialQuantity: inventoryBatches.initialQuantity,
+          currentQuantity: inventoryBatches.currentQuantity,
+          unitCost: inventoryBatches.unitCost,
+          status: inventoryBatches.status,
+          branchName: branches.name,
+          itemName: inventoryItems.name,
+          itemSku: inventoryItems.sku,
+          itemUnit: inventoryItems.unit,
+        })
+        .from(inventoryBatches)
+        .innerJoin(branches, eq(inventoryBatches.branchId, branches.id))
+        .innerJoin(inventoryItems, eq(inventoryBatches.itemId, inventoryItems.id))
+        .where(whereClause)
+        .orderBy(inventoryBatches.expirationDate)
+    );
 
     const batches = rows.map((b) => ({
       ...b,
@@ -251,7 +261,7 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
     const validated = updateStatusSchema.parse(body);
 
-    const updated = await db.transaction(async tx => {
+    const updated = await withCompanyContext({ companyId: user.companyId, actorId: user.id }, async tx => {
       const [row] = await tx.select({ batch: inventoryBatches }).from(inventoryBatches)
         .innerJoin(branches, eq(inventoryBatches.branchId, branches.id))
         .innerJoin(inventoryItems, eq(inventoryBatches.itemId, inventoryItems.id))

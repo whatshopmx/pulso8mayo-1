@@ -5,7 +5,7 @@ import { enforceBranchScope } from "@/lib/branch-scope";
 import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import { AuditService } from "@/lib/services/audit-service";
 import { updateSupplierPaymentTerms } from "@/lib/services/accounts-payable-service";
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { suppliers } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { z } from "zod";
@@ -61,12 +61,14 @@ export async function GET(
         }
 
         const { id } = await params;
-        const supplier = await db.query.suppliers.findFirst({
-            where: and(
-                eq(suppliers.id, id),
-                eq(suppliers.companyId, tenantId)
-            ),
-        });
+        const supplier = await withCompanyContext({ companyId: tenantId, actorId: user.id }, (tx) =>
+            tx.query.suppliers.findFirst({
+                where: and(
+                    eq(suppliers.id, id),
+                    eq(suppliers.companyId, tenantId)
+                ),
+            })
+        );
 
         if (!supplier) {
             return NextResponse.json(
@@ -123,28 +125,34 @@ export async function PATCH(
         const body = await req.json();
         const validatedData = supplierSchema.parse(body);
 
-        // Verify supplier belongs to company
-        const existingSupplier = await db.query.suppliers.findFirst({
-            where: and(
-                eq(suppliers.id, id),
-                eq(suppliers.companyId, tenantId)
-            ),
+        const patchResult = await withCompanyContext({ companyId: tenantId, actorId: user.id }, async (tx) => {
+            const existingSupplier = await tx.query.suppliers.findFirst({
+                where: and(
+                    eq(suppliers.id, id),
+                    eq(suppliers.companyId, tenantId)
+                ),
+            });
+
+            if (!existingSupplier) return null;
+
+            const [updatedSupplier] = await tx.update(suppliers)
+                .set({
+                    ...validatedData,
+                    updatedAt: new Date(),
+                })
+                .where(and(eq(suppliers.id, id), eq(suppliers.companyId, tenantId)))
+                .returning();
+
+            return { existingSupplier, updatedSupplier };
         });
 
-        if (!existingSupplier) {
+        if (!patchResult) {
             return NextResponse.json(
                 { error: "Supplier not found" },
                 { status: 404 }
             );
         }
-
-        const [updatedSupplier] = await db.update(suppliers)
-            .set({
-                ...validatedData,
-                updatedAt: new Date(),
-            })
-            .where(eq(suppliers.id, id))
-            .returning();
+        const { existingSupplier, updatedSupplier } = patchResult;
 
         // Cambiar los días de crédito no es solo editar un campo: los
         // vencimientos ya calculados con los términos viejos quedarían
@@ -232,12 +240,24 @@ export async function DELETE(
 
         const { id } = await params;
 
-        // Verify supplier belongs to company
-        const existingSupplier = await db.query.suppliers.findFirst({
-            where: and(
-                eq(suppliers.id, id),
-                eq(suppliers.companyId, tenantId)
-            ),
+        const existingSupplier = await withCompanyContext({ companyId: tenantId, actorId: user.id }, async (tx) => {
+            const existing = await tx.query.suppliers.findFirst({
+                where: and(
+                    eq(suppliers.id, id),
+                    eq(suppliers.companyId, tenantId)
+                ),
+            });
+
+            if (!existing) return null;
+
+            await tx.update(suppliers)
+                .set({
+                    active: false,
+                    updatedAt: new Date(),
+                })
+                .where(and(eq(suppliers.id, id), eq(suppliers.companyId, tenantId)));
+
+            return existing;
         });
 
         if (!existingSupplier) {
@@ -246,14 +266,6 @@ export async function DELETE(
                 { status: 404 }
             );
         }
-
-        // Soft delete
-        await db.update(suppliers)
-            .set({
-                active: false,
-                updatedAt: new Date(),
-            })
-            .where(eq(suppliers.id, id));
 
         AuditService.logInventoryAction({
             companyId: tenantId,

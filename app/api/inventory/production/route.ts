@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import { hasPermission, type Role } from "@/lib/permissions";
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { productionOrders, productionResults, productionIngredients, recipes, inventoryItems, inventoryBatches } from "@/lib/db/schema";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -73,90 +73,91 @@ export async function GET(req: NextRequest) {
         const isPreview = searchParams.get("preview") === "true";
         const previewRecipeId = searchParams.get("recipeId");
         if (isPreview && previewRecipeId) {
-            // C17.2 — la receta del preview es de la empresa: sin esto, un
-            // `recipeId` ajeno devolvía la estructura de la receta foránea
-            // (insumos y cantidades) en la vista previa de esta empresa.
-            const [previewRecipe] = await db
-                .select({ id: recipes.id })
-                .from(recipes)
-                .where(and(eq(recipes.id, previewRecipeId), eq(recipes.companyId, session.user.companyId)))
-                .limit(1);
-            if (!previewRecipe) {
+            const quantity = parseFloat(searchParams.get("quantity") || "1") || 1;
+            const previewResult = await withCompanyContext(
+                { companyId: session.user.companyId, branchId, actorId: session.user.id },
+                async (tx) => {
+                    const [previewRecipe] = await tx
+                        .select({ id: recipes.id })
+                        .from(recipes)
+                        .where(and(eq(recipes.id, previewRecipeId), eq(recipes.companyId, session.user.companyId!)))
+                        .limit(1);
+                    if (!previewRecipe) return { kind: "not_found" as const };
+
+                    const cache: LeafCache = new Map();
+                    const leaves = await expandRecipeLeaves(previewRecipeId, quantity, cache);
+                    if (leaves.length === 0) return { kind: "ok" as const, preview: [] };
+
+                    const itemIds = [...new Set(leaves.map(l => l.itemId))];
+                    const itemInfo = await loadItemInfo(session.user.companyId!, itemIds);
+
+                    const itemsData = await tx
+                        .select({ id: inventoryItems.id, name: inventoryItems.name, sku: inventoryItems.sku })
+                        .from(inventoryItems)
+                        .where(and(eq(inventoryItems.companyId, session.user.companyId!), inArray(inventoryItems.id, itemIds)));
+                    const itemNameMap = new Map(itemsData.map(i => [i.id, i.name]));
+
+                    const preview = [];
+                    for (const leaf of leaves) {
+                        const info = itemInfo.get(leaf.itemId);
+                        const unit = info?.unit || leaf.unit || "UNIT";
+                        const itemName = itemNameMap.get(leaf.itemId) || "Insumo";
+
+                        const batches = await tx
+                            .select({
+                                id: inventoryBatches.id,
+                                lotNumber: inventoryBatches.lotNumber,
+                                currentQuantity: inventoryBatches.currentQuantity,
+                                expirationDate: inventoryBatches.expirationDate,
+                            })
+                            .from(inventoryBatches)
+                            .where(
+                                and(
+                                    eq(inventoryBatches.branchId, branchId),
+                                    eq(inventoryBatches.itemId, leaf.itemId),
+                                    eq(inventoryBatches.status, "AVAILABLE"),
+                                    sql`${inventoryBatches.currentQuantity} > 0`
+                                )
+                            )
+                            .orderBy(inventoryBatches.expirationDate, inventoryBatches.createdAt);
+
+                        let remainingNeeded = leaf.quantity;
+                        const allocations = [];
+
+                        for (const b of batches) {
+                            if (remainingNeeded <= 0) break;
+                            const available = Number(b.currentQuantity);
+                            const take = Math.min(available, remainingNeeded);
+                            if (take <= 0) continue;
+
+                            allocations.push({
+                                batchId: b.id,
+                                lotNumber: b.lotNumber || "Sin folio",
+                                expirationDate: b.expirationDate,
+                                quantity: take,
+                            });
+                            remainingNeeded -= take;
+                        }
+
+                        preview.push({
+                            itemId: leaf.itemId,
+                            itemName,
+                            requiredQuantity: leaf.quantity,
+                            unit,
+                            allocations,
+                            allocatedQuantity: leaf.quantity - Math.max(0, remainingNeeded),
+                            shortfall: Math.max(0, remainingNeeded),
+                        });
+                    }
+
+                    return { kind: "ok" as const, preview };
+                }
+            );
+
+            if (previewResult.kind === "not_found") {
                 return NextResponse.json({ error: "Receta no encontrada" }, { status: 404 });
             }
-            const quantity = parseFloat(searchParams.get("quantity") || "1") || 1;
-            const cache: LeafCache = new Map();
-            const leaves = await expandRecipeLeaves(previewRecipeId, quantity, cache);
-
-            if (leaves.length === 0) {
-                return NextResponse.json({ success: true, preview: [] });
-            }
-
-            const itemIds = [...new Set(leaves.map(l => l.itemId))];
-            const itemInfo = await loadItemInfo(session.user.companyId, itemIds);
-
-            // Obtener nombres de items
-            const itemsData = await db
-                .select({ id: inventoryItems.id, name: inventoryItems.name, sku: inventoryItems.sku })
-                .from(inventoryItems)
-                .where(and(eq(inventoryItems.companyId, session.user.companyId), inArray(inventoryItems.id, itemIds)));
-            const itemNameMap = new Map(itemsData.map(i => [i.id, i.name]));
-
-            const preview = [];
-            for (const leaf of leaves) {
-                const info = itemInfo.get(leaf.itemId);
-                const unit = info?.unit || leaf.unit || "UNIT";
-                const itemName = itemNameMap.get(leaf.itemId) || "Insumo";
-
-                // Consultar lotes disponibles ordenados por FEFO
-                const batches = await db
-                    .select({
-                        id: inventoryBatches.id,
-                        lotNumber: inventoryBatches.lotNumber,
-                        currentQuantity: inventoryBatches.currentQuantity,
-                        expirationDate: inventoryBatches.expirationDate,
-                    })
-                    .from(inventoryBatches)
-                    .where(
-                        and(
-                            eq(inventoryBatches.branchId, branchId),
-                            eq(inventoryBatches.itemId, leaf.itemId),
-                            eq(inventoryBatches.status, "AVAILABLE"),
-                            sql`${inventoryBatches.currentQuantity} > 0`
-                        )
-                    )
-                    .orderBy(inventoryBatches.expirationDate, inventoryBatches.createdAt);
-
-                let remainingNeeded = leaf.quantity;
-                const allocations = [];
-
-                for (const b of batches) {
-                    if (remainingNeeded <= 0) break;
-                    const available = Number(b.currentQuantity);
-                    const take = Math.min(available, remainingNeeded);
-                    if (take <= 0) continue;
-
-                    allocations.push({
-                        batchId: b.id,
-                        lotNumber: b.lotNumber || "Sin folio",
-                        expirationDate: b.expirationDate,
-                        quantity: take,
-                    });
-                    remainingNeeded -= take;
-                }
-
-                preview.push({
-                    itemId: leaf.itemId,
-                    itemName,
-                    requiredQuantity: leaf.quantity,
-                    unit,
-                    allocations,
-                    allocatedQuantity: leaf.quantity - Math.max(0, remainingNeeded),
-                    shortfall: Math.max(0, remainingNeeded),
-                });
-            }
-
-            return NextResponse.json({ success: true, preview });
+            return NextResponse.json({ success: true, preview: previewResult.preview });
         }
 
         const orders = await ProductionService.getOrders(session.user.companyId, branchId);
@@ -223,18 +224,21 @@ export async function POST(req: NextRequest) {
             }
 
             // Si no se envían ingredientes manuales, usar la deducción automática por FEFO
-            const outcome = await db.transaction(async (tx) => {
-                return await produceRecipeWithFefo(tx, {
-                    companyId: session.user.companyId,
-                    branchId,
-                    recipeId: validated.recipeId,
-                    quantity: validated.producedQuantity,
-                    unit: validated.unit,
-                    recordedBy: session.user.id,
-                    orderId: validated.orderId,
-                    notes: validated.notes,
-                });
-            });
+            const outcome = await withCompanyContext(
+                { companyId: session.user.companyId, branchId, actorId: session.user.id },
+                async (tx) => {
+                    return await produceRecipeWithFefo(tx, {
+                        companyId: session.user.companyId!,
+                        branchId,
+                        recipeId: validated.recipeId,
+                        quantity: validated.producedQuantity,
+                        unit: validated.unit,
+                        recordedBy: session.user.id,
+                        orderId: validated.orderId,
+                        notes: validated.notes,
+                    });
+                }
+            );
 
             if (outcome.status === "skipped") {
                 return NextResponse.json({ error: "La producción ya estaba registrada" }, { status: 409 });
@@ -310,7 +314,9 @@ export async function PATCH(req: NextRequest) {
             eq(productionOrders.companyId, session.user.companyId),
             branchId ? eq(productionOrders.branchId, branchId) : undefined);
 
-        const response = await db.transaction(async tx => {
+        const response = await withCompanyContext(
+            { companyId: session.user.companyId, branchId: branchId ?? null, actorId: session.user.id },
+            async tx => {
             // Mismo lock que recordProduction: cancelar/editar no puede pisar
             // un cierre que acaba de consumir ingredientes.
             const [order] = await tx.select({ status: productionOrders.status })

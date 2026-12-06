@@ -193,6 +193,7 @@ export function crearSimulador(
     insert: (tabla: unknown) => ({
       values: (valores: Record<string, unknown> | Record<string, unknown>[]) => insertar(tabla, valores),
     }),
+    execute: vi.fn(async () => ({ rows: [] })),
   };
 
   vi.mocked(db.select as never).mockImplementation(((proyeccion?: unknown) => ({

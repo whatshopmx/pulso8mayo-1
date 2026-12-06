@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { inventoryItems, inventoryBatches, inventoryPriceHistory } from "@/lib/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
@@ -54,34 +54,40 @@ export async function GET(
       );
     }
 
-    const item = await db.query.inventoryItems.findFirst({
-      where: and(
-        eq(inventoryItems.id, id),
-        eq(inventoryItems.companyId, tenant.id)
-      ),
-    });
+    const product = await withCompanyContext(
+      { companyId: tenant.id, actorId: user.id },
+      async (tx) => {
+        const item = await tx.query.inventoryItems.findFirst({
+          where: and(
+            eq(inventoryItems.id, id),
+            eq(inventoryItems.companyId, tenant.id)
+          ),
+        });
+        if (!item) return null;
 
-    if (!item) {
+        const stockResult = await tx.select({
+          totalStock: sql<number>`coalesce(sum(${inventoryBatches.currentQuantity}), 0)`,
+        })
+          .from(inventoryBatches)
+          .where(
+            and(
+              eq(inventoryBatches.itemId, id),
+              eq(inventoryBatches.status, 'AVAILABLE')
+            )
+          );
+
+        return { ...item, totalStock: stockResult[0]?.totalStock || 0 };
+      }
+    );
+
+    if (!product) {
       return NextResponse.json(
         { error: "Producto no encontrado" },
         { status: 404 }
       );
     }
 
-    const stockResult = await db.select({
-      totalStock: sql<number>`coalesce(sum(${inventoryBatches.currentQuantity}), 0)`,
-    })
-      .from(inventoryBatches)
-      .where(
-        and(
-          eq(inventoryBatches.itemId, id),
-          eq(inventoryBatches.status, 'AVAILABLE')
-        )
-      );
-
-    const totalStock = stockResult[0]?.totalStock || 0;
-
-    return NextResponse.json({ ...item, totalStock });
+    return NextResponse.json(product);
   } catch (error) {
     console.error("Failed to fetch product", error);
     return NextResponse.json(
@@ -116,70 +122,79 @@ export async function PATCH(
     const body = await req.json();
     const data = updateProductSchema.parse(body);
 
-    // Fase 4: si se enciende isHighValue, validar el límite de 30 SKUs.
-    if (data.isHighValue === true) {
-      const currentItem = await db.query.inventoryItems.findFirst({
-        where: and(
-          eq(inventoryItems.id, id),
-          eq(inventoryItems.companyId, user.companyId)
-        ),
-      });
-      if (currentItem && !currentItem.isHighValue) {
-        const rows = await db
-          .select({ n: sql<number>`count(*)` })
-          .from(inventoryItems)
-          .where(
-            and(
-              eq(inventoryItems.companyId, user.companyId),
-              eq(inventoryItems.isHighValue, true)
-            )
-          );
-        if (Number(rows[0]?.n ?? 0) >= 30) {
-          return NextResponse.json(
-            {
-              error: `Límite de SKUs de alto valor alcanzado (30). Desmarca otro SKU antes de marcar este como alto valor.`,
-            },
-            { status: 400 }
-          );
+    const outcome = await withCompanyContext(
+      { companyId: user.companyId, actorId: user.id },
+      async (tx) => {
+        if (data.isHighValue === true) {
+          const currentItem = await tx.query.inventoryItems.findFirst({
+            where: and(
+              eq(inventoryItems.id, id),
+              eq(inventoryItems.companyId, user.companyId!)
+            ),
+          });
+          if (currentItem && !currentItem.isHighValue) {
+            const rows = await tx
+              .select({ n: sql<number>`count(*)` })
+              .from(inventoryItems)
+              .where(
+                and(
+                  eq(inventoryItems.companyId, user.companyId!),
+                  eq(inventoryItems.isHighValue, true)
+                )
+              );
+            if (Number(rows[0]?.n ?? 0) >= 30) {
+              return { kind: "limit" as const };
+            }
+          }
         }
+
+        if (data.lastCost !== undefined) {
+          const currentItem = await tx.query.inventoryItems.findFirst({
+            where: and(
+              eq(inventoryItems.id, id),
+              eq(inventoryItems.companyId, user.companyId!)
+            ),
+          });
+
+          if (currentItem && currentItem.lastCost !== data.lastCost) {
+            await tx.insert(inventoryPriceHistory).values({
+              itemId: id,
+              previousCost: currentItem.lastCost,
+              newCost: data.lastCost,
+              supplierId: data.supplierId || currentItem.supplierId,
+              changedBy: user.id,
+            });
+          }
+        }
+
+        const [updated] = await tx.update(inventoryItems)
+          .set({ ...data, updatedAt: new Date() })
+          .where(and(
+            eq(inventoryItems.id, id),
+            eq(inventoryItems.companyId, user.companyId!)
+          ))
+          .returning();
+
+        return updated ? { kind: "ok" as const, updated } : { kind: "not_found" as const };
       }
+    );
+
+    if (outcome.kind === "limit") {
+      return NextResponse.json(
+        {
+          error: `Límite de SKUs de alto valor alcanzado (30). Desmarca otro SKU antes de marcar este como alto valor.`,
+        },
+        { status: 400 }
+      );
     }
-
-    if (data.lastCost !== undefined) {
-      const currentItem = await db.query.inventoryItems.findFirst({
-        where: and(
-          eq(inventoryItems.id, id),
-          eq(inventoryItems.companyId, user.companyId)
-        ),
-      });
-
-      if (currentItem && currentItem.lastCost !== data.lastCost) {
-        await db.insert(inventoryPriceHistory).values({
-          itemId: id,
-          previousCost: currentItem.lastCost,
-          newCost: data.lastCost,
-          supplierId: data.supplierId || currentItem.supplierId,
-          changedBy: user.id,
-        });
-      }
-    }
-
-    const [updated] = await db.update(inventoryItems)
-      .set({ ...data, updatedAt: new Date() })
-      .where(and(
-        eq(inventoryItems.id, id),
-        eq(inventoryItems.companyId, user.companyId)
-      ))
-      .returning();
-
-    if (!updated) {
+    if (outcome.kind === "not_found") {
       return NextResponse.json(
         { error: "Producto no encontrado" },
         { status: 404 }
       );
     }
 
-    return NextResponse.json(updated);
+    return NextResponse.json(outcome.updated);
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -217,13 +232,15 @@ export async function DELETE(
       );
     }
 
-    const [deleted] = await db.update(inventoryItems)
-      .set({ active: false, updatedAt: new Date() })
-      .where(and(
-        eq(inventoryItems.id, id),
-        eq(inventoryItems.companyId, user.companyId)
-      ))
-      .returning();
+    const [deleted] = await withCompanyContext({ companyId: user.companyId, actorId: user.id }, (tx) =>
+      tx.update(inventoryItems)
+        .set({ active: false, updatedAt: new Date() })
+        .where(and(
+          eq(inventoryItems.id, id),
+          eq(inventoryItems.companyId, user.companyId!)
+        ))
+        .returning()
+    );
 
     if (!deleted) {
       return NextResponse.json(

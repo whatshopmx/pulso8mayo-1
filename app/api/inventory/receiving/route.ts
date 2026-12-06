@@ -4,7 +4,7 @@ import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import { isApiError } from "@/lib/api/error";
 import { processReceiving } from "@/lib/services/receiving-service";
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { inventoryBatches, inventoryItems, suppliers } from "@/lib/db/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { z } from "zod";
@@ -125,37 +125,38 @@ export async function GET(req: NextRequest) {
         }
         await assertBranchOfCompany(tenantId, branchId);
 
-        const recentBatches = await db.select({
-            id: inventoryBatches.id,
-            lotNumber: inventoryBatches.lotNumber,
-            itemId: inventoryBatches.itemId,
-            branchId: inventoryBatches.branchId,
-            initialQuantity: inventoryBatches.initialQuantity,
-            receivedAt: inventoryBatches.receivedAt,
-            expirationDate: inventoryBatches.expirationDate,
-            supplierId: inventoryBatches.supplierId,
-            supplierBatchInfo: inventoryBatches.supplierBatchInfo,
-            /** Folio capturado en la recepción (guardado en supplierBatchInfo
-             *  por processReceiving). Null para recepciones anteriores. */
-            invoiceNumber: sql<string | null>`${inventoryBatches.supplierBatchInfo} ->> 'invoiceNumber'`,
-            item: {
-                name: inventoryItems.name,
-                sku: inventoryItems.sku,
-            },
-            supplier: {
-                name: suppliers.name,
-            }
-        })
-        .from(inventoryBatches)
-        .leftJoin(inventoryItems, eq(inventoryBatches.itemId, inventoryItems.id))
-        .leftJoin(suppliers, eq(inventoryBatches.supplierId, suppliers.id))
-        .where(
-            and(
-                eq(inventoryBatches.branchId, branchId),
+        const recentBatches = await withCompanyContext(
+            { companyId: tenantId, branchId, actorId: user.id },
+            (tx) => tx.select({
+                id: inventoryBatches.id,
+                lotNumber: inventoryBatches.lotNumber,
+                itemId: inventoryBatches.itemId,
+                branchId: inventoryBatches.branchId,
+                initialQuantity: inventoryBatches.initialQuantity,
+                receivedAt: inventoryBatches.receivedAt,
+                expirationDate: inventoryBatches.expirationDate,
+                supplierId: inventoryBatches.supplierId,
+                supplierBatchInfo: inventoryBatches.supplierBatchInfo,
+                invoiceNumber: sql<string | null>`${inventoryBatches.supplierBatchInfo} ->> 'invoiceNumber'`,
+                item: {
+                    name: inventoryItems.name,
+                    sku: inventoryItems.sku,
+                },
+                supplier: {
+                    name: suppliers.name,
+                }
+            })
+            .from(inventoryBatches)
+            .leftJoin(inventoryItems, eq(inventoryBatches.itemId, inventoryItems.id))
+            .leftJoin(suppliers, eq(inventoryBatches.supplierId, suppliers.id))
+            .where(
+                and(
+                    eq(inventoryBatches.branchId, branchId),
+                )
             )
-        )
-        .orderBy(desc(inventoryBatches.receivedAt))
-        .limit(limit);
+            .orderBy(desc(inventoryBatches.receivedAt))
+            .limit(limit)
+        );
 
         return NextResponse.json({
             success: true,

@@ -1,10 +1,12 @@
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { inventoryItems, inventoryBatches, inventoryPriceHistory } from "@/lib/db/schema";
 import { eq, desc, and, sql, inArray } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, type Role } from "@/lib/permissions";
+import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
 
 const createProductSchema = z.object({
   name: z.string().min(1),
@@ -32,16 +34,6 @@ const createProductSchema = z.object({
 /** Fase 4: límite de SKUs de alto valor por empresa (regla 80/20 en el onboarding). */
 const MAX_HIGH_VALUE_SKUS = 30;
 
-async function countHighValue(companyId: string): Promise<number> {
-  const rows = await db
-    .select({ n: sql<number>`count(*)` })
-    .from(inventoryItems)
-    .where(
-      and(eq(inventoryItems.companyId, companyId), eq(inventoryItems.isHighValue, true))
-    );
-  return Number(rows[0]?.n ?? 0);
-}
-
 export async function GET(req: NextRequest) {
   try {
     const tenant = await requireTenant();
@@ -64,7 +56,14 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const branchId = searchParams.get("branchId") || tenant.branchId;
+    const branchId = enforceBranchScope(
+      user.role as Role,
+      user.branchId ?? tenant.branchId,
+      searchParams.get("branchId"),
+    );
+    if (branchId) {
+      await assertBranchOfCompany(tenant.id, branchId);
+    }
     const category = searchParams.get("category");
 
     const whereConditions = [eq(inventoryItems.companyId, tenant.id)];
@@ -72,20 +71,19 @@ export async function GET(req: NextRequest) {
       whereConditions.push(eq(inventoryItems.category, category));
     }
 
-    const items = await db
-      .select()
-      .from(inventoryItems)
-      .where(and(...whereConditions))
-      .orderBy(desc(inventoryItems.createdAt));
+    const itemsWithStock = await withCompanyContext(
+      { companyId: tenant.id, branchId: branchId ?? null, actorId: user.id },
+      async (tx) => {
+        const items = await tx
+          .select()
+          .from(inventoryItems)
+          .where(and(...whereConditions))
+          .orderBy(desc(inventoryItems.createdAt));
 
-    // If branchId is provided, get stock levels for that branch
-    let itemsWithStock = items;
-    if (branchId) {
-      const itemIds = items.map(item => item.id);
-      
-      if (itemIds.length > 0) {
-        // Get stock levels for this branch
-        const stockLevels = await db.select({
+        if (!branchId || items.length === 0) return items;
+
+        const itemIds = items.map(item => item.id);
+        const stockLevels = await tx.select({
           itemId: inventoryBatches.itemId,
           totalStock: sql<number>`sum(${inventoryBatches.currentQuantity})`,
         })
@@ -99,19 +97,21 @@ export async function GET(req: NextRequest) {
         )
         .groupBy(inventoryBatches.itemId);
 
-        // Map stock to items
         const stockMap = new Map(stockLevels.map(s => [s.itemId, s.totalStock]));
-        
-        itemsWithStock = items.map(item => ({
+
+        return items.map(item => ({
           ...item,
           currentStock: stockMap.get(item.id) || 0,
           isLowStock: (stockMap.get(item.id) || 0) < (item.minLevel || 0),
         }));
       }
-    }
+    );
 
     return NextResponse.json(itemsWithStock);
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("Failed to fetch products", error);
     return NextResponse.json(
       { error: "Error interno del servidor" },
@@ -143,33 +143,49 @@ export async function POST(req: Request) {
     const body = await req.json();
     const data = createProductSchema.parse(body);
 
-    // Fase 4: validar la regla de máx. 30 SKUs de alto valor en el onboarding.
-    if (data.isHighValue) {
-      const current = await countHighValue(user.companyId!);
-      if (current >= MAX_HIGH_VALUE_SKUS) {
-        return NextResponse.json(
-          {
-            error: `Límite de SKUs de alto valor alcanzado: ya hay ${current} de ${MAX_HIGH_VALUE_SKUS}. Marca máximo ${MAX_HIGH_VALUE_SKUS} SKUs (los que concentran el 80% del costo) para no abandonar el conteo semanal.`,
-          },
-          { status: 400 }
-        );
+    const result = await withCompanyContext(
+      { companyId: user.companyId, actorId: user.id },
+      async (tx) => {
+        if (data.isHighValue) {
+          const rows = await tx
+            .select({ n: sql<number>`count(*)` })
+            .from(inventoryItems)
+            .where(
+              and(eq(inventoryItems.companyId, user.companyId!), eq(inventoryItems.isHighValue, true))
+            );
+          const current = Number(rows[0]?.n ?? 0);
+          if (current >= MAX_HIGH_VALUE_SKUS) {
+            return { limitExceeded: true as const, current };
+          }
+        }
+
+        const newItem = await tx.insert(inventoryItems).values({
+          companyId: user.companyId!,
+          ...data,
+        }).returning();
+
+        if (data.lastCost) {
+          await tx.insert(inventoryPriceHistory).values({
+            itemId: newItem[0].id,
+            newCost: data.lastCost,
+            changedBy: user.id,
+          });
+        }
+
+        return { limitExceeded: false as const, item: newItem[0] };
       }
+    );
+
+    if (result.limitExceeded) {
+      return NextResponse.json(
+        {
+          error: `Límite de SKUs de alto valor alcanzado: ya hay ${result.current} de ${MAX_HIGH_VALUE_SKUS}. Marca máximo ${MAX_HIGH_VALUE_SKUS} SKUs (los que concentran el 80% del costo) para no abandonar el conteo semanal.`,
+        },
+        { status: 400 }
+      );
     }
 
-    const newItem = await db.insert(inventoryItems).values({
-      companyId: user.companyId,
-      ...data,
-    }).returning();
-
-    if (data.lastCost) {
-      await db.insert(inventoryPriceHistory).values({
-        itemId: newItem[0].id,
-        newCost: data.lastCost,
-        changedBy: user.id,
-      });
-    }
-
-    return NextResponse.json(newItem[0]);
+    return NextResponse.json(result.item);
   } catch (error) {
     console.error("Failed to create product", error);
     return NextResponse.json(

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { setTenantContext } from "@/lib/db/tenant-context";
 import { requirePermissionApi } from "@/lib/rbac/abac";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
@@ -58,11 +59,13 @@ export async function GET(req: NextRequest) {
 
     const fixCutoff = req.nextUrl.searchParams.get("fixCutoff") ?? undefined;
     const report = await db.transaction(
-      (tx) =>
-        readReceivingOvercountRevalidation(tx, {
+      async (tx) => {
+        await setTenantContext(tx, { companyId: ctx.userCompanyId, actorId: ctx.userId });
+        return readReceivingOvercountRevalidation(tx, {
           companyId: ctx.userCompanyId,
           fixCutoff,
-        }),
+        });
+      },
       { accessMode: "read only" },
     );
 
@@ -86,8 +89,9 @@ export async function POST(req: NextRequest) {
 
     const body = postSchema.parse(await req.json());
 
-    const result = await db.transaction((tx) =>
-      applyHistoricalCorrectionProtocol(tx, {
+    const result = await db.transaction(async (tx) => {
+      await setTenantContext(tx, { companyId: ctx.userCompanyId, actorId: ctx.userId });
+      return applyHistoricalCorrectionProtocol(tx, {
         companyId: ctx.userCompanyId,
         batchId: body.batchId,
         expectedDelta: body.expectedDelta,
@@ -99,8 +103,8 @@ export async function POST(req: NextRequest) {
         reason: body.reason,
         backupReference: body.backupReference,
         fixCutoff: body.fixCutoff,
-      }),
-    );
+      });
+    });
 
     return ApiHandler.success(result);
   } catch (error) {

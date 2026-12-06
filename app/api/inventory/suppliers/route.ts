@@ -5,7 +5,7 @@ import { enforceBranchScope } from "@/lib/branch-scope";
 import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import { InventoryService } from "@/lib/services/inventory-service";
 import { AuditService } from "@/lib/services/audit-service";
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { suppliers, payees } from "@/lib/db/schema";
 import { eq, and, sql, or } from "drizzle-orm";
 import { z } from "zod";
@@ -78,14 +78,16 @@ export async function GET(req: NextRequest) {
             );
         }
 
-        const supplierList = await db.select({
-            supplier: suppliers,
-            payeeName: payees.name,
-        })
-            .from(suppliers)
-            .leftJoin(payees, eq(payees.id, suppliers.payeeId))
-            .where(and(...conditions))
-            .orderBy(sql`${suppliers.createdAt} DESC`);
+        const supplierList = await withCompanyContext({ companyId: tenantId, actorId: user.id }, (tx) =>
+            tx.select({
+                supplier: suppliers,
+                payeeName: payees.name,
+            })
+                .from(suppliers)
+                .leftJoin(payees, eq(payees.id, suppliers.payeeId))
+                .where(and(...conditions))
+                .orderBy(sql`${suppliers.createdAt} DESC`)
+        );
 
         const formatted = supplierList.map((row) => ({
             ...row.supplier,
@@ -136,10 +138,12 @@ export async function POST(req: NextRequest) {
         const body = await req.json();
         const validatedData = supplierSchema.parse(body);
 
-        const [supplier] = await db.insert(suppliers).values({
-            companyId: tenantId,
-            ...validatedData,
-        }).returning();
+        const [supplier] = await withCompanyContext({ companyId: tenantId, actorId: user.id }, (tx) =>
+            tx.insert(suppliers).values({
+                companyId: tenantId,
+                ...validatedData,
+            }).returning()
+        );
 
         AuditService.logInventoryAction({
             companyId: tenantId,

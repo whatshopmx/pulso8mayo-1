@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { db } from "@/lib/db";
-import { inventoryAlerts, inventoryItems, branches, users } from "@/lib/db/schema";
-import { eq, and, desc, gte, lte, sql } from "drizzle-orm";
+import { withCompanyContext } from "@/lib/db/tenant-context";
+import { inventoryAlerts } from "@/lib/db/schema";
+import { eq, and } from "drizzle-orm";
+import { hasPermission, type Role } from "@/lib/permissions";
+import { resolveBranchScope } from "@/lib/branch-scope";
 import { z } from "zod";
 
 const updateAlertStatusSchema = z.object({
@@ -24,8 +26,13 @@ export async function PATCH(
             headers: await headers()
         });
 
-        if (!session?.user?.id) {
+        if (!session?.user?.id || !session?.user?.companyId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "update")) {
+            return NextResponse.json({ error: "No tienes permisos para actualizar alertas" }, { status: 403 });
         }
 
         const { id } = await params;
@@ -40,38 +47,44 @@ export async function PATCH(
         }
 
         const { status, notes } = validated.data;
+        const companyId = session.user.companyId;
 
-        // Build update data
-        const updateData: any = {
-            status,
-            updatedAt: new Date(),
-        };
+        const outcome = await withCompanyContext({ companyId, actorId: session.user.id }, async (tx) => {
+            const existing = await tx.query.inventoryAlerts.findFirst({
+                where: and(eq(inventoryAlerts.id, id), eq(inventoryAlerts.companyId, companyId)),
+            });
+            if (!existing) return { kind: "not_found" as const };
+            const scope = resolveBranchScope(role, session.user.branchId ?? null, existing.branchId);
+            if (scope.kind === "NONE" || (scope.kind === "BRANCH" && scope.branchId !== existing.branchId)) {
+                return { kind: "forbidden" as const };
+            }
 
-        if (notes) {
-            updateData.notes = notes;
+            const updateData: any = {
+                status,
+                updatedAt: new Date(),
+            };
+            if (notes) updateData.notes = notes;
+            if (status === 'VIEWED') updateData.viewedAt = new Date();
+            if (status === 'RESOLVED' || status === 'DISMISSED') {
+                updateData.resolvedAt = new Date();
+                updateData.resolvedBy = session.user.id;
+            }
+
+            const [updated] = await tx.update(inventoryAlerts)
+                .set(updateData)
+                .where(and(eq(inventoryAlerts.id, id), eq(inventoryAlerts.companyId, companyId)))
+                .returning();
+            return updated ? { kind: "ok" as const, data: updated } : { kind: "not_found" as const };
+        });
+
+        if (outcome.kind === "not_found") {
+            return NextResponse.json({ error: "Alert not found" }, { status: 404 });
+        }
+        if (outcome.kind === "forbidden") {
+            return NextResponse.json({ error: "No tienes permisos sobre alertas de esta sucursal" }, { status: 403 });
         }
 
-        if (status === 'VIEWED') {
-            updateData.viewedAt = new Date();
-        }
-
-        if (status === 'RESOLVED' || status === 'DISMISSED') {
-            updateData.resolvedAt = new Date();
-            updateData.resolvedBy = session.user.id;
-        }
-
-        // Update alert
-        const [updatedAlert] = await db.update(inventoryAlerts)
-            .set(updateData)
-            .where(eq(inventoryAlerts.id, id))
-            .returning();
-
-        if (!updatedAlert) {
-            return NextResponse.json(
-                { error: "Alert not found" },
-                { status: 404 }
-            );
-        }
+        const updatedAlert = outcome.data;
 
         return NextResponse.json({
             success: true,

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import {
   eq,
   and,
@@ -32,6 +32,10 @@ import { initialApprovalStatus } from "@/lib/inventory/waste-approval";
 import { compareYield } from "@/lib/inventory/waste-yield";
 import { wasteLossEligible } from "@/lib/inventory/waste-kpi";
 import { formatQty } from "@/lib/utils";
+import {
+  explodeRecipeWasteWithFefo,
+  RECIPE_WASTE_ORIGIN,
+} from "@/lib/services/recipe-waste-service";
 
 type WasteReason = (typeof inventoryWasteReasonEnum.enumValues)[number];
 
@@ -63,10 +67,12 @@ export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
   const requestedBranchId = searchParams.get("branchId");
 
   const tenantBranchIds = (
-    await db
-      .select({ id: branches.id })
-      .from(branches)
-      .where(eq(branches.companyId, auth.tenantId))
+    await withCompanyContext({ companyId: auth.tenantId, actorId: auth.user.id }, (tx) =>
+      tx
+        .select({ id: branches.id })
+        .from(branches)
+        .where(eq(branches.companyId, auth.tenantId))
+    )
   ).map((b) => b.id);
 
   if (requestedBranchId && !tenantBranchIds.includes(requestedBranchId)) {
@@ -152,63 +158,67 @@ export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
   const itemJoin = eq(inventoryWaste.itemId, inventoryItems.id);
   const eligible = [wasteLossEligible];
 
-  const [agg] = await db
-    .select({
-      count: sql<number>`count(*)`,
-      totalLossCents: sql<string>`coalesce(sum(case when ${wasteLossEligible} then ${inventoryWaste.totalLoss} else 0 end), 0)`,
-      trueWasteLossCents: sql<string>`coalesce(sum(case when ${inventoryWaste.reason} not in ('STAFF', 'COURTESY') and ${wasteLossEligible} then ${inventoryWaste.totalLoss} else 0 end), 0)`,
-    })
-    .from(inventoryWaste)
-    .leftJoin(inventoryItems, itemJoin)
-    .where(and(...conditions));
+  const { agg, byReasonRows, rows } = await withCompanyContext(
+    { companyId: auth.tenantId, branchId: effectiveBranchId, actorId: auth.user.id },
+    async (tx) => {
+      const [agg] = await tx
+        .select({
+          count: sql<number>`count(*)`,
+          totalLossCents: sql<string>`coalesce(sum(case when ${wasteLossEligible} then ${inventoryWaste.totalLoss} else 0 end), 0)`,
+          trueWasteLossCents: sql<string>`coalesce(sum(case when ${inventoryWaste.reason} not in ('STAFF', 'COURTESY') and ${wasteLossEligible} then ${inventoryWaste.totalLoss} else 0 end), 0)`,
+        })
+        .from(inventoryWaste)
+        .leftJoin(inventoryItems, itemJoin)
+        .where(and(...conditions));
 
-  const byReasonRows = await db
-    .select({
-      reason: inventoryWaste.reason,
-      entries: sql<number>`count(*)`,
-      lossCents: sql<string>`coalesce(sum(${inventoryWaste.totalLoss}), 0)`,
-    })
-    .from(inventoryWaste)
-    .leftJoin(inventoryItems, itemJoin)
-    .where(and(...conditions, ...eligible))
-    .groupBy(inventoryWaste.reason);
+      const byReasonRows = await tx
+        .select({
+          reason: inventoryWaste.reason,
+          entries: sql<number>`count(*)`,
+          lossCents: sql<string>`coalesce(sum(${inventoryWaste.totalLoss}), 0)`,
+        })
+        .from(inventoryWaste)
+        .leftJoin(inventoryItems, itemJoin)
+        .where(and(...conditions, ...eligible))
+        .groupBy(inventoryWaste.reason);
 
-  const rows = await db
-    .select({
-      waste: inventoryWaste,
-      item: {
-        id: inventoryItems.id,
-        name: inventoryItems.name,
-        sku: inventoryItems.sku,
-        unit: inventoryItems.unit,
-        category: inventoryItems.category,
-      },
-      batch: {
-        id: inventoryBatches.id,
-        lotNumber: inventoryBatches.lotNumber,
-        expirationDate: inventoryBatches.expirationDate,
-      },
-      // Task 5: la merma HOLD_TIME no tiene insumo (es producto terminado);
-      // lo que la identifica es la receta. Left join: el resto de las mermas
-      // sigue llegando con `recipe` en null.
-      recipe: {
-        id: recipes.id,
-        name: recipes.name,
-      },
-      recordedByUser: {
-        id: users.id,
-        name: users.name,
-      },
-    })
-    .from(inventoryWaste)
-    .leftJoin(inventoryItems, itemJoin)
-    .leftJoin(inventoryBatches, eq(inventoryWaste.batchId, inventoryBatches.id))
-    .leftJoin(recipes, eq(inventoryWaste.recipeId, recipes.id))
-    .leftJoin(users, eq(inventoryWaste.recordedBy, users.id))
-    .where(and(...conditions))
-    .orderBy(desc(inventoryWaste.recordedAt))
-    .limit(limit)
-    .offset(offset);
+      const rows = await tx
+        .select({
+          waste: inventoryWaste,
+          item: {
+            id: inventoryItems.id,
+            name: inventoryItems.name,
+            sku: inventoryItems.sku,
+            unit: inventoryItems.unit,
+            category: inventoryItems.category,
+          },
+          batch: {
+            id: inventoryBatches.id,
+            lotNumber: inventoryBatches.lotNumber,
+            expirationDate: inventoryBatches.expirationDate,
+          },
+          recipe: {
+            id: recipes.id,
+            name: recipes.name,
+          },
+          recordedByUser: {
+            id: users.id,
+            name: users.name,
+          },
+        })
+        .from(inventoryWaste)
+        .leftJoin(inventoryItems, itemJoin)
+        .leftJoin(inventoryBatches, eq(inventoryWaste.batchId, inventoryBatches.id))
+        .leftJoin(recipes, eq(inventoryWaste.recipeId, recipes.id))
+        .leftJoin(users, eq(inventoryWaste.recordedBy, users.id))
+        .where(and(...conditions))
+        .orderBy(desc(inventoryWaste.recordedAt))
+        .limit(limit)
+        .offset(offset);
+
+      return { agg, byReasonRows, rows };
+    }
+  );
 
   // `quantity` es numeric → string en TS; la UI la recibe como número (patrón T4).
   // Igual con count(*)/sum(): bigint/numeric llegan como string desde pg.
@@ -283,29 +293,21 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
   }
 
   const { batchId, itemId, unit, reason, notes } = body;
+  const targetType = body.targetType === "RECIPE" ? "RECIPE" : "ITEM";
   const requestedBranchId = typeof body.branchId === "string" ? body.branchId : null;
 
-  // --- Validación de entrada -------------------------------------------------
-  if (
-    !requestedBranchId ||
-    typeof itemId !== "string" ||
-    !itemId ||
-    typeof unit !== "string" ||
-    !unit ||
-    typeof reason !== "string"
-  ) {
-    throw ApiError.badRequest(
-      "Faltan campos obligatorios: branchId, itemId, unit y reason"
-    );
-  }
-
+  // --- Validación común de cantidad, motivo y sucursal -----------------------
   const qty = Number(body.quantity);
   if (!Number.isFinite(qty) || qty <= 0) {
     throw ApiError.badRequest("La cantidad debe ser un número mayor a 0");
   }
 
-  if (!(inventoryWasteReasonEnum.enumValues as readonly string[]).includes(reason)) {
-    throw ApiError.badRequest(`Motivo de merma inválido: ${reason}`);
+  if (typeof reason !== "string" || !(inventoryWasteReasonEnum.enumValues as readonly string[]).includes(reason)) {
+    throw ApiError.badRequest(`Motivo de merma inválido: ${String(reason)}`);
+  }
+
+  if (!requestedBranchId) {
+    throw ApiError.badRequest("Falta campo obligatorio: branchId");
   }
 
   // Task 3 (§8.1): STAFF/COURTESY nacen PENDING_APPROVAL — sin baja de lote ni
@@ -314,10 +316,12 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
 
   // --- Sucursal: tenancy + scope por rol --------------------------------------
   const tenantBranchIds = (
-    await db
-      .select({ id: branches.id })
-      .from(branches)
-      .where(eq(branches.companyId, auth.tenantId))
+    await withCompanyContext({ companyId: auth.tenantId, actorId: auth.user.id }, (tx) =>
+      tx
+        .select({ id: branches.id })
+        .from(branches)
+        .where(eq(branches.companyId, auth.tenantId))
+    )
   ).map((b) => b.id);
 
   if (!tenantBranchIds.includes(requestedBranchId)) {
@@ -335,64 +339,141 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
     });
   }
 
-  // --- Lote: lookup scopeado al tenant ----------------------------------------
-  let batch: {
-    id: string;
-    itemId: string;
-    branchId: string;
-    currentQuantity: string;
-    status: typeof inventoryBatches.$inferSelect.status;
-  } | null = null;
-
-  if (batchId) {
-    const found = await db
-      .select({
-        id: inventoryBatches.id,
-        itemId: inventoryBatches.itemId,
-        branchId: inventoryBatches.branchId,
-        currentQuantity: inventoryBatches.currentQuantity,
-        status: inventoryBatches.status,
-      })
-      .from(inventoryBatches)
-      .where(
-        and(
-          eq(inventoryBatches.id, batchId as string),
-          inArray(inventoryBatches.branchId, tenantBranchIds)
-        )
-      )
-      .limit(1);
-
-    batch = found[0] ?? null;
-
-    // Lote inexistente o de OTRO tenant → 404 a propósito (no filtrar existencia).
-    if (!batch) {
-      throw ApiError.notFound("No se encontró el lote", {
-        code: WASTE_ERROR_CODES.BATCH_NOT_FOUND,
-      });
+  // --- Modo RECIPE (QSR-INV-05 / Task 7): merma de platillo terminado --------
+  if (targetType === "RECIPE") {
+    const rawRecipeId = typeof body.recipeId === "string" ? body.recipeId.trim() : "";
+    if (!rawRecipeId) {
+      throw ApiError.badRequest("Selecciona un platillo o receta para registrar la merma");
     }
-
-    if (batch.branchId !== effectiveBranchId) {
-      throw ApiError.badRequest("El lote no pertenece a esta sucursal");
-    }
-    if (batch.itemId !== itemId) {
-      throw ApiError.badRequest("El lote no corresponde al producto seleccionado");
-    }
-    if (qty > Number(batch.currentQuantity)) {
+    if (reason === "PREPARATION") {
       throw ApiError.badRequest(
-        `Solo quedan ${formatQty(batch.currentQuantity)} ${unit} en este lote`,
-        {
-          code: WASTE_ERROR_CODES.OVER_QUANTITY,
-          maxQuantity: formatQty(batch.currentQuantity),
-        }
+        "La merma por preparación aplica a insumos crudos con rendimiento, no a platillo terminado",
+        { code: WASTE_ERROR_CODES.PREPARATION_INVALID },
       );
     }
+
+    const committed = await withCompanyContext(
+      { companyId: auth.tenantId, branchId: effectiveBranchId, actorId: auth.user.id },
+      async (tx) => {
+        const [recipe] = await tx
+          .select({
+            id: recipes.id,
+            name: recipes.name,
+            unit: recipes.unit,
+            calculatedCost: recipes.calculatedCost,
+          })
+          .from(recipes)
+          .where(and(eq(recipes.id, rawRecipeId), eq(recipes.companyId, auth.tenantId)))
+          .limit(1);
+
+        if (!recipe) {
+          throw ApiError.notFound("No se encontró la receta");
+        }
+
+        const effectiveUnit =
+          typeof unit === "string" && unit.trim() ? unit.trim() : (recipe.unit || "PORTION");
+        const estimatedUnitCostCents =
+          typeof recipe.calculatedCost === "number" && recipe.calculatedCost > 0
+            ? recipe.calculatedCost
+            : null;
+        const estimatedTotalLossCents =
+          estimatedUnitCostCents !== null ? Math.round(qty * estimatedUnitCostCents) : null;
+        const cleanNotes = typeof notes === "string" && notes.trim() ? notes.trim() : null;
+
+        const [created] = await tx
+          .insert(inventoryWaste)
+          .values({
+            companyId: auth.tenantId,
+            branchId: effectiveBranchId,
+            batchId: null,
+            itemId: null,
+            recipeId: recipe.id,
+            quantity: String(qty),
+            unit: effectiveUnit,
+            reason: reason as WasteReason,
+            origin: RECIPE_WASTE_ORIGIN,
+            costPerUnit: estimatedUnitCostCents,
+            totalLoss: estimatedTotalLossCents,
+            recordedBy: auth.user.id,
+            recordedAt: new Date(),
+            notes: cleanNotes,
+            approvalStatus,
+          })
+          .returning();
+
+        let deductions: Awaited<ReturnType<typeof explodeRecipeWasteWithFefo>>["deductions"] = [];
+        let finalWaste = created;
+
+        if (approvalStatus === "AUTO") {
+          const exploded = await explodeRecipeWasteWithFefo(tx, {
+            companyId: auth.tenantId,
+            branchId: effectiveBranchId,
+            recipeId: recipe.id,
+            quantity: qty,
+            reason,
+            wasteId: created.id,
+            actorId: auth.user.id,
+          });
+          deductions = exploded.deductions;
+
+          const [updated] = await tx
+            .update(inventoryWaste)
+            .set({
+              costPerUnit: exploded.costPerUnitCents,
+              totalLoss: exploded.totalLossCents,
+            })
+            .where(eq(inventoryWaste.id, created.id))
+            .returning();
+          finalWaste = updated ?? created;
+        }
+
+        await AuditService.logCriticalInventoryAction(
+          {
+            companyId: auth.tenantId,
+            branchId: effectiveBranchId,
+            action: "CREATE",
+            entityType: "WASTE",
+            entityId: finalWaste.id,
+            newValue: {
+              targetType: "RECIPE",
+              recipeId: recipe.id,
+              recipeName: recipe.name,
+              quantity: qty,
+              unit: effectiveUnit,
+              reason,
+              approvalStatus,
+              deductionsCount: deductions.length,
+            },
+            performedBy: auth.user.id,
+            reason: cleanNotes && cleanNotes.length >= 4 ? cleanNotes : `Merma platillo: ${reason}`,
+          },
+          tx,
+        );
+
+        return { waste: finalWaste, deductions };
+      }
+    );
+
+    return ApiHandler.success({
+      waste: { ...committed.waste, quantity: Number(committed.waste.quantity) },
+      deductions: committed.deductions,
+      updatedStock: null,
+    });
   }
 
-  // --- Merma por preparación: contraste contra el rendimiento de la ficha -------
-  // Task 11 (§8.1/§8.3). El manual pide que el recorte/grasa se mida contra el
-  // rendimiento esperado; sin eso "preparación" sería un OTHER con otro nombre.
-  // Los campos son opcionales (una merma de proceso sin ficha sigue siendo
-  // capturable) pero vienen juntos: receta + cuánto se procesó en bruto.
+  // --- Modo ITEM (insumo crudo) -----------------------------------------------
+  if (
+    typeof itemId !== "string" ||
+    !itemId ||
+    typeof unit !== "string" ||
+    !unit
+  ) {
+    throw ApiError.badRequest(
+      "Faltan campos obligatorios: branchId, itemId, unit y reason"
+    );
+  }
+
+  // --- Costos: centavos, sin deriva por decimales editados ----------------------
   const rawRecipeId = typeof body.recipeId === "string" && body.recipeId ? body.recipeId : null;
   const processedRaw = Number(body.processedQuantity);
   const hasProcessed = Number.isFinite(processedRaw) && processedRaw > 0;
@@ -404,58 +485,9 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
     );
   }
 
-  let recipeId: string | null = null;
-  let processedQuantity: number | null = null;
-  let expectedQuantity: number | null = null;
-  let yieldFlagged = false;
-
-  if (reason === "PREPARATION" && rawRecipeId) {
-    if (!hasProcessed) {
-      throw ApiError.badRequest(
-        "Indica cuánto se procesó en bruto para comparar contra el rendimiento de la ficha",
-        { code: WASTE_ERROR_CODES.PREPARATION_INVALID }
-      );
-    }
-
-    // Receta scopeada al tenant: 404 en vez de 403 para no filtrar existencia.
-    const [recipe] = await db
-      .select({ id: recipes.id })
-      .from(recipes)
-      .where(and(eq(recipes.id, rawRecipeId), eq(recipes.companyId, auth.tenantId)))
-      .limit(1);
-    if (!recipe) throw ApiError.notFound("No se encontró la receta");
-
-    const [line] = await db
-      .select({ yieldPercent: recipeItems.yieldPercent })
-      .from(recipeItems)
-      .where(and(eq(recipeItems.recipeId, recipe.id), eq(recipeItems.itemId, itemId)))
-      .limit(1);
-    if (!line) {
-      throw ApiError.badRequest("El insumo no forma parte de esa receta", {
-        code: WASTE_ERROR_CODES.PREPARATION_INVALID,
-      });
-    }
-
-    const comparison = compareYield({
-      processedQuantity: processedRaw,
-      actualWaste: qty,
-      yieldPercent: line.yieldPercent,
-    });
-
-    recipeId = recipe.id;
-    processedQuantity = processedRaw;
-    expectedQuantity = Number(comparison.expectedQuantity.toFixed(4));
-    yieldFlagged = comparison.flagged;
-  }
-
-  // --- Costos: centavos, sin deriva por decimales editados ----------------------
   const costPerUnitRaw = Number(body.costPerUnit);
   const hasCost = Number.isFinite(costPerUnitRaw) && costPerUnitRaw > 0;
   const costPerUnitCents = hasCost ? Math.round(costPerUnitRaw * 100) : null;
-  // `totalLoss` se deriva del costo YA redondeado (misma fuente que aguas abajo
-  // usa para recomputar) y no del total enviado, para que quantity × costPerUnit
-  // devuelva exactamente lo guardado. Sin costo unitario, se respeta el total
-  // enviado (clientes que conocen la pérdida pero no el costo por unidad).
   const totalLossRaw = Number(body.totalLoss);
   const hasTotalLoss = Number.isFinite(totalLossRaw) && totalLossRaw > 0;
   const totalLossCents =
@@ -465,71 +497,164 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
         ? Math.round(totalLossRaw * 100)
         : null;
 
-  // --- Baja del lote (si viene) ------------------------------------------------
-  // Sólo para mermas AUTO: una PENDING_APPROVAL descuenta al aprobar, no aquí.
-  let updatedStock: number | null = null;
-  if (batch && approvalStatus === "AUTO") {
-    const newQuantity = Number(batch.currentQuantity) - qty;
-    // 2.5 - 0.4 = 2.1000000000000005 en IEEE; Postgres redondea a 4dp al guardar
-    // y el status se decide sobre el valor ya redondeado.
-    const roundedNew = Number(newQuantity.toFixed(4));
-    await db
-      .update(inventoryBatches)
-      .set({
-        currentQuantity: String(newQuantity),
-        status: roundedNew === 0 ? "DEPLETED" : batch.status,
-        updatedAt: new Date(),
-      })
-      .where(eq(inventoryBatches.id, batch.id));
-    updatedStock = roundedNew;
-  }
+  const { waste, batch, updatedStock } = await withCompanyContext(
+    { companyId: auth.tenantId, branchId: effectiveBranchId, actorId: auth.user.id },
+    async (tx) => {
+      let batch: {
+        id: string;
+        itemId: string;
+        branchId: string;
+        currentQuantity: string;
+        status: typeof inventoryBatches.$inferSelect.status;
+      } | null = null;
 
-  // --- Registros ---------------------------------------------------------------
-  const [waste] = await db
-    .insert(inventoryWaste)
-    .values({
-      companyId: auth.tenantId,
-      branchId: effectiveBranchId,
-      batchId: batch?.id ?? null,
-      itemId,
-      quantity: String(qty),
-      unit,
-      reason: reason as WasteReason,
-      costPerUnit: costPerUnitCents,
-      totalLoss: totalLossCents,
-      recordedBy: auth.user.id,
-      recordedAt: new Date(),
-      notes: typeof notes === "string" && notes ? notes : null,
-      approvalStatus,
-      recipeId,
-      processedQuantity: processedQuantity !== null ? String(processedQuantity) : null,
-      expectedQuantity: expectedQuantity !== null ? String(expectedQuantity) : null,
-      yieldFlagged,
-    })
-    .returning();
+      if (batchId) {
+        const found = await tx
+          .select({
+            id: inventoryBatches.id,
+            itemId: inventoryBatches.itemId,
+            branchId: inventoryBatches.branchId,
+            currentQuantity: inventoryBatches.currentQuantity,
+            status: inventoryBatches.status,
+          })
+          .from(inventoryBatches)
+          .where(
+            and(
+              eq(inventoryBatches.id, batchId as string),
+              inArray(inventoryBatches.branchId, tenantBranchIds)
+            )
+          )
+          .limit(1);
 
-  // COURTESY se trata igual que STAFF: es consumo (regalo a cliente), no
-  // desperdicio — no debe inflar el % de merma (OQ-1). El movimiento USAGE/WASTE
-  // sólo para AUTO; el aprobador lo genera al aprobar (waste/[id]/approval).
-  const consumoInterno = reason === "STAFF" || reason === "COURTESY";
-  if (approvalStatus === "AUTO") {
-    await db
-      .insert(inventoryMovements)
-      .values({
-        branchId: effectiveBranchId,
-        itemId,
-        batchId: batch?.id ?? null,
-        type: consumoInterno ? "USAGE" : "WASTE",
-        quantityChange: String(-qty),
-        reason: consumoInterno
-          ? reason === "STAFF"
-            ? "Consumo de Personal"
-            : "Cortesía a Cliente"
-          : `WASTE: ${reason}`,
-        performedBy: auth.user.id,
-        timestamp: new Date(),
-      });
-  }
+        batch = found[0] ?? null;
+
+        if (!batch) {
+          throw ApiError.notFound("No se encontró el lote", {
+            code: WASTE_ERROR_CODES.BATCH_NOT_FOUND,
+          });
+        }
+
+        if (batch.branchId !== effectiveBranchId) {
+          throw ApiError.badRequest("El lote no pertenece a esta sucursal");
+        }
+        if (batch.itemId !== itemId) {
+          throw ApiError.badRequest("El lote no corresponde al producto seleccionado");
+        }
+        if (qty > Number(batch.currentQuantity)) {
+          throw ApiError.badRequest(
+            `Solo quedan ${formatQty(batch.currentQuantity)} ${unit} en este lote`,
+            {
+              code: WASTE_ERROR_CODES.OVER_QUANTITY,
+              maxQuantity: formatQty(batch.currentQuantity),
+            }
+          );
+        }
+      }
+
+      let recipeId: string | null = null;
+      let processedQuantity: number | null = null;
+      let expectedQuantity: number | null = null;
+      let yieldFlagged = false;
+
+      if (reason === "PREPARATION" && rawRecipeId) {
+        if (!hasProcessed) {
+          throw ApiError.badRequest(
+            "Indica cuánto se procesó en bruto para comparar contra el rendimiento de la ficha",
+            { code: WASTE_ERROR_CODES.PREPARATION_INVALID }
+          );
+        }
+
+        const [recipe] = await tx
+          .select({ id: recipes.id })
+          .from(recipes)
+          .where(and(eq(recipes.id, rawRecipeId), eq(recipes.companyId, auth.tenantId)))
+          .limit(1);
+        if (!recipe) throw ApiError.notFound("No se encontró la receta");
+
+        const [line] = await tx
+          .select({ yieldPercent: recipeItems.yieldPercent })
+          .from(recipeItems)
+          .where(and(eq(recipeItems.recipeId, recipe.id), eq(recipeItems.itemId, itemId)))
+          .limit(1);
+        if (!line) {
+          throw ApiError.badRequest("El insumo no forma parte de esa receta", {
+            code: WASTE_ERROR_CODES.PREPARATION_INVALID,
+          });
+        }
+
+        const comparison = compareYield({
+          processedQuantity: processedRaw,
+          actualWaste: qty,
+          yieldPercent: line.yieldPercent,
+        });
+
+        recipeId = recipe.id;
+        processedQuantity = processedRaw;
+        expectedQuantity = Number(comparison.expectedQuantity.toFixed(4));
+        yieldFlagged = comparison.flagged;
+      }
+
+      let updatedStock: number | null = null;
+      if (batch && approvalStatus === "AUTO") {
+        const newQuantity = Number(batch.currentQuantity) - qty;
+        const roundedNew = Number(newQuantity.toFixed(4));
+        await tx
+          .update(inventoryBatches)
+          .set({
+            currentQuantity: String(newQuantity),
+            status: roundedNew === 0 ? "DEPLETED" : batch.status,
+            updatedAt: new Date(),
+          })
+          .where(eq(inventoryBatches.id, batch.id));
+        updatedStock = roundedNew;
+      }
+
+      const [created] = await tx
+        .insert(inventoryWaste)
+        .values({
+          companyId: auth.tenantId,
+          branchId: effectiveBranchId,
+          batchId: batch?.id ?? null,
+          itemId,
+          quantity: String(qty),
+          unit,
+          reason: reason as WasteReason,
+          costPerUnit: costPerUnitCents,
+          totalLoss: totalLossCents,
+          recordedBy: auth.user.id,
+          recordedAt: new Date(),
+          notes: typeof notes === "string" && notes ? notes : null,
+          approvalStatus,
+          recipeId,
+          processedQuantity: processedQuantity !== null ? String(processedQuantity) : null,
+          expectedQuantity: expectedQuantity !== null ? String(expectedQuantity) : null,
+          yieldFlagged,
+        })
+        .returning();
+
+      const consumoInterno = reason === "STAFF" || reason === "COURTESY";
+      if (approvalStatus === "AUTO") {
+        await tx
+          .insert(inventoryMovements)
+          .values({
+            branchId: effectiveBranchId,
+            itemId,
+            batchId: batch?.id ?? null,
+            type: consumoInterno ? "USAGE" : "WASTE",
+            quantityChange: String(-qty),
+            reason: consumoInterno
+              ? reason === "STAFF"
+                ? "Consumo de Personal"
+                : "Cortesía a Cliente"
+              : `WASTE: ${reason}`,
+            performedBy: auth.user.id,
+            timestamp: new Date(),
+          });
+      }
+
+      return { waste: created, batch, updatedStock };
+    }
+  );
 
   AuditService.logInventoryAction({
     companyId: auth.tenantId,

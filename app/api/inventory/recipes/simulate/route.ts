@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { hasPermission, type Role } from "@/lib/permissions";
 import { RecipeService } from "@/lib/services/recipe-service";
 import { z } from "zod";
 
@@ -13,6 +14,11 @@ export async function POST(req: NextRequest) {
         const session = await getSession();
         if (!session?.user?.id || !session?.user?.companyId) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        }
+
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "read") || !hasPermission(role, "reports", "read")) {
+            return NextResponse.json({ error: "No tienes permisos para simular costos de recetas" }, { status: 403 });
         }
 
         const body = await req.json();

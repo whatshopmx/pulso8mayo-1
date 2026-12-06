@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { StockCountService, STOCK_COUNT_TEMPLATE_NAME } from '@/lib/services/stock-count-service';
 import { WorkflowExecutionService } from '@/lib/services/workflow-execution-service';
-import { db } from '@/lib/db';
+import { withCompanyContext } from '@/lib/db/tenant-context';
 import { workflowInstances, workflowInstanceSteps, workflowTemplates } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
 import { ApiError, isApiError } from '@/lib/api/error';
@@ -21,10 +21,17 @@ const actionSchema = z.discriminatedUnion('action', [
 ]);
 
 async function loadCount(id: string, actor: ExecutionActor) {
-  const instance = await db.query.workflowInstances.findFirst({ where: eq(workflowInstances.id, id) });
+  const { instance, template } = await withCompanyContext(
+    { companyId: actor.companyId, actorId: actor.userId },
+    async (tx) => {
+      const inst = await tx.query.workflowInstances.findFirst({ where: eq(workflowInstances.id, id) });
+      if (!inst) return { instance: null, template: null };
+      const tmpl = await tx.query.workflowTemplates.findFirst({ where: eq(workflowTemplates.id, inst.workflowTemplateId) });
+      return { instance: inst, template: tmpl };
+    }
+  );
   if (!instance) throw ApiError.notFound('Conteo no encontrado');
   await assertExecutionInScope(actor, instance);
-  const template = await db.query.workflowTemplates.findFirst({ where: eq(workflowTemplates.id, instance.workflowTemplateId) });
   if (!(instance.data as { stockCountGrid?: boolean })?.stockCountGrid && template?.name !== STOCK_COUNT_TEMPLATE_NAME) throw ApiError.notFound('Conteo no encontrado');
   return { ...instance, templateName: template?.name || '' };
 }
@@ -39,7 +46,10 @@ export async function GET(_request: NextRequest, { params }: RouteParams) {
     const actor = await requireExecutionAccess('read');
     const { id } = await params;
     const instance = await loadCount(id, actor);
-    const steps = await db.select().from(workflowInstanceSteps).where(eq(workflowInstanceSteps.instanceId, id));
+    const steps = await withCompanyContext(
+      { companyId: actor.companyId, actorId: actor.userId },
+      (tx) => tx.select().from(workflowInstanceSteps).where(eq(workflowInstanceSteps.instanceId, id))
+    );
     return NextResponse.json({ instance, steps });
   } catch (error) { return failure(error); }
 }

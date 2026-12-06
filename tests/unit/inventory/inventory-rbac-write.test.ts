@@ -17,13 +17,17 @@ import {
   type SessionFixture,
 } from "../../fixtures/tenant-isolation";
 
-vi.mock("@/lib/db", () => ({
-  db: {
+vi.mock("@/lib/db", () => {
+  const mockDb: Record<string, unknown> = {
     select: vi.fn(),
     insert: vi.fn(),
-    transaction: vi.fn(),
-  },
-}));
+    update: vi.fn(),
+    delete: vi.fn(),
+    execute: vi.fn(async () => ({ rows: [] })),
+  };
+  mockDb.transaction = vi.fn(async (fn: (tx: typeof mockDb) => Promise<unknown>) => fn(mockDb));
+  return { db: mockDb };
+});
 
 vi.mock("@/lib/auth", () => ({
   getSession: vi.fn(),
@@ -107,7 +111,7 @@ describe("INV-REM-02: RBAC y alcance en recetas, producción y ubicaciones", () 
     );
 
     expect(res.status).toBe(404);
-    expect(db.transaction).not.toHaveBeenCalled();
+    expect(db.update).not.toHaveBeenCalled();
   });
 
   it("POST /api/inventory/production rechaza EMPLEADO con 403", async () => {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
-import type { Role } from "@/lib/permissions";
+import { hasPermission, type Role } from "@/lib/permissions";
 import { ProductionService } from "@/lib/services/production-service";
 
 export async function GET(req: NextRequest) {
@@ -13,7 +13,10 @@ export async function GET(req: NextRequest) {
         }
 
         const { searchParams } = new URL(req.url);
-        const role = (session.user as { role?: Role }).role ?? "EMPLEADO";
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "read")) {
+            return NextResponse.json({ error: "No tienes permisos para consultar sugerencias de producción" }, { status: 403 });
+        }
         const branchId = enforceBranchScope(role, session.user.branchId, searchParams.get("branchId"));
 
         if (!branchId) {

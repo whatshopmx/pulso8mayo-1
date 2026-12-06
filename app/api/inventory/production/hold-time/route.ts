@@ -6,6 +6,7 @@ import { withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { resolveBranchScope } from "@/lib/branch-scope";
+import { hasPermission, type Role } from "@/lib/permissions";
 import { HoldTimeService } from "@/lib/services/hold-time-service";
 import { HOLD_TIME_WARNING_MINUTES } from "@/lib/inventory/hold-time";
 
@@ -55,10 +56,14 @@ async function resolveBranch(
  * Tandas por vencer y vencidas sin tirar de una sucursal.
  */
 export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
+    const role = ((auth.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+    if (!hasPermission(role, "inventory", "read")) {
+        throw ApiError.forbidden("No tienes permisos para consultar el tablero en línea.");
+    }
     const { searchParams } = new URL(req.url);
     const branchId = await resolveBranch(
         auth.tenantId,
-        (auth.user as { role?: string }).role ?? "EMPLEADO",
+        role,
         auth.user.branchId ?? null,
         searchParams.get("branchId")
     );
@@ -86,6 +91,10 @@ export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
  * respuesta legítima ("alcanzó a venderse"): cierra la tanda sin merma.
  */
 export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
+    const role = ((auth.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+    if (!hasPermission(role, "inventory", "update")) {
+        throw ApiError.forbidden("No tienes permisos para confirmar descartes de producción.");
+    }
     const body = await req.json().catch(() => ({}));
 
     const resultId = typeof body.resultId === "string" ? body.resultId : "";

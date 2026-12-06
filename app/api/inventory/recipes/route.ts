@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getSession } from "@/lib/auth";
 import { hasPermission, type Role } from "@/lib/permissions";
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { inventoryItems, recipes, recipeItems } from "@/lib/db/schema";
 import { RecipeService } from "@/lib/services/recipe-service";
 import { createRecipeSchema } from "@/lib/validators/recipes";
@@ -21,9 +21,11 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: "No tienes permisos para consultar recetas" }, { status: 403 });
         }
 
-        const list = await db.select()
-            .from(recipes)
-            .where(eq(recipes.companyId, session.user.companyId));
+        const list = await withCompanyContext({ companyId: session.user.companyId, actorId: session.user.id }, (tx) =>
+            tx.select()
+                .from(recipes)
+                .where(eq(recipes.companyId, session.user.companyId!))
+        );
 
         return NextResponse.json(list);
     } catch (error) {
@@ -62,55 +64,62 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        if (validated.outputItemId) {
-            const [outItem] = await db
-                .select({ id: inventoryItems.id })
-                .from(inventoryItems)
-                .where(
-                    and(
-                        eq(inventoryItems.id, validated.outputItemId),
-                        eq(inventoryItems.companyId, session.user.companyId),
-                    )
-                )
-                .limit(1);
-            if (!outItem) {
-                return NextResponse.json(
-                    { error: "El insumo de salida (outputItemId) no pertenece a esta empresa" },
-                    { status: 400 }
-                );
+        const createOutcome = await withCompanyContext(
+            { companyId: session.user.companyId, actorId: session.user.id },
+            async (tx) => {
+                if (validated.outputItemId) {
+                    const [outItem] = await tx
+                        .select({ id: inventoryItems.id })
+                        .from(inventoryItems)
+                        .where(
+                            and(
+                                eq(inventoryItems.id, validated.outputItemId),
+                                eq(inventoryItems.companyId, session.user.companyId!),
+                            )
+                        )
+                        .limit(1);
+                    if (!outItem) {
+                        return { kind: "invalid_output" as const };
+                    }
+                }
+
+                const [recipe] = await tx.insert(recipes).values({
+                    id: recipeId,
+                    companyId: session.user.companyId!,
+                    name: validated.name,
+                    description: validated.description || null,
+                    baseYield: validated.baseYield.toFixed(2),
+                    unit: validated.unit,
+                    priceSelling: Math.round(validated.priceSelling * 100), // convert to cents
+                    holdTimeMinutes: validated.holdTimeMinutes ?? null,
+                    outputItemId: validated.outputItemId ?? null,
+                    calculatedCost: 0,
+                    foodCostPercentage: "0.00",
+                }).returning();
+
+                if (validated.items.length > 0) {
+                    await tx.insert(recipeItems).values(
+                        validated.items.map(item => ({
+                            recipeId: recipe.id,
+                            itemId: item.itemId,
+                            quantity: item.quantity.toFixed(4),
+                            unit: item.unit,
+                            isSubRecipe: item.isSubRecipe,
+                        }))
+                    );
+                }
+
+                return { kind: "ok" as const, recipe };
             }
+        );
+
+        if (createOutcome.kind === "invalid_output") {
+            return NextResponse.json(
+                { error: "El insumo de salida (outputItemId) no pertenece a esta empresa" },
+                { status: 400 }
+            );
         }
-
-        const [newRecipe] = await db.transaction(async (tx) => {
-            const [recipe] = await tx.insert(recipes).values({
-                id: recipeId,
-                companyId: session.user.companyId,
-                name: validated.name,
-                description: validated.description || null,
-                baseYield: validated.baseYield.toFixed(2),
-                unit: validated.unit,
-                priceSelling: Math.round(validated.priceSelling * 100), // convert to cents
-                // Task 4 (§6.4): null = la receta no maneja tiempo de retención.
-                holdTimeMinutes: validated.holdTimeMinutes ?? null,
-                outputItemId: validated.outputItemId ?? null,
-                calculatedCost: 0,
-                foodCostPercentage: "0.00",
-            }).returning();
-
-            if (validated.items.length > 0) {
-                await tx.insert(recipeItems).values(
-                    validated.items.map(item => ({
-                        recipeId: recipe.id,
-                        itemId: item.itemId,
-                        quantity: item.quantity.toFixed(4),
-                        unit: item.unit,
-                        isSubRecipe: item.isSubRecipe,
-                    }))
-                );
-            }
-
-            return [recipe];
-        });
+        const newRecipe = createOutcome.recipe;
 
         // Calculate initial cost AFTER the transaction commits
         if (validated.items.length > 0) {
@@ -125,9 +134,10 @@ export async function POST(req: NextRequest) {
         );
 
         // Refetch so the response carries the freshly calculated cost
-        const [freshRecipe] = await db.select()
-            .from(recipes)
-            .where(eq(recipes.id, newRecipe.id));
+        const [freshRecipe] = await withCompanyContext(
+            { companyId: session.user.companyId, actorId: session.user.id },
+            (tx) => tx.select().from(recipes).where(eq(recipes.id, newRecipe.id))
+        );
 
         return NextResponse.json(freshRecipe ?? newRecipe);
     } catch (error) {

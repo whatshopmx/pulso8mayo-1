@@ -4,6 +4,7 @@ import { withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { enforceBranchScope, resolveBranchScope } from "@/lib/branch-scope";
+import { hasPermission, type Role } from "@/lib/permissions";
 import {
   freezeInventoryPeriodSnapshot,
   getFrozenInventoryPeriodSnapshot,
@@ -29,6 +30,9 @@ const postSchema = z.discriminatedUnion("action", [
 ]);
 
 export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
+  if (!hasPermission(auth.user.role as Role, "inventory", "read")) {
+    throw ApiError.forbidden("No tienes permisos para consultar snapshots de inventario.");
+  }
   const { searchParams } = new URL(req.url);
   const requestedBranchId = searchParams.get("branchId");
   const periodStart = searchParams.get("periodStart") ?? undefined;
@@ -72,6 +76,9 @@ export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
 });
 
 export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
+  if (!hasPermission(auth.user.role as Role, "inventory", "update")) {
+    throw ApiError.forbidden("No tienes permisos para congelar o reabrir snapshots de inventario.");
+  }
   const raw = await req.json().catch(() => null);
   const parsed = postSchema.safeParse(raw);
   if (!parsed.success) {

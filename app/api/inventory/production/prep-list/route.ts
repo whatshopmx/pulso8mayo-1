@@ -6,6 +6,7 @@ import { withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { resolveBranchScope } from "@/lib/branch-scope";
+import { hasPermission, type Role } from "@/lib/permissions";
 import { PrepListService, PrepListError } from "@/lib/services/prep-list-service";
 import { normalizeDeadlineTime, normalizeStation, PREP_SHIFT_LABELS } from "@/lib/inventory/prep-list";
 
@@ -73,10 +74,14 @@ function readShift(raw: unknown): string | null {
  * La hoja del día agrupada por estación, con el lote FEFO de cada línea.
  */
 export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
+    const role = ((auth.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+    if (!hasPermission(role, "inventory", "read")) {
+        throw ApiError.forbidden("No tienes permisos para consultar la hoja de producción.");
+    }
     const { searchParams } = new URL(req.url);
     const branchId = await resolveBranch(
         auth.tenantId,
-        (auth.user as { role?: string }).role ?? "EMPLEADO",
+        role,
         auth.user.branchId ?? null,
         searchParams.get("branchId")
     );
@@ -104,11 +109,15 @@ export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
  * §6.2: la orden "suelta" de antes sigue siendo válida y cae en "Sin estación".
  */
 export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
+    const role = ((auth.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+    if (!hasPermission(role, "inventory", "create")) {
+        throw ApiError.forbidden("No tienes permisos para crear líneas en la hoja de producción.");
+    }
     const body = await req.json().catch(() => ({}));
 
     const branchId = await resolveBranch(
         auth.tenantId,
-        (auth.user as { role?: string }).role ?? "EMPLEADO",
+        role,
         auth.user.branchId ?? null,
         typeof body.branchId === "string" ? body.branchId : null
     );
@@ -159,6 +168,10 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
  * la otra ruta.
  */
 export const PATCH = withTenantAuth(async (req: NextRequest, { auth }) => {
+    const role = ((auth.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+    if (!hasPermission(role, "inventory", "update")) {
+        throw ApiError.forbidden("No tienes permisos para editar líneas de la hoja de producción.");
+    }
     const body = await req.json().catch(() => ({}));
 
     const orderId = typeof body.orderId === "string" ? body.orderId : "";

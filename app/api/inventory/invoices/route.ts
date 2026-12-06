@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { isApiError } from "@/lib/api/error";
 import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { invoices, suppliers, purchaseOrders } from "@/lib/db/schema";
 import { eq, desc, and, sql } from "drizzle-orm";
 import { InvoiceMatchingService } from "@/lib/services/invoice-matching-service";
@@ -60,21 +60,23 @@ export async function GET(req: NextRequest) {
         // Lookup por folio fiscal (UUID del CFDI) — enlace manual OS↔factura,
         // cuando el auto-match al capturar no aplicó.
         if (uuid) {
-            const [found] = await db
-                .select({
-                    id: invoices.id,
-                    uuid: invoices.uuid,
-                    folio: invoices.folio,
-                    serie: invoices.serie,
-                    fecha: invoices.fecha,
-                    total: invoices.total,
-                    supplierName: suppliers.name,
-                    serviceOrderId: invoices.serviceOrderId,
-                })
-                .from(invoices)
-                .leftJoin(suppliers, eq(invoices.supplierId, suppliers.id))
-                .where(and(eq(invoices.companyId, session.user.companyId), eq(invoices.uuid, uuid)))
-                .limit(1);
+            const [found] = await withCompanyContext({ companyId: session.user.companyId, actorId: session.user.id }, (tx) =>
+                tx
+                    .select({
+                        id: invoices.id,
+                        uuid: invoices.uuid,
+                        folio: invoices.folio,
+                        serie: invoices.serie,
+                        fecha: invoices.fecha,
+                        total: invoices.total,
+                        supplierName: suppliers.name,
+                        serviceOrderId: invoices.serviceOrderId,
+                    })
+                    .from(invoices)
+                    .leftJoin(suppliers, eq(invoices.supplierId, suppliers.id))
+                    .where(and(eq(invoices.companyId, session.user.companyId), eq(invoices.uuid, uuid)))
+                    .limit(1)
+            );
 
             if (!found) {
                 return NextResponse.json({ error: "No existe una factura con ese folio fiscal" }, { status: 404 });
@@ -84,32 +86,34 @@ export async function GET(req: NextRequest) {
         }
 
         // Get list of invoices
-        const list = await db.select({
-            id: invoices.id,
-            uuid: invoices.uuid,
-            folio: invoices.folio,
-            serie: invoices.serie,
-            fecha: invoices.fecha,
-            total: invoices.total,
-            subtotal: invoices.subtotal,
-            currency: invoices.currency,
-            matchStatus: invoices.matchStatus,
-            destination: invoices.destination,
-            supplierId: invoices.supplierId,
-            supplierName: suppliers.name,
-            poNumber: purchaseOrders.poNumber,
-            receivingReportId: invoices.receivingReportId,
-        })
-        .from(invoices)
-        .leftJoin(suppliers, eq(invoices.supplierId, suppliers.id))
-        .leftJoin(purchaseOrders, eq(invoices.purchaseOrderId, purchaseOrders.id))
-        .where(and(
-            eq(invoices.companyId, session.user.companyId),
-            !destination ? sql`${invoices.destination} NOT IN ('OPERATING_EXPENSE', 'SERVICE_ORDER')`
-                : destination === "ALL" ? undefined
-                : eq(invoices.destination, destination),
-        ))
-        .orderBy(desc(invoices.fecha));
+        const list = await withCompanyContext({ companyId: session.user.companyId, actorId: session.user.id }, (tx) =>
+            tx.select({
+                id: invoices.id,
+                uuid: invoices.uuid,
+                folio: invoices.folio,
+                serie: invoices.serie,
+                fecha: invoices.fecha,
+                total: invoices.total,
+                subtotal: invoices.subtotal,
+                currency: invoices.currency,
+                matchStatus: invoices.matchStatus,
+                destination: invoices.destination,
+                supplierId: invoices.supplierId,
+                supplierName: suppliers.name,
+                poNumber: purchaseOrders.poNumber,
+                receivingReportId: invoices.receivingReportId,
+            })
+            .from(invoices)
+            .leftJoin(suppliers, eq(invoices.supplierId, suppliers.id))
+            .leftJoin(purchaseOrders, eq(invoices.purchaseOrderId, purchaseOrders.id))
+            .where(and(
+                eq(invoices.companyId, session.user.companyId),
+                !destination ? sql`${invoices.destination} NOT IN ('OPERATING_EXPENSE', 'SERVICE_ORDER')`
+                    : destination === "ALL" ? undefined
+                    : eq(invoices.destination, destination),
+            ))
+            .orderBy(desc(invoices.fecha))
+        );
 
         return NextResponse.json({
             success: true,

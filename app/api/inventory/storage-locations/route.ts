@@ -3,7 +3,7 @@ import { getSession } from "@/lib/auth";
 import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import { hasPermission, type Role } from "@/lib/permissions";
 import { isApiError } from "@/lib/api/error";
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { storageLocations } from "@/lib/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -12,6 +12,7 @@ const locationSchema = z.object({
     name: z.string().min(1, "Name is required"),
     type: z.enum(['DRY_STORAGE', 'REFRIGERATOR', 'FREEZER', 'BAR', 'KITCHEN', 'PRODUCTION', 'PACKAGING', 'OTHER']).default('DRY_STORAGE'),
     orgType: z.enum(['CENTRAL', 'BRANCH', 'VIRTUAL', 'TRANSIT']).default('CENTRAL'),
+    sortOrder: z.number().int().min(0).max(9999).nullable().optional(),
     active: z.boolean().default(true),
     branchId: z.string().optional(),
 });
@@ -62,10 +63,13 @@ export async function GET(req: NextRequest) {
             conditions.push(eq(storageLocations.active, true));
         }
 
-        const locations = await db.select()
-            .from(storageLocations)
-            .where(and(...conditions))
-            .orderBy(sql`${storageLocations.createdAt} DESC`);
+        const locations = await withCompanyContext(
+            { companyId: session.user.companyId, branchId, actorId: session.user.id },
+            (tx) => tx.select()
+                .from(storageLocations)
+                .where(and(...conditions))
+                .orderBy(sql`${storageLocations.sortOrder} ASC NULLS LAST`, sql`${storageLocations.createdAt} DESC`)
+        );
 
         return NextResponse.json({
             success: true,
@@ -113,11 +117,14 @@ export async function POST(req: NextRequest) {
         }
         await assertBranchOfCompany(session.user.companyId, branchId);
 
-        const [location] = await db.insert(storageLocations).values({
-            companyId: session.user.companyId,
-            branchId,
-            ...validatedData,
-        }).returning();
+        const [location] = await withCompanyContext(
+            { companyId: session.user.companyId, branchId, actorId: session.user.id },
+            (tx) => tx.insert(storageLocations).values({
+                companyId: session.user.companyId!,
+                branchId,
+                ...validatedData,
+            }).returning()
+        );
 
         return NextResponse.json({
             success: true,

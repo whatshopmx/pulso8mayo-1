@@ -56,7 +56,9 @@ const BATCH_ID = "22222222-2222-4222-8222-222222222222";
 describe("REC-03B V3 — Protocolo de corrección histórica (reglas puras + contrato HTTP)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockTransaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb({}));
+    mockTransaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) =>
+      cb({ execute: vi.fn(async () => ({ rows: [] })) }),
+    );
   });
 
   it("valida reglas puras REC-03B: conteo, unidad, segregación de aprobador, rol >= ADMIN, motivo y respaldo", () => {

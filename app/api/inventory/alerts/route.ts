@@ -4,7 +4,7 @@ import { hasPermission, type Role } from "@/lib/permissions";
 import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
 import { StockAlertService } from "@/lib/services/stock-alert-service";
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { branches } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -90,9 +90,11 @@ export async function POST(req: NextRequest) {
 
         // Check all company branches if no branchId provided (only possible for COMPANY-scoped roles)
         const branchIds = branchId ? [branchId] :
-            (await db.query.branches.findMany({
-                where: eq(branches.companyId, session.user.companyId)
-            })).map(b => b.id);
+            (await withCompanyContext({ companyId: session.user.companyId, actorId: session.user.id }, (tx) =>
+                tx.query.branches.findMany({
+                    where: eq(branches.companyId, session.user.companyId!)
+                })
+            )).map(b => b.id);
 
         const allAlerts = [];
 

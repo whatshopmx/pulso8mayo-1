@@ -5,7 +5,7 @@ import { enforceBranchScope } from "@/lib/branch-scope";
 import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import { CFDIParserService } from "@/lib/services/cfdi-parser";
 import { InvoiceMatchingService } from "@/lib/services/invoice-matching-service";
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { suppliers, inventoryItems, purchaseOrders, invoices, invoiceLines, receivingReports } from "@/lib/db/schema";
 import { eq, and, or, ilike, sql, inArray } from "drizzle-orm";
 
@@ -75,257 +75,260 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        // Unicidad fiscal: el índice global es insensible a mayúsculas, así que
-        // la comprobación también lo es. Un CFDI de otra empresa se rechaza
-        // sin revelar su UUID ni sus datos.
-        const [existingInvoice] = await db.select({
-            id: invoices.id,
-            companyId: invoices.companyId,
-            destination: invoices.destination,
-        })
-            .from(invoices)
-            .where(sql`upper(${invoices.uuid}) = upper(${parsedCFDI.uuid})`)
-            .limit(1);
+        const uploadResult = await withCompanyContext(
+            { companyId: session.user.companyId, branchId: branchId ?? null, actorId: session.user.id },
+            async (tx) => {
+                // Unicidad fiscal: el índice global es insensible a mayúsculas, así que
+                // la comprobación también lo es. Un CFDI de otra empresa se rechaza
+                // sin revelar su UUID ni sus datos.
+                const [existingInvoice] = await tx.select({
+                    id: invoices.id,
+                    companyId: invoices.companyId,
+                    destination: invoices.destination,
+                })
+                    .from(invoices)
+                    .where(sql`upper(${invoices.uuid}) = upper(${parsedCFDI.uuid})`)
+                    .limit(1);
 
-        if (existingInvoice) {
-            if (existingInvoice.companyId !== session.user.companyId) {
-                return NextResponse.json(
-                    { error: "Este CFDI ya fue registrado en otra empresa." },
-                    { status: 400 }
-                );
-            }
-            if (existingInvoice.destination === "OPERATING_EXPENSE") {
-                return NextResponse.json(
-                    { error: "Este CFDI ya está registrado como gasto operativo. Documenta el gasto desde Finanzas." },
-                    { status: 400 }
-                );
-            }
-            if (existingInvoice.destination === "SERVICE_ORDER") {
-                return NextResponse.json(
-                    { error: "Este CFDI ya está registrado en una orden de servicio. Consúltalo desde Órdenes de Servicio o Finanzas." },
-                    { status: 400 }
-                );
-            }
-            return NextResponse.json(
-                { error: `Esta factura ya fue registrada anteriormente (UUID: ${parsedCFDI.uuid})` },
-                { status: 400 }
-            );
-        }
-
-        // 1. Supplier Matching by RFC (taxId)
-        let matchedSupplier = null;
-        if (parsedCFDI.rfcEmisor) {
-            const supplierMatches = await db.select()
-                .from(suppliers)
-                .where(
-                    and(
-                        eq(suppliers.companyId, session.user.companyId),
-                        eq(suppliers.taxId, parsedCFDI.rfcEmisor)
-                    )
-                );
-            
-            if (supplierMatches.length > 0) {
-                matchedSupplier = supplierMatches[0];
-            } else {
-                // Fallback: match by name
-                const nameMatches = await db.select()
-                    .from(suppliers)
-                    .where(
-                        and(
-                            eq(suppliers.companyId, session.user.companyId),
-                            ilike(suppliers.name, `%${parsedCFDI.nombreEmisor}%`)
-                        )
-                    );
-                if (nameMatches.length > 0) {
-                    matchedSupplier = nameMatches[0];
+                if (existingInvoice) {
+                    if (existingInvoice.companyId !== session.user.companyId) {
+                        return { error: "Este CFDI ya fue registrado en otra empresa.", status: 400 as const };
+                    }
+                    if (existingInvoice.destination === "OPERATING_EXPENSE") {
+                        return { error: "Este CFDI ya está registrado como gasto operativo. Documenta el gasto desde Finanzas.", status: 400 as const };
+                    }
+                    if (existingInvoice.destination === "SERVICE_ORDER") {
+                        return { error: "Este CFDI ya está registrado en una orden de servicio. Consúltalo desde Órdenes de Servicio o Finanzas.", status: 400 as const };
+                    }
+                    return { error: `Esta factura ya fue registrada anteriormente (UUID: ${parsedCFDI.uuid})`, status: 400 as const };
                 }
-            }
-        }
 
-        // 2. Fetch active purchase orders for this supplier if matched
-        let matchingPOs: any[] = [];
-        if (matchedSupplier) {
-            const pos = await db.select()
-                .from(purchaseOrders)
-                .where(
-                    and(
-                        eq(purchaseOrders.companyId, session.user.companyId),
-                        eq(purchaseOrders.supplierId, matchedSupplier.id),
-                        or(
-                            eq(purchaseOrders.status, 'APPROVED'),
-                            eq(purchaseOrders.status, 'SENT'),
-                            eq(purchaseOrders.status, 'PARTIALLY_RECEIVED')
-                        )
-                    )
-                );
-            matchingPOs = pos.map(po => ({
-                id: po.id,
-                poNumber: po.poNumber,
-                status: po.status,
-                total: po.totalAmount,
-            }));
-        }
+                // 1. Supplier Matching by RFC (taxId)
+                let matchedSupplier = null;
+                if (parsedCFDI.rfcEmisor) {
+                    const supplierMatches = await tx.select()
+                        .from(suppliers)
+                        .where(
+                            and(
+                                eq(suppliers.companyId, session.user.companyId),
+                                eq(suppliers.taxId, parsedCFDI.rfcEmisor)
+                            )
+                        );
 
-        // 2.1 Vinculación de la OC: solo por coincidencia inequívoca o por
-        // confirmación explícita. Tomar la primera OC abierta del proveedor
-        // asignaba mercancía a una orden que el usuario nunca eligió.
-        const requestedPOId = (formData.get("purchaseOrderId") as string | null) ?? null;
-        let linkedPOId: string | null = null;
-        let purchaseOrderMatch: "NONE" | "UNIQUE" | "AMBIGUOUS" | "CONFIRMED" = "NONE";
-        if (matchingPOs.length === 1) {
-            linkedPOId = matchingPOs[0].id;
-            purchaseOrderMatch = "UNIQUE";
-        } else if (matchingPOs.length > 1) {
-            purchaseOrderMatch = "AMBIGUOUS";
-        }
-        if (requestedPOId) {
-            const confirmed = matchingPOs.find(po => po.id === requestedPOId);
-            if (!confirmed) {
-                return NextResponse.json(
-                    { error: "La orden de compra indicada no está disponible para este proveedor." },
-                    { status: 400 }
-                );
-            }
-            linkedPOId = confirmed.id;
-            purchaseOrderMatch = "CONFIRMED";
-        }
+                    if (supplierMatches.length > 0) {
+                        matchedSupplier = supplierMatches[0];
+                    } else {
+                        const nameMatches = await tx.select()
+                            .from(suppliers)
+                            .where(
+                                and(
+                                    eq(suppliers.companyId, session.user.companyId),
+                                    ilike(suppliers.name, `%${parsedCFDI.nombreEmisor}%`)
+                                )
+                            );
+                        if (nameMatches.length > 0) {
+                            matchedSupplier = nameMatches[0];
+                        }
+                    }
+                }
 
-        // 3. Item Matching for each Concepto
-        const matchedItems = [];
-        for (const concepto of parsedCFDI.conceptos) {
-            let matchedItem = null;
+                // 2. Fetch active purchase orders for this supplier if matched
+                let matchingPOs: any[] = [];
+                if (matchedSupplier) {
+                    const pos = await tx.select()
+                        .from(purchaseOrders)
+                        .where(
+                            and(
+                                eq(purchaseOrders.companyId, session.user.companyId),
+                                eq(purchaseOrders.supplierId, matchedSupplier.id),
+                                or(
+                                    eq(purchaseOrders.status, 'APPROVED'),
+                                    eq(purchaseOrders.status, 'SENT'),
+                                    eq(purchaseOrders.status, 'PARTIALLY_RECEIVED')
+                                )
+                            )
+                        );
+                    matchingPOs = pos.map(po => ({
+                        id: po.id,
+                        poNumber: po.poNumber,
+                        status: po.status,
+                        total: po.totalAmount,
+                    }));
+                }
 
-            // Search by noIdentificacion (SKU / Barcode)
-            if (concepto.noIdentificacion) {
-                const skuMatches = await db.select()
-                    .from(inventoryItems)
-                    .where(
-                        and(
-                            eq(inventoryItems.companyId, session.user.companyId),
-                            or(
-                                eq(inventoryItems.sku, concepto.noIdentificacion),
-                                eq(inventoryItems.barcode, concepto.noIdentificacion)
+                const requestedPOId = (formData.get("purchaseOrderId") as string | null) ?? null;
+                let linkedPOId: string | null = null;
+                let purchaseOrderMatch: "NONE" | "UNIQUE" | "AMBIGUOUS" | "CONFIRMED" = "NONE";
+                if (matchingPOs.length === 1) {
+                    linkedPOId = matchingPOs[0].id;
+                    purchaseOrderMatch = "UNIQUE";
+                } else if (matchingPOs.length > 1) {
+                    purchaseOrderMatch = "AMBIGUOUS";
+                }
+                if (requestedPOId) {
+                    const confirmed = matchingPOs.find(po => po.id === requestedPOId);
+                    if (!confirmed) {
+                        return { error: "La orden de compra indicada no está disponible para este proveedor.", status: 400 as const };
+                    }
+                    linkedPOId = confirmed.id;
+                    purchaseOrderMatch = "CONFIRMED";
+                }
+
+                // 3. Item Matching for each Concepto
+                const matchedItems = [];
+                for (const concepto of parsedCFDI.conceptos) {
+                    let matchedItem = null;
+
+                    if (concepto.noIdentificacion) {
+                        const skuMatches = await tx.select()
+                            .from(inventoryItems)
+                            .where(
+                                and(
+                                    eq(inventoryItems.companyId, session.user.companyId),
+                                    or(
+                                        eq(inventoryItems.sku, concepto.noIdentificacion),
+                                        eq(inventoryItems.barcode, concepto.noIdentificacion)
+                                    )
+                                )
+                            );
+                        if (skuMatches.length > 0) {
+                            matchedItem = skuMatches[0];
+                        }
+                    }
+
+                    if (!matchedItem && concepto.descripcion) {
+                        const cleanDesc = concepto.descripcion.trim();
+                        const descMatches = await tx.select()
+                            .from(inventoryItems)
+                            .where(
+                                and(
+                                    eq(inventoryItems.companyId, session.user.companyId),
+                                    or(
+                                        ilike(inventoryItems.name, `%${cleanDesc}%`),
+                                        sql`${cleanDesc} ILIKE '%' || ${inventoryItems.name} || '%'`
+                                    )
+                                )
+                            );
+                        if (descMatches.length > 0) {
+                            matchedItem = descMatches[0];
+                        }
+                    }
+
+                    matchedItems.push({
+                        concepto,
+                        matchedItemId: matchedItem ? matchedItem.id : null,
+                        matchedItemName: matchedItem ? matchedItem.name : null,
+                        matchedItemSku: matchedItem ? matchedItem.sku : null,
+                        matchStatus: matchedItem ? 'MATCHED' : 'UNMATCHED',
+                    });
+                }
+
+                // 4. Save Invoice and Lines in DB
+                const [inv] = await tx.insert(invoices).values({
+                    companyId: session.user.companyId || "",
+                    branchId: branchId ?? null,
+                    supplierId: matchedSupplier ? matchedSupplier.id : null,
+                    purchaseOrderId: linkedPOId,
+                    serviceOrderId: null,
+                    recurringContractId: null,
+                    destination: INVENTORY_CAPTURE_DESTINATION,
+                    classifiedAt: new Date(),
+                    classifiedBy: session.user.id,
+                    classificationReason: "CFDI de compra de inventario capturado desde Inventario",
+                    classificationSource: "CAPTURE",
+                    uuid: parsedCFDI.uuid!,
+                    folio: parsedCFDI.folio || null,
+                    serie: parsedCFDI.serie || null,
+                    fecha: parsedCFDI.fecha,
+                    subtotal: Math.round(parsedCFDI.subTotal * 100),
+                    taxAmount: Math.round((parsedCFDI.total - parsedCFDI.subTotal) * 100),
+                    total: Math.round(parsedCFDI.total * 100),
+                    currency: parsedCFDI.moneda || 'MXN',
+                    rfcEmisor: parsedCFDI.rfcEmisor,
+                    nombreEmisor: parsedCFDI.nombreEmisor || null,
+                    rfcReceptor: parsedCFDI.rfcReceptor,
+                    nombreReceptor: parsedCFDI.nombreReceptor || null,
+                    xmlContent: xmlText,
+                }).returning();
+
+                for (const item of matchedItems) {
+                    await tx.insert(invoiceLines).values({
+                        invoiceId: inv.id,
+                        itemId: item.matchedItemId,
+                        claveProdServ: item.concepto.claveProdServ,
+                        noIdentificacion: item.concepto.noIdentificacion || null,
+                        cantidad: item.concepto.cantidad.toFixed(4),
+                        claveUnidad: item.concepto.claveUnidad,
+                        unidad: item.concepto.unidad || null,
+                        descripcion: item.concepto.descripcion,
+                        valorUnitario: Math.round(item.concepto.valorUnitario * 100),
+                        importe: Math.round(item.concepto.importe * 100),
+                    });
+                }
+
+                let candidateReceivingId: string | null = null;
+                if (parsedCFDI.folio) {
+                    const folioVariants = [parsedCFDI.folio];
+                    if (parsedCFDI.serie) folioVariants.push(`${parsedCFDI.serie}-${parsedCFDI.folio}`, `${parsedCFDI.serie}${parsedCFDI.folio}`);
+
+                    const [candidate] = await tx.select({ id: receivingReports.id })
+                        .from(receivingReports)
+                        .where(
+                            and(
+                                eq(receivingReports.companyId, session.user.companyId),
+                                ...(matchedSupplier ? [eq(receivingReports.supplierId, matchedSupplier.id)] : []),
+                                inArray(receivingReports.invoiceNumber, folioVariants),
+                                sql`NOT EXISTS (SELECT 1 FROM ${invoices} i WHERE i.receiving_report_id = ${receivingReports.id})`
                             )
                         )
-                    );
-                if (skuMatches.length > 0) {
-                    matchedItem = skuMatches[0];
+                        .orderBy(sql`${receivingReports.receivedAt} DESC`)
+                        .limit(1);
+                    candidateReceivingId = candidate?.id ?? null;
                 }
-            }
 
-            // Fallback: Search by description/name
-            if (!matchedItem && concepto.descripcion) {
-                const cleanDesc = concepto.descripcion.trim();
-                const descMatches = await db.select()
-                    .from(inventoryItems)
-                    .where(
-                        and(
-                            eq(inventoryItems.companyId, session.user.companyId),
-                            or(
-                                ilike(inventoryItems.name, `%${cleanDesc}%`),
-                                sql`${cleanDesc} ILIKE '%' || ${inventoryItems.name} || '%'`
-                            )
-                        )
-                    );
-                if (descMatches.length > 0) {
-                    matchedItem = descMatches[0];
-                }
+                return {
+                    error: null,
+                    invoiceRecord: inv,
+                    matchedSupplier,
+                    matchingPOs,
+                    purchaseOrderMatch,
+                    linkedPOId,
+                    matchedItems,
+                    candidateReceivingId,
+                };
             }
+        );
 
-            matchedItems.push({
-                concepto,
-                matchedItemId: matchedItem ? matchedItem.id : null,
-                matchedItemName: matchedItem ? matchedItem.name : null,
-                matchedItemSku: matchedItem ? matchedItem.sku : null,
-                matchStatus: matchedItem ? 'MATCHED' : 'UNMATCHED',
-            });
+        if (uploadResult.error) {
+            return NextResponse.json({ error: uploadResult.error }, { status: uploadResult.status });
         }
 
-        // 4. Save Invoice and Lines in DB (exclusivamente Compras de Inventario:
-        //    OS y contratos recurrentes tienen su propio flujo en Servicios/Finanzas).
-        const invoiceRecord = await db.transaction(async (tx) => {
-            const [inv] = await tx.insert(invoices).values({
-                companyId: session.user.companyId || "",
-                branchId: branchId ?? null,
-                supplierId: matchedSupplier ? matchedSupplier.id : null,
-                purchaseOrderId: linkedPOId,
-                serviceOrderId: null,
-                recurringContractId: null,
-                destination: INVENTORY_CAPTURE_DESTINATION,
-                classifiedAt: new Date(),
-                classifiedBy: session.user.id,
-                classificationReason: "CFDI de compra de inventario capturado desde Inventario",
-                classificationSource: "CAPTURE",
-                uuid: parsedCFDI.uuid!,
-                folio: parsedCFDI.folio || null,
-                serie: parsedCFDI.serie || null,
-                fecha: parsedCFDI.fecha,
-                subtotal: Math.round(parsedCFDI.subTotal * 100),
-                taxAmount: Math.round((parsedCFDI.total - parsedCFDI.subTotal) * 100),
-                total: Math.round(parsedCFDI.total * 100),
-                currency: parsedCFDI.moneda || 'MXN',
-                rfcEmisor: parsedCFDI.rfcEmisor,
-                nombreEmisor: parsedCFDI.nombreEmisor || null,
-                rfcReceptor: parsedCFDI.rfcReceptor,
-                nombreReceptor: parsedCFDI.nombreReceptor || null,
-                xmlContent: xmlText,
-            }).returning();
+        const {
+            invoiceRecord,
+            matchedSupplier,
+            matchingPOs,
+            purchaseOrderMatch,
+            linkedPOId,
+            matchedItems,
+            candidateReceivingId,
+        } = uploadResult;
 
-            // Insert invoice lines
-            for (const item of matchedItems) {
-                await tx.insert(invoiceLines).values({
-                    invoiceId: inv.id,
-                    itemId: item.matchedItemId,
-                    claveProdServ: item.concepto.claveProdServ,
-                    noIdentificacion: item.concepto.noIdentificacion || null,
-                    cantidad: item.concepto.cantidad.toFixed(4),
-                    claveUnidad: item.concepto.claveUnidad,
-                    unidad: item.concepto.unidad || null,
-                    descripcion: item.concepto.descripcion,
-                    valorUnitario: Math.round(item.concepto.valorUnitario * 100),
-                    importe: Math.round(item.concepto.importe * 100),
-                });
-            }
-
-            return inv;
-        });
-
-        // 5. Auto-reconciliación: si quien recibió capturó el No. de factura
-        // (receiving_reports.invoice_number), liga este CFDI a esa recepción y
-        // corre la conciliación (3-way con OC, 2-way sin ella).
+        // 5. Auto-reconciliación
         let autoMatch: { receivingReportId: string; matched: boolean; isPerfectMatch?: boolean } | null = null;
-        if (parsedCFDI.folio) {
-            const folioVariants = [parsedCFDI.folio];
-            if (parsedCFDI.serie) folioVariants.push(`${parsedCFDI.serie}-${parsedCFDI.folio}`, `${parsedCFDI.serie}${parsedCFDI.folio}`);
-
-            const [candidate] = await db.select({ id: receivingReports.id })
-                .from(receivingReports)
-                .where(
-                    and(
-                        eq(receivingReports.companyId, session.user.companyId),
-                        ...(matchedSupplier ? [eq(receivingReports.supplierId, matchedSupplier.id)] : []),
-                        inArray(receivingReports.invoiceNumber, folioVariants),
-                        sql`NOT EXISTS (SELECT 1 FROM ${invoices} i WHERE i.receiving_report_id = ${receivingReports.id})`
-                    )
-                )
-                .orderBy(sql`${receivingReports.receivedAt} DESC`)
-                .limit(1);
-
-            if (candidate) {
-                try {
-                    const matchDetail = await InvoiceMatchingService.associateToReceiving(
-                        invoiceRecord.id,
-                        candidate.id,
-                        invoiceRecord.purchaseOrderId,
-                    );
-                    autoMatch = {
-                        receivingReportId: candidate.id,
-                        matched: true,
-                        isPerfectMatch: matchDetail.matchDetails?.isPerfectMatch ?? false,
-                    };
-                } catch (matchError) {
-                    console.error("Auto-match by folio failed:", matchError);
-                }
+        if (candidateReceivingId) {
+            try {
+                const matchDetail = await InvoiceMatchingService.associateToReceiving(
+                    invoiceRecord.id,
+                    candidateReceivingId,
+                    invoiceRecord.purchaseOrderId,
+                );
+                autoMatch = {
+                    receivingReportId: candidateReceivingId,
+                    matched: true,
+                    isPerfectMatch: matchDetail.matchDetails?.isPerfectMatch ?? false,
+                };
+            } catch (matchError) {
+                console.error("Auto-match by folio failed:", matchError);
             }
         }
 

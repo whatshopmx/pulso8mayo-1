@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { isApiError } from "@/lib/api/error";
 import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { supplierItems, inventoryItems } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { z } from "zod";
@@ -39,24 +39,26 @@ export async function GET(
             );
         }
 
-        const items = await db.select({
-            id: supplierItems.id,
-            itemId: supplierItems.itemId,
-            name: inventoryItems.name,
-            category: inventoryItems.category,
-            unit: inventoryItems.unit,
-            supplierSku: supplierItems.supplierSku,
-            price: supplierItems.price,
-            presentation: supplierItems.presentation,
-            leadTimeDays: supplierItems.leadTimeDays,
-            baseLastCost: inventoryItems.lastCost,
-        })
-        .from(supplierItems)
-        .innerJoin(inventoryItems, eq(supplierItems.itemId, inventoryItems.id))
-        .where(
-            and(
-                eq(supplierItems.supplierId, supplierId),
-                eq(supplierItems.companyId, tenantId)
+        const items = await withCompanyContext({ companyId: tenantId, actorId: user.id }, (tx) =>
+            tx.select({
+                id: supplierItems.id,
+                itemId: supplierItems.itemId,
+                name: inventoryItems.name,
+                category: inventoryItems.category,
+                unit: inventoryItems.unit,
+                supplierSku: supplierItems.supplierSku,
+                price: supplierItems.price,
+                presentation: supplierItems.presentation,
+                leadTimeDays: supplierItems.leadTimeDays,
+                baseLastCost: inventoryItems.lastCost,
+            })
+            .from(supplierItems)
+            .innerJoin(inventoryItems, eq(supplierItems.itemId, inventoryItems.id))
+            .where(
+                and(
+                    eq(supplierItems.supplierId, supplierId),
+                    eq(supplierItems.companyId, tenantId)
+                )
             )
         );
 
@@ -110,26 +112,28 @@ export async function POST(
 
         const priceInCents = data.price ? Math.round(data.price * 100) : null;
 
-        const [newItem] = await db.insert(supplierItems).values({
-            companyId: tenantId,
-            supplierId,
-            itemId: data.itemId,
-            supplierSku: data.supplierSku || null,
-            price: priceInCents,
-            presentation: data.presentation || null,
-            leadTimeDays: data.leadTimeDays,
-        })
-        .onConflictDoUpdate({
-            target: [supplierItems.supplierId, supplierItems.itemId],
-            set: {
+        const [newItem] = await withCompanyContext({ companyId: tenantId, actorId: user.id }, (tx) =>
+            tx.insert(supplierItems).values({
+                companyId: tenantId,
+                supplierId,
+                itemId: data.itemId,
                 supplierSku: data.supplierSku || null,
                 price: priceInCents,
                 presentation: data.presentation || null,
                 leadTimeDays: data.leadTimeDays,
-                updatedAt: new Date(),
-            }
-        })
-        .returning();
+            })
+            .onConflictDoUpdate({
+                target: [supplierItems.supplierId, supplierItems.itemId],
+                set: {
+                    supplierSku: data.supplierSku || null,
+                    price: priceInCents,
+                    presentation: data.presentation || null,
+                    leadTimeDays: data.leadTimeDays,
+                    updatedAt: new Date(),
+                }
+            })
+            .returning()
+        );
 
         return NextResponse.json({
             success: true,
@@ -160,7 +164,7 @@ export async function DELETE(
 ) {
     try {
         const { id: supplierId } = await params;
-        const { user } = await requireTenantAuth();
+        const { user, tenantId } = await requireTenantAuth();
 
         const canUpdate =
             user.role === "ADMIN" && user.functionalProfile !== undefined
@@ -188,15 +192,17 @@ export async function DELETE(
             );
         }
 
-        const [deleted] = await db.delete(supplierItems)
-            .where(
-                and(
-                    eq(supplierItems.supplierId, supplierId),
-                    eq(supplierItems.itemId, itemId),
-                    eq(supplierItems.companyId, user.companyId)
+        const [deleted] = await withCompanyContext({ companyId: tenantId, actorId: user.id }, (tx) =>
+            tx.delete(supplierItems)
+                .where(
+                    and(
+                        eq(supplierItems.supplierId, supplierId),
+                        eq(supplierItems.itemId, itemId),
+                        eq(supplierItems.companyId, tenantId)
+                    )
                 )
-            )
-            .returning();
+                .returning()
+        );
 
         if (!deleted) {
             return NextResponse.json(

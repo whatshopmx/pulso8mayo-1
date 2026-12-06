@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { hasPermission, type Role } from "@/lib/permissions";
 import { AIService } from "@/lib/services/ai-service";
 import { z } from "zod";
 
@@ -10,10 +11,18 @@ const ocrRequestSchema = z.object({
 export async function POST(req: NextRequest) {
     try {
         const session = await getSession();
-        if (!session?.user?.id) {
+        if (!session?.user?.id || !session?.user?.companyId) {
             return NextResponse.json(
                 { error: "Unauthorized" },
                 { status: 401 }
+            );
+        }
+
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!hasPermission(role, "inventory", "create")) {
+            return NextResponse.json(
+                { error: "No tienes permisos para procesar remisiones con OCR" },
+                { status: 403 }
             );
         }
 

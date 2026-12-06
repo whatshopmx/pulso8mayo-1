@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import {
   companies,
   inventoryBatches,
@@ -16,6 +16,7 @@ import {
   evaluateApproval,
   type WasteApprovalStatus,
 } from "@/lib/inventory/waste-approval";
+import { explodeRecipeWasteWithFefo } from "@/lib/services/recipe-waste-service";
 
 /**
  * POST /api/inventory/waste/:id/approval — aprobar o rechazar una merma pendiente.
@@ -61,11 +62,13 @@ export const POST = withTenantAuth(
     }
 
     // --- Merma: scope empresa + sucursal ---------------------------------------
-    const [waste] = await db
-      .select()
-      .from(inventoryWaste)
-      .where(and(eq(inventoryWaste.id, id), eq(inventoryWaste.companyId, auth.tenantId)))
-      .limit(1);
+    const [waste] = await withCompanyContext({ companyId: auth.tenantId, actorId: auth.user.id }, (tx) =>
+      tx
+        .select()
+        .from(inventoryWaste)
+        .where(and(eq(inventoryWaste.id, id), eq(inventoryWaste.companyId, auth.tenantId)))
+        .limit(1)
+    );
 
     if (!waste) throw ApiError.notFound("Merma no encontrada");
 
@@ -110,7 +113,9 @@ export const POST = withTenantAuth(
         throw ApiError.badRequest("El motivo es obligatorio para rechazar la merma (mínimo 4 caracteres)");
       }
 
-      const updated = await db.transaction(async (tx) => {
+      const updated = await withCompanyContext(
+        { companyId: auth.tenantId, branchId: waste.branchId, actorId: auth.user.id },
+        async (tx) => {
         const [row] = await tx
           .update(inventoryWaste)
           .set({
@@ -142,29 +147,36 @@ export const POST = withTenantAuth(
     }
 
     // --- APROBACIÓN: tope mensual + rol superior al excederlo --------------------
-    const [company] = await db
-      .select({ capCents: companies.courtesyWasteMonthlyCapCents })
-      .from(companies)
-      .where(eq(companies.id, auth.tenantId))
-      .limit(1);
-
     const monthStart = new Date();
     monthStart.setDate(1);
     monthStart.setHours(0, 0, 0, 0);
 
-    const [monthAgg] = await db
-      .select({
-        approvedCents: sql<string>`coalesce(sum(${inventoryWaste.totalLoss}), 0)`,
-      })
-      .from(inventoryWaste)
-      .where(
-        and(
-          eq(inventoryWaste.companyId, auth.tenantId),
-          eq(inventoryWaste.approvalStatus, "APPROVED"),
-          sql`${inventoryWaste.reason} IN ('STAFF', 'COURTESY')`,
-          gte(inventoryWaste.recordedAt, monthStart)
-        )
-      );
+    const { company, monthAgg } = await withCompanyContext(
+      { companyId: auth.tenantId, actorId: auth.user.id },
+      async (tx) => {
+        const [comp] = await tx
+          .select({ capCents: companies.courtesyWasteMonthlyCapCents })
+          .from(companies)
+          .where(eq(companies.id, auth.tenantId))
+          .limit(1);
+
+        const [agg] = await tx
+          .select({
+            approvedCents: sql<string>`coalesce(sum(${inventoryWaste.totalLoss}), 0)`,
+          })
+          .from(inventoryWaste)
+          .where(
+            and(
+              eq(inventoryWaste.companyId, auth.tenantId),
+              eq(inventoryWaste.approvalStatus, "APPROVED"),
+              sql`${inventoryWaste.reason} IN ('STAFF', 'COURTESY')`,
+              gte(inventoryWaste.recordedAt, monthStart)
+            )
+          );
+
+        return { company: comp, monthAgg: agg };
+      }
+    );
 
     const decision = evaluateApproval({
       role: auth.user.role,
@@ -189,7 +201,9 @@ export const POST = withTenantAuth(
 
     // Descuento diferido al momento de aprobar, dentro de una transacción con
     // lock del lote (el stock pudo cambiar desde el registro) y auditoría atómica (AUD-02).
-    const updated = await db.transaction(async (tx) => {
+    const updated = await withCompanyContext(
+      { companyId: auth.tenantId, branchId: waste.branchId, actorId: auth.user.id },
+      async (tx) => {
       if (waste.batchId) {
         const [batch] = await tx
           .select({
@@ -235,6 +249,26 @@ export const POST = withTenantAuth(
           performedBy: auth.user.id,
           timestamp: new Date(),
         });
+      } else if (!waste.itemId && waste.recipeId) {
+        // QSR-INV-05 (Task 7): merma STAFF/COURTESY de platillo terminado —
+        // explota ingredientes por FEFO al momento de aprobar.
+        const exploded = await explodeRecipeWasteWithFefo(tx, {
+          companyId: auth.tenantId,
+          branchId: waste.branchId,
+          recipeId: waste.recipeId,
+          quantity: Number(waste.quantity),
+          reason: waste.reason,
+          wasteId: waste.id,
+          actorId: auth.user.id,
+        });
+
+        await tx
+          .update(inventoryWaste)
+          .set({
+            costPerUnit: exploded.costPerUnitCents,
+            totalLoss: exploded.totalLossCents,
+          })
+          .where(eq(inventoryWaste.id, id));
       }
 
       const [row] = await tx
