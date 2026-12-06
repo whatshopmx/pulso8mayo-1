@@ -158,7 +158,7 @@ export class PurchaseOrderService {
       const itemsData = data.items.map(item => ({
         requisitionId: req.id,
         itemId: item.itemId,
-        requestedQuantity: item.requestedQuantity,
+        requestedQuantity: String(item.requestedQuantity),
         notes: item.notes,
       }));
 

@@ -255,7 +255,7 @@ export async function produceRecipeWithFefo(
                 executor
                     .select({ batchId: productionIngredients.batchId })
                     .from(productionIngredients)
-                    .where(eq(productionIngredients.productionResultId, result.id)),
+                    .where(eq(productionIngredients.resultId, result.id)),
             ]);
 
             if (outputItem) {
