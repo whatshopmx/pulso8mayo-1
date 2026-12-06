@@ -63,7 +63,7 @@ export interface AttentionItem {
     severity?: string;
   };
   approvalMeta?: {
-    source: "OC" | "OS" | "PAYMENT_RUN";
+    source: "OC" | "OS" | "PAYMENT_RUN" | "PAYROLL";
     sourceLabel: string;
     docId: string;
     requesterName?: string | null;
@@ -326,7 +326,7 @@ export async function getAttentionSummary(
           id: `approval-${a.source.toLowerCase()}-${a.docId}`,
           rawId: a.docId,
           sourceType: "approval",
-          severity: a.source === "PAYMENT_RUN" || age >= 2 ? "HIGH" : "MEDIUM",
+          severity: a.source === "PAYMENT_RUN" || a.source === "PAYROLL" || age >= 2 ? "HIGH" : "MEDIUM",
           title: `${a.sourceLabel}: ${a.title}`,
           detail:
             `${a.branchName || "Corporativo"}` +

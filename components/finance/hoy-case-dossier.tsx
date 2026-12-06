@@ -108,9 +108,9 @@ export interface HoyCaseItem {
     description?: string;
     severity?: string;
   };
-  // Metadata de aprobación unificada (OC, OS, Corrida de pago)
+  // Metadata de aprobación unificada (OC, OS, Corrida de pago, Nómina)
   approvalMeta?: {
-    source: "OC" | "OS" | "PAYMENT_RUN";
+    source: "OC" | "OS" | "PAYMENT_RUN" | "PAYROLL";
     sourceLabel: string;
     docId: string;
     requesterName?: string | null;
