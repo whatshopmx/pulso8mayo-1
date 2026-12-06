@@ -1,136 +1,153 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { workflowInstances, workflowAssignments, workflowTemplates, users, branches } from '@/lib/db/schema';
-import { eq, desc, and, gte, lte, sql, count, inArray } from 'drizzle-orm';
+import { eq, desc, and, gte, sql, inArray } from 'drizzle-orm';
 import { subDays, startOfDay, format } from 'date-fns';
+import { withTenantAuth } from '@/lib/api/with-auth';
+import { assertBranchOfCompany, resolveBranchScope } from '@/lib/branch-scope';
 
-export async function GET(request: NextRequest) {
-  try {
-    const session = await auth.api.getSession({ headers: request.headers });
-    if (!session?.user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const companyId = session.user.companyId;
-    const searchParams = request.nextUrl.searchParams;
-    const branchId = searchParams.get('branchId');
-    const days = parseInt(searchParams.get('days') || '7');
-    const startDate = startOfDay(subDays(new Date(), days));
-
-    // Completion rate trend (last N days)
-    const trendConditions = [
-      eq(workflowInstances.status, 'COMPLETED'),
-      gte(workflowInstances.completedAt, startDate),
-    ];
-    if (branchId && branchId !== 'all') {
-      trendConditions.push(eq(workflowInstances.branchId, branchId));
-    } else if (companyId) {
-      trendConditions.push(
-        inArray(
-          workflowInstances.branchId,
-          db.select({ id: branches.id }).from(branches).where(eq(branches.companyId, companyId))
-        )
-      );
-    }
-
-    const completionTrend = await db
-      .select({
-        date: sql<string>`DATE(${workflowInstances.completedAt})`,
-        total: sql<number>`cast(count(*) as integer)`,
-        completed: sql<number>`cast(count(*) filter (where ${workflowInstances.status} = 'COMPLETED') as integer)`,
-      })
-      .from(workflowInstances)
-      .where(and(...trendConditions))
-      .groupBy(sql`DATE(${workflowInstances.completedAt})`)
-      .orderBy(sql`DATE(${workflowInstances.completedAt})`);
-
-    const completionRate = completionTrend.map(t => ({
-      date: format(new Date(t.date), 'MMM dd'),
-      rate: t.total > 0 ? Math.round((t.completed / t.total) * 100) : 0,
-    }));
-
-    // Active workflows (IN_PROGRESS and PENDING, limit 10)
-    const activeConditions = [
-      sql`${workflowInstances.status} IN ('IN_PROGRESS', 'PENDING')`,
-    ];
-    if (branchId && branchId !== 'all') {
-      activeConditions.push(eq(workflowInstances.branchId, branchId));
-    } else if (companyId) {
-      activeConditions.push(
-        inArray(
-          workflowInstances.branchId,
-          db.select({ id: branches.id }).from(branches).where(eq(branches.companyId, companyId))
-        )
-      );
-    }
-
-    const activeWorkflows = await db
-      .select({
-        id: workflowInstances.id,
-        title: workflowTemplates.name,
-        status: workflowInstances.status,
-        assigneeName: users.name,
-        assigneeId: workflowInstances.assigneeId,
-        createdAt: workflowInstances.createdAt,
-        dueDate: workflowInstances.dueDate,
-      })
-      .from(workflowInstances)
-      .leftJoin(workflowTemplates, eq(workflowInstances.workflowTemplateId, sql`cast(${workflowTemplates.id} as text)`))
-      .leftJoin(users, eq(workflowInstances.assigneeId, users.id))
-      .where(and(...activeConditions))
-      .orderBy(desc(workflowInstances.createdAt))
-      .limit(10);
-
-    // Employee leaderboard (top 5 by completed assignments in period)
-    const leaderboardConditions = [
-      eq(workflowAssignments.status, 'COMPLETED'),
-      gte(workflowAssignments.completedAt, startDate),
-    ];
-    if (companyId) {
-      leaderboardConditions.push(eq(users.companyId, companyId));
-    }
-    if (branchId && branchId !== 'all') {
-      leaderboardConditions.push(eq(workflowInstances.branchId, branchId));
-    }
-
-    const leaderboard = await db
-      .select({
-        userId: workflowAssignments.assignedTo,
-        userName: users.name,
-        completed: sql<number>`cast(count(*) as integer)`,
-        avgScore: sql<number>`COALESCE(AVG(${workflowInstances.score}), 0)`,
-      })
-      .from(workflowAssignments)
-      .leftJoin(workflowInstances, eq(workflowAssignments.instanceId, workflowInstances.id))
-      .leftJoin(users, eq(workflowAssignments.assignedTo, users.id))
-      .where(and(...leaderboardConditions))
-      .groupBy(workflowAssignments.assignedTo, users.name)
-      .orderBy(sql`count(*) DESC`)
-      .limit(5);
-
-    const employeeLeaderboard = leaderboard.map(e => ({
-      name: e.userName || 'Unknown',
-      email: '',
-      completed: Number(e.completed),
-      score: Math.round(Number(e.avgScore)),
-    }));
-
-    return NextResponse.json({
-      completionRate,
-      activeWorkflows: activeWorkflows.map(w => ({
-        id: w.id,
-        title: w.title || 'Untitled',
-        assigneeName: w.assigneeName || 'Unassigned',
-        status: w.status,
-        timeElapsed: w.createdAt ? Math.round((Date.now() - w.createdAt.getTime()) / 60000) + 'm' : '0m',
-        dueIn: w.dueDate ? Math.round((w.dueDate.getTime() - Date.now()) / 60000) + 'm' : '—',
-      })),
-      employeeLeaderboard,
-    });
-
-  } catch (error) {
-    console.error('Error fetching operations stats:', error);
-    return NextResponse.json({ error: 'Failed to fetch stats' }, { status: 500 });
-  }
+function formatRelativeMinutes(minutes: number): string {
+  const abs = Math.abs(Math.round(minutes));
+  if (abs < 60) return `${abs}m`;
+  const hours = Math.floor(abs / 60);
+  const rem = abs % 60;
+  if (hours < 24) return rem > 0 ? `${hours}h ${rem}m` : `${hours}h`;
+  const days = Math.floor(hours / 24);
+  return `${days}d`;
 }
+
+export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
+  const companyId = auth.tenantId;
+  const searchParams = request.nextUrl.searchParams;
+  const rawBranchId = searchParams.get('branchId');
+  const requestedBranchId = rawBranchId && rawBranchId !== 'all' ? rawBranchId : null;
+  const parsedDays = parseInt(searchParams.get('days') || '7', 10);
+  const days = Number.isFinite(parsedDays) ? Math.min(365, Math.max(1, parsedDays)) : 7;
+  const startDate = startOfDay(subDays(new Date(), days));
+
+  const scope = resolveBranchScope(auth.user.role, auth.user.branchId, requestedBranchId);
+  if (scope.kind === 'NONE') {
+    return NextResponse.json({
+      completionRate: [],
+      activeWorkflows: [],
+      employeeLeaderboard: [],
+    });
+  }
+
+  if (scope.kind === 'BRANCH') {
+    await assertBranchOfCompany(companyId, scope.branchId);
+  }
+
+  const branchCondition =
+    scope.kind === 'BRANCH'
+      ? eq(workflowInstances.branchId, scope.branchId)
+      : inArray(
+          workflowInstances.branchId,
+          db.select({ id: branches.id }).from(branches).where(eq(branches.companyId, companyId)),
+        );
+
+  // Completion rate trend (last N days): denominator includes ALL instances created in period,
+  // not just COMPLETED ones, so the chart reflects real completion vs pending/overdue/failed.
+  const completionTrend = await db
+    .select({
+      date: sql<string>`DATE(${workflowInstances.createdAt})`,
+      total: sql<number>`cast(count(*) as integer)`,
+      completed: sql<number>`cast(count(*) filter (where ${workflowInstances.status} = 'COMPLETED') as integer)`,
+    })
+    .from(workflowInstances)
+    .where(and(gte(workflowInstances.createdAt, startDate), branchCondition))
+    .groupBy(sql`DATE(${workflowInstances.createdAt})`)
+    .orderBy(sql`DATE(${workflowInstances.createdAt})`);
+
+  const completionRate = completionTrend.map(t => ({
+    date: format(new Date(`${t.date}T00:00:00`), 'MMM dd'),
+    rate: t.total > 0 ? Math.round((t.completed / t.total) * 100) : 0,
+    total: Number(t.total),
+    completed: Number(t.completed),
+  }));
+
+  // Active & overdue workflows (limit 15)
+  const activeWorkflows = await db
+    .select({
+      id: workflowInstances.id,
+      title: workflowTemplates.name,
+      status: workflowInstances.status,
+      score: workflowInstances.score,
+      branchName: branches.name,
+      assigneeName: users.name,
+      assigneeId: workflowInstances.assigneeId,
+      createdAt: workflowInstances.createdAt,
+      updatedAt: workflowInstances.updatedAt,
+      dueDate: workflowInstances.dueDate,
+    })
+    .from(workflowInstances)
+    .innerJoin(branches, and(eq(workflowInstances.branchId, branches.id), eq(branches.companyId, companyId)))
+    .leftJoin(workflowTemplates, eq(workflowInstances.workflowTemplateId, sql`cast(${workflowTemplates.id} as text)`))
+    .leftJoin(users, eq(workflowInstances.assigneeId, users.id))
+    .where(
+      and(
+        sql`${workflowInstances.status} IN ('IN_PROGRESS', 'PENDING', 'OVERDUE')`,
+        branchCondition,
+      ),
+    )
+    .orderBy(desc(workflowInstances.createdAt))
+    .limit(15);
+
+  // Employee leaderboard (top 5 by completed assignments in period)
+  const leaderboardConditions = [
+    eq(workflowAssignments.status, 'COMPLETED'),
+    gte(workflowAssignments.completedAt, startDate),
+    eq(users.companyId, companyId),
+    branchCondition,
+  ];
+
+  const leaderboard = await db
+    .select({
+      userId: workflowAssignments.assignedTo,
+      userName: users.name,
+      completed: sql<number>`cast(count(*) as integer)`,
+      avgScore: sql<number>`COALESCE(AVG(${workflowInstances.score}), 0)`,
+    })
+    .from(workflowAssignments)
+    .innerJoin(workflowInstances, eq(workflowAssignments.instanceId, workflowInstances.id))
+    .innerJoin(users, eq(workflowAssignments.assignedTo, users.id))
+    .where(and(...leaderboardConditions))
+    .groupBy(workflowAssignments.assignedTo, users.name)
+    .orderBy(sql`count(*) DESC`)
+    .limit(5);
+
+  const employeeLeaderboard = leaderboard.map(e => ({
+    name: e.userName || 'Sin nombre',
+    email: '',
+    completed: Number(e.completed),
+    score: Math.round(Number(e.avgScore)),
+  }));
+
+  const nowMs = Date.now();
+  return NextResponse.json({
+    completionRate,
+    activeWorkflows: activeWorkflows.map(w => {
+      const dueDiffMin = w.dueDate ? (w.dueDate.getTime() - nowMs) / 60000 : null;
+      const isOverdue = w.status === 'OVERDUE' || (dueDiffMin !== null && dueDiffMin < 0);
+      return {
+        id: w.id,
+        title: w.title || 'Sin título',
+        templateName: w.title || 'Sin título',
+        branchName: w.branchName || null,
+        assigneeName: w.assigneeName || 'Sin asignar',
+        status: isOverdue ? 'OVERDUE' : w.status,
+        score: w.score !== null && w.score !== undefined ? Number(w.score) : null,
+        createdAt: w.createdAt ? w.createdAt.toISOString() : null,
+        updatedAt: w.updatedAt ? w.updatedAt.toISOString() : w.createdAt ? w.createdAt.toISOString() : null,
+        timeElapsed: w.createdAt ? formatRelativeMinutes((nowMs - w.createdAt.getTime()) / 60000) : '0m',
+        dueIn:
+          dueDiffMin === null
+            ? ''
+            : dueDiffMin < 0
+              ? `Vencido hace ${formatRelativeMinutes(dueDiffMin)}`
+              : formatRelativeMinutes(dueDiffMin),
+      };
+    }),
+    employeeLeaderboard,
+  });
+});

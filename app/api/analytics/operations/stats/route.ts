@@ -1,114 +1,135 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { workflowInstances, workflowAssignments, workflowTemplates, users, inventoryMovements } from '@/lib/db/schema';
-import { eq, and, gte, lte, sql, desc, count } from 'drizzle-orm';
+import { branches, workflowInstances, workflowAssignments, users, inventoryMovements } from '@/lib/db/schema';
+import { eq, and, gte, lte, sql, inArray } from 'drizzle-orm';
 import { subDays, startOfDay, endOfDay, format } from 'date-fns';
+import { withTenantAuth } from '@/lib/api/with-auth';
+import { assertBranchOfCompany, resolveBranchScope } from '@/lib/branch-scope';
 
-export async function GET(request: NextRequest) {
-  try {
-    const session = await auth.api.getSession({ headers: request.headers });
-    if (!session?.user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
+  const companyId = auth.tenantId;
+  const searchParams = request.nextUrl.searchParams;
+  const rawBranchId = searchParams.get('branchId');
+  const requestedBranchId = rawBranchId && rawBranchId !== 'all' ? rawBranchId : null;
 
-    const companyId = session.user.companyId;
-    const searchParams = request.nextUrl.searchParams;
-    const branchId = searchParams.get('branchId');
+  const scope = resolveBranchScope(auth.user.role, auth.user.branchId, requestedBranchId);
+  if (scope.kind === 'NONE') {
+    return NextResponse.json({
+      activeWorkflows: [],
+      completionRate: [],
+      employeeLeaderboard: [],
+      inventoryActivityToday: [],
+    });
+  }
 
-    // 1. Active workflows by status
-    const statusResult = await db
-      .select({
-        status: workflowInstances.status,
-        count: sql<number>`cast(count(*) as integer)`,
-      })
-      .from(workflowInstances)
-      .groupBy(workflowInstances.status);
+  if (scope.kind === 'BRANCH') {
+    await assertBranchOfCompany(companyId, scope.branchId);
+  }
 
-    const activeWorkflows = statusResult.map(s => ({
-      status: s.status,
-      count: Number(s.count),
-    }));
+  const companyBranchesSubquery = db
+    .select({ id: branches.id })
+    .from(branches)
+    .where(eq(branches.companyId, companyId));
 
-    // 2. Completion rate trend (last 7 days)
-    const sevenDaysAgo = startOfDay(subDays(new Date(), 7));
-    const trendConditions = [
-      gte(workflowInstances.completedAt, sevenDaysAgo),
-    ];
-    // @ts-ignore
-    if (branchId && branchId !== 'all') trendConditions.push(eq(workflowInstances.branchId, branchId));
+  const workflowBranchCondition =
+    scope.kind === 'BRANCH'
+      ? eq(workflowInstances.branchId, scope.branchId)
+      : inArray(workflowInstances.branchId, companyBranchesSubquery);
 
-    const completionTrend = await db
-      .select({
-        date: sql<string>`DATE(${workflowInstances.completedAt})`,
-        total: sql<number>`cast(count(*) as integer)`,
-      })
-      .from(workflowInstances)
-      .where(and(...trendConditions))
-      .groupBy(sql`DATE(${workflowInstances.completedAt})`)
-      .orderBy(sql`DATE(${workflowInstances.completedAt})`);
+  const inventoryBranchCondition =
+    scope.kind === 'BRANCH'
+      ? eq(inventoryMovements.branchId, scope.branchId)
+      : inArray(inventoryMovements.branchId, companyBranchesSubquery);
 
-    const completionRate = completionTrend.map(t => ({
-      date: format(new Date(t.date), 'MMM dd'),
-      rate: Number(t.total),
-    }));
+  // 1. Active workflows by status
+  const statusResult = await db
+    .select({
+      status: workflowInstances.status,
+      count: sql<number>`cast(count(*) as integer)`,
+    })
+    .from(workflowInstances)
+    .where(workflowBranchCondition)
+    .groupBy(workflowInstances.status);
 
-    // 3. Employee leaderboard (top 5 by completed assignments last 30 days)
-    const thirtyDaysAgo = startOfDay(subDays(new Date(), 30));
+  const activeWorkflows = statusResult.map(s => ({
+    status: s.status,
+    count: Number(s.count),
+  }));
 
-    const leaderboard = await db
-      .select({
-        userId: workflowAssignments.assignedTo,
-        userName: users.name,
-        completed: sql<number>`cast(count(*) as integer)`,
-        avgScore: sql<number>`COALESCE(AVG(${workflowInstances.score}), 0)`,
-      })
-      .from(workflowAssignments)
-      .innerJoin(workflowInstances, eq(workflowAssignments.instanceId, workflowInstances.id))
-      .leftJoin(users, eq(workflowAssignments.assignedTo, users.id))
-      .where(and(
+  // 2. Completion rate trend (last 7 days)
+  const sevenDaysAgo = startOfDay(subDays(new Date(), 7));
+  const completionTrend = await db
+    .select({
+      date: sql<string>`DATE(${workflowInstances.createdAt})`,
+      total: sql<number>`cast(count(*) as integer)`,
+      completed: sql<number>`cast(count(*) filter (where ${workflowInstances.status} = 'COMPLETED') as integer)`,
+    })
+    .from(workflowInstances)
+    .where(and(gte(workflowInstances.createdAt, sevenDaysAgo), workflowBranchCondition))
+    .groupBy(sql`DATE(${workflowInstances.createdAt})`)
+    .orderBy(sql`DATE(${workflowInstances.createdAt})`);
+
+  const completionRate = completionTrend.map(t => ({
+    date: format(new Date(`${t.date}T00:00:00`), 'MMM dd'),
+    rate: t.total > 0 ? Math.round((t.completed / t.total) * 100) : 0,
+  }));
+
+  // 3. Employee leaderboard (top 5 by completed assignments last 30 days)
+  const thirtyDaysAgo = startOfDay(subDays(new Date(), 30));
+  const leaderboard = await db
+    .select({
+      userId: workflowAssignments.assignedTo,
+      userName: users.name,
+      completed: sql<number>`cast(count(*) as integer)`,
+      avgScore: sql<number>`COALESCE(AVG(${workflowInstances.score}), 0)`,
+    })
+    .from(workflowAssignments)
+    .innerJoin(workflowInstances, eq(workflowAssignments.instanceId, workflowInstances.id))
+    .innerJoin(users, eq(workflowAssignments.assignedTo, users.id))
+    .where(
+      and(
         eq(workflowAssignments.status, 'COMPLETED'),
         gte(workflowAssignments.completedAt, thirtyDaysAgo),
-      ))
-      .groupBy(workflowAssignments.assignedTo, users.name)
-      .orderBy(sql`count(*) DESC`)
-      .limit(5);
+        eq(users.companyId, companyId),
+        workflowBranchCondition,
+      ),
+    )
+    .groupBy(workflowAssignments.assignedTo, users.name)
+    .orderBy(sql`count(*) DESC`)
+    .limit(5);
 
-    const employeeLeaderboard = leaderboard.map(e => ({
-      name: e.userName || 'Unknown',
-      completed: Number(e.completed),
-      score: Math.round(Number(e.avgScore)),
-    }));
+  const employeeLeaderboard = leaderboard.map(e => ({
+    name: e.userName || 'Sin nombre',
+    completed: Number(e.completed),
+    score: Math.round(Number(e.avgScore)),
+  }));
 
-    // 4. Inventory movements today
-    const todayStart = startOfDay(new Date());
-    const todayEnd = endOfDay(new Date());
+  // 4. Inventory movements today
+  const todayStart = startOfDay(new Date());
+  const todayEnd = endOfDay(new Date());
 
-    const movementConditions = [
-      gte(inventoryMovements.timestamp, todayStart),
-      lte(inventoryMovements.timestamp, todayEnd),
-    ];
+  const inventoryActivityToday = await db
+    .select({
+      type: inventoryMovements.type,
+      count: sql<number>`cast(count(*) as integer)`,
+    })
+    .from(inventoryMovements)
+    .where(
+      and(
+        gte(inventoryMovements.timestamp, todayStart),
+        lte(inventoryMovements.timestamp, todayEnd),
+        inventoryBranchCondition,
+      ),
+    )
+    .groupBy(inventoryMovements.type);
 
-    const inventoryActivityToday = await db
-      .select({
-        type: inventoryMovements.type,
-        count: sql<number>`cast(count(*) as integer)`,
-      })
-      .from(inventoryMovements)
-      .where(and(...movementConditions))
-      .groupBy(inventoryMovements.type);
-
-    return NextResponse.json({
-      activeWorkflows,
-      completionRate,
-      employeeLeaderboard,
-      inventoryActivityToday: inventoryActivityToday.map(m => ({
-        type: m.type,
-        count: Number(m.count),
-      })),
-    });
-  } catch (error) {
-    console.error('Error fetching operations stats:', error);
-    return NextResponse.json({ error: 'Failed to fetch operations stats' }, { status: 500 });
-  }
-}
+  return NextResponse.json({
+    activeWorkflows,
+    completionRate,
+    employeeLeaderboard,
+    inventoryActivityToday: inventoryActivityToday.map(m => ({
+      type: m.type,
+      count: Number(m.count),
+    })),
+  });
+});
