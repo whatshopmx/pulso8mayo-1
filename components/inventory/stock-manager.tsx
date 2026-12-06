@@ -32,12 +32,22 @@ const STATUS_TRANSLATIONS: Record<string, string> = {
 
 const MOVEMENT_TRANSLATIONS: Record<string, string> = {
   RECEIVE: "Recepción",
+  RECEIVING: "Recepción",
   USAGE: "Consumo/Uso",
   WASTE: "Merma",
   ADJUSTMENT: "Ajuste",
+  TRANSFER: "Transferencia",
   TRANSFER_IN: "Transf. Entrada",
   TRANSFER_OUT: "Transf. Salida",
+  RETURN: "Devolución",
 };
+
+function safeFormatDate(value: string | Date | null | undefined, pattern: string, fallback = "-"): string {
+  if (!value) return fallback;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return fallback;
+  return format(date, pattern);
+}
 
 export function StockManager({ item, batches, movements, priceHistory, totalStock }: Props) {
     const [isReceiveOpen, setIsReceiveOpen] = useState(false);
@@ -123,7 +133,7 @@ export function StockManager({ item, batches, movements, priceHistory, totalStoc
                                     <option value="">Cualquiera / FIFO</option>
                                     {batches.filter(b => b.status === 'AVAILABLE').map(b => (
                                         <option key={b.id} value={b.id}>
-                                            {b.lotNumber} (Q: {formatQty(b.currentQuantity)}) - Exp: {b.expirationDate ? format(new Date(b.expirationDate), 'dd/MM/yyyy') : 'N/A'}
+                                            {b.lotNumber} (Q: {formatQty(b.currentQuantity)}) - Exp: {safeFormatDate(b.expirationDate, 'dd/MM/yyyy', 'N/A')}
                                         </option>
                                     ))}
                                 </select>
@@ -176,8 +186,8 @@ export function StockManager({ item, batches, movements, priceHistory, totalStoc
                                             <TableRow key={batch.id}>
                                                 <TableCell className="font-mono font-medium">{batch.lotNumber || 'Sin Lote'}</TableCell>
                                                 <TableCell className="font-mono">{formatQty(batch.currentQuantity)} {item.unit}</TableCell>
-                                                <TableCell>{batch.receivedAt ? format(new Date(batch.receivedAt), 'dd/MM/yyyy') : '-'}</TableCell>
-                                                <TableCell>{batch.expirationDate ? format(new Date(batch.expirationDate), 'dd/MM/yyyy') : '-'}</TableCell>
+                                                <TableCell>{safeFormatDate(batch.receivedAt, 'dd/MM/yyyy')}</TableCell>
+                                                <TableCell>{safeFormatDate(batch.expirationDate, 'dd/MM/yyyy')}</TableCell>
                                                 <TableCell>
                                                     <Badge variant={batch.status === 'AVAILABLE' ? 'default' : 'destructive'}>
                                                         {STATUS_TRANSLATIONS[batch.status] || batch.status}
@@ -217,12 +227,12 @@ export function StockManager({ item, batches, movements, priceHistory, totalStoc
                                     <TableBody>
                                         {movements.map((mov) => (
                                             <TableRow key={mov.id}>
-                                                <TableCell>{format(new Date(mov.timestamp), "dd/MM/yyyy HH:mm")}</TableCell>
+                                                <TableCell>{safeFormatDate(mov.timestamp, "dd/MM/yyyy HH:mm")}</TableCell>
                                                 <TableCell>
                                                     <Badge variant="outline">{MOVEMENT_TRANSLATIONS[mov.type] || mov.type}</Badge>
                                                 </TableCell>
-                                                <TableCell className={mov.quantityChange > 0 ? "text-emerald-600 dark:text-emerald-400 font-medium font-mono" : "text-destructive font-medium font-mono"}>
-                                                    {mov.quantityChange > 0 ? "+" : ""}{formatQty(mov.quantityChange)}
+                                                <TableCell className={Number(mov.quantityChange) > 0 ? "text-emerald-600 dark:text-emerald-400 font-medium font-mono" : "text-destructive font-medium font-mono"}>
+                                                    {Number(mov.quantityChange) > 0 ? "+" : ""}{formatQty(mov.quantityChange)}
                                                 </TableCell>
                                                 <TableCell>{mov.reason || "-"}</TableCell>
                                                 <TableCell className="text-xs text-muted-foreground truncate max-w-[100px]">{mov.performedBy}</TableCell>
@@ -259,7 +269,7 @@ export function StockManager({ item, batches, movements, priceHistory, totalStoc
                                     <TableBody>
                                         {priceHistory.map((ph, idx) => (
                                             <TableRow key={ph.id || idx}>
-                                                <TableCell>{format(new Date(ph.changedAt), "dd/MM/yyyy HH:mm")}</TableCell>
+                                                <TableCell>{safeFormatDate(ph.changedAt, "dd/MM/yyyy HH:mm")}</TableCell>
                                                 <TableCell className="font-mono">
                                                     {ph.previousCost ? `$${(ph.previousCost / 100).toFixed(2)}` : "-"}
                                                 </TableCell>

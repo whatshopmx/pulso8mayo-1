@@ -13,6 +13,9 @@ import { ProductPhotoUpload } from "@/components/inventory/product-photo-upload"
 import { useState } from "react";
 import { CATEGORIES, UNITS } from "@/lib/inventory/constants";
 
+/** Centinela no vacío para Radix `<SelectItem>` (Radix prohíbe `value=""`). */
+export const STORAGE_TYPE_UNCLASSIFIED = "NONE";
+
 function SubmitButton() {
     const { pending } = useFormStatus();
 
@@ -37,12 +40,14 @@ export function ProductForm({ suppliers = [], initialData }: ProductFormProps) {
     return (
         <form action={action} className="max-w-2xl mx-auto space-y-6">
             <div className="flex items-center gap-4 mb-6">
-                <Link href="/dashboard/inventory">
-                    <Button variant="ghost" size="icon">
+                <Link href={initialData?.id ? `/dashboard/inventory/${initialData.id}` : "/dashboard/inventory"}>
+                    <Button variant="ghost" size="icon" type="button" aria-label="Volver">
                         <ChevronLeft className="w-5 h-5" />
                     </Button>
                 </Link>
-                <h1 className="text-2xl font-bold">Nuevo Producto</h1>
+                <h1 className="text-2xl font-bold">
+                    {initialData ? `Editar ${initialData.name || "Producto"}` : "Nuevo Producto"}
+                </h1>
             </div>
 
             <Card>
@@ -63,7 +68,7 @@ export function ProductForm({ suppliers = [], initialData }: ProductFormProps) {
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="category">Categoría</Label>
-                            <Select name="category" defaultValue={initialData?.category}>
+                            <Select name="category" defaultValue={initialData?.category || undefined}>
                                 <SelectTrigger>
                                     <SelectValue placeholder="Seleccionar..." />
                                 </SelectTrigger>
@@ -118,12 +123,12 @@ export function ProductForm({ suppliers = [], initialData }: ProductFormProps) {
                     <div className="grid grid-cols-2 gap-4 pt-2 border-t">
                         <div className="space-y-2">
                             <Label htmlFor="storageType">Tipo de Almacenamiento</Label>
-                            <Select name="storageType" defaultValue={initialData?.storageType || ""}>
+                            <Select name="storageType" defaultValue={initialData?.storageType || STORAGE_TYPE_UNCLASSIFIED}>
                                 <SelectTrigger id="storageType">
                                     <SelectValue placeholder="Sin clasificar" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="">Sin clasificar</SelectItem>
+                                    <SelectItem value={STORAGE_TYPE_UNCLASSIFIED}>Sin clasificar</SelectItem>
                                     <SelectItem value="DRY">Seco (sin control de temperatura)</SelectItem>
                                     <SelectItem value="REFRIGERATED">Refrigerado (0–4°C)</SelectItem>
                                     <SelectItem value="FROZEN">Congelado (≤ -18°C)</SelectItem>
@@ -178,7 +183,7 @@ export function ProductForm({ suppliers = [], initialData }: ProductFormProps) {
                     <div className="grid grid-cols-3 gap-4 pt-2 border-t">
                         <div className="space-y-2">
                             <Label htmlFor="supplierId">Proveedor Preferido</Label>
-                            <Select name="supplierId" defaultValue={initialData?.supplierId}>
+                            <Select name="supplierId" defaultValue={initialData?.supplierId || undefined}>
                                 <SelectTrigger>
                                     <SelectValue placeholder="Seleccionar Proveedor..." />
                                 </SelectTrigger>

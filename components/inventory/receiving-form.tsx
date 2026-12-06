@@ -18,6 +18,8 @@ interface ReceivingFormProps {
     onSuccess?: () => void;
 }
 
+const NO_SUPPLIER = "__NONE__";
+
 export function ReceivingForm({ itemId, itemName, itemUnit = "UNIT", suppliers = [], onSuccess }: ReceivingFormProps) {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [locations, setLocations] = useState<Array<{ id: string; name: string; type: string }>>([]);
@@ -144,12 +146,17 @@ export function ReceivingForm({ itemId, itemName, itemUnit = "UNIT", suppliers =
 
                         <div className="space-y-2">
                             <Label htmlFor="supplierId">Proveedor</Label>
-                            <Select value={formData.supplierId} onValueChange={(val) => setFormData({ ...formData, supplierId: val })}>
+                            <Select
+                                value={formData.supplierId || NO_SUPPLIER}
+                                onValueChange={(val) =>
+                                    setFormData({ ...formData, supplierId: val === NO_SUPPLIER ? "" : val })
+                                }
+                            >
                                 <SelectTrigger id="supplierId">
                                     <SelectValue placeholder="Seleccionar proveedor" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="">Sin proveedor</SelectItem>
+                                    <SelectItem value={NO_SUPPLIER}>Sin proveedor</SelectItem>
                                     {suppliers.map(supplier => (
                                         <SelectItem key={supplier.id} value={supplier.id}>
                                             {supplier.name}

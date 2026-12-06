@@ -392,16 +392,16 @@ export function PropertyEditor() {
                                         </Tooltip>
                                     </Label>
                                     <Select
-                                        value={step.aiVerification?.autoFillField || ''}
+                                        value={step.aiVerification?.autoFillField || '__NONE__'}
                                         onValueChange={(v) => updateStep(step.id, {
-                                            aiVerification: { ...step.aiVerification, enabled: true, autoFillField: v }
+                                            aiVerification: { ...step.aiVerification, enabled: true, autoFillField: v === '__NONE__' ? '' : v }
                                         })}
                                     >
                                         <SelectTrigger className="text-sm">
                                             <SelectValue placeholder="Ninguno" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="">Ninguno</SelectItem>
+                                            <SelectItem value="__NONE__">Ninguno</SelectItem>
                                             {steps.filter(s => s.id !== step.id).map(s => (
                                                 <SelectItem key={s.id} value={s.id} className="text-sm">
                                                     {s.title || STEP_TYPE_DISPLAY[s.type] || s.type}
