@@ -152,8 +152,8 @@ export async function main() {
     {
       poId: poDraft.id,
       itemId: items[0].id, // Pollo
-      orderedQuantity: 50,
-      receivedQuantity: 0,
+      orderedQuantity: "50",
+      receivedQuantity: "0",
       unitCost: 8500,
       lineTotal: 425000,
       taxRate: 16,
@@ -163,8 +163,8 @@ export async function main() {
     {
       poId: poDraft.id,
       itemId: items[1].id, // Filete
-      orderedQuantity: 20,
-      receivedQuantity: 0,
+      orderedQuantity: "20",
+      receivedQuantity: "0",
       unitCost: 19500,
       lineTotal: 390000,
       taxRate: 16,
@@ -199,8 +199,8 @@ export async function main() {
     {
       poId: poPending.id,
       itemId: items[1].id,
-      orderedQuantity: 40,
-      receivedQuantity: 0,
+      orderedQuantity: "40",
+      receivedQuantity: "0",
       unitCost: 19500,
       lineTotal: 780000,
       taxRate: 16,
@@ -210,8 +210,8 @@ export async function main() {
     {
       poId: poPending.id,
       itemId: items[2].id,
-      orderedQuantity: 35,
-      receivedQuantity: 0,
+      orderedQuantity: "35",
+      receivedQuantity: "0",
       unitCost: 12000,
       lineTotal: 420000,
       taxRate: 16,
@@ -259,8 +259,8 @@ export async function main() {
     {
       poId: poApproved.id,
       itemId: items[5].id, // Leche
-      orderedQuantity: 100,
-      receivedQuantity: 0,
+      orderedQuantity: "100",
+      receivedQuantity: "0",
       unitCost: 2200,
       lineTotal: 220000,
       taxRate: 0,
@@ -270,8 +270,8 @@ export async function main() {
     {
       poId: poApproved.id,
       itemId: items[7].id, // Queso Manchego
-      orderedQuantity: 20,
-      receivedQuantity: 0,
+      orderedQuantity: "20",
+      receivedQuantity: "0",
       unitCost: 14000,
       lineTotal: 280000,
       taxRate: 0,
@@ -308,8 +308,8 @@ export async function main() {
     {
       poId: poEmergency.id,
       itemId: items[10].id,
-      orderedQuantity: 50,
-      receivedQuantity: 50,
+      orderedQuantity: "50",
+      receivedQuantity: "50",
       unitCost: 2800,
       lineTotal: 140000,
       taxRate: 0,
@@ -319,8 +319,8 @@ export async function main() {
     {
       poId: poEmergency.id,
       itemId: items[12].id,
-      orderedQuantity: 50,
-      receivedQuantity: 50,
+      orderedQuantity: "50",
+      receivedQuantity: "50",
       unitCost: 5500,
       lineTotal: 275000,
       taxRate: 0,

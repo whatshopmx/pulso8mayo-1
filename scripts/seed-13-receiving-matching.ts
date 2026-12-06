@@ -115,14 +115,14 @@ export async function main() {
       await db.insert(receivingReportItems).values({
         receivingReportId: report.id, itemId: item.id, orderedQuantity: line.orderedQuantity,
         receivedQuantity: line.orderedQuantity, unitCost: line.unitCost,
-        lineTotal: line.orderedQuantity * line.unitCost, discrepancyType: "NONE",
+        lineTotal: Math.round(Number(line.orderedQuantity) * line.unitCost), discrepancyType: "NONE",
       });
       await db.update(purchaseOrderItems).set({ receivedQuantity: line.orderedQuantity, status: "RECEIVED" }).where(eq(purchaseOrderItems.id, line.id));
     }
     await db.update(purchaseOrders).set({ status: "CLOSED" }).where(eq(purchaseOrders.id, po.id));
     const priced = lines.map(line => ({ ...line, price: line.unitCost + (target.mismatch ? 1000 : 0) }));
-    const subtotal = priced.reduce((sum, line) => sum + line.orderedQuantity * line.price, 0);
-    const tax = priced.reduce((sum, line) => sum + Math.round(line.orderedQuantity * line.price * (line.taxRate ?? 0) / 100), 0);
+    const subtotal = priced.reduce((sum, line) => sum + Math.round(Number(line.orderedQuantity) * line.price), 0);
+    const tax = priced.reduce((sum, line) => sum + Math.round(Number(line.orderedQuantity) * line.price * (line.taxRate ?? 0) / 100), 0);
     const dueDateStr = seedDate(target.mismatch ? -3 : 4, now).toISOString().slice(0, 10);
     const [invoice] = await db.insert(invoices).values({
       companyId: COMPANY_ID, branchId: po.branchId, supplierId: po.supplierId,
@@ -139,7 +139,7 @@ export async function main() {
       claveProdServ: "50100000",
       claveUnidad: allItems.find(item => item.id === line.itemId)!.unit === "KG" ? "KGM" : "LTR",
       descripcion: allItems.find(item => item.id === line.itemId)!.name,
-      valorUnitario: line.price, importe: line.price * line.orderedQuantity,
+      valorUnitario: line.price, importe: Math.round(line.price * Number(line.orderedQuantity)),
       unidad: allItems.find(item => item.id === line.itemId)!.unit,
     })));
     await db.insert(cfdiRecibidos).values({
