@@ -88,3 +88,45 @@ export const offHoursEvents = pgTable(
 
 export type OffHoursEventRecord = typeof offHoursEvents.$inferSelect;
 export type NewOffHoursEventRecord = typeof offHoursEvents.$inferInsert;
+
+/**
+ * REF-04 / REF-05 — Historial auditable de simulaciones y finiquitos autorizados.
+ *
+ * Separa estrictamente `legalTotalCents` (indemnización constitucional + prima
+ * de antigüedad vigente) de `aiPremiumCents` (proyección de iniciativa pendiente),
+ * y permite vincular un snapshot autorizado al flujo real de baja de forma idempotente.
+ */
+export const severanceSimulations = pgTable(
+  "severance_simulations",
+  {
+    id: uuid("id").default(sql`gen_random_uuid()`).primaryKey().notNull(),
+    companyId: uuid("company_id").notNull(),
+    userId: text("user_id").notNull(),
+    effectiveDate: text("effective_date").notNull(), // YYYY-MM-DD civil
+    wageZone: text("wage_zone").notNull(), // GENERAL | ZLFN
+    isAiReplacement: boolean("is_ai_replacement").notNull().default(false),
+    aiPremiumPolicyEnabled: boolean("ai_premium_policy_enabled").notNull().default(false),
+    legalTotalCents: integer("legal_total_cents").notNull(),
+    aiPremiumCents: integer("ai_premium_cents").notNull().default(0),
+    authorizedAmountCents: integer("authorized_amount_cents").notNull(),
+    minimumWageDailyCents: integer("minimum_wage_daily_cents").notNull(),
+    minimumWageSource: text("minimum_wage_source").notNull(),
+    aiPremiumLegalStatus: text("ai_premium_legal_status").notNull().default("PENDING_INITIATIVE"),
+    status: text("status").notNull().default("SIMULATED"), // SIMULATED | AUTHORIZED | LINKED_TO_TERMINATION
+    inputsSnapshot: jsonb("inputs_snapshot").$type<Record<string, unknown>>().notNull(),
+    breakdownSnapshot: jsonb("breakdown_snapshot").$type<Record<string, unknown>>().notNull(),
+    createdBy: text("created_by").notNull(),
+    authorizedBy: text("authorized_by"),
+    authorizedAt: timestamp("authorized_at", { withTimezone: true }),
+    terminationLinkedAt: timestamp("termination_linked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("severance_sim_company_user_idx").on(table.companyId, table.userId),
+    index("severance_sim_company_status_idx").on(table.companyId, table.status),
+  ],
+);
+
+export type SeveranceSimulationRecord = typeof severanceSimulations.$inferSelect;
+export type NewSeveranceSimulationRecord = typeof severanceSimulations.$inferInsert;

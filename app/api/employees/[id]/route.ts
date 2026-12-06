@@ -10,6 +10,7 @@ import {
 } from '@/lib/permissions';
 import { resolveBranchScope } from '@/lib/branch-scope';
 import { maskSensitiveFields } from '@/lib/rbac/employee-permissions';
+import { linkAuthorizedSeveranceToTermination } from '@/lib/services/severance-simulation-service';
 
 const EMPLOYEE_VIEW_ROLES: ReadonlySet<Role> = new Set([
   'SUPER_ADMIN',
@@ -198,9 +199,23 @@ export async function PUT(
       auth.user.id
     );
 
+    // REF-05: si la baja incluye un finiquito autorizado, vincularlo de forma idempotente.
+    const isTermination =
+      body.employeeStatus === 'TERMINATED' || body.employeeStatus === 'RESIGNED';
+    const linkedSeverance =
+      isTermination && typeof body.authorizedSeveranceId === 'string' && body.authorizedSeveranceId
+        ? await linkAuthorizedSeveranceToTermination(
+            auth.tenantId,
+            auth.user.id,
+            id,
+            body.authorizedSeveranceId,
+          )
+        : null;
+
     return NextResponse.json({
       success: true,
       data: updatedEmployee,
+      ...(linkedSeverance ? { linkedSeverance } : {}),
     });
   } catch (error: any) {
     if (isApiError(error)) {
