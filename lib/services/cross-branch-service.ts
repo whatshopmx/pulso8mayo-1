@@ -41,6 +41,7 @@ import {
   temperatureLogs,
 } from "@/lib/db/schema";
 import { eq, and, gte, lte, sql, inArray } from "drizzle-orm";
+import { isStoreBranch } from "@/lib/db/schema/core";
 import { unstable_cache } from "next/cache";
 import { subDays, startOfDay, endOfDay } from "date-fns";
 import type { AccessContext } from "@/lib/rbac/abac";
@@ -408,9 +409,21 @@ function huellaDeAlcance(branchIds: readonly string[]): string {
 /** Cómo se calcula el conjunto de sucursales que entra en la agregación. */
 export interface AlcanceRedResuelto {
   /** Filas de `branches` de la empresa, con su propiedad capturada. */
-  todas: Array<{ id: string; name: string; ownershipType: "OWNED" | "FRANCHISE"; franchiseeUserId: string | null }>;
+  todas: Array<{
+    id: string;
+    name: string;
+    ownershipType: "OWNED" | "FRANCHISE";
+    franchiseeUserId: string | null;
+    branchType?: "STORE" | "CEDIS" | "DARK_KITCHEN";
+  }>;
   /** Las que entran después del filtro de visibilidad, si el llamador dio `ctx`. */
-  visibles: Array<{ id: string; name: string; ownershipType: "OWNED" | "FRANCHISE"; franchiseeUserId: string | null }>;
+  visibles: Array<{
+    id: string;
+    name: string;
+    ownershipType: "OWNED" | "FRANCHISE";
+    franchiseeUserId: string | null;
+    branchType?: "STORE" | "CEDIS" | "DARK_KITCHEN";
+  }>;
   alcance: AlcanceDelActor;
 }
 
@@ -434,6 +447,7 @@ async function resolverAlcance(
       name: branches.name,
       ownershipType: branches.ownershipType,
       franchiseeUserId: branches.franchiseeUserId,
+      branchType: branches.branchType,
     })
     .from(branches)
     .where(eq(branches.companyId, companyId));
@@ -442,6 +456,7 @@ async function resolverAlcance(
     ...b,
     ownershipType: (b.ownershipType ?? "OWNED") as "OWNED" | "FRANCHISE",
     franchiseeUserId: b.franchiseeUserId ?? null,
+    branchType: (b.branchType ?? "STORE") as "STORE" | "CEDIS" | "DARK_KITCHEN",
   }));
 
   if (!ctx) {
@@ -1250,7 +1265,9 @@ export const CrossBranchService = {
     ]);
 
     const tipoEmpresa = config.tenantType;
-    const visible = alcance.visibles;
+    // QSR-INV-09 (Task 15): excluir centros CEDIS (sin ventas propias) del ranking
+    // y promedios de Food Cost / Prime Cost de tiendas.
+    const visible = alcance.visibles.filter(isStoreBranch);
     const red = segmentaRed(tipoEmpresa, visible);
     const huella = `${tipoEmpresa}-${alcance.alcance.completa ? "grupo" : huellaDeAlcance(visible.map((b) => b.id))}`;
 

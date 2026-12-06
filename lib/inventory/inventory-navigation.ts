@@ -75,6 +75,7 @@ export function getInventoryNavigationGroups(params: {
         { href: "/dashboard/inventory/recipes", label: "Recetas y Costeo" },
         { href: "/dashboard/inventory/menu-engineering", label: "Ingeniería de Menú" },
         { href: "/dashboard/inventory/sales-entry", label: "Ventas POS" },
+        { href: "/dashboard/inventory/reports", label: "Varianza (AvT)" },
         { href: "/dashboard/inventory/reports/executive", label: "Reporte Ejecutivo" },
         { href: "/dashboard/inventory/audit", label: "Auditoría" },
       ],
@@ -86,6 +87,7 @@ export function getInventoryNavigationGroups(params: {
       items: [
         { href: "/dashboard/inventory/recipes", label: "Recetas" },
         { href: "/dashboard/inventory/sales-entry", label: "Ventas POS" },
+        { href: "/dashboard/inventory/reports", label: "Varianza (AvT)" },
         { href: "/dashboard/inventory/reports/operational", label: "Reportes Operativos" },
       ],
     });

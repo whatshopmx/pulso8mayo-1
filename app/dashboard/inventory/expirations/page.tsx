@@ -1,24 +1,15 @@
-import { getSession } from '@/lib/auth';
-import { redirect } from 'next/navigation';
-import { ExpirationReport } from '@/components/inventory/expiration-report';
-import { PageHeader, PageContainer } from '@/components/shared';
-import { Calendar } from 'lucide-react';
+import { getSession } from "@/lib/auth";
+import { redirect } from "next/navigation";
 
+/**
+ * QSR-INV-10 (Task 17): `/expirations` redirige a la vista canónica unificada
+ * de Lotes y Caducidades (`/dashboard/inventory/lotes?tab=expirations`),
+ * preservando compatibilidad con enlaces en notificaciones, emails y WhatsApp.
+ */
 export default async function ExpirationsPage() {
   const session = await getSession();
-
   if (!session?.user) {
-    redirect('/sign-in');
+    redirect("/sign-in");
   }
-
-  return (
-    <PageContainer>
-      <PageHeader
-        title="Reporte de Vencimientos"
-        description="Monitoreo de productos próximos a vencer (FEFO: se usa primero lo que caduca primero)"
-        icon={Calendar}
-      />
-      <ExpirationReport />
-    </PageContainer>
-  );
+  redirect("/dashboard/inventory/lotes?tab=expirations");
 }

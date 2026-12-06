@@ -50,6 +50,7 @@ interface ConsolidatedData {
   operatingModel: {
     purchasingStructure: string;
     consolidatedEnabled: boolean;
+    defaultCedisBranchId?: string | null;
     managerAuthLimitCents: number | null;
     doubleApprovalThresholdCents: number | null;
     emergencyPurchaseCapCents: number | null;
@@ -81,6 +82,9 @@ export default function SuggestedOrdersPage() {
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Error al cargar consolidado");
         setConsolidated(json.data ?? null);
+        if (json?.data?.operatingModel?.defaultCedisBranchId) {
+          setCedisBranchId((prev) => prev || json.data.operatingModel.defaultCedisBranchId);
+        }
         setSuggestions([]);
       } else {
         const url = selectedBranchId

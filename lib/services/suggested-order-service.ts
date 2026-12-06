@@ -260,11 +260,14 @@ export class SuggestedOrderService {
   static async calculateConsolidated(companyId: string) {
     const [activeBranches, operatingConfig] = await Promise.all([
       db
-        .select({ id: branches.id, name: branches.name })
+        .select({ id: branches.id, name: branches.name, branchType: branches.branchType })
         .from(branches)
         .where(and(eq(branches.companyId, companyId), eq(branches.active, true))),
       getTenantOperatingConfig(companyId),
     ]);
+
+    const defaultCedisBranchId =
+      activeBranches.find((b) => b.branchType === "CEDIS")?.id ?? null;
 
     const byBranch = await Promise.all(
       activeBranches.map(async (b) => ({
@@ -317,6 +320,7 @@ export class SuggestedOrderService {
       operatingModel: {
         purchasingStructure: operatingConfig.purchasingStructure,
         consolidatedEnabled: operatingConfig.purchasingStructure !== "POR_SUCURSAL",
+        defaultCedisBranchId,
         managerAuthLimitCents: operatingConfig.managerAuthLimitCents,
         doubleApprovalThresholdCents: operatingConfig.doubleApprovalThresholdCents,
         emergencyPurchaseCapCents: operatingConfig.emergencyPurchaseCapCents,
