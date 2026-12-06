@@ -32,7 +32,7 @@
 // un costo histórico a partir del catálogo actual.
 
 import { db } from "@/lib/db";
-import { accountingInventoryValuations, branches, companies, inventoryItems, inventoryMovements } from "@/lib/db/schema";
+import { accountingInventoryValuations, branches, companies, inventoryItems, inventoryMovements, inventoryPeriodSnapshots } from "@/lib/db/schema";
 import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { isInventoryValuationEnabled } from "./accounting/inventory-contract";
 import { withCompanyContext } from "@/lib/db/tenant-context";
@@ -194,7 +194,62 @@ export async function getFoodCostByBranch(
       )
       .groupBy(inventoryMovements.branchId, inventoryMovements.type);
   };
-  const aggregates = frozen ? await withCompanyContext({ companyId }, aggregate) : await aggregate(db);
+  const [aggregates, snapshotRows] = await Promise.all([
+    frozen ? withCompanyContext({ companyId }, aggregate) : aggregate(db),
+    db
+      .select({
+        branchId: inventoryPeriodSnapshots.branchId,
+        usageCostCents: inventoryPeriodSnapshots.usageCostCents,
+        wasteCostCents: inventoryPeriodSnapshots.wasteCostCents,
+        adjustmentCostCents: inventoryPeriodSnapshots.adjustmentCostCents,
+        receivingCostCents: inventoryPeriodSnapshots.receivingCostCents,
+        varianceCostCents: inventoryPeriodSnapshots.varianceCostCents,
+        usedCostFallback: inventoryPeriodSnapshots.usedCostFallback,
+        periodStart: inventoryPeriodSnapshots.periodStart,
+        periodEnd: inventoryPeriodSnapshots.periodEnd,
+      })
+      .from(inventoryPeriodSnapshots)
+      .where(
+        and(
+          eq(inventoryPeriodSnapshots.companyId, companyId),
+          eq(inventoryPeriodSnapshots.status, "ACTIVE"),
+          lte(inventoryPeriodSnapshots.periodStart, endDay),
+          gte(inventoryPeriodSnapshots.periodEnd, startDay),
+        ),
+      ),
+  ]);
+
+  const snapshotsByBranch = new Map<
+    string,
+    {
+      count: number;
+      usageCostCents: number;
+      wasteCostCents: number;
+      adjustmentCostCents: number;
+      receivingCostCents: number;
+      varianceCostCents: number;
+      usedCostFallback: boolean;
+    }
+  >();
+  for (const s of snapshotRows) {
+    const acc = snapshotsByBranch.get(s.branchId) ?? {
+      count: 0,
+      usageCostCents: 0,
+      wasteCostCents: 0,
+      adjustmentCostCents: 0,
+      receivingCostCents: 0,
+      varianceCostCents: 0,
+      usedCostFallback: false,
+    };
+    acc.count += 1;
+    acc.usageCostCents += Number(s.usageCostCents ?? 0);
+    acc.wasteCostCents += Number(s.wasteCostCents ?? 0);
+    acc.adjustmentCostCents += Number(s.adjustmentCostCents ?? 0);
+    acc.receivingCostCents += Number(s.receivingCostCents ?? 0);
+    acc.varianceCostCents += Number(s.varianceCostCents ?? 0);
+    acc.usedCostFallback = acc.usedCostFallback || Boolean(s.usedCostFallback);
+    snapshotsByBranch.set(s.branchId, acc);
+  }
 
   const byBranch = new Map<string, Map<string, MovementAggregate>>();
   for (const a of aggregates) {
@@ -265,6 +320,31 @@ export async function getFoodCostByBranch(
           `${wasteCents > 0 ? " La merma se reporta en su propio renglón." : ""}` +
           `${fallbackNote}${uncostedNote}`,
       };
+    }
+
+    // --- Escalón 2: INVENTORY_DIFF (cierres/conteos físicos congelados) ---
+    const snap = snapshotsByBranch.get(branchId);
+    if (snap && snap.count > 0) {
+      const diffFoodCostCents =
+        snap.usageCostCents > 0
+          ? snap.usageCostCents
+          : Math.max(0, snap.receivingCostCents + snap.adjustmentCostCents);
+      const diffWasteCents = Math.max(0, snap.wasteCostCents);
+      if (diffFoodCostCents > 0 || diffWasteCents > 0) {
+        return {
+          branchId,
+          foodCostCents: diffFoodCostCents,
+          wasteCents: diffWasteCents,
+          source: "INVENTORY_DIFF" as const,
+          costingMethod,
+          usedCostFallback: snap.usedCostFallback,
+          coveragePercent: 100,
+          note:
+            `Calculado por diferencia de inventario físico (${snap.count} cierre(s) de inventario en el período: ` +
+            `inventario inicial + compras − inventario final).` +
+            `${diffWasteCents > 0 ? " La merma del cierre se reporta en su propio renglón." : ""}`,
+        };
+      }
     }
 
     // --- Escalón 3: PURCHASES (proxy sesgado) -----------------------------

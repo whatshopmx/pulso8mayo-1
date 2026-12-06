@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -112,10 +113,37 @@ const FINANCE_TABS: NavTab[] = [
   },
 ];
 
+const ACCOUNTING_OPT_IN_ROUTES = new Set([
+  "/dashboard/finance/results/accounting",
+  "/dashboard/finance/control-interno/polizas",
+]);
+
 export function FinanceSubnav() {
   const pathname = usePathname();
   const { session } = useSession();
   const userRole = (session?.user?.role ?? "EMPLEADO") as UserRole;
+  const [accountingEnabled, setAccountingEnabled] = useState(false);
+
+  const canSeeCorporateAccounting =
+    userRole === "SUPER_ADMIN" || userRole === "OWNER" || userRole === "ADMIN";
+
+  useEffect(() => {
+    if (!canSeeCorporateAccounting) return;
+    let cancelled = false;
+    fetch("/api/finance/accounting/mode")
+      .then((res) => (res.ok ? res.json().catch(() => null) : null))
+      .then((json) => {
+        if (cancelled) return;
+        const mode = json?.data?.mode;
+        setAccountingEnabled(mode === "COMPARISON" || mode === "ACTIVE");
+      })
+      .catch(() => {
+        // Fallback conservador: si falla la lectura, se mantiene oculto hasta confirmar activación.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canSeeCorporateAccounting]);
 
   const visibleTabs = FINANCE_TABS.filter((tab) => hasAccess(userRole, tab.href));
   const primaryConfigItems = FINANCE_CONFIG_ITEMS.filter(
@@ -147,8 +175,10 @@ export function FinanceSubnav() {
         Boolean(tab.aliases?.some((a) => pathname === a || pathname.startsWith(`${a}/`)));
 
   const activeParentTab = visibleTabs.find((tab) => isTabActive(tab));
-  const visibleSubTabs = (activeParentTab?.children ?? []).filter((sub) =>
-    hasAccess(userRole, sub.href),
+  const visibleSubTabs = (activeParentTab?.children ?? []).filter(
+    (sub) =>
+      hasAccess(userRole, sub.href) &&
+      (accountingEnabled || !ACCOUNTING_OPT_IN_ROUTES.has(sub.href)),
   );
 
   return (

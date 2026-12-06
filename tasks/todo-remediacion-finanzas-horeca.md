@@ -21,6 +21,6 @@ Plan completo: `tasks/plan-remediacion-finanzas-horeca.md`
 - [x] **Checkpoint 3:** `pnpm run build` y `pnpm run lint` limpios; verificación manual de bandeja única, timbrado y contrapartes.
 
 ## Phase 4: Alineación Estratégica HORECA México (P2)
-- [ ] **Task 10 (M):** Implementar `INVENTORY_DIFF` en `lib/services/food-cost-service.ts` desde `inventoryPeriodSnapshots` / conteos físicos + tests.
-- [ ] **Task 11 (M):** Modo opt-in para Contabilidad de partida doble (`accountingCompanySettings.mode !== 'DISABLED'`) en `finance-subnav.tsx` + bloque "Paquete para contador externo" en `control-interno/page.tsx`.
-- [ ] **Checkpoint 4:** Verificación final de build, lint, tests y cierre de todos los hallazgos P0–P2.
+- [x] **Task 10 (M):** Implementar `INVENTORY_DIFF` en `lib/services/food-cost-service.ts` desde `inventoryPeriodSnapshots` / conteos físicos + tests.
+- [x] **Task 11 (M):** Modo opt-in para Contabilidad de partida doble (`accountingCompanySettings.mode !== 'DISABLED'`) en `finance-subnav.tsx` + bloque "Paquete para contador externo" en `control-interno/page.tsx`.
+- [x] **Checkpoint 4:** Verificación final de build, lint, tests y cierre de todos los hallazgos P0–P2.

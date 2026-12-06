@@ -366,17 +366,23 @@ export async function getPnLReport(
         food.note,
       );
       waste =
-        food.source === "CONSUMPTION"
+        food.source === "CONSUMPTION" || food.source === "INVENTORY_DIFF"
           ? line(
               food.wasteCents,
               baseCents,
-              (food.frozenUncostedLines ?? 0) > 0 ? "DERIVED" : "MEASURED",
+              food.source === "INVENTORY_DIFF" || (food.frozenUncostedLines ?? 0) > 0
+                ? "DERIVED"
+                : "MEASURED",
               food.coveragePercent,
-              (food.frozenUncostedLines ?? 0) > 0 ? food.note : food.wasteCents > 0
-                ? "Merma registrada en inventario, valorizada al costo de la sucursal."
-                : "Sin merma registrada en el período. Si hubo desperdicio y no se capturó, este cero no es real.",
+              (food.frozenUncostedLines ?? 0) > 0
+                ? food.note
+                : food.wasteCents > 0
+                  ? food.source === "INVENTORY_DIFF"
+                    ? "Merma registrada en cierre de inventario físico del período."
+                    : "Merma registrada en inventario, valorizada al costo de la sucursal."
+                  : "Sin merma registrada en el período. Si hubo desperdicio y no se capturó, este cero no es real.",
             )
-          : noDataLine("La merma solo se puede medir con movimientos de salida de inventario.");
+          : noDataLine("La merma solo se puede medir con movimientos de salida o cierres de inventario.");
     } else if (totalSalesCents > 0) {
       // Último recurso: constante sectorial, ETIQUETADA.
       foodCost = line(

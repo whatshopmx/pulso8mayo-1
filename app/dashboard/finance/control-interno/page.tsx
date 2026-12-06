@@ -17,6 +17,7 @@ import Link from "next/link";
 import { roleIsAtLeast } from "@/lib/permissions";
 import { Shield, FileSearch, AlertTriangle, AlertCircle, RefreshCw, ClipboardCheck, SlidersHorizontal, Lock, Unlock, FileText } from "lucide-react";
 import { PeriodCloseDialog } from "@/components/finance/period-close-dialog";
+import { ExternalAccountantPackCard } from "@/components/finance/external-accountant-pack-card";
 import { toast } from "sonner";
 
 /** Tope de entradas solicitadas a la bitácora; se avisa cuando hay más. */
@@ -229,6 +230,8 @@ export default function ControlInternoPage() {
           )}
         </div>
       </div>
+
+      {isAdmin && <ExternalAccountantPackCard />}
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList>
