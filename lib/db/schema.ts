@@ -4979,3 +4979,5 @@ export const imssMovements = pgTable("imss_movements", {
     imssMovementsCompanyEffectiveDateIdx: index("imss_movements_company_effective_date_idx")
         .on(table.companyId, table.effectiveDate),
 }));
+
+export * from "./schema/labor-reforms";
