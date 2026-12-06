@@ -2,6 +2,8 @@
  * OPE-04 — Pruebas V1 (reglas puras) + V3 HTTP (`/api/operations/delivery-availability`).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { NextRequest } from "next/server";
 import { evaluateDeliveryAvailabilityEvent } from "@/lib/services/delivery-availability-rules";
 
@@ -133,5 +135,16 @@ describe("OPE-04 — Contrato HTTP V3 (/api/operations/delivery-availability)", 
     expect(getRes.status).toBe(200);
     const getBody = await getRes.json();
     expect(getBody.data.remoteControlVerified).toBe(false);
+  });
+
+  it("la UI muestra estado actual por canal con reactivación en 1 clic, sucursal y sin text-[10px]", () => {
+    const ui = fs.readFileSync(
+      path.resolve(process.cwd(), "components/operations/delivery-availability-panel.tsx"),
+      "utf8",
+    );
+    expect(ui).toContain("currentChannelStates");
+    expect(ui).toContain("Marcar activo");
+    expect(ui).toContain("showBranchColumn");
+    expect(ui).not.toContain("text-[10px]");
   });
 });

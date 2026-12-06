@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ type DeliveryChannel = "UBER_EATS" | "RAPPI" | "DIDI_FOOD" | "PROPIO" | "OTRO";
 interface DeliveryRecord {
   id: string;
   branchId: string;
+  branchName?: string | null;
   channel: DeliveryChannel;
   status: "ONLINE" | "OFFLINE";
   reason: string | null;
@@ -28,11 +29,20 @@ interface DeliveryRecord {
   recordedAt: string;
 }
 
+const CHANNEL_LABELS: Record<DeliveryChannel, string> = {
+  UBER_EATS: "Uber Eats",
+  RAPPI: "Rappi",
+  DIDI_FOOD: "DiDi Food",
+  PROPIO: "Propio",
+  OTRO: "Otro",
+};
+
 interface Props {
   branchId: string;
 }
 
 export function DeliveryAvailabilityPanel({ branchId }: Props) {
+  const showBranchColumn = !branchId || branchId === "all";
   const [records, setRecords] = useState<DeliveryRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +54,7 @@ export function DeliveryAvailabilityPanel({ branchId }: Props) {
   const [reason, setReason] = useState("");
   const [downtime, setDowntime] = useState("30");
   const [submitting, setSubmitting] = useState(false);
+  const [reactivatingKey, setReactivatingKey] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -68,6 +79,23 @@ export function DeliveryAvailabilityPanel({ branchId }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Estado vigente por (sucursal, canal): `records` ya viene ordenado del más reciente al más antiguo.
+  const currentChannelStates = useMemo(() => {
+    const seen = new Map<string, DeliveryRecord>();
+    for (const r of records) {
+      const key = `${r.branchId}:${r.channel}`;
+      if (!seen.has(key)) {
+        seen.set(key, r);
+      }
+    }
+    return Array.from(seen.values()).sort((a, b) => {
+      if (a.status !== b.status) return a.status === "OFFLINE" ? -1 : 1;
+      return new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime();
+    });
+  }, [records]);
+
+  const offlineCount = currentChannelStates.filter((s) => s.status === "OFFLINE").length;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,17 +135,53 @@ export function DeliveryAvailabilityPanel({ branchId }: Props) {
     }
   };
 
+  const handleReactivate = async (row: DeliveryRecord) => {
+    const key = `${row.branchId}:${row.channel}`;
+    setReactivatingKey(key);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/operations/delivery-availability", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          branchId: row.branchId,
+          channel: row.channel,
+          status: "ONLINE",
+          reason: "Reactivado desde panel operativo",
+          estimatedDowntimeMinutes: null,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(json?.error?.message ?? json?.error ?? "No se pudo reactivar el canal.");
+        return;
+      }
+      setFeedback(`${CHANNEL_LABELS[row.channel] ?? row.channel} marcado como activo.`);
+      await load();
+    } catch {
+      setError("Error de red al reactivar canal delivery.");
+    } finally {
+      setReactivatingKey(null);
+    }
+  };
+
   return (
     <Card className="border-border bg-card shadow-none">
       <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3">
         <div>
-          <CardTitle className="text-base font-semibold flex items-center gap-2">
+          <CardTitle className="text-base font-semibold flex flex-wrap items-center gap-2">
             <Radio className="h-4 w-4 text-muted-foreground" />
             Disponibilidad de Canales Delivery
-            <Badge variant="outline" className="text-[10px] font-normal">Reporte manual</Badge>
+            <Badge variant="outline" className="text-xs font-normal">Reporte manual</Badge>
+            {offlineCount > 0 && (
+              <Badge variant="destructive" className="text-xs">
+                {offlineCount} canal{offlineCount === 1 ? "" : "es"} pausado{offlineCount === 1 ? "" : "s"}
+              </Badge>
+            )}
           </CardTitle>
           <CardDescription>
-            Bitácora manual de desconexiones y reactivaciones por plataforma con alertas por umbral (sin control remoto).
+            Estado vigente por sucursal y bitácora manual de desconexiones con alertas por umbral (sin control remoto).
           </CardDescription>
         </div>
         <div className="flex items-center gap-2">
@@ -171,8 +235,8 @@ export function DeliveryAvailabilityPanel({ branchId }: Props) {
                 onChange={(e) => setStatus(e.target.value as "ONLINE" | "OFFLINE")}
                 className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
               >
-                <option value="OFFLINE">OFFLINE (Pausado)</option>
-                <option value="ONLINE">ONLINE (Activo)</option>
+                <option value="OFFLINE">Pausado (Offline)</option>
+                <option value="ONLINE">Activo (Online)</option>
               </select>
             </div>
             <div className="space-y-1">
@@ -190,6 +254,55 @@ export function DeliveryAvailabilityPanel({ branchId }: Props) {
           </form>
         )}
 
+        {currentChannelStates.length > 0 && (
+          <div className="space-y-2">
+            <h4 className="text-xs font-medium text-muted-foreground">Estado actual por canal</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {currentChannelStates.map((item) => {
+                const key = `${item.branchId}:${item.channel}`;
+                const isOffline = item.status === "OFFLINE";
+                return (
+                  <div
+                    key={key}
+                    className={`rounded-md border p-3 flex items-start justify-between gap-2 ${
+                      isOffline ? "border-destructive/40 bg-destructive/5" : "border-border bg-muted/20"
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-semibold text-foreground">
+                          {CHANNEL_LABELS[item.channel] ?? item.channel}
+                        </span>
+                        <Badge variant={isOffline ? "destructive" : "secondary"} className="text-xs">
+                          {isOffline ? "Pausado" : "Activo"}
+                        </Badge>
+                      </div>
+                      {showBranchColumn && (
+                        <p className="text-xs text-muted-foreground truncate">{item.branchName || "Sucursal"}</p>
+                      )}
+                      {isOffline && item.reason && (
+                        <p className="text-xs text-muted-foreground">{item.reason}</p>
+                      )}
+                    </div>
+                    {isOffline && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={reactivatingKey === key}
+                        onClick={() => handleReactivate(item)}
+                        className="h-8 text-xs shrink-0"
+                      >
+                        {reactivatingKey === key && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
+                        Marcar activo
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {!loading && records.length === 0 ? (
           <div className="rounded-md border border-dashed border-border bg-muted/30 px-4 py-6 text-center text-xs text-muted-foreground">
             Sin eventos de disponibilidad delivery registrados.
@@ -199,28 +312,32 @@ export function DeliveryAvailabilityPanel({ branchId }: Props) {
             <Table>
               <TableHeader>
                 <TableRow>
+                  {showBranchColumn && <TableHead>Sucursal</TableHead>}
                   <TableHead>Canal</TableHead>
                   <TableHead>Estado</TableHead>
                   <TableHead>Motivo</TableHead>
-                  <TableHead className="text-right">Downtime est.</TableHead>
+                  <TableHead className="text-right">Tiempo est.</TableHead>
                   <TableHead>Fecha</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {records.map((r) => (
                   <TableRow key={r.id}>
-                    <TableCell className="text-xs font-medium">{r.channel}</TableCell>
+                    {showBranchColumn && (
+                      <TableCell className="text-xs font-medium">{r.branchName || "Sucursal"}</TableCell>
+                    )}
+                    <TableCell className="text-xs font-medium">{CHANNEL_LABELS[r.channel] ?? r.channel}</TableCell>
                     <TableCell>
-                      <Badge variant={r.status === "ONLINE" ? "secondary" : "destructive"} className="text-[10px]">
-                        {r.status}
+                      <Badge variant={r.status === "ONLINE" ? "secondary" : "destructive"} className="text-xs">
+                        {r.status === "ONLINE" ? "Activo" : "Pausado"}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">{r.reason || "—"}</TableCell>
                     <TableCell className="text-right text-xs tabular-nums">
                       {r.estimatedDowntimeMinutes !== null ? `${r.estimatedDowntimeMinutes} min` : "—"}
                     </TableCell>
-                    <TableCell className="text-xs text-muted-foreground tabular-nums">
-                      {new Date(r.recordedAt).toLocaleString("es-MX")}
+                    <TableCell className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                      {new Date(r.recordedAt).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}
                     </TableCell>
                   </TableRow>
                 ))}

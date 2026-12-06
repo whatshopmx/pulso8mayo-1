@@ -134,10 +134,19 @@ export async function listDeliveryAvailability(params: {
   if (params.branchId) conditions.push(eq(deliveryChannelAvailability.branchId, params.branchId));
   if (params.channel) conditions.push(eq(deliveryChannelAvailability.channel, params.channel));
 
-  return db
-    .select()
+  const rows = await db
+    .select({
+      record: deliveryChannelAvailability,
+      branchName: branches.name,
+    })
     .from(deliveryChannelAvailability)
+    .leftJoin(branches, eq(deliveryChannelAvailability.branchId, branches.id))
     .where(and(...conditions))
     .orderBy(desc(deliveryChannelAvailability.recordedAt))
     .limit(Math.min(200, Math.max(1, params.limit ?? 50)));
+
+  return rows.map((r) => ({
+    ...r.record,
+    branchName: r.branchName ?? null,
+  }));
 }
