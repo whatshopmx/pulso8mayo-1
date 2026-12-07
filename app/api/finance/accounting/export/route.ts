@@ -20,8 +20,10 @@ export async function GET(req: NextRequest) {
       format: sp.get("format") || "csv",
     });
 
-    if (parsed.format === "pdf") {
-      const { filename, buffer } = await exportClosePdf(ctx, parsed);
+    const { format, ...dossierInput } = parsed;
+
+    if (format === "pdf") {
+      const { filename, buffer } = await exportClosePdf(ctx, dossierInput);
       return new NextResponse(new Uint8Array(buffer), {
         status: 200,
         headers: {
@@ -32,7 +34,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const { filename, content } = await exportCloseCsv(ctx, parsed);
+    const { filename, content } = await exportCloseCsv(ctx, dossierInput);
     return new NextResponse(content, {
       status: 200,
       headers: {
