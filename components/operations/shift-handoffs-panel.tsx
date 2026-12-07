@@ -74,6 +74,15 @@ const ORIGIN_LABELS: Record<string, string> = {
   MANUAL: "Nota de turno",
 };
 
+interface SuggestedHandoffItem {
+  itemKey: string;
+  originType: "WORKFLOW" | "EXCEPTION" | "MAINTENANCE";
+  originId: string;
+  ownerId: string;
+  title: string;
+  notes: string | null;
+}
+
 interface Props {
   branchId: string;
 }
@@ -93,8 +102,40 @@ export function ShiftHandoffsPanel({ branchId }: Props) {
   const [incomingShift, setIncomingShift] = useState("VESPERTINO");
   const [summaryNotes, setSummaryNotes] = useState("");
   const [itemTitle, setItemTitle] = useState("");
+  const [suggestions, setSuggestions] = useState<SuggestedHandoffItem[]>([]);
+  const [selectedKeys, setSelectedKeys] = useState<Record<string, boolean>>({});
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
+
+  const loadSuggestions = useCallback(async (targetBranchId: string) => {
+    if (!targetBranchId || targetBranchId === "all") {
+      setSuggestions([]);
+      setSelectedKeys({});
+      return;
+    }
+    setLoadingSuggestions(true);
+    try {
+      const res = await fetch(
+        `/api/operations/shift-handoffs/suggestions?branchId=${encodeURIComponent(targetBranchId)}`,
+      );
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        setSuggestions([]);
+        return;
+      }
+      const data = json?.data ?? json;
+      const list: SuggestedHandoffItem[] = Array.isArray(data?.items) ? data.items : [];
+      setSuggestions(list);
+      const initial: Record<string, boolean> = {};
+      for (const item of list) initial[item.itemKey] = true;
+      setSelectedKeys(initial);
+    } catch {
+      setSuggestions([]);
+    } finally {
+      setLoadingSuggestions(false);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -137,7 +178,17 @@ export function ShiftHandoffsPanel({ branchId }: Props) {
       const today = new Date().toISOString().slice(0, 10);
       // Incluir branchId evita colisiones entre sucursales del mismo grupo.
       const handoffKey = `${branchId}:${today}:${outgoingShift.trim()}->${incomingShift.trim()}`;
-      const items = itemTitle.trim()
+      const selectedSuggestedItems = suggestions
+        .filter((item) => selectedKeys[item.itemKey])
+        .map((item) => ({
+          itemKey: item.itemKey,
+          originType: item.originType,
+          originId: item.originId,
+          ownerId: item.ownerId,
+          title: item.title,
+          notes: item.notes,
+        }));
+      const manualItems = itemTitle.trim()
         ? [
             {
               itemKey: `manual-${Date.now()}`,
@@ -147,6 +198,7 @@ export function ShiftHandoffsPanel({ branchId }: Props) {
             },
           ]
         : [];
+      const items = [...selectedSuggestedItems, ...manualItems];
       const res = await fetch("/api/operations/shift-handoffs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -221,7 +273,15 @@ export function ShiftHandoffsPanel({ branchId }: Props) {
             <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
             Recargar
           </Button>
-          <Button size="sm" onClick={() => setShowForm((v) => !v)} className="h-8 text-xs">
+          <Button
+            size="sm"
+            onClick={() => {
+              const next = !showForm;
+              setShowForm(next);
+              if (next) void loadSuggestions(branchId);
+            }}
+            className="h-8 text-xs"
+          >
             <Plus className="h-3.5 w-3.5 mr-1.5" />
             Registrar entrega
           </Button>
@@ -243,45 +303,89 @@ export function ShiftHandoffsPanel({ branchId }: Props) {
         )}
 
         {showForm && (
-          <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-5 gap-3 rounded-md border border-border bg-muted/20 p-3 items-end">
-            <div className="space-y-1">
-              <Label htmlFor="sh-out" className="text-xs">Turno saliente</Label>
-              <select
-                id="sh-out"
-                value={outgoingShift}
-                onChange={(e) => setOutgoingShift(e.target.value)}
-                className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-              >
-                {SHIFT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
+          <form onSubmit={handleCreate} className="space-y-3 rounded-md border border-border bg-muted/20 p-3">
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+              <div className="space-y-1">
+                <Label htmlFor="sh-out" className="text-xs">Turno saliente</Label>
+                <select
+                  id="sh-out"
+                  value={outgoingShift}
+                  onChange={(e) => setOutgoingShift(e.target.value)}
+                  className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                >
+                  {SHIFT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="sh-in" className="text-xs">Turno entrante</Label>
+                <select
+                  id="sh-in"
+                  value={incomingShift}
+                  onChange={(e) => setIncomingShift(e.target.value)}
+                  className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
+                >
+                  {SHIFT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="sh-item" className="text-xs">Pendiente adicional</Label>
+                <Input id="sh-item" placeholder="Revisar temperatura cámara 2" value={itemTitle} onChange={(e) => setItemTitle(e.target.value)} className="h-8 text-xs" />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="sh-notes" className="text-xs">Notas</Label>
+                <Input id="sh-notes" placeholder="Resumen del turno" value={summaryNotes} onChange={(e) => setSummaryNotes(e.target.value)} className="h-8 text-xs" />
+              </div>
+              <Button type="submit" size="sm" disabled={submitting} className="h-8 text-xs">
+                {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
+                Guardar
+              </Button>
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="sh-in" className="text-xs">Turno entrante</Label>
-              <select
-                id="sh-in"
-                value={incomingShift}
-                onChange={(e) => setIncomingShift(e.target.value)}
-                className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-              >
-                {SHIFT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="sh-item" className="text-xs">Pendiente clave</Label>
-              <Input id="sh-item" placeholder="Revisar temperatura cámara 2" value={itemTitle} onChange={(e) => setItemTitle(e.target.value)} className="h-8 text-xs" />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="sh-notes" className="text-xs">Notas</Label>
-              <Input id="sh-notes" placeholder="Resumen del turno" value={summaryNotes} onChange={(e) => setSummaryNotes(e.target.value)} className="h-8 text-xs" />
-            </div>
-            <Button type="submit" size="sm" disabled={submitting} className="h-8 text-xs">
-              {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
-              Guardar
-            </Button>
+
+            {!showBranchColumn && (
+              <div className="rounded-md border border-border bg-background p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-foreground">
+                    Pendientes detectados automáticamente en la sucursal ({suggestions.length})
+                  </span>
+                  {loadingSuggestions && (
+                    <span className="text-xs text-muted-foreground inline-flex items-center gap-1">
+                      <Loader2 className="h-3 w-3 animate-spin" /> Cargando…
+                    </span>
+                  )}
+                </div>
+                {!loadingSuggestions && suggestions.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No hay rutinas abiertas, excepciones ni mantenimientos vencidos en esta sucursal.
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {suggestions.map((item) => (
+                      <li key={item.itemKey} className="flex items-start gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(selectedKeys[item.itemKey])}
+                          onChange={(e) =>
+                            setSelectedKeys((prev) => ({
+                              ...prev,
+                              [item.itemKey]: e.target.checked,
+                            }))
+                          }
+                          className="mt-0.5 h-3.5 w-3.5 rounded border-input"
+                        />
+                        <Badge variant="outline" className="text-xs font-normal shrink-0">
+                          {ORIGIN_LABELS[item.originType] ?? item.originType}
+                        </Badge>
+                        <span className="text-foreground">{item.title}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </form>
         )}
 
