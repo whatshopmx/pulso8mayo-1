@@ -30,6 +30,29 @@ export function ledgerMoney(cents:number) {
     .map(part=>part.type==="fraction"?fraction.toString().padStart(2,"0"):part.value).join("");
 }
 export const ledgerToday=(now:Date=new Date())=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+export function accountingSourceMeta(sourceType: string | null | undefined, sourceId?: string | null): { label: string; href: string | null } {
+  if (!sourceType) return { label: "Captura manual", href: null };
+  switch (sourceType) {
+    case "OPENING": return { label: "Apertura contable", href: "/dashboard/finance/settings/accounting#preparation-opening" };
+    case "OPERATING_EXPENSE": return { label: "Gasto operativo", href: "/dashboard/finance/expenses" };
+    case "EXPENSE_PAYMENT": return { label: "Pago de gasto operativo", href: "/dashboard/finance/treasury" };
+    case "DAILY_SALES_CUT": return { label: "Corte diario de ventas", href: "/dashboard/sales" };
+    case "SALES_REFUND": return { label: "Devolución de venta", href: "/dashboard/sales" };
+    case "GATEWAY_SETTLEMENT": return { label: "Liquidación TPV / Plataforma", href: "/dashboard/finance/cash-flow/reconciliation" };
+    case "RECEIVING_REPORT": return { label: "Recepción de compra", href: "/dashboard/inventory/receiving" };
+    case "PURCHASE_INVOICE": return { label: "Factura de proveedor (CxP)", href: "/dashboard/finance/payables" };
+    case "PURCHASE_CREDIT": return { label: "Nota de crédito de compra", href: "/dashboard/finance/payables" };
+    case "INVOICE_PAYMENT": return { label: "Pago de factura proveedor", href: "/dashboard/finance/treasury" };
+    case "SERVICE_ORDER": return { label: "Orden de servicio", href: sourceId ? `/dashboard/equipment/compliance/service-orders/${sourceId}` : "/dashboard/equipment/compliance/service-orders" };
+    case "SERVICE_ORDER_PAYMENT": return { label: "Pago de orden de servicio", href: "/dashboard/finance/treasury" };
+    case "PAYROLL_PAYSLIP": return { label: "Recibo de nómina", href: "/dashboard/labor/payroll" };
+    case "PAYROLL_PAYMENT": return { label: "Dispersión de nómina", href: "/dashboard/finance/treasury" };
+    case "PETTY_CASH_OUT": return { label: "Egreso de caja chica", href: "/dashboard/finance/petty-cash" };
+    case "PETTY_CASH_REPLENISHMENT": return { label: "Reposición de caja chica", href: "/dashboard/finance/petty-cash" };
+    case "INVENTORY_MOVEMENT": return { label: "Movimiento de inventario", href: "/dashboard/inventory/movements" };
+    default: return { label: sourceType, href: null };
+  }
+}
 export function ledgerCurrentMonthBounds(now:Date=new Date()) {
   const today=ledgerToday(now);
   const year=Number(today.slice(0,4)),month=Number(today.slice(5,7));

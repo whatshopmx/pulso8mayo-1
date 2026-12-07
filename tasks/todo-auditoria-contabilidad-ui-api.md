@@ -12,7 +12,7 @@ Plan de referencia: `tasks/plan-auditoria-contabilidad-ui-api.md`
 - [x] **Task 5:** Montar `AccountingCashFlow` (4ta pestaña), sincronizar `useBranch()` con `AccountingStatements` + `AccountingExport`, corregir TZ a `America/Mexico_City`, enlazar folios `#N` a `/polizas`, manejar errores en `openLedger()` y agregar `serviceOrders`/`pettyCash` a `pnl-bridge-service.ts`
 
 ## Fase 3: `/dashboard/finance/control-interno/polizas`
-- [ ] **Task 6:** Panel de Hechos Contables Pendientes (`/api/finance/accounting/pending`) con contador y botón Reintentar
+- [x] **Task 6:** Panel de Hechos Contables Pendientes (`/api/finance/accounting/pending`) con contador y botón Reintentar
 - [ ] **Task 7:** Filtros (`fromDate`, `toDate`, `sourceType`, `search`), `DELETE` de borradores manuales, nombres de actor legibles + enlace a documento origen, aviso de permisos para `ADMIN`, selector de centro de costo en editor y deep-link `?journalId=`
 
 ## Fase 4: `/dashboard/finance/settings/accounting`

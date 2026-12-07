@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AccountingJournalEditor } from "./accounting-journal-editor";
+import { AccountingPendingPanel } from "./accounting-pending-panel";
 import { ledgerMoney, ledgerRequest, ledgerToday, type JournalDetail, type JournalList } from "./accounting-types";
 
 const base="/api/finance/accounting/journals";
@@ -14,6 +15,7 @@ export function AccountingJournals({branchId,branches}:{branchId:string|null;bra
   const [selected,setSelected]=useState<string|null>(null),[detail,setDetail]=useState<JournalDetail|null>(null);
   const [detailError,setDetailError]=useState(""),[detailLoading,setDetailLoading]=useState(false);
   const [editor,setEditor]=useState<"new"|"edit"|"correct"|null>(null),[approval,setApproval]=useState<"PUBLISH"|"REVERSE"|null>(null);
+  const [view,setView]=useState<"journals"|"pending">("journals"),[pendingCount,setPendingCount]=useState<number>(0);
   const [reason,setReason]=useState(""),[date,setDate]=useState(ledgerToday()),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
   const heading=useRef<HTMLHeadingElement>(null),reasonField=useRef<HTMLTextAreaElement>(null),live=useRef(true);
   const restoreFocus=useRef<string|null>(null);
@@ -36,6 +38,15 @@ export function AccountingJournals({branchId,branches}:{branchId:string|null;bra
     }).catch(e=>{if(!controller.signal.aborted)setDetailError(e.message);}).finally(()=>{if(!controller.signal.aborted)setDetailLoading(false);});
     return()=>controller.abort();
   },[selected,refresh]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const qs=new URLSearchParams({page:"1",pageSize:"1"});
+    if(branchId)qs.set("branchId",branchId);
+    ledgerRequest<{total:number}>(`/api/finance/accounting/pending?${qs}`,{signal:controller.signal})
+      .then(res=>{if(!controller.signal.aborted)setPendingCount(res.total);})
+      .catch(()=>{/* Keep non-blocking if pending queue is unavailable. */});
+    return()=>controller.abort();
+  },[branchId,refresh]);
   useEffect(()=>{if(approval)reasonField.current?.focus();},[approval]);
   useEffect(()=>{
     if(!selected&&!loading&&restoreFocus.current){
@@ -69,8 +80,21 @@ export function AccountingJournals({branchId,branches}:{branchId:string|null;bra
         <p className="mt-1 max-w-prose text-sm text-muted-foreground">Revisa cargos y abonos, publica ajustes y conserva el historial de cada corrección.</p></div>
         {list?.capabilities.create&&!editor&&<Button data-editor-trigger="new" onClick={()=>{setEditor("new");setSelected(null);}}>Nueva póliza</Button>}</div></div>
     {notice&&<p role="status" className="rounded-md bg-muted px-4 py-3 text-sm">{notice}</p>}
+    {!editor&&<div role="tablist" aria-label="Vista de pólizas" className="flex flex-wrap gap-2 border-b pb-2">
+      <button type="button" role="tab" aria-selected={view==="journals"} onClick={()=>setView("journals")}
+        className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view==="journals"?"bg-primary text-primary-foreground":"text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+        Pólizas
+      </button>
+      <button type="button" role="tab" aria-selected={view==="pending"} onClick={()=>setView("pending")}
+        className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view==="pending"?"bg-primary text-primary-foreground":"text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+        <span>Hechos pendientes</span>
+        {pendingCount>0&&<span className={`rounded-full px-1.5 py-0.5 text-xs tabular-nums ${view==="pending"?"bg-primary-foreground/20 text-primary-foreground":"bg-destructive/15 text-destructive"}`}>{pendingCount}</span>}
+      </button>
+    </div>}
     {editor?<AccountingJournalEditor key={`${editor}-${selected??"new"}`} original={editor==="new"?undefined:detail??undefined}
       correction={editor==="correct"} branchId={branchId} branches={branches} onDone={completed} onCancel={()=>{restoreEditorFocus.current=editor;setEditor(null);}}/>:
+      view==="pending"?<AccountingPendingPanel branchId={branchId} branches={branches} canRetry={Boolean(list?.capabilities.publish)} onCountChange={setPendingCount}
+        onResolved={journalId=>{setRefresh(n=>n+1);if(journalId){setView("journals");setSelected(journalId);}}}/>:
       <><div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <label className="flex items-center gap-2 text-sm">Estado<select value={status} disabled={busy} onChange={e=>{setStatus(e.target.value);setPage(1);setSelected(null);}}
           className="min-h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
