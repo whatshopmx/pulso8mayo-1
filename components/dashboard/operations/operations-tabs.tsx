@@ -9,6 +9,7 @@ import { ActiveWorkflowsList, type ActiveFlow } from "./active-workflows-list";
 import { ShiftHandoffsPanel } from "@/components/operations/shift-handoffs-panel";
 import { OilMeasurementsPanel } from "@/components/operations/oil-measurements-panel";
 import { DeliveryAvailabilityPanel } from "@/components/operations/delivery-availability-panel";
+import { RoutinesCompliancePanel } from "@/components/operations/routines-compliance-panel";
 import { ErrorState } from "@/components/shared/error-state";
 
 export type OperationsTabKey = "turno" | "handoff" | "inocuidad" | "delivery";
@@ -44,6 +45,7 @@ export function OperationsTabs({
       </TabsList>
 
       <TabsContent value="turno" className="space-y-4">
+        <RoutinesCompliancePanel branchId={branchId} />
         {statsError ? (
           <ErrorState message={statsError} onRetry={onStatsRetry} />
         ) : (
