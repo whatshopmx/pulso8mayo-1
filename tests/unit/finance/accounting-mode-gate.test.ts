@@ -76,16 +76,19 @@ describe("accounting mode and review gate unification", () => {
   it("blocks operational journal/report reads with 409 when DB mode is explicitly DISABLED", async () => {
     mockSettingRow({ mode: "DISABLED" });
     await expect(
-      journalPrincipal(new NextRequest("http://localhost/api/finance/accounting/journals"), "read"),
+      journalPrincipal(
+        new NextRequest("http://localhost/api/finance/accounting/journals"),
+        "read",
+        { requireActiveMode: true },
+      ),
     ).rejects.toMatchObject({ statusCode: 409 });
   });
 
-  it("allows preparation routes with allowDisabledMode=true even when DB mode is DISABLED", async () => {
+  it("allows preparation routes even when DB mode is DISABLED", async () => {
     mockSettingRow({ mode: "DISABLED" });
     const ctx = await journalPrincipal(
       new NextRequest("http://localhost/api/finance/accounting/preparation"),
       "read",
-      { allowDisabledMode: true },
     );
     expect(ctx.companyId).toBe(COMPANY_ID);
   });

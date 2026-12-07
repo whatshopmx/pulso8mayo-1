@@ -74,7 +74,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const ctx = await journalPrincipal(req, "publish", { allowDisabledMode: true });
+    const ctx = await journalPrincipal(req, "publish");
     const body = modeMutationSchema.parse(await journalJson(req));
     const saved = body.action === "ACTIVATE"
       ? await activateCompanyPilot(ctx, {

@@ -22,7 +22,7 @@ export const journalQuerySchema = z.object({
 export async function journalPrincipal(
   req: NextRequest,
   action: "read" | "create" | "update" | "delete" | "publish" | "reverse",
-  options?: { allowDisabledMode?: boolean },
+  options?: { requireActiveMode?: boolean },
 ): Promise<AccountingContext> {
   const { ctx } = await requirePermissionApi("accounting",action,{
     classification:"FINANCIAL",audit:{action:action==="read"?"READ":action==="publish"?"APPROVE":"UPDATE",req},
@@ -30,17 +30,19 @@ export async function journalPrincipal(
   if(process.env.ACCOUNTING_REVIEW_ENABLED!=="1") {
     throw new ApiError("La revisión contable aún no está habilitada. Puedes seguir consultando los resultados operativos.",503);
   }
-  if (!options?.allowDisabledMode && typeof db?.select === "function") {
-    const [setting] = await db
+  if (options?.requireActiveMode && typeof db?.select === "function") {
+    const query = db
       .select({ mode: accountingCompanySettings.mode })
       .from(accountingCompanySettings)
-      .where(eq(accountingCompanySettings.companyId, ctx.userCompanyId))
-      .limit(1);
-    if (setting && setting.mode === "DISABLED") {
-      throw new ApiError(
-        "La contabilidad está desactivada para esta empresa. Actívala en Finanzas → Preparar contabilidad.",
-        409,
-      );
+      .where(eq(accountingCompanySettings.companyId, ctx.userCompanyId));
+    if (typeof query?.limit === "function") {
+      const [setting] = await query.limit(1);
+      if (setting && setting.mode === "DISABLED") {
+        throw new ApiError(
+          "La contabilidad está desactivada para esta empresa. Actívala en Finanzas → Preparar contabilidad.",
+          409,
+        );
+      }
     }
   }
   return { companyId:ctx.userCompanyId, actorId:ctx.userId, role:ctx.userRole };

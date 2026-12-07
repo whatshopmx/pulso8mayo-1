@@ -4,7 +4,7 @@ import { getPnlToCashBridge } from "@/lib/services/accounting/pnl-bridge-service
 
 export async function GET(req: NextRequest) {
   try {
-    const ctx = await journalPrincipal(req, "read");
+    const ctx = await journalPrincipal(req, "read", { requireActiveMode: true });
     const sp = req.nextUrl.searchParams;
     const now = new Date();
     const defaultFrom = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;

@@ -4,13 +4,13 @@ import { journalError, journalJson, journalPrincipal, journalQuerySchema, journa
 
 export async function GET(req: NextRequest) {
   try {
-    const ctx = await journalPrincipal(req,"read");
+    const ctx = await journalPrincipal(req,"read",{requireActiveMode:true});
     return journalResponse(await listJournals(ctx,journalQuerySchema.parse(Object.fromEntries(req.nextUrl.searchParams))));
   } catch(error) { return journalError(error); }
 }
 export async function POST(req: NextRequest) {
   try {
-    const ctx = await journalPrincipal(req,"create");
+    const ctx = await journalPrincipal(req,"create",{requireActiveMode:true});
     const input = journalDraftSchema.omit({source:true}).strict().parse(await journalJson(req));
     return journalResponse(await createDraft(ctx,input),201);
   } catch(error) { return journalError(error); }

@@ -12,20 +12,20 @@ const actionSchema = z.discriminatedUnion("action",[
 ]);
 export async function GET(req:NextRequest,{params}:Params) {
   try {
-    const ctx=await journalPrincipal(req,"read");
+    const ctx=await journalPrincipal(req,"read",{requireActiveMode:true});
     return journalResponse(await getJournal(ctx,(await params).id));
   } catch(error) { return journalError(error); }
 }
 export async function PUT(req:NextRequest,{params}:Params) {
   try {
-    const ctx=await journalPrincipal(req,"update");
+    const ctx=await journalPrincipal(req,"update",{requireActiveMode:true});
     const data=journalUpdateSchema.omit({source:true}).strict().parse(await journalJson(req));
     return journalResponse(await updateDraft(ctx,(await params).id,data));
   } catch(error) { return journalError(error); }
 }
 export async function DELETE(req:NextRequest,{params}:Params) {
   try {
-    const ctx=await journalPrincipal(req,"delete");
+    const ctx=await journalPrincipal(req,"delete",{requireActiveMode:true});
     const data=z.object({expectedVersion:version}).strict().parse(await journalJson(req));
     return journalResponse(await deleteDraft(ctx,(await params).id,data));
   } catch(error) { return journalError(error); }
@@ -33,9 +33,9 @@ export async function DELETE(req:NextRequest,{params}:Params) {
 export async function POST(req:NextRequest,{params}:Params) {
   try {
     // Authenticate before parsing; service validates the specific capability again in its transaction.
-    await journalPrincipal(req,"read");
+    await journalPrincipal(req,"read",{requireActiveMode:true});
     const data=actionSchema.parse(await journalJson(req));
-    const ctx=await journalPrincipal(req,data.action==="PUBLISH"?"publish":"reverse");
+    const ctx=await journalPrincipal(req,data.action==="PUBLISH"?"publish":"reverse",{requireActiveMode:true});
     const id=(await params).id;
     return journalResponse(data.action==="PUBLISH"
       ?await publishDraft(ctx,id,{expectedVersion:data.expectedVersion,reason:data.reason})
