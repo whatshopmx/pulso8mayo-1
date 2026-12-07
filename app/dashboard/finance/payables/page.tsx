@@ -110,6 +110,10 @@ function PayablesContent() {
   const [data, setData] = useState<AccountsPayableResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [openPayrollSummary, setOpenPayrollSummary] = useState<{
+    count: number;
+    remainingCents: number;
+  } | null>(null);
 
   // Filtros interactivos y autorización de excepción 3-way match (Módulo 5.2)
   const [filterMode, setFilterMode] = useState<"ALL" | "DISCREPANCIES" | "OVERDUE">("ALL");
@@ -188,7 +192,10 @@ function PayablesContent() {
         if (selectedBranch !== "ALL") url.searchParams.set("branchId", selectedBranch);
         if (payeeId) url.searchParams.set("payeeId", payeeId);
 
-        const res = await fetch(url.toString());
+        const [res, payrollRes] = await Promise.all([
+          fetch(url.toString()),
+          fetch("/api/finance/treasury/payroll/obligations").catch(() => null),
+        ]);
         const json = await res.json();
         if (res.ok && json.success) {
           setData(json.data);
@@ -199,6 +206,26 @@ function PayablesContent() {
             apiErrorMessage(json, "El servidor no devolvió las cuentas por pagar.")
           );
           setData(null);
+        }
+        if (payrollRes?.ok) {
+          const pJson = await payrollRes.json().catch(() => null);
+          const obs: Array<{ paymentStatus?: string; remainingAmountCents?: number }> =
+            pJson?.data?.obligations ?? [];
+          const openObs = obs.filter(
+            (o) =>
+              (o.paymentStatus === "OPEN" || o.paymentStatus === "PARTIALLY_PAID") &&
+              (o.remainingAmountCents ?? 0) > 0,
+          );
+          setOpenPayrollSummary(
+            openObs.length > 0
+              ? {
+                  count: openObs.length,
+                  remainingCents: openObs.reduce((s, o) => s + (o.remainingAmountCents ?? 0), 0),
+                }
+              : null,
+          );
+        } else {
+          setOpenPayrollSummary(null);
         }
       } catch (err) {
         console.error("Failed to load payables:", err);
@@ -338,6 +365,30 @@ function PayablesContent() {
               </CardContent>
             </Card>
           </div>
+
+          {openPayrollSummary && openPayrollSummary.remainingCents > 0 && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-md border border-border bg-card p-3.5 text-xs">
+              <div className="space-y-0.5">
+                <p className="font-semibold text-foreground">
+                  Nómina aprobada pendiente de dispersión (aparte de proveedores)
+                </p>
+                <p className="text-muted-foreground">
+                  {openPayrollSummary.count}{" "}
+                  {openPayrollSummary.count === 1 ? "obligación laboral abierta" : "obligaciones laborales abiertas"}{" "}
+                  por{" "}
+                  <span className="font-semibold text-foreground tabular-nums">
+                    {formatCents(openPayrollSummary.remainingCents)}
+                  </span>
+                  . No se suma al aging de proveedores; se dispersa desde Tesorería.
+                </p>
+              </div>
+              <Button variant="outline" size="sm" asChild className="shrink-0">
+                <Link href="/dashboard/finance/treasury">
+                  Ir a Tesorería <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
+                </Link>
+              </Button>
+            </div>
+          )}
 
           {/* Se dice explícitamente que esta pantalla no registra pagos. Sin
               esto, una vista de deuda sin acción se lee como una función a

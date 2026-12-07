@@ -420,6 +420,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
         "Merma (MXN)",
         "Nómina %",
         "Gastos Operativos (MXN)",
+        "Servicios y Mantenimiento OS (MXN)",
         "Comisiones de Canal (MXN)",
         "Utilidad Operativa (MXN)",
         "Margen %",
@@ -433,6 +434,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
           money(b.waste),
           pctOf(b.labor),
           money(b.operatingExpenses),
+          money(b.serviceOrders ?? noDataLine("Sin órdenes de servicio facturadas en el período.")),
           money(commissionsOf(b)),
           money(b.operatingProfit),
           pctOf(b.operatingProfit),
@@ -455,6 +457,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
             : ""
           : "",
         totals.lineHasData.operatingExpenses ? pesos(totals.operatingExpenses) : "",
+        totals.lineHasData.serviceOrders ? pesos(totals.serviceOrders) : "",
         totals.lineHasData.commissions ? pesos(totals.commissions) : "",
         totals.profitHasData ? pesos(totals.operatingProfit) : "",
         totals.salesComplete && totals.profitComplete && totals.sales > 0 ? Number(((totals.operatingProfit / totals.sales) * 100).toFixed(1)) : "",
@@ -526,6 +529,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
       waste: 0,
       labor: 0,
       operatingExpenses: 0,
+      serviceOrders: 0,
       commissions: 0,
       operatingProfit: 0,
       salesHasData: false,
@@ -536,6 +540,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
       waste: false,
       labor: false,
       operatingExpenses: false,
+      serviceOrders: false,
       commissions: false,
     };
     for (const b of pnlData) {
@@ -543,12 +548,17 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
         acc.sales += b.sales.cents;
         acc.salesHasData = true;
       }
-      const lines = { ...b, commissions: commissionsOf(b) };
+      const lines = {
+        ...b,
+        serviceOrders: b.serviceOrders ?? noDataLine("Sin órdenes de servicio facturadas en el período."),
+        commissions: commissionsOf(b),
+      };
       for (const key of [
         "foodCost",
         "waste",
         "labor",
         "operatingExpenses",
+        "serviceOrders",
         "commissions",
       ] as const) {
         if (lines[key].source === "NO_DATA") acc.incompleteLines += 1;
@@ -801,6 +811,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
                       </span>
                     </TableHead>
                     <TableHead className="text-right">Gastos Operativos</TableHead>
+                    <TableHead className="text-right">Servicios (OS)</TableHead>
                     <TableHead className="text-right">Comisiones</TableHead>
                     <SortableHead
                       label="Utilidad ($ y %)"
@@ -867,6 +878,11 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
                     <TableCell className="text-right font-bold">
                       {totals.lineHasData.operatingExpenses
                         ? formatCents(totals.operatingExpenses)
+                        : "—"}
+                    </TableCell>
+                    <TableCell className="text-right font-bold">
+                      {totals.lineHasData.serviceOrders
+                        ? formatCents(totals.serviceOrders)
                         : "—"}
                     </TableCell>
                     <TableCell className="text-right font-bold">
@@ -937,6 +953,12 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
                           extraNote={cajaChicaNote}
                           inspect={inspect(item, "operatingExpenses")}
                         />
+                        <LineCell
+                          value={item.serviceOrders ?? noDataLine("Sin órdenes de servicio facturadas en el período.")}
+                          mode="money"
+                          className="font-medium"
+                          inspect={inspect(item, "serviceOrders")}
+                        />
                         <CommissionCell item={item} inspect={inspect(item, "commissions")} />
                         <ProfitCell value={item.operatingProfit} approximate={approximate} inspect={inspect(item, "operatingProfit")} />
                         <TableCell className="text-center">
@@ -970,6 +992,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
                         </NoteTip>
                       </TableCell>
                       <TableCell className="text-right text-muted-foreground">—</TableCell>
+                      <TableCell className="text-right text-muted-foreground">—</TableCell>
                       <TableCell className="text-right font-bold bg-destructive/5 text-destructive">
                         <NoteTip note={corporate.note}>
                           <span>{formatCents(-corporate.operatingExpensesCents)}</span>
@@ -987,7 +1010,7 @@ export function PnlBranchTable({ dateRange }: { dateRange?: DateRange }) {
 
                   {paginated.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={9} className="text-center py-6 text-xs text-muted-foreground">
+                      <TableCell colSpan={10} className="text-center py-6 text-xs text-muted-foreground">
                         No se encontraron sucursales con el filtro actual.
                       </TableCell>
                     </TableRow>

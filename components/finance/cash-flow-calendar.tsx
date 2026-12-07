@@ -82,6 +82,7 @@ interface OutflowItem {
     | "OPERATING_EXPENSE"
     | "PURCHASE_ORDER"
     | "PROCUREMENT_INVOICE"
+    | "SERVICE_ORDER"
     | "RECURRING_CONTRACT";
   /** `true` cuando el importe es estimado y no pactado (servicios medidos). */
   isEstimated?: boolean;
@@ -150,12 +151,16 @@ export interface CashFlowProjection {
     purchaseOrdersTotalCents: number;
     invoicesCount: number;
     invoicesTotalCents: number;
+    serviceOrdersCount?: number;
+    serviceOrdersTotalCents?: number;
     /** Comprometido real que vence después de la ventana proyectada */
     outsideWindow?: {
       purchaseOrdersCount: number;
       purchaseOrdersTotalCents: number;
       invoicesCount: number;
       invoicesTotalCents: number;
+      serviceOrdersCount?: number;
+      serviceOrdersTotalCents?: number;
     };
   };
   payroll?: {
@@ -257,6 +262,7 @@ const SOURCE_LABELS: Record<string, string> = {
   OPERATING_EXPENSE: "Gasto",
   PURCHASE_ORDER: "OC",
   PROCUREMENT_INVOICE: "Factura",
+  SERVICE_ORDER: "OS",
   RECURRING_CONTRACT: "Recurrente",
 };
 
@@ -264,6 +270,7 @@ const SOURCE_COLORS: Record<string, string> = {
   OPERATING_EXPENSE: "bg-muted text-muted-foreground border-muted",
   PURCHASE_ORDER: "bg-info/10 text-info border-info/20",
   PROCUREMENT_INVOICE: "bg-chart-4/10 text-chart-4 border-chart-4/20",
+  SERVICE_ORDER: "bg-chart-7/10 text-chart-7 border-chart-7/20",
   // Discontinuo a propósito: es la única fuente que no salió de un documento
   // capturado, y el borde punteado lo dice sin necesidad de leer la etiqueta.
   RECURRING_CONTRACT: "bg-chart-2/10 text-chart-2 border-chart-2/40 border-dashed",
@@ -303,6 +310,7 @@ const SOURCE_ROUTES: Record<string, string> = {
   OPERATING_EXPENSE: "/dashboard/finance/expenses",
   PROCUREMENT_INVOICE: "/dashboard/finance/payables",
   PURCHASE_ORDER: "/dashboard/inventory/purchase-orders",
+  SERVICE_ORDER: "/dashboard/finance/payables",
 };
 
 function hrefParaPartida(item: OutflowItem): string | null {
@@ -552,7 +560,9 @@ export function CashFlowCalendar({
   const fueraDeVentanaRaw = data.procurementCommitments?.outsideWindow;
   const fueraDeVentana =
     fueraDeVentanaRaw &&
-    (fueraDeVentanaRaw.purchaseOrdersCount > 0 || fueraDeVentanaRaw.invoicesCount > 0)
+    (fueraDeVentanaRaw.purchaseOrdersCount > 0 ||
+      fueraDeVentanaRaw.invoicesCount > 0 ||
+      (fueraDeVentanaRaw.serviceOrdersCount ?? 0) > 0)
       ? fueraDeVentanaRaw
       : null;
 
@@ -830,10 +840,10 @@ export function CashFlowCalendar({
           <div className="flex-1 min-w-0 space-y-3">
             <div>
               <h4 className="text-sm font-bold text-destructive">
-                Gastos vencidos ({overdueItems.length})
+                Compromisos vencidos ({overdueItems.length})
               </h4>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Estos compromisos ya pasaron su fecha de vencimiento y no están marcados como pagados.
+                Gastos operativos, facturas y órdenes de servicio que ya pasaron su fecha de vencimiento sin pagarse.
               </p>
             </div>
             <div
@@ -1017,7 +1027,7 @@ export function CashFlowCalendar({
           BLOQUE 2: ¿Qué debo ya? — lo vencido, que es lo único urgente
           ════════════════════════════════════════════════════════════ */}
       {tarjetaVencidos && (
-        <section aria-label="Gastos vencidos">{tarjetaVencidos}</section>
+        <section aria-label="Compromisos vencidos">{tarjetaVencidos}</section>
       )}
 
       {/* Workbench de Mitigación de Liquidez */}
@@ -1039,20 +1049,27 @@ export function CashFlowCalendar({
           contenedor con scroll — el contenido quedaba fuera de la pantalla. */}
       {((data.procurementCommitments &&
         (data.procurementCommitments.purchaseOrdersCount > 0 ||
-          data.procurementCommitments.invoicesCount > 0)) ||
+          data.procurementCommitments.invoicesCount > 0 ||
+          (data.procurementCommitments.serviceOrdersCount ?? 0) > 0)) ||
         (data.recurringProjection?.itemCount ?? 0) > 0) && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground bg-muted/30 rounded-lg px-3 py-2">
             <span className="font-medium text-foreground">Fuentes de egresos:</span>
-            {data.procurementCommitments.purchaseOrdersCount > 0 && (
+            {data.procurementCommitments && data.procurementCommitments.purchaseOrdersCount > 0 && (
               <Badge variant="outline" className={`text-xs ${SOURCE_COLORS.PURCHASE_ORDER}`}>
                 {data.procurementCommitments.purchaseOrdersCount} OC (
                 {formatCents(data.procurementCommitments.purchaseOrdersTotalCents)})
               </Badge>
             )}
-            {data.procurementCommitments.invoicesCount > 0 && (
+            {data.procurementCommitments && data.procurementCommitments.invoicesCount > 0 && (
               <Badge variant="outline" className={`text-xs ${SOURCE_COLORS.PROCUREMENT_INVOICE}`}>
                 {data.procurementCommitments.invoicesCount} Facturas (
                 {formatCents(data.procurementCommitments.invoicesTotalCents)})
+              </Badge>
+            )}
+            {data.procurementCommitments && (data.procurementCommitments.serviceOrdersCount ?? 0) > 0 && (
+              <Badge variant="outline" className={`text-xs ${SOURCE_COLORS.SERVICE_ORDER}`}>
+                {data.procurementCommitments.serviceOrdersCount} OS (
+                {formatCents(data.procurementCommitments.serviceOrdersTotalCents ?? 0)})
               </Badge>
             )}
             {/* Los recurrentes van en su propia badge y no dentro de "gastos
@@ -1089,7 +1106,9 @@ export function CashFlowCalendar({
           Además hay{" "}
           <span className="font-medium text-foreground tabular-nums">
             {formatCents(
-              fueraDeVentana.purchaseOrdersTotalCents + fueraDeVentana.invoicesTotalCents
+              fueraDeVentana.purchaseOrdersTotalCents +
+                fueraDeVentana.invoicesTotalCents +
+                (fueraDeVentana.serviceOrdersTotalCents ?? 0)
             )}
           </span>{" "}
           comprometidos que vencen después de esta ventana
@@ -1102,6 +1121,9 @@ export function CashFlowCalendar({
               · {fueraDeVentana.invoicesCount}{" "}
               {fueraDeVentana.invoicesCount === 1 ? "factura" : "facturas"}
             </>
+          )}
+          {(fueraDeVentana.serviceOrdersCount ?? 0) > 0 && (
+            <> · {fueraDeVentana.serviceOrdersCount} OS</>
           )}
           . No se incluyen en las cifras de arriba.
         </p>

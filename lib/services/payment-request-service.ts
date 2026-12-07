@@ -218,3 +218,140 @@ export async function listPaymentRequests(params: {
     .where(and(...conditions))
     .orderBy(desc(paymentRequests.createdAt));
 }
+
+/**
+ * Traduce el tipo de partida de Tesorería (`payment_run_items.item_type`) al
+ * tipo de obligación de `payment_requests`. Los tipos que no tienen solicitud
+ * directa (p. ej. impuestos o reposiciones) devuelven `null`.
+ */
+export function mapPaymentRunItemTypeToObligationType(
+  itemType: string,
+): PaymentRequestObligationType | null {
+  switch (itemType) {
+    case "INVOICE":
+      return "INVOICE";
+    case "OPERATING_EXPENSE":
+      return "EXPENSE";
+    case "PAYROLL":
+      return "PAYROLL";
+    case "SERVICE_ORDER":
+      return "SERVICE_ORDER";
+    default:
+      return null;
+  }
+}
+
+type PaymentRequestTx = Pick<typeof db, "select" | "update">;
+
+/**
+ * Enlaza la corrida (`paymentRunId`) a cualquier solicitud de pago `APPROVED`
+ * abierta que corresponda a la obligación recién agendada en Tesorería.
+ */
+export async function linkPaymentRequestToRunInTx(
+  tx: PaymentRequestTx,
+  params: {
+    companyId: string;
+    itemType: string;
+    referenceId: string;
+    paymentRunId: string;
+  },
+): Promise<PaymentRequestRow | null> {
+  const obligationType = mapPaymentRunItemTypeToObligationType(params.itemType);
+  if (!obligationType) return null;
+
+  const [existing] = await tx
+    .select()
+    .from(paymentRequests)
+    .where(
+      and(
+        eq(paymentRequests.companyId, params.companyId),
+        eq(paymentRequests.obligationType, obligationType),
+        eq(paymentRequests.obligationId, params.referenceId),
+      ),
+    )
+    .for("update")
+    .limit(1);
+
+  if (
+    !existing ||
+    existing.approvalStatus !== "APPROVED" ||
+    existing.executionStatus === "PAID" ||
+    existing.executionStatus === "CANCELLED"
+  ) {
+    return null;
+  }
+
+  const [updated] = await tx
+    .update(paymentRequests)
+    .set({
+      paymentRunId: params.paymentRunId,
+      updatedAt: new Date(),
+    })
+    .where(eq(paymentRequests.id, existing.id))
+    .returning();
+
+  return updated ?? existing;
+}
+
+/**
+ * Sincroniza el avance de una solicitud de pago (`SP-*`) cuando su partida en
+ * Tesorería queda liquidada (`CONFIRMED`). Nunca sobrepaga el saldo restante e
+ * ignora de forma segura obligaciones sin solicitud o ya cubiertas.
+ */
+export async function syncPaymentRequestSettlementInTx(
+  tx: PaymentRequestTx,
+  params: {
+    companyId: string;
+    itemType: string;
+    referenceId: string;
+    amountCents: number;
+    paymentRunId: string;
+  },
+): Promise<PaymentRequestRow | null> {
+  const obligationType = mapPaymentRunItemTypeToObligationType(params.itemType);
+  if (!obligationType || !Number.isInteger(params.amountCents) || params.amountCents <= 0) {
+    return null;
+  }
+
+  const [existing] = await tx
+    .select()
+    .from(paymentRequests)
+    .where(
+      and(
+        eq(paymentRequests.companyId, params.companyId),
+        eq(paymentRequests.obligationType, obligationType),
+        eq(paymentRequests.obligationId, params.referenceId),
+      ),
+    )
+    .for("update")
+    .limit(1);
+
+  if (
+    !existing ||
+    existing.approvalStatus !== "APPROVED" ||
+    existing.executionStatus === "PAID" ||
+    existing.executionStatus === "CANCELLED" ||
+    existing.remainingBalanceCents <= 0
+  ) {
+    return null;
+  }
+
+  const applied = Math.min(params.amountCents, existing.remainingBalanceCents);
+  const nextPaid = existing.paidAmountCents + applied;
+  const nextRemaining = existing.totalAmountCents - nextPaid;
+  const nextExecution = nextRemaining === 0 ? "PAID" : "PARTIAL";
+
+  const [updated] = await tx
+    .update(paymentRequests)
+    .set({
+      paidAmountCents: nextPaid,
+      remainingBalanceCents: nextRemaining,
+      executionStatus: nextExecution,
+      paymentRunId: params.paymentRunId,
+      updatedAt: new Date(),
+    })
+    .where(eq(paymentRequests.id, existing.id))
+    .returning();
+
+  return updated ?? existing;
+}

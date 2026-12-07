@@ -26,6 +26,8 @@ export async function POST(req: Request, { params }: RouteParams) {
     const { form, xml } = await readOperatingCfdiUpload(req);
     const payeeIdRaw = form.get("payeeId");
     const payeeId = typeof payeeIdRaw === "string" && payeeIdRaw.trim() ? payeeIdRaw.trim() : null;
+    const dueDateRaw = form.get("dueDate");
+    const dueDate = typeof dueDateRaw === "string" && dueDateRaw.trim() ? dueDateRaw.trim() : null;
 
     const result = await uploadServiceOrderCfdi(
       {
@@ -34,7 +36,7 @@ export async function POST(req: Request, { params }: RouteParams) {
         role: auth.user.role,
         assignedBranchId: auth.branchId,
       },
-      { serviceOrderId: id, xml, payeeId },
+      { serviceOrderId: id, xml, payeeId, dueDate },
     );
 
     return NextResponse.json(

@@ -17,6 +17,19 @@ import {
 } from "@/components/ui/table";
 import { formatCents } from "@/lib/utils";
 import { AlertCircle, ArrowUpRight, CheckCircle2, FileCheck2, Loader2, Plus, RefreshCw } from "lucide-react";
+import {
+  CreatePaymentRunModal,
+  type CreatePaymentRunInitialItem,
+} from "@/components/finance/create-payment-run-modal";
+
+function toPaymentRunItemType(
+  obligationType: PaymentRequestItem["obligationType"],
+): CreatePaymentRunInitialItem["itemType"] | null {
+  if (obligationType === "INVOICE") return "INVOICE";
+  if (obligationType === "EXPENSE") return "OPERATING_EXPENSE";
+  if (obligationType === "SERVICE_ORDER") return "SERVICE_ORDER";
+  return null;
+}
 
 interface PaymentRequestItem {
   id: string;
@@ -53,6 +66,7 @@ export function PaymentRequestsPanel({ branchId }: Props) {
   const [description, setDescription] = useState("");
   const [amountMxn, setAmountMxn] = useState("");
   const [creating, setCreating] = useState(false);
+  const [runModalItems, setRunModalItems] = useState<CreatePaymentRunInitialItem[] | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -318,13 +332,38 @@ export function PaymentRequestsPanel({ branchId }: Props) {
                         )}
                         {item.approvalStatus === "APPROVED" && item.remainingBalanceCents > 0 && (
                           <>
-                            {!item.paymentRunId && (
-                              <Button variant="outline" size="sm" asChild className="min-h-11 sm:min-h-8 text-xs">
-                                <Link href="/dashboard/finance/treasury">
-                                  Tesorería <ArrowUpRight className="h-3 w-3 ml-0.5" />
-                                </Link>
-                              </Button>
-                            )}
+                            {!item.paymentRunId && (() => {
+                              const runItemType = toPaymentRunItemType(item.obligationType);
+                              if (!runItemType) {
+                                return (
+                                  <Button variant="outline" size="sm" asChild className="min-h-11 sm:min-h-8 text-xs">
+                                    <Link href="/dashboard/finance/treasury">
+                                      Tesorería <ArrowUpRight className="h-3 w-3 ml-0.5" />
+                                    </Link>
+                                  </Button>
+                                );
+                              }
+                              return (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() =>
+                                    setRunModalItems([
+                                      {
+                                        itemType: runItemType,
+                                        referenceId: item.obligationId,
+                                        amountCents: item.remainingBalanceCents,
+                                        reference: item.folio ?? item.description,
+                                        counterparty: item.description,
+                                      },
+                                    ])
+                                  }
+                                  className="min-h-11 sm:min-h-8 text-xs"
+                                >
+                                  Programar en corrida
+                                </Button>
+                              );
+                            })()}
                             <Button
                               size="sm"
                               disabled={busyId === item.id}
@@ -344,6 +383,21 @@ export function PaymentRequestsPanel({ branchId }: Props) {
           </div>
         )}
       </CardContent>
+      {runModalItems && (
+        <CreatePaymentRunModal
+          open={true}
+          onOpenChange={(open) => {
+            if (!open) setRunModalItems(null);
+          }}
+          initialItems={runModalItems}
+          defaultBranchId={branchId && branchId !== "ALL" ? branchId : null}
+          onSuccess={() => {
+            setRunModalItems(null);
+            setFeedback("Corrida de pago creada y vinculada a la solicitud.");
+            void load();
+          }}
+        />
+      )}
     </Card>
   );
 }

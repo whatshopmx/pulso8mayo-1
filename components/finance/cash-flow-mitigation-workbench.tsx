@@ -16,7 +16,12 @@ interface OutflowItem {
   category: string;
   status: string;
   isPayroll: boolean;
-  source?: "OPERATING_EXPENSE" | "PURCHASE_ORDER" | "PROCUREMENT_INVOICE" | "RECURRING_CONTRACT";
+  source?:
+    | "OPERATING_EXPENSE"
+    | "PURCHASE_ORDER"
+    | "PROCUREMENT_INVOICE"
+    | "SERVICE_ORDER"
+    | "RECURRING_CONTRACT";
   isEstimated?: boolean;
   supplierName?: string;
   branchName?: string | null;
@@ -195,7 +200,11 @@ export function CashFlowMitigationWorkbench({
                     </div>
                   ) : (
                     <Badge variant="secondary" className="text-xs">
-                      {item.isPayroll ? "Nómina" : "Factura/OC"}
+                      {item.isPayroll
+                        ? "Nómina"
+                        : item.source === "SERVICE_ORDER"
+                          ? "Orden de servicio"
+                          : "Factura/OC"}
                     </Badge>
                   )}
                 </div>

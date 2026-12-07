@@ -29,6 +29,66 @@ export interface ServiceOrderCfdiUploadResult {
   uuid: string;
   folio: string | null;
   totalCents: number;
+  dueDate: string;
+}
+
+const ISO_DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function isValidIsoDay(day: string): boolean {
+  const m = ISO_DAY_RE.exec(day);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const dom = Number(m[3]);
+  const dt = new Date(Date.UTC(year, month - 1, dom));
+  return (
+    dt.getUTCFullYear() === year &&
+    dt.getUTCMonth() === month - 1 &&
+    dt.getUTCDate() === dom
+  );
+}
+
+function addUtcDays(isoDay: string, days: number): string {
+  const dt = new Date(`${isoDay}T00:00:00Z`);
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Resuelve la fecha de vencimiento (`dueDate`) del CFDI de una Orden de Servicio:
+ *   1. Si el usuario captura un `dueDate` explícito válido (>= fecha CFDI), manda.
+ *   2. Si no, y el proveedor asociado tiene `paymentTermsDays > 0`, suma esos días a la fecha del CFDI.
+ *   3. Fallback conservador: fecha de emisión del CFDI (contado).
+ */
+export function resolveServiceOrderCfdiDueDate(input: {
+  invoiceDateIso: string;
+  explicitDueDate?: string | null;
+  supplierPaymentTermsDays?: number | null;
+}): string {
+  const emissionDate = input.invoiceDateIso.slice(0, 10);
+  if (!isValidIsoDay(emissionDate)) {
+    throw ApiError.badRequest("La fecha de emisión del CFDI no es válida.");
+  }
+
+  const explicit = input.explicitDueDate?.trim() || null;
+  if (explicit) {
+    if (!isValidIsoDay(explicit)) {
+      throw ApiError.badRequest("La fecha de vencimiento debe tener formato YYYY-MM-DD válido.");
+    }
+    if (explicit < emissionDate) {
+      throw ApiError.badRequest(
+        `La fecha de vencimiento (${explicit}) no puede ser anterior a la emisión del CFDI (${emissionDate}).`,
+      );
+    }
+    return explicit;
+  }
+
+  const terms = input.supplierPaymentTermsDays;
+  if (typeof terms === "number" && Number.isInteger(terms) && terms > 0) {
+    return addUtcDays(emissionDate, terms);
+  }
+
+  return emissionDate;
 }
 
 /**
@@ -45,7 +105,7 @@ export interface ServiceOrderCfdiUploadResult {
  */
 export async function uploadServiceOrderCfdi(
   actor: ServiceOrderCfdiActor,
-  input: { serviceOrderId: string; xml: string; payeeId?: string | null },
+  input: { serviceOrderId: string; xml: string; payeeId?: string | null; dueDate?: string | null },
 ): Promise<ServiceOrderCfdiUploadResult> {
   if (!actor.userId || !actor.companyId) {
     throw ApiError.unauthorized("Sesión inválida.");
@@ -149,13 +209,15 @@ export async function uploadServiceOrderCfdi(
         }
       }
 
-      if (!candidatePayeeId && order.supplierId) {
+      let supplierPaymentTermsDays: number | null = null;
+      if (order.supplierId) {
         const [sup] = await tx
-          .select({ payeeId: suppliers.payeeId })
+          .select({ payeeId: suppliers.payeeId, paymentTermsDays: suppliers.paymentTermsDays })
           .from(suppliers)
           .where(and(eq(suppliers.id, order.supplierId), eq(suppliers.companyId, actor.companyId)))
           .limit(1);
-        if (sup?.payeeId) candidatePayeeId = sup.payeeId;
+        supplierPaymentTermsDays = sup?.paymentTermsDays ?? null;
+        if (!candidatePayeeId && sup?.payeeId) candidatePayeeId = sup.payeeId;
       }
 
       let resolvedPayee: { id: string; name: string; taxId: string | null } | undefined;
@@ -208,6 +270,12 @@ export async function uploadServiceOrderCfdi(
           .where(and(eq(serviceProviders.id, spRecord.id), eq(serviceProviders.companyId, actor.companyId)));
       }
 
+      const resolvedDueDate = resolveServiceOrderCfdiDueDate({
+        invoiceDateIso: document.fecha,
+        explicitDueDate: input.dueDate,
+        supplierPaymentTermsDays,
+      });
+
       const [created] = await tx
         .insert(invoices)
         .values({
@@ -237,7 +305,7 @@ export async function uploadServiceOrderCfdi(
           rfcReceptor: document.receiver.rfc,
           nombreReceptor: document.receiver.name,
           matchStatus: "MATCHED",
-          dueDate: document.fecha.slice(0, 10),
+          dueDate: resolvedDueDate,
           xmlContent: input.xml,
         })
         .returning();
@@ -249,6 +317,7 @@ export async function uploadServiceOrderCfdi(
         uuid: created.uuid,
         folio: created.folio,
         totalCents: created.total,
+        dueDate: resolvedDueDate,
       };
     }, { isolationLevel: "read committed" });
   } catch (error) {

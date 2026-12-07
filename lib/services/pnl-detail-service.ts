@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { branches, costCenters, dailySalesCuts, operatingExpenses, pettyCashFunds, pettyCashTransactions } from "@/lib/db/schema";
+import { branches, costCenters, dailySalesCuts, invoices, operatingExpenses, pettyCashFunds, pettyCashTransactions, serviceOrders } from "@/lib/db/schema";
 import { ApiError } from "@/lib/api/error";
 import type { BranchScope } from "@/lib/branch-scope";
 import { resolvePnlPeriod } from "./pnl-service";
@@ -14,7 +14,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   return value >= "0001-01-01" && !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }, "Fecha inválida.");
 export const pnlDetailQuerySchema = z.object({
-  branchId: z.uuid(), line: z.enum(["sales", "operatingExpenses", "pettyCash", "foodCost", "waste", ...DERIVED_PNL_LINES]),
+  branchId: z.uuid(), line: z.enum(["sales", "operatingExpenses", "serviceOrders", "pettyCash", "foodCost", "waste", ...DERIVED_PNL_LINES]),
   startDate: day.optional(), endDate: day.optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
@@ -70,6 +70,23 @@ export async function getPnlDetail(input: Input) {
       AND ${costCenters.companyId} = ${companyId}
     WHERE ${operatingExpenses.companyId} = ${companyId} AND ${operatingExpenses.branchId} = ${p.branchId}
       AND ${operatingExpenses.status} <> 'REJECTED' AND ${expenseDate} BETWEEN ${from}::date AND ${to}::date`
+    : p.line === "serviceOrders" ? sql`
+    SELECT ${serviceOrders.id}::text id,
+      COALESCE(${serviceOrders.conformitySignedAt}::date, substring(${invoices.fecha} from 1 for 10)::date)::text date,
+      COALESCE(NULLIF(${invoices.subtotal}, 0), ${invoices.total})::bigint cents,
+      concat('OS ', ${serviceOrders.folio}, CASE WHEN ${serviceOrders.scope} IS NOT NULL THEN concat(' · ', ${serviceOrders.scope}) ELSE '' END) label,
+      ${serviceOrders.status}::text status, ${costCenter} cost_center
+    FROM ${invoices}
+    INNER JOIN ${serviceOrders} ON ${invoices.serviceOrderId} = ${serviceOrders.id}
+    LEFT JOIN ${costCenters} ON ${costCenters.id} = ${serviceOrders.costCenterId} AND ${costCenters.companyId} = ${companyId}
+    WHERE ${invoices.companyId} = ${companyId}
+      AND ${invoices.destination} = 'SERVICE_ORDER'
+      AND COALESCE(${invoices.satStatus}, '') <> 'CANCELADO'
+      AND ${serviceOrders.companyId} = ${companyId}
+      AND ${serviceOrders.branchId} = ${p.branchId}
+      AND ${serviceOrders.status} NOT IN ('REJECTED', 'CANCELLED')
+      AND NOT EXISTS (SELECT 1 FROM ${operatingExpenses} e WHERE e.company_id = ${invoices.companyId} AND e.invoice_id = ${invoices.id})
+      AND COALESCE(${serviceOrders.conformitySignedAt}::date, substring(${invoices.fecha} from 1 for 10)::date) BETWEEN ${from}::date AND ${to}::date`
     : sql`
     SELECT ${pettyCashTransactions.id}::text id, ${pettyCashTransactions.createdAt}::date::text date,
       ${pettyCashTransactions.amount}::bigint cents, 'Salida de caja chica'::text label,

@@ -95,6 +95,15 @@ export interface BranchPnL {
   labor: PnLLine;
   operatingExpenses: PnLLine;
   /**
+   * Órdenes de servicio cerradas/facturadas (`destination = 'SERVICE_ORDER'`)
+   * del período, valorizadas en neto (subtotal CFDI sin IVA, fallback total)
+   * y excluyendo cualquier factura respaldada por un gasto operativo para
+   * evitar doble conteo.
+   *
+   * Opcional para compatibilidad con `pnl_snapshots` congelados previamente.
+   */
+  serviceOrders?: PnLLine;
+  /**
    * Salidas de caja chica del período (A4.2 / F7).
    *
    * Renglón propio y **no** filas duplicadas en `operating_expenses`: meterlas

@@ -119,6 +119,15 @@ interface CatalogAccount {
     label: string;
     accountLastFour: string;
     bankName: string;
+    openingBalanceCents?: number | null;
+    openingAsOfDate?: string | null;
+    reconciledBalanceCents?: number | null;
+    statementBalanceCents?: number | null;
+    unmatchedDeltaCents?: number;
+    unmatchedCount?: number;
+    inTransitOutflowsCents?: number;
+    inTransitCount?: number;
+    availableEstimatedBalanceCents?: number | null;
 }
 
 type MatchFilter = "ALL" | "UNMATCHED" | "MATCHED" | "IGNORED";
@@ -175,7 +184,7 @@ export default function BankReconciliationPage() {
     }, [fetchPage]);
 
     useEffect(() => {
-        fetch("/api/finance/bank-accounts?activeOnly=true")
+        fetch("/api/finance/bank-accounts?activeOnly=true&withBalances=true")
             .then((res) => res.json())
             .then((json) => {
                 if (json.success && Array.isArray(json.data)) setAccounts(json.data);
@@ -455,6 +464,61 @@ export default function BankReconciliationPage() {
                     </Dialog>
                 </div>
             </div>
+
+            {/* Ecuación de 3 niveles por cuentas bancarias ancladas */}
+            {accounts.some((a) => a.reconciledBalanceCents != null) && (() => {
+                const anchored = accounts.filter((a) => a.reconciledBalanceCents != null);
+                const reconciledTotal = anchored.reduce((s, a) => s + (a.reconciledBalanceCents ?? 0), 0);
+                const unmatchedTotal = anchored.reduce((s, a) => s + (a.unmatchedDeltaCents ?? 0), 0);
+                const statementTotal = anchored.reduce((s, a) => s + (a.statementBalanceCents ?? 0), 0);
+                const inTransitTotal = anchored.reduce((s, a) => s + (a.inTransitOutflowsCents ?? 0), 0);
+                const inTransitCount = anchored.reduce((s, a) => s + (a.inTransitCount ?? 0), 0);
+                const availableTotal = reconciledTotal - inTransitTotal;
+                return (
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <Card>
+                            <CardHeader className="pb-2">
+                                <CardDescription className="text-xs">
+                                    1. Saldo bancario conciliado (Ancla + Cruzados)
+                                </CardDescription>
+                                <CardTitle className="text-xl font-bold tabular-nums">
+                                    {formatCents(reconciledTotal)}
+                                </CardTitle>
+                            </CardHeader>
+                        </Card>
+                        <Card>
+                            <CardHeader className="pb-2">
+                                <CardDescription className="text-xs">
+                                    2. Saldo estado de cuenta (incl. {formatCents(unmatchedTotal)} sin cruzar)
+                                </CardDescription>
+                                <CardTitle className="text-xl font-bold tabular-nums">
+                                    {formatCents(statementTotal)}
+                                </CardTitle>
+                            </CardHeader>
+                        </Card>
+                        <Card>
+                            <CardHeader className="pb-2">
+                                <CardDescription className="text-xs">
+                                    3. Pagos liquidados en tránsito ({inTransitCount})
+                                </CardDescription>
+                                <CardTitle className="text-xl font-bold tabular-nums text-warning-text">
+                                    {inTransitTotal > 0 ? `−${formatCents(inTransitTotal)}` : formatCents(0)}
+                                </CardTitle>
+                            </CardHeader>
+                        </Card>
+                        <Card>
+                            <CardHeader className="pb-2">
+                                <CardDescription className="text-xs">
+                                    Liquidez disponible estimada (Conciliado − En tránsito)
+                                </CardDescription>
+                                <CardTitle className="text-xl font-bold tabular-nums text-primary">
+                                    {formatCents(availableTotal)}
+                                </CardTitle>
+                            </CardHeader>
+                        </Card>
+                    </div>
+                );
+            })()}
 
             {summary && (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">

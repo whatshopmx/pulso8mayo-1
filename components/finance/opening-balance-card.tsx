@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -207,13 +208,54 @@ export function OpeningBalanceCard({
                   ))}
                 </ul>
               )}
-            {desc.isBankAnchored &&
-              (openingBalance?.unmatchedBankCount ?? 0) > 0 && (
-                <p className="text-xs text-warning-text mt-1">
-                  {openingBalance?.unmatchedBankCount} movimiento(s) bancario(s) importado(s) sin conciliar (
-                  {formatCents(openingBalance?.unmatchedBankDeltaCents ?? 0)}) excluidos del saldo conciliado.
-                </p>
-              )}
+            {desc.isBankAnchored && (
+              <div className="mt-2.5 pt-2 border-t border-border/70 space-y-1 text-xs">
+                <div className="flex justify-between gap-2 text-muted-foreground tabular-nums">
+                  <span>
+                    {openingBalance?.unmatchedBankCount ?? 0} movimiento(s) bancario(s) importado(s) sin conciliar
+                  </span>
+                  <span className={(openingBalance?.unmatchedBankCount ?? 0) > 0 ? "text-warning-text font-medium" : ""}>
+                    {formatCents(openingBalance?.unmatchedBankDeltaCents ?? 0)}
+                  </span>
+                </div>
+                {openingBalance?.statementBalanceCents != null && (
+                  <div className="flex justify-between gap-2 text-muted-foreground tabular-nums">
+                    <span>Saldo según estado de cuenta</span>
+                    <span className="font-medium text-foreground">
+                      {formatCents(openingBalance.statementBalanceCents)}
+                    </span>
+                  </div>
+                )}
+                {(openingBalance?.inTransitCount ?? 0) > 0 && (
+                  <div className="flex justify-between gap-2 text-muted-foreground tabular-nums">
+                    <span>
+                      Pagos liquidados en tránsito ({openingBalance?.inTransitCount})
+                    </span>
+                    <span className="text-warning-text font-medium">
+                      −{formatCents(openingBalance?.inTransitOutflowsCents ?? 0)}
+                    </span>
+                  </div>
+                )}
+                {openingBalance?.availableEstimatedBalanceCents != null &&
+                  (openingBalance?.inTransitCount ?? 0) > 0 && (
+                    <div className="flex justify-between gap-2 text-foreground font-medium tabular-nums">
+                      <span>Liquidez disponible estimada</span>
+                      <span>{formatCents(openingBalance.availableEstimatedBalanceCents)}</span>
+                    </div>
+                  )}
+                {((openingBalance?.unmatchedBankCount ?? 0) > 0 ||
+                  (openingBalance?.inTransitCount ?? 0) > 0) && (
+                  <div className="pt-1">
+                    <Link
+                      href="/dashboard/finance/bank-reconciliation"
+                      className="text-primary hover:underline font-medium"
+                    >
+                      Ir a Conciliación bancaria →
+                    </Link>
+                  </div>
+                )}
+              </div>
+            )}
             {openingBalance?.unanchoredAccountsCount != null &&
               openingBalance.unanchoredAccountsCount > 0 && (
                 <p className="text-xs text-warning-text mt-1">

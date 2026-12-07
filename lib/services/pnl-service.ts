@@ -42,6 +42,8 @@ import {
   branches,
   pettyCashFunds,
   pettyCashTransactions,
+  invoices,
+  serviceOrders,
 } from "@/lib/db/schema";
 import { eq, and, gte, lte, ne, sql } from "drizzle-orm";
 import { getFoodCostByBranch } from "@/lib/services/food-cost-service";
@@ -214,9 +216,9 @@ export async function getPnLReport(
 
   if (branchList.length === 0) return { branches: [], corporate: null };
 
-  // 4 consultas en paralelo, todas agregadas por company. Ninguna escala con
+  // Consultas en paralelo, todas agregadas por company. Ninguna escala con
   // el número de sucursales.
-  const [salesRows, expenseRows, foodCosts, laborCosts, commissions, pettyCashRows] =
+  const [salesRows, expenseRows, foodCosts, laborCosts, commissions, pettyCashRows, serviceOrderRows] =
     await Promise.all([
     db
       .select({
@@ -281,6 +283,30 @@ export async function getPnLReport(
         ),
       )
       .groupBy(pettyCashFunds.branchId),
+
+    // Órdenes de servicio facturadas (`destination = 'SERVICE_ORDER'`), sin
+    // doble conteo contra `operating_expenses`. Se imputan por fecha de
+    // conformidad o emisión del CFDI en importe neto (subtotal sin IVA).
+    db
+      .select({
+        branchId: serviceOrders.branchId,
+        totalCents: sql<number>`COALESCE(SUM(COALESCE(NULLIF(${invoices.subtotal}, 0), ${invoices.total})), 0)`,
+        orderCount: sql<number>`COUNT(${invoices.id})`,
+      })
+      .from(invoices)
+      .innerJoin(serviceOrders, eq(invoices.serviceOrderId, serviceOrders.id))
+      .where(
+        and(
+          eq(invoices.companyId, companyId),
+          eq(invoices.destination, "SERVICE_ORDER"),
+          sql`COALESCE(${invoices.satStatus}, '') <> 'CANCELADO'`,
+          eq(serviceOrders.companyId, companyId),
+          sql`${serviceOrders.status} NOT IN ('REJECTED', 'CANCELLED')`,
+          sql`NOT EXISTS (SELECT 1 FROM ${operatingExpenses} e WHERE e.company_id = ${invoices.companyId} AND e.invoice_id = ${invoices.id})`,
+          sql`COALESCE(${serviceOrders.conformitySignedAt}::date, substring(${invoices.fecha} from 1 for 10)::date) BETWEEN ${startDay}::date AND ${endDay}::date`,
+        ),
+      )
+      .groupBy(serviceOrders.branchId),
   ]);
 
   // Una sola lectura de tasas para todo el grupo: son configuración del
@@ -311,6 +337,7 @@ export async function getPnLReport(
   const laborByBranch = new Map(laborCosts.map((l) => [l.branchId, l]));
   const commissionByBranch = new Map(commissions.map((c) => [c.branchId, c]));
   const pettyCashByBranch = new Map(pettyCashRows.map((p) => [p.branchId, p]));
+  const serviceOrderByBranch = new Map(serviceOrderRows.map((s) => [s.branchId, s]));
 
   const branchResults = branchList.map((branch) => {
     const salesRow = salesByBranch.get(branch.id);
@@ -461,6 +488,22 @@ export async function getPnLReport(
               "administración no aparecen aquí si no se registran.",
           );
 
+    // --- Servicios y mantenimiento (Órdenes de Servicio) ------------------
+    const soRow = serviceOrderByBranch.get(branch.id);
+    const soCount = Number(soRow?.orderCount ?? 0);
+    const serviceOrdersLine: PnLLine =
+      soCount > 0
+        ? line(
+            Number(soRow?.totalCents ?? 0),
+            baseCents,
+            "MEASURED",
+            100,
+            `${soCount} orden(es) de servicio facturada(s) imputada(s) al período (subtotal neto sin IVA).`,
+          )
+        : noDataLine(
+            "Sin órdenes de servicio facturadas en el período.",
+          );
+
     // --- Caja chica -------------------------------------------------------
     //
     // MEASURED cuando hay movimientos: son salidas capturadas una por una con
@@ -520,6 +563,7 @@ export async function getPnLReport(
       waste.cents +
       laborLine.cents +
       operatingExpensesLine.cents +
+      serviceOrdersLine.cents +
       commissionsLine.cents +
       // A4.2 — la caja chica es dinero que salió. Antes no estaba en esta suma
       // y la utilidad operativa venía inflada exactamente en ese monto.
@@ -564,6 +608,7 @@ export async function getPnLReport(
       waste,
       labor: laborLine,
       operatingExpenses: operatingExpensesLine,
+      serviceOrders: serviceOrdersLine,
       pettyCash: pettyCashLine,
       commissions: commissionsLine,
       commissionsByChannel,

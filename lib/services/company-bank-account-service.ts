@@ -30,7 +30,7 @@
 import { createHmac } from "node:crypto";
 import { and, desc, eq, gte, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { bankTransactions, companyBankAccounts, users } from "@/lib/db/schema";
+import { bankTransactions, companyBankAccounts, paymentRunItems, paymentRuns, users } from "@/lib/db/schema";
 import { ApiError } from "@/lib/api/error";
 import { bankNameForCode, validateClabe, type ClabeErrorCode } from "@/lib/banking/clabe";
 import { DekService } from "@/lib/security/dek";
@@ -583,6 +583,101 @@ export async function getReconciledAccountBalances(
             };
         }
     );
+}
+
+/**
+ * Pagos liquidados (`CONFIRMED`) en Tesorería desde la fecha de ancla de cada
+ * cuenta propia que todavía no tienen movimiento `MATCHED` en `bank_transactions`.
+ * Representan salidas "en tránsito" que el banco aún no refleja o no se han cruzado.
+ */
+export async function getInTransitDisbursementsByAccount(
+    companyId: string,
+    accounts: Array<{ id: string; openingAsOfDate?: string }>,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    dbInstance: any = db
+): Promise<Map<string, { inTransitOutflowsCents: number; inTransitCount: number }>> {
+    if (accounts.length === 0) return new Map();
+
+    const rows = await dbInstance
+        .select({
+            accountId: paymentRuns.sourceBankAccountId,
+            totalCents: sql<number>`coalesce(sum(${paymentRunItems.amountCents}), 0)::int`,
+            count: sql<number>`count(*)::int`,
+        })
+        .from(paymentRunItems)
+        .innerJoin(paymentRuns, eq(paymentRunItems.paymentRunId, paymentRuns.id))
+        .where(
+            and(
+                eq(paymentRuns.companyId, companyId),
+                eq(paymentRunItems.settlementStatus, "CONFIRMED"),
+                inArray(
+                    paymentRuns.sourceBankAccountId,
+                    accounts.map((a) => a.id)
+                ),
+                or(
+                    ...accounts.map((a) =>
+                        a.openingAsOfDate
+                            ? and(
+                                  eq(paymentRuns.sourceBankAccountId, a.id),
+                                  sql`coalesce(${paymentRunItems.settledAt}::date, ${paymentRuns.runDate}::date) >= ${a.openingAsOfDate}::date`
+                              )
+                            : eq(paymentRuns.sourceBankAccountId, a.id)
+                    )
+                ),
+                sql`not exists (
+                    select 1 from ${bankTransactions} bt
+                    where bt.company_id = ${paymentRuns.companyId}
+                      and bt.matched_payment_run_item_id = ${paymentRunItems.id}
+                      and bt.match_status = 'MATCHED'
+                )`
+            )
+        )
+        .groupBy(paymentRuns.sourceBankAccountId);
+
+    const out = new Map<string, { inTransitOutflowsCents: number; inTransitCount: number }>();
+    for (const r of rows as Array<{ accountId: string | null; totalCents: number; count: number }>) {
+        if (!r.accountId) continue;
+        out.set(r.accountId, {
+            inTransitOutflowsCents: Number(r.totalCents ?? 0),
+            inTransitCount: Number(r.count ?? 0),
+        });
+    }
+    return out;
+}
+
+/**
+ * Ecuación completa de 3 niveles por cuenta anclada:
+ *   1. Saldo bancario conciliado (`opening + MATCHED`)
+ *   2. Saldo según estado de cuenta (`reconciled + UNMATCHED`)
+ *   3. Pagos liquidados en tránsito (`CONFIRMED` sin match bancario) →
+ *      `availableEstimatedBalanceCents = reconciled - inTransitOutflowsCents`
+ */
+export async function getReconciledAccountBalancesWithInTransit(
+    companyId: string,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    dbInstance: any = db
+): Promise<ReconciledBankAccountBalance[]> {
+    const base = await getReconciledAccountBalances(companyId, dbInstance);
+    if (base.length === 0) return [];
+
+    const inTransitByAccount = await getInTransitDisbursementsByAccount(
+        companyId,
+        base.map((a) => ({ id: a.id, openingAsOfDate: a.openingAsOfDate })),
+        dbInstance
+    );
+
+    return base.map((a) => {
+        const transit = inTransitByAccount.get(a.id);
+        const inTransitOutflowsCents = transit?.inTransitOutflowsCents ?? 0;
+        const inTransitCount = transit?.inTransitCount ?? 0;
+        const reconciled = a.reconciledBalanceCents ?? a.balanceCents;
+        return {
+            ...a,
+            inTransitOutflowsCents,
+            inTransitCount,
+            availableEstimatedBalanceCents: reconciled - inTransitOutflowsCents,
+        };
+    });
 }
 
 /**

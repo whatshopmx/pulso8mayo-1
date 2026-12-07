@@ -14,6 +14,7 @@ import { postSettlementEventIn, recoverSettlementFacts } from "./settlement-adap
 import { postPurchaseEventIn, PURCHASE_EVENTS } from "./purchase-adapter";
 import { postPayrollEventIn, PAYROLL_SOURCES } from "./payroll-adapter";
 import { postPettyCashEventIn, PETTY_CASH_SOURCES } from "./petty-cash-adapter";
+import { postServiceOrderEventIn, SERVICE_ORDER_SOURCES } from "./service-order-adapter";
 import { isInventoryAccountingEnabled, postInventoryEventIn, recoverInventoryFacts } from "./inventory-adapter";
 
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
@@ -142,6 +143,7 @@ async function processIn(tx: Tx, companyId: string, eventId: string, posterId?: 
   if (Object.hasOwn(PURCHASE_EVENTS, event.sourceType)) return postPurchaseEventIn(tx, event);
   if (Object.hasOwn(PAYROLL_SOURCES, event.sourceType)) return postPayrollEventIn(tx, event, posterId);
   if (Object.hasOwn(PETTY_CASH_SOURCES, event.sourceType)) return postPettyCashEventIn(tx, event, posterId);
+  if (Object.hasOwn(SERVICE_ORDER_SOURCES, event.sourceType)) return postServiceOrderEventIn(tx, event);
   if (event.sourceType === "INVENTORY_MOVEMENT") return postInventoryEventIn(tx, event);
 
   // Match the source transaction's lock order. Locking the outbox first would

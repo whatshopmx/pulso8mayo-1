@@ -53,6 +53,17 @@ export function computeRemainingPoCommitmentCents(
   return Math.max(0, Math.round(poTotalCents - invoiced));
 }
 
+/**
+ * Monto comprometido pendiente de una Orden de Servicio descontando CFDIs ya
+ * asociados (`destination = 'SERVICE_ORDER'`) para evitar doble conteo.
+ */
+export function computeRemainingServiceOrderCommitmentCents(
+  serviceOrderAmountCents: number,
+  invoicedForOrderCents: number,
+): number {
+  return computeRemainingPoCommitmentCents(serviceOrderAmountCents, invoicedForOrderCents);
+}
+
 function effectiveCommissionCents(grossCents: number, rate?: ChannelRateSummary): number {
   if (!rate || grossCents <= 0 || rate.rateBps <= 0) return 0;
   const baseFee = (grossCents * rate.rateBps) / 10_000;
@@ -351,4 +362,77 @@ export function estimateDay17Obligations(opts: {
     ivaCents,
     totalCents: imssIsnCents + ivaCents,
   };
+}
+
+export interface OpenPayrollObligationInput {
+  payrollRunId: string;
+  periodStart: string;
+  periodEnd: string;
+  remainingAmountCents: number;
+}
+
+export interface ReconciledPayrollObligationGroup {
+  id: string;
+  payrollRunId: string;
+  periodStart: string;
+  periodEnd: string;
+  employeeCount: number;
+  remainingAmountCents: number;
+  isOverdue: boolean;
+}
+
+/**
+ * Agrupa obligaciones reales abiertas de `payroll_treasury_obligations` por
+ * corrida/período y calcula qué fechas de pago sintéticas deben suprimirse para
+ * no cobrar la misma quincena/semana dos veces en el Flujo de Efectivo.
+ */
+export function reconcilePayrollProjectionWithObligations(opts: {
+  openObligations: OpenPayrollObligationInput[];
+  windowStart: string;
+  windowEnd: string;
+  addDays: (dateStr: string, delta: number) => string;
+}): {
+  overdueGroups: ReconciledPayrollObligationGroup[];
+  inWindowGroups: ReconciledPayrollObligationGroup[];
+  isDateCoveredByRealObligation: (dateStr: string) => boolean;
+} {
+  const byPeriod = new Map<string, ReconciledPayrollObligationGroup>();
+
+  for (const ob of opts.openObligations) {
+    if (!Number.isFinite(ob.remainingAmountCents) || ob.remainingAmountCents <= 0) continue;
+    const key = `${ob.payrollRunId}:${ob.periodStart}:${ob.periodEnd}`;
+    const existing = byPeriod.get(key);
+    if (existing) {
+      existing.employeeCount += 1;
+      existing.remainingAmountCents += ob.remainingAmountCents;
+    } else {
+      byPeriod.set(key, {
+        id: `payroll-obligation-${ob.payrollRunId}`,
+        payrollRunId: ob.payrollRunId,
+        periodStart: ob.periodStart,
+        periodEnd: ob.periodEnd,
+        employeeCount: 1,
+        remainingAmountCents: ob.remainingAmountCents,
+        isOverdue: ob.periodEnd < opts.windowStart,
+      });
+    }
+  }
+
+  const groups = [...byPeriod.values()].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+  const overdueGroups = groups.filter((g) => g.isOverdue);
+  const inWindowGroups = groups.filter(
+    (g) => g.periodEnd >= opts.windowStart && g.periodEnd <= opts.windowEnd,
+  );
+
+  // Cualquier fecha sintética de nómina que caiga dentro del período real
+  // cubierto (+2 días de margen por ajuste fin de mes/viernes) se suprime.
+  const coveredRanges = groups.map((g) => ({
+    start: g.periodStart,
+    end: opts.addDays(g.periodEnd, 2),
+  }));
+
+  const isDateCoveredByRealObligation = (dateStr: string) =>
+    coveredRanges.some((r) => dateStr >= r.start && dateStr <= r.end);
+
+  return { overdueGroups, inWindowGroups, isDateCoveredByRealObligation };
 }

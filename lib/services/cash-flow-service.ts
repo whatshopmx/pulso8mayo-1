@@ -8,7 +8,7 @@
 import { db } from "@/lib/db";
 import {
   getAccountAnchorStatus,
-  getReconciledAccountBalances,
+  getReconciledAccountBalancesWithInTransit,
 } from "./company-bank-account-service";
 import {
   CASH_FLOW_PROJECTION_DISCLAIMER,
@@ -18,7 +18,7 @@ import {
   type CashFlowProjectionMeta,
   type ReconciledBankAccountBalance,
 } from "./cash-flow-balance-rules";
-import { dailySalesCuts, operatingExpenses, invoices, purchaseOrders, suppliers, employeeContracts, users, branches, cashFlowAssumptions, payees, channelCommissionRates } from "@/lib/db/schema";
+import { dailySalesCuts, operatingExpenses, invoices, purchaseOrders, suppliers, employeeContracts, users, branches, cashFlowAssumptions, payees, channelCommissionRates, serviceOrders, serviceProviders, payrollTreasuryObligations } from "@/lib/db/schema";
 import { eq, and, gte, lte, sql, inArray, asc, desc, isNull } from "drizzle-orm";
 import { addCalendarDays, localDateString } from "@/lib/workflows/today";
 import { projectRecurringContracts } from "@/lib/services/recurring-contract-projection";
@@ -26,8 +26,10 @@ import { getLaborBurden } from "@/lib/services/labor-burden";
 import {
   buildSettlementAwareInflowProjector,
   computeRemainingPoCommitmentCents,
+  computeRemainingServiceOrderCommitmentCents,
   estimateDay17Obligations,
   partitionPayrollByFrequency,
+  reconcilePayrollProjectionWithObligations,
   type HistoricalCutForCashFlow,
 } from "@/lib/services/cash-flow-horeca-rules";
 import { expenseOutstandingCents, invoiceOutstandingCents } from "./payable-balances";
@@ -86,9 +88,16 @@ export interface OpeningBalance {
   isBankAnchored: boolean;
   /** Saldo estrictamente conciliado cuando `isBankAnchored === true`; `null` si no existe ancla bancaria. */
   reconciledBalanceCents: number | null;
+  /** Saldo según estado de cuenta importado (`reconciledBalanceCents + unmatchedBankDeltaCents`). */
+  statementBalanceCents: number | null;
   /** Movimientos bancarios importados aún sin conciliar (`UNMATCHED`) en cuentas ancladas. */
   unmatchedBankDeltaCents: number;
   unmatchedBankCount: number;
+  /** Pagos liquidados en Tesorería (`CONFIRMED`) aún sin cruce en estado de cuenta. */
+  inTransitOutflowsCents: number;
+  inTransitCount: number;
+  /** Liquidez disponible estimada (`reconciledBalanceCents - inTransitOutflowsCents`). */
+  availableEstimatedBalanceCents: number | null;
   /**
    * Cuando el source es ACCOUNTS: desglose por cuenta (solo last-4 — la
    * regla de las respuestas no cambia), con fecha efectiva y saldo conciliado.
@@ -139,7 +148,7 @@ export interface OutflowItem {
    * más previsible del mes, pero no vale lo mismo que una factura recibida y la
    * pantalla no debe sumarlas sin decirlo.
    */
-  source: "OPERATING_EXPENSE" | "PURCHASE_ORDER" | "PROCUREMENT_INVOICE" | "RECURRING_CONTRACT";
+  source: "OPERATING_EXPENSE" | "PURCHASE_ORDER" | "PROCUREMENT_INVOICE" | "SERVICE_ORDER" | "RECURRING_CONTRACT";
   /**
    * `true` cuando el importe es una estimación y no un pactado — un servicio
    * medido. Sólo lo llevan los recurrentes proyectados.
@@ -227,12 +236,16 @@ export interface CashFlowProjection {
     purchaseOrdersTotalCents: number;
     invoicesCount: number;
     invoicesTotalCents: number;
+    serviceOrdersCount: number;
+    serviceOrdersTotalCents: number;
     /** Comprometido real que vence después de la ventana proyectada */
     outsideWindow: {
       purchaseOrdersCount: number;
       purchaseOrdersTotalCents: number;
       invoicesCount: number;
       invoicesTotalCents: number;
+      serviceOrdersCount: number;
+      serviceOrdersTotalCents: number;
     };
   };
   /**
@@ -279,6 +292,7 @@ export interface CashFlowProjection {
 const OUTFLOW_PENDING_STATUSES = ["PENDING_APPROVAL", "APPROVED"] as const;
 
 const PO_COMMITTED_STATUSES = ["APPROVED", "SENT", "PARTIALLY_RECEIVED"] as const;
+const SO_COMMITTED_STATUSES = ["APPROVED", "SCHEDULED", "IN_PROGRESS", "PENDING_CONFORMITY"] as const;
 
 /**
  * A partir de cuántos días un saldo capturado se considera viejo.
@@ -521,7 +535,7 @@ export async function getCashFlowProjection(
   if (!branchId) {
     const anchorStatus = await getAccountAnchorStatus(companyId);
     if (anchorStatus.activeCount > 0 && anchorStatus.anchoredCount === anchorStatus.activeCount) {
-      const reconciled = await getReconciledAccountBalances(companyId);
+      const reconciled = await getReconciledAccountBalancesWithInTransit(companyId);
       if (reconciled.length > 0) {
         accountBreakdown = reconciled;
       }
@@ -554,6 +568,20 @@ export async function getCashFlowProjection(
   const unmatchedBankCount = isBankAnchored
     ? (accountBreakdown ?? []).reduce((sum, a) => sum + (a.unmatchedCount ?? 0), 0)
     : 0;
+  const statementBalanceCents: number | null =
+    isBankAnchored && reconciledBalanceCents !== null
+      ? reconciledBalanceCents + unmatchedBankDeltaCents
+      : null;
+  const inTransitOutflowsCents = isBankAnchored
+    ? (accountBreakdown ?? []).reduce((sum, a) => sum + (a.inTransitOutflowsCents ?? 0), 0)
+    : 0;
+  const inTransitCount = isBankAnchored
+    ? (accountBreakdown ?? []).reduce((sum, a) => sum + (a.inTransitCount ?? 0), 0)
+    : 0;
+  const availableEstimatedBalanceCents: number | null =
+    isBankAnchored && reconciledBalanceCents !== null
+      ? reconciledBalanceCents - inTransitOutflowsCents
+      : null;
   const bankEffectiveAsOfDate = isBankAnchored
     ? (accountBreakdown ?? [])
         .map((a) => a.asOfDate ?? a.openingAsOfDate ?? null)
@@ -868,8 +896,100 @@ export async function getCashFlowProjection(
     ? invRowsRaw.filter((inv) => inv.branchId === null).length
     : 0;
 
-  // ── 6. Real payroll from active employee contracts + burden for Day-17 ──
-  const [activeEmployees, laborBurden] = await Promise.all([
+  // ── 5b. Órdenes de Servicio comprometidas y CFDIs de OS pendientes ──
+  const [soCommittedRows, soInvoiceRows] = await Promise.all([
+    db
+      .select({
+        id: serviceOrders.id,
+        folio: serviceOrders.folio,
+        status: serviceOrders.status,
+        scope: serviceOrders.scope,
+        amount: serviceOrders.amount,
+        scheduledDate: serviceOrders.scheduledDate,
+        branchId: serviceOrders.branchId,
+        providerName: serviceProviders.name,
+        supplierName: suppliers.name,
+      })
+      .from(serviceOrders)
+      .leftJoin(serviceProviders, eq(serviceOrders.serviceProviderId, serviceProviders.id))
+      .leftJoin(suppliers, eq(serviceOrders.supplierId, suppliers.id))
+      .where(
+        and(
+          eq(serviceOrders.companyId, companyId),
+          ...(branchId ? [eq(serviceOrders.branchId, branchId)] : []),
+          inArray(serviceOrders.status, [...SO_COMMITTED_STATUSES]),
+          sql`${serviceOrders.amount} > 0`
+        )
+      )
+      .orderBy(asc(serviceOrders.scheduledDate)),
+
+    db
+      .select({
+        serviceOrderId: serviceOrders.id,
+        serviceOrderFolio: serviceOrders.folio,
+        serviceOrderScope: serviceOrders.scope,
+        serviceOrderStatus: serviceOrders.status,
+        invoiceId: invoices.id,
+        invoiceFolio: invoices.folio,
+        invoiceSerie: invoices.serie,
+        total: invoiceOutstandingCents(),
+        fecha: invoices.fecha,
+        dueDate: invoices.dueDate,
+        branchId: serviceOrders.branchId,
+        nombreEmisor: invoices.nombreEmisor,
+        payeeName: payees.name,
+      })
+      .from(invoices)
+      .innerJoin(serviceOrders, eq(invoices.serviceOrderId, serviceOrders.id))
+      .leftJoin(serviceProviders, eq(serviceOrders.serviceProviderId, serviceProviders.id))
+      .leftJoin(
+        payees,
+        and(
+          sql`coalesce(${invoices.payeeId}, ${serviceProviders.payeeId}) = ${payees.id}`,
+          eq(payees.companyId, companyId)
+        )
+      )
+      .where(
+        and(
+          eq(invoices.companyId, companyId),
+          eq(invoices.destination, "SERVICE_ORDER"),
+          eq(invoices.paymentStatus, "PENDING"),
+          sql`coalesce(${invoices.satStatus}, '') <> 'CANCELADO'`,
+          eq(serviceOrders.companyId, companyId),
+          sql`${serviceOrders.status} NOT IN ('REJECTED', 'CANCELLED')`,
+          sql`not exists (select 1 from ${operatingExpenses} e where e.company_id = ${invoices.companyId} and e.invoice_id = ${invoices.id})`,
+          ...(branchId ? [eq(serviceOrders.branchId, branchId)] : [])
+        )
+      ),
+  ]);
+
+  const soCommittedIds = soCommittedRows.map((s) => s.id);
+  const invoicedBySoId = new Map<string, number>();
+  if (soCommittedIds.length > 0) {
+    const linkedSoInvRows = await db
+      .select({
+        serviceOrderId: invoices.serviceOrderId,
+        totalInvoiced: sql<number>`COALESCE(SUM(${invoices.total}), 0)`,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.companyId, companyId),
+          inArray(invoices.serviceOrderId, soCommittedIds),
+          sql`COALESCE(${invoices.satStatus}, '') <> 'CANCELADO'`,
+          sql`COALESCE(${invoices.paymentStatus}, '') <> 'CANCELLED'`
+        )
+      )
+      .groupBy(invoices.serviceOrderId);
+    for (const r of linkedSoInvRows) {
+      if (r.serviceOrderId) {
+        invoicedBySoId.set(r.serviceOrderId, Number(r.totalInvoiced || 0));
+      }
+    }
+  }
+
+  // ── 6. Real payroll from active employee contracts + open treasury obligations + Day-17 ──
+  const [activeEmployees, laborBurden, openPayrollObligations] = await Promise.all([
     db
       .select({
         userId: employeeContracts.userId,
@@ -888,7 +1008,36 @@ export async function getCashFlowProjection(
         )
       ),
     getLaborBurden(companyId),
+    db
+      .select({
+        payrollRunId: payrollTreasuryObligations.payrollRunId,
+        periodStart: payrollTreasuryObligations.periodStart,
+        periodEnd: payrollTreasuryObligations.periodEnd,
+        remainingAmountCents: payrollTreasuryObligations.remainingAmountCents,
+      })
+      .from(payrollTreasuryObligations)
+      .innerJoin(users, eq(payrollTreasuryObligations.userId, users.id))
+      .where(
+        and(
+          eq(payrollTreasuryObligations.companyId, companyId),
+          inArray(payrollTreasuryObligations.paymentStatus, ["OPEN", "PARTIALLY_PAID"]),
+          sql`${payrollTreasuryObligations.remainingAmountCents} > 0`,
+          ...(branchId ? [eq(users.branchId, branchId)] : []),
+        ),
+      ),
   ]);
+
+  const payrollReconciliation = reconcilePayrollProjectionWithObligations({
+    openObligations: openPayrollObligations.map((ob) => ({
+      payrollRunId: ob.payrollRunId,
+      periodStart: String(ob.periodStart).slice(0, 10),
+      periodEnd: String(ob.periodEnd).slice(0, 10),
+      remainingAmountCents: Number(ob.remainingAmountCents || 0),
+    })),
+    windowStart: startDateStr,
+    windowEnd: endDateStr,
+    addDays: addCalendarDays,
+  });
 
   const activeCount = activeEmployees.length;
   const payrollSplit = partitionPayrollByFrequency(activeEmployees);
@@ -912,9 +1061,22 @@ export async function getCashFlowProjection(
       })
     : { imssIsnCents: 0, ivaCents: 0, totalCents: 0 };
 
-  // ── 7. Build outflow items + by-date map ───────────────────────
+  // ── 7. Build outflow items + by-date map + overdue items ───────
   const allOutflowItems: OutflowItem[] = [];
   const outflowsByDate: Record<string, { amount: number; count: number; items: OutflowItem[] }> = {};
+  const overdueItems: OutflowItem[] = overdueOpEx.map((exp) => ({
+    id: exp.id,
+    date: exp.dueDate || "",
+    description: exp.description,
+    amountCents: exp.amountCents,
+    category: exp.category,
+    status: exp.status,
+    isPayroll: false,
+    source: "OPERATING_EXPENSE" as const,
+    supplierName: exp.payeeName || undefined,
+    branchId: exp.branchId,
+    branchName: nombreSucursal(exp.branchId),
+  }));
 
   const addItem = (item: OutflowItem) => {
     allOutflowItems.push(item);
@@ -955,12 +1117,16 @@ export async function getCashFlowProjection(
     purchaseOrdersTotalCents: 0,
     invoicesCount: 0,
     invoicesTotalCents: 0,
+    serviceOrdersCount: 0,
+    serviceOrdersTotalCents: 0,
   };
   const fueraDeVentana = {
     purchaseOrdersCount: 0,
     purchaseOrdersTotalCents: 0,
     invoicesCount: 0,
     invoicesTotalCents: 0,
+    serviceOrdersCount: 0,
+    serviceOrdersTotalCents: 0,
   };
 
   // 6b. Purchase Orders → estimate outflow on expectedDeliveryDate or dateRequired
@@ -1014,19 +1180,27 @@ export async function getCashFlowProjection(
 
   // 6c. Procurement invoices
   for (const inv of invRows) {
-    // La salida se fecha en el VENCIMIENTO, no en la emisión. El comentario que
-    // estaba aquí ("el pago suele vencer 15-30 días después de la emisión")
-    // describía el problema sin corregirlo: la partida se colocaba en la fecha
-    // del CFDI, así que una factura a 30 días aparecía saliendo el mismo día
-    // que se recibió. `due_date` (migración 0040) ya trae esa fecha calculada
-    // con los días de crédito del proveedor.
-    //
-    // Si `due_date` no se pudo derivar (fecha del CFDI ilegible), se cae a la
-    // emisión: adelantar la salida es el error conservador — nunca hace creer
-    // que hay más dinero del que hay.
-    const invDate = inv.dueDate || inv.fecha;
-    if (invDate && invDate >= startDateStr && invDate <= endDateStr) {
-      const emitterLabel = inv.nombreEmisor || inv.supplierName || "Proveedor";
+    // La salida se fecha en el VENCIMIENTO, no en la emisión. Si ya venció
+    // (`invDate < startDateStr`), entra a `overdueItems` (paridad con CxP) en
+    // vez de esconderse como "fuera de ventana".
+    const invDate = inv.dueDate || (inv.fecha ? inv.fecha.slice(0, 10) : null);
+    const emitterLabel = inv.nombreEmisor || inv.supplierName || "Proveedor";
+    if (invDate && invDate < startDateStr) {
+      overdueItems.push({
+        id: inv.id,
+        date: invDate,
+        description: `Factura ${inv.folio || "S/N"} — ${emitterLabel}`,
+        amountCents: inv.total,
+        category: "COMPRAS",
+        status: "POR PAGAR",
+        isPayroll: false,
+        source: "PROCUREMENT_INVOICE",
+        invoiceDestination: inv.destination,
+        supplierName: inv.nombreEmisor || inv.supplierName || undefined,
+        branchId: inv.branchId,
+        branchName: nombreSucursal(inv.branchId),
+      });
+    } else if (invDate && invDate >= startDateStr && invDate <= endDateStr) {
       addItem({
         id: inv.id,
         date: invDate,
@@ -1046,6 +1220,94 @@ export async function getCashFlowProjection(
     } else {
       fueraDeVentana.invoicesCount += 1;
       fueraDeVentana.invoicesTotalCents += inv.total;
+    }
+  }
+
+  // 6c-bis. Órdenes de servicio comprometidas (sin CFDI aún, descontando lo ya facturado)
+  for (const so of soCommittedRows) {
+    const remainingSoCents = computeRemainingServiceOrderCommitmentCents(
+      so.amount || 0,
+      invoicedBySoId.get(so.id) ?? 0
+    );
+    if (remainingSoCents <= 0) continue;
+
+    let soDate = so.scheduledDate
+      ? localDateString(new Date(so.scheduledDate), timeZone)
+      : null;
+    if (!soDate || soDate < startDateStr) {
+      soDate = addCalendarDays(startDateStr, 14);
+    }
+
+    const counterpartyLabel = so.providerName || so.supplierName || "Proveedor de servicio";
+    if (soDate >= startDateStr && soDate <= endDateStr) {
+      addItem({
+        id: so.id,
+        date: soDate,
+        description: so.scope ? `OS ${so.folio} — ${so.scope}` : `OS ${so.folio} — ${counterpartyLabel}`,
+        amountCents: remainingSoCents,
+        category: "MANTENIMIENTO",
+        status: so.status,
+        isPayroll: false,
+        source: "SERVICE_ORDER",
+        supplierName: counterpartyLabel,
+        branchId: so.branchId,
+        branchName: nombreSucursal(so.branchId),
+      });
+      admitido.serviceOrdersCount += 1;
+      admitido.serviceOrdersTotalCents += remainingSoCents;
+    } else {
+      fueraDeVentana.serviceOrdersCount += 1;
+      fueraDeVentana.serviceOrdersTotalCents += remainingSoCents;
+    }
+  }
+
+  // 6c-ter. Órdenes de servicio con CFDI pendiente de pago
+  for (const soInv of soInvoiceRows) {
+    if (soInv.total <= 0) continue;
+    const invDate = soInv.dueDate || (soInv.fecha ? soInv.fecha.slice(0, 10) : null);
+    const counterpartyLabel = soInv.payeeName || soInv.nombreEmisor || "Proveedor de servicio";
+    const invoiceRef = [soInv.invoiceSerie, soInv.invoiceFolio].filter(Boolean).join("-");
+    const description = soInv.serviceOrderScope
+      ? `OS ${soInv.serviceOrderFolio} — ${soInv.serviceOrderScope}`
+      : invoiceRef
+        ? `OS ${soInv.serviceOrderFolio} (CFDI ${invoiceRef}) — ${counterpartyLabel}`
+        : `OS ${soInv.serviceOrderFolio} — ${counterpartyLabel}`;
+
+    if (invDate && invDate < startDateStr) {
+      overdueItems.push({
+        id: soInv.serviceOrderId,
+        date: invDate,
+        description,
+        amountCents: soInv.total,
+        category: "MANTENIMIENTO",
+        status: "POR PAGAR",
+        isPayroll: false,
+        source: "SERVICE_ORDER",
+        invoiceDestination: "SERVICE_ORDER",
+        supplierName: counterpartyLabel,
+        branchId: soInv.branchId,
+        branchName: nombreSucursal(soInv.branchId),
+      });
+    } else if (invDate && invDate >= startDateStr && invDate <= endDateStr) {
+      addItem({
+        id: soInv.serviceOrderId,
+        date: invDate,
+        description,
+        amountCents: soInv.total,
+        category: "MANTENIMIENTO",
+        status: "POR PAGAR",
+        isPayroll: false,
+        source: "SERVICE_ORDER",
+        invoiceDestination: "SERVICE_ORDER",
+        supplierName: counterpartyLabel,
+        branchId: soInv.branchId,
+        branchName: nombreSucursal(soInv.branchId),
+      });
+      admitido.serviceOrdersCount += 1;
+      admitido.serviceOrdersTotalCents += soInv.total;
+    } else if (invDate && invDate > endDateStr) {
+      fueraDeVentana.serviceOrdersCount += 1;
+      fueraDeVentana.serviceOrdersTotalCents += soInv.total;
     }
   }
 
@@ -1092,20 +1354,34 @@ export async function getCashFlowProjection(
     }
   }
 
-  // ── 7. Overdue items (OpEx vencidos) ──────────────────────────
-  const overdueItems: OutflowItem[] = overdueOpEx.map((exp) => ({
-    id: exp.id,
-    date: exp.dueDate || "",
-    description: exp.description,
-    amountCents: exp.amountCents,
-    category: exp.category,
-    status: exp.status,
-    isPayroll: false,
-    source: "OPERATING_EXPENSE" as const,
-    supplierName: exp.payeeName || undefined,
-    branchId: exp.branchId,
-    branchName: nombreSucursal(exp.branchId),
-  }));
+  // ── 6e. Obligaciones reales de nómina aprobada abiertas (sin duplicar contratos) ──
+  for (const grp of payrollReconciliation.overdueGroups) {
+    overdueItems.push({
+      id: grp.id,
+      date: grp.periodEnd,
+      description: `Nómina aprobada pendiente (${grp.employeeCount} colab. · ${grp.periodStart} a ${grp.periodEnd})`,
+      amountCents: grp.remainingAmountCents,
+      category: "NOMINA",
+      status: "POR PAGAR",
+      isPayroll: true,
+      source: "OPERATING_EXPENSE",
+    });
+  }
+  for (const grp of payrollReconciliation.inWindowGroups) {
+    addItem({
+      id: grp.id,
+      date: grp.periodEnd,
+      description: `Nómina aprobada pendiente (${grp.employeeCount} colab. · ${grp.periodStart} a ${grp.periodEnd})`,
+      amountCents: grp.remainingAmountCents,
+      category: "NOMINA",
+      status: "APPROVED",
+      isPayroll: true,
+      source: "OPERATING_EXPENSE",
+    });
+  }
+
+  // ── 7b. Ordenar vencidos unificados (gastos + facturas + OS + nómina) por antigüedad ──
+  overdueItems.sort((a, b) => a.date.localeCompare(b.date) || b.amountCents - a.amountCents);
 
   // ── 8. Build daily projection timeline ─────────────────────────
   const projectionDays: CashFlowDay[] = [];
@@ -1127,12 +1403,13 @@ export async function getCashFlowProjection(
     // leían el reloj del servidor mientras `dateStr` era el corte UTC del mismo
     // instante: con datos reales la nómina caía en el 16 y el 31, no en el 15 y
     // el 30 (hallazgo de la Task 1).
+    const coveredByRealPayroll = payrollReconciliation.isDateCoveredByRealObligation(dateStr);
     const dayOfMonth = dayOfMonthOf(dateStr);
     const isBiweeklyPayrollDay =
       dayOfMonth === 15 ||
       dayOfMonth === 30 ||
       (dayOfMonth === 28 && monthOf(dateStr) === 2); // Feb
-    if (isBiweeklyPayrollDay && biweeklyPayrollCents > 0) {
+    if (!coveredByRealPayroll && isBiweeklyPayrollDay && biweeklyPayrollCents > 0) {
       addItem({
         id: `payroll-biweekly-${dateStr}`,
         date: dateStr,
@@ -1146,7 +1423,7 @@ export async function getCashFlowProjection(
     }
 
     // Nómina semanal los viernes (dayOfWeek === 5) para empleados con salario semanal.
-    if (dayOfWeekOf(dateStr) === 5 && weeklyPayrollCents > 0) {
+    if (!coveredByRealPayroll && dayOfWeekOf(dateStr) === 5 && weeklyPayrollCents > 0) {
       addItem({
         id: `payroll-weekly-${dateStr}`,
         date: dateStr,
@@ -1327,8 +1604,12 @@ export async function getCashFlowProjection(
       sourceLabel: cashBalanceSourceLabel(balanceSource),
       isBankAnchored,
       reconciledBalanceCents,
+      statementBalanceCents,
       unmatchedBankDeltaCents,
       unmatchedBankCount,
+      inTransitOutflowsCents,
+      inTransitCount,
+      availableEstimatedBalanceCents,
       asOfDate: openingAsOfDate,
       ageInDays: openingAgeInDays,
       isStale:

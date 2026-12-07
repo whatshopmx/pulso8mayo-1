@@ -280,6 +280,9 @@ function profitBridge(branch: BranchPnL): PnlCalculation {
     cost("waste", "Merma", branch.waste),
     cost("labor", "Nómina", branch.labor),
     cost("operatingExpenses", "Gastos operativos", branch.operatingExpenses),
+    ...(branch.serviceOrders && (branch.serviceOrders.cents !== 0 || branch.serviceOrders.source !== "NO_DATA")
+      ? [cost("serviceOrders", "Servicios y Mantenimiento (OS)", branch.serviceOrders)]
+      : []),
     cost("commissions", "Comisiones de canal", branch.commissions ?? { ...line, cents: 0, source: "NO_DATA" }),
     cost("pettyCash", "Caja chica", branch.pettyCash ?? { ...line, cents: 0, source: "NO_DATA" }),
   ];

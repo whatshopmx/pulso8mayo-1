@@ -359,6 +359,8 @@ export const accountingEvents = pgTable("accounting_events", {
     OR (${table.sourceType} = 'PAYROLL_PAYMENT' AND ${table.eventType} = 'PAYROLL_PAID')
     OR (${table.sourceType} = 'PETTY_CASH_OUT' AND ${table.eventType} = 'PETTY_CASH_EXPENSE')
     OR (${table.sourceType} = 'PETTY_CASH_REPLENISHMENT' AND ${table.eventType} = 'PETTY_CASH_REPLENISHED')
+    OR (${table.sourceType} = 'SERVICE_ORDER' AND ${table.eventType} = 'SERVICE_ORDER_RECOGNIZED')
+    OR (${table.sourceType} = 'SERVICE_ORDER_PAYMENT' AND ${table.eventType} = 'SERVICE_ORDER_PAID')
     OR (${table.sourceType} = 'INVENTORY_MOVEMENT' AND ${table.eventType} IN
       ('INVENTORY_USED','INVENTORY_USAGE_RETURNED','INVENTORY_WASTED','INVENTORY_SHIPPED','INVENTORY_RECEIVED','INVENTORY_TRANSIT_WASTED'))`),
   check("accounting_events_branch_required_check", sql`${table.branchId} IS NOT NULL OR ${table.sourceType} IN ('PAYROLL_PAYSLIP','PAYROLL_PAYMENT')`),

@@ -65,6 +65,7 @@ import {
 import { captureInvoicePaymentIn, purchaseLock, remainingInvoiceCentsIn } from "./accounting/purchase-adapter";
 import { capturePayrollPaymentIn } from "./accounting/payroll-adapter";
 import { capturePettyCashReplenishmentByItemIn } from "./accounting/petty-cash-adapter";
+import { captureServiceOrderPaymentIn } from "./accounting/service-order-adapter";
 import { payrollNetCents } from "./accounting/payroll-contract";
 import { sumCents } from "./accounting/amounts";
 import { loadPayrollPaymentSnapshot } from "@/lib/treasury/payroll-payment-source";
@@ -72,6 +73,10 @@ import { samePayrollSnapshot, type PayrollPaymentSnapshot } from "@/lib/treasury
 import { serviceInvoiceBlocker, mirrorExpenseInvoicePaid } from "./expense-invoice-evidence";
 import { isStandalonePurchaseInvoice } from "./invoice-financial-source";
 import { draftFolio, nextFolio, parseFolio } from "./folio-generator";
+import {
+  linkPaymentRequestToRunInTx,
+  syncPaymentRequestSettlementInTx,
+} from "./payment-request-service";
 
 function payrollNetTotal(receipts: Parameters<typeof payrollNetCents>[0][]) {
   try { return sumCents(receipts.map(payrollNetCents)); }
@@ -430,21 +435,27 @@ async function saldarDocumentosDePartidas(
     }
   }
 
-  const serviceOrderIds = partidas
-    .filter((p) => p.itemType === "SERVICE_ORDER")
-    .map((p) => p.referenceId);
+  const serviceOrderItems = partidas.filter((p) => p.itemType === "SERVICE_ORDER");
+  const serviceOrderIds = serviceOrderItems.map((p) => p.referenceId);
 
   if (serviceOrderIds.length > 0) {
-    await tx
-      .update(invoices)
-      .set({ paymentStatus: "PAID", paidAt: new Date(), paidBy: userId, updatedAt: new Date() })
-      .where(
-        and(
-          eq(invoices.companyId, companyId),
-          eq(invoices.destination, "SERVICE_ORDER"),
-          inArray(invoices.serviceOrderId, serviceOrderIds),
-        ),
-      );
+    if (isAccountingPostingEnabled()) {
+      await setTenantContext(tx, { companyId, actorId: userId });
+      for (const item of serviceOrderItems) {
+        await captureServiceOrderPaymentIn(tx, companyId, userId, item.id);
+      }
+    } else {
+      await tx
+        .update(invoices)
+        .set({ paymentStatus: "PAID", paidAt: new Date(), paidBy: userId, updatedAt: new Date() })
+        .where(
+          and(
+            eq(invoices.companyId, companyId),
+            eq(invoices.destination, "SERVICE_ORDER"),
+            inArray(invoices.serviceOrderId, serviceOrderIds),
+          ),
+        );
+    }
   }
 
   const gastos = partidas.filter((p) => p.itemType === "OPERATING_EXPENSE");
@@ -1314,6 +1325,13 @@ export class TreasuryService {
         })
         .where(eq(paymentRuns.id, paymentRunId));
 
+      await linkPaymentRequestToRunInTx(tx, {
+        companyId,
+        itemType,
+        referenceId,
+        paymentRunId,
+      });
+
       // FC-09: el renglón de tesorería nace como abono PENDING del gasto. No
       // reduce saldo ni contabiliza hasta que se liquide con evidencia.
       if (isAccountingPostingEnabled() && itemType === "OPERATING_EXPENSE") {
@@ -2040,6 +2058,16 @@ export class TreasuryService {
           userId,
           companyId
         );
+      }
+
+      if (settlementStatus === "CONFIRMED") {
+        await syncPaymentRequestSettlementInTx(tx, {
+          companyId,
+          itemType: item.itemType,
+          referenceId: item.referenceId,
+          amountCents: item.amountCents,
+          paymentRunId,
+        });
       }
 
       // FC-09: un rechazo no deja salida definitiva. La aplicación pendiente se

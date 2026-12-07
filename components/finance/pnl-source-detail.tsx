@@ -11,7 +11,8 @@ import type { PnlCalculation } from "@/lib/services/pnl-derived-detail-service";
 
 export const PNL_DETAIL_LABELS = {
   sales: "Ventas", foodCost: "Food cost", waste: "Merma", labor: "Nómina",
-  operatingExpenses: "Gastos operativos", commissions: "Comisiones", pettyCash: "Caja chica",
+  operatingExpenses: "Gastos operativos", serviceOrders: "Servicios y Mantenimiento (OS)",
+  commissions: "Comisiones", pettyCash: "Caja chica",
   operatingProfit: "Utilidad operativa",
 } as const;
 export type PnlDetailLine = keyof typeof PNL_DETAIL_LABELS;
@@ -23,13 +24,15 @@ const sources = { MEASURED: "Medido", DERIVED: "Derivado", ESTIMATED: "Estimado 
   SECTOR_DEFAULT: "Estimación sectorial", NO_DATA: "Sin datos" };
 const statuses: Record<string, string> = { VALIDATED: "Validado", PENDING_REVIEW: "Por revisar",
   APPROVED: "Aprobado", PAID: "Pagado", PENDING_APPROVAL: "Por aprobar", OUT: "Salida",
-  USAGE: "Consumo", WASTE: "Merma", RECEIVING: "Recepción" };
+  USAGE: "Consumo", WASTE: "Merma", RECEIVING: "Recepción", CLOSED: "Cerrada",
+  PENDING_CONFORMITY: "Por conformidad", IN_PROGRESS: "En curso", SCHEDULED: "Programada" };
 const origins: Record<PnlDetailLine, { path: string; label: string }> = {
   sales: { path: "/dashboard/sales", label: "Ver cortes de ventas" },
   foodCost: { path: "/dashboard/inventory/movements", label: "Ver movimientos de inventario" },
   waste: { path: "/dashboard/inventory/waste", label: "Ver registro de merma" },
   labor: { path: "/dashboard/finance/labor-cost", label: "Ver costo laboral" },
   operatingExpenses: { path: "/dashboard/finance/expenses", label: "Ver gastos operativos" },
+  serviceOrders: { path: "/dashboard/equipment/compliance/service-orders", label: "Ver órdenes de servicio" },
   commissions: { path: "/dashboard/finance/commissions", label: "Ver comisiones por canal" },
   pettyCash: { path: "/dashboard/finance/petty-cash", label: "Ver caja chica" },
   operatingProfit: { path: "/dashboard/finance", label: "Ver finanzas" },

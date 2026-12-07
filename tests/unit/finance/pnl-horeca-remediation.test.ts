@@ -151,6 +151,7 @@ describe("getPnLReport — carga patronal y gastos corporativos (Fase 1)", () =>
         ]),
       )
       .mockReturnValueOnce(chainGroupBy(expenseRows))
+      .mockReturnValueOnce(chainJoinGroupBy([]))
       .mockReturnValueOnce(chainJoinGroupBy([]));
   }
 

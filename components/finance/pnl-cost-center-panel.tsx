@@ -21,9 +21,11 @@ interface CostCenterBucket {
   name: string;
   isUnassigned: boolean;
   operatingExpensesCents: number;
+  serviceOrdersCents?: number;
   pettyCashCents: number;
   totalAttributedCents: number;
   expenseCount: number;
+  serviceOrdersCount?: number;
   pettyCashCount: number;
 }
 
@@ -146,6 +148,7 @@ export function PnlCostCenterPanel({ branchId, dateRange }: Props) {
                         <TableRow>
                           <TableHead>Centro de costo</TableHead>
                           <TableHead className="text-right">Gastos operativos</TableHead>
+                          <TableHead className="text-right">Servicios (OS)</TableHead>
                           <TableHead className="text-right">Caja chica</TableHead>
                           <TableHead className="text-right">Total atribuido</TableHead>
                         </TableRow>
@@ -161,6 +164,9 @@ export function PnlCostCenterPanel({ branchId, dateRange }: Props) {
                             </TableCell>
                             <TableCell className="text-right text-xs tabular-nums">
                               {formatCents(bucket.operatingExpensesCents)}
+                            </TableCell>
+                            <TableCell className="text-right text-xs tabular-nums">
+                              {formatCents(bucket.serviceOrdersCents ?? 0)}
                             </TableCell>
                             <TableCell className="text-right text-xs tabular-nums">
                               {formatCents(bucket.pettyCashCents)}

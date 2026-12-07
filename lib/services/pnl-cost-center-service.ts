@@ -15,9 +15,11 @@ import { and, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   costCenters,
+  invoices,
   operatingExpenses,
   pettyCashFunds,
   pettyCashTransactions,
+  serviceOrders,
 } from "@/lib/db/schema";
 import { getPnLByBranch, resolvePnlPeriod, type BranchPnL } from "./pnl-service";
 import {
@@ -31,9 +33,11 @@ export interface CostCenterPnLBucket {
   name: string;
   isUnassigned: boolean;
   operatingExpensesCents: number;
+  serviceOrdersCents: number;
   pettyCashCents: number;
   totalAttributedCents: number;
   expenseCount: number;
+  serviceOrdersCount: number;
   pettyCashCount: number;
 }
 
@@ -46,6 +50,7 @@ export interface BranchPnLByCostCenter {
   costCenters: CostCenterPnLBucket[];
   unassigned: CostCenterPnLBucket;
   attributedOperatingExpensesCents: number;
+  attributedServiceOrdersCents: number;
   attributedPettyCashCents: number;
   reconcilesWithBranch: boolean;
   discrepancyCents: number;
@@ -60,10 +65,11 @@ export interface ExpenseCostCenterRow {
 export function buildBranchPnLByCostCenter(params: {
   branchPnl: BranchPnL;
   expenses: ExpenseCostCenterRow[];
+  serviceOrders?: ExpenseCostCenterRow[];
   pettyCash: ExpenseCostCenterRow[];
   costCentersById: Map<string, { id: string; code: string; name: string }>;
 }): BranchPnLByCostCenter {
-  const { branchPnl, expenses, pettyCash, costCentersById } = params;
+  const { branchPnl, expenses, serviceOrders: soRows = [], pettyCash, costCentersById } = params;
 
   const buckets = new Map<string, CostCenterPnLBucket>();
   const unassigned: CostCenterPnLBucket = {
@@ -72,9 +78,11 @@ export function buildBranchPnLByCostCenter(params: {
     name: UNASSIGNED_COST_CENTER_NAME,
     isUnassigned: true,
     operatingExpensesCents: 0,
+    serviceOrdersCents: 0,
     pettyCashCents: 0,
     totalAttributedCents: 0,
     expenseCount: 0,
+    serviceOrdersCount: 0,
     pettyCashCount: 0,
   };
 
@@ -90,9 +98,11 @@ export function buildBranchPnLByCostCenter(params: {
         name: meta.name,
         isUnassigned: false,
         operatingExpensesCents: 0,
+        serviceOrdersCents: 0,
         pettyCashCents: 0,
         totalAttributedCents: 0,
         expenseCount: 0,
+        serviceOrdersCount: 0,
         pettyCashCount: 0,
       };
       buckets.set(ccId, b);
@@ -108,6 +118,14 @@ export function buildBranchPnLByCostCenter(params: {
     bucket.expenseCount++;
   }
 
+  for (const so of soRows) {
+    const bucket = getBucket(so.costCenterId);
+    const amt = Math.round(so.amountCents);
+    bucket.serviceOrdersCents += amt;
+    bucket.totalAttributedCents += amt;
+    bucket.serviceOrdersCount++;
+  }
+
   for (const pc of pettyCash) {
     const bucket = getBucket(pc.costCenterId);
     const amt = Math.round(pc.amountCents);
@@ -120,12 +138,22 @@ export function buildBranchPnLByCostCenter(params: {
   const sumOpex =
     assignedList.reduce((s, b) => s + b.operatingExpensesCents, 0) +
     unassigned.operatingExpensesCents;
+  const sumServiceOrders =
+    assignedList.reduce((s, b) => s + b.serviceOrdersCents, 0) +
+    unassigned.serviceOrdersCents;
   const sumPetty =
     assignedList.reduce((s, b) => s + b.pettyCashCents, 0) + unassigned.pettyCashCents;
 
-  // En `BranchPnL`, `operatingExpenses.cents` agrupa gastos operativos + caja chica.
-  const branchOpexTotal = branchPnl.operatingExpenses.cents;
-  const discrepancyCents = sumOpex + sumPetty - branchOpexTotal;
+  // Cuando `branchPnl.pettyCash` viene explícito (calculado por getPnLByBranch),
+  // el total de egresos de la sucursal es OpEx + OS + Caja chica. En fixtures
+  // antiguos donde `pettyCash` no venía aparte y se incluía dentro de
+  // `operatingExpenses`, `branchPnl.pettyCash?.cents ?? 0` es 0 y el cuadre
+  // se mantiene intacto.
+  const branchTotal =
+    branchPnl.operatingExpenses.cents +
+    (branchPnl.serviceOrders?.cents ?? 0) +
+    (branchPnl.pettyCash?.cents ?? 0);
+  const discrepancyCents = sumOpex + sumServiceOrders + sumPetty - branchTotal;
 
   return {
     branchId: branchPnl.branchId,
@@ -136,6 +164,7 @@ export function buildBranchPnLByCostCenter(params: {
     costCenters: assignedList,
     unassigned,
     attributedOperatingExpensesCents: sumOpex,
+    attributedServiceOrdersCents: sumServiceOrders,
     attributedPettyCashCents: sumPetty,
     reconcilesWithBranch: discrepancyCents === 0,
     discrepancyCents,
@@ -162,7 +191,7 @@ export async function getPnLByCostCenter(params: {
   const periodStartDate = new Date(`${period.startDate}T00:00:00.000Z`);
   const periodEndDate = new Date(`${period.endDate}T23:59:59.999Z`);
 
-  const [ccRows, expRows, pcRows] = await Promise.all([
+  const [ccRows, expRows, soRows, pcRows] = await Promise.all([
     db
       .select({
         id: costCenters.id,
@@ -188,7 +217,28 @@ export async function getPnLByCostCenter(params: {
       ),
     db
       .select({
+        branchId: serviceOrders.branchId,
+        costCenterId: serviceOrders.costCenterId,
+        amountCents: sql<number>`COALESCE(NULLIF(${invoices.subtotal}, 0), ${invoices.total})`,
+      })
+      .from(invoices)
+      .innerJoin(serviceOrders, eq(invoices.serviceOrderId, serviceOrders.id))
+      .where(
+        and(
+          eq(invoices.companyId, params.companyId),
+          eq(invoices.destination, "SERVICE_ORDER"),
+          sql`COALESCE(${invoices.satStatus}, '') <> 'CANCELADO'`,
+          eq(serviceOrders.companyId, params.companyId),
+          inArray(serviceOrders.branchId, branchIds),
+          sql`${serviceOrders.status} NOT IN ('REJECTED', 'CANCELLED')`,
+          sql`NOT EXISTS (SELECT 1 FROM ${operatingExpenses} e WHERE e.company_id = ${invoices.companyId} AND e.invoice_id = ${invoices.id})`,
+          sql`COALESCE(${serviceOrders.conformitySignedAt}::date, substring(${invoices.fecha} from 1 for 10)::date) BETWEEN ${period.startDate}::date AND ${period.endDate}::date`,
+        ),
+      ),
+    db
+      .select({
         branchId: pettyCashFunds.branchId,
+        costCenterId: pettyCashTransactions.costCenterId,
         amountCents: pettyCashTransactions.amount,
       })
       .from(pettyCashTransactions)
@@ -216,11 +266,18 @@ export async function getPnLByCostCenter(params: {
           costCenterId: e.costCenterId ?? null,
           amountCents: Number(e.amountCents ?? 0),
         })),
+      serviceOrders: soRows
+        .filter((s) => s.branchId === branchPnl.branchId)
+        .map((s) => ({
+          branchId: s.branchId,
+          costCenterId: s.costCenterId ?? null,
+          amountCents: Number(s.amountCents ?? 0),
+        })),
       pettyCash: pcRows
         .filter((p) => p.branchId === branchPnl.branchId)
         .map((p) => ({
           branchId: p.branchId,
-          costCenterId: null, // caja chica sin centro explícito nunca se infiere -> Sin imputar
+          costCenterId: p.costCenterId ?? null,
           amountCents: Number(p.amountCents ?? 0),
         })),
       costCentersById: ccMap,

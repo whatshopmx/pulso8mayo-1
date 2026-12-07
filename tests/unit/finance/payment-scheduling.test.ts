@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api/error";
 import { db } from "@/lib/db";
 import {
   invoices, operatingExpenses, payrollRuns, payrollPayslips,
-  paymentRuns, paymentRunItems, suppliers, supplierBankAccounts,
+  paymentRuns, paymentRunItems, paymentRequests, suppliers, supplierBankAccounts,
   branches, payees, payeeBankAccounts, pettyCashFunds, users, employeeProfiles,
 } from "@/lib/db/schema";
 import { TreasuryService } from "@/lib/services/treasury-service";
@@ -21,7 +21,7 @@ vi.mock("@/lib/rbac/abac", () => ({ requirePermissionApi: vi.fn() }));
 
 type Row = Record<string, unknown>;
 type Context = Record<string, Row>;
-const tables = { invoices, operatingExpenses, payrollRuns, payrollPayslips, paymentRuns, paymentRunItems, suppliers, supplierBankAccounts, branches, payees, payeeBankAccounts, pettyCashFunds, users, employeeProfiles };
+const tables = { invoices, operatingExpenses, payrollRuns, payrollPayslips, paymentRuns, paymentRunItems, paymentRequests, suppliers, supplierBankAccounts, branches, payees, payeeBankAccounts, pettyCashFunds, users, employeeProfiles };
 const dialect = new PgDialect();
 const camel = (name: string) => name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
 

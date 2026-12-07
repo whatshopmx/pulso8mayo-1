@@ -4,7 +4,8 @@ import {
   companyBankAccounts, bankTransactions, gatewayTransactions, branchTerminals,
   dailySalesCuts, payrollRuns, payrollPayslips, cfdiNominaTimbrados,
   paymentRunItems, paymentRuns, employeeProfiles, users, aggregatorSettlements,
-  accountingAccounts, accountingOpenings, accountingRules, costCenters, operatingExpenses,
+  accountingAccounts, accountingCompanySettings, accountingJournals,
+  accountingOpenings, accountingRules, costCenters, operatingExpenses,
 } from "@/lib/db/schema";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { DekService } from "@/lib/security/dek";
@@ -17,6 +18,7 @@ import { createAccount, linkGateway, linkSource } from "@/lib/services/accountin
 import { createRule } from "@/lib/services/accounting/mapping-service";
 import { createOpening } from "@/lib/services/accounting/opening-service";
 import { recognizeExpense } from "@/lib/services/accounting/expense-adapter";
+import { insertJournalLines, postInTransaction } from "@/lib/services/accounting/journal-service";
 import {
   approvePaymentRequest,
   createOrGetPaymentRequest,
@@ -74,6 +76,7 @@ const DEMO_ACCOUNTS: {
   { code: "DEMO-2102", name: "Facturas por recibir demo", kind: "LIABILITY", normalBalance: "CREDIT" },
   { code: "DEMO-2103", name: "Nómina por pagar demo", kind: "LIABILITY", normalBalance: "CREDIT" },
   { code: "DEMO-2104", name: "Retenciones y deducciones de nómina demo", kind: "LIABILITY", normalBalance: "CREDIT" },
+  { code: "DEMO-2105", name: "Propinas por pagar demo", kind: "LIABILITY", normalBalance: "CREDIT" },
   { code: "DEMO-2190", name: "IVA trasladado por pagar demo", kind: "LIABILITY", normalBalance: "CREDIT" },
   { code: "DEMO-3101", name: "Capital y saldos iniciales demo", kind: "EQUITY", normalBalance: "CREDIT" },
   { code: "DEMO-4101", name: "Ventas de alimentos y bebidas demo", kind: "INCOME", normalBalance: "CREDIT" },
@@ -89,6 +92,7 @@ const DEMO_ACCOUNTS: {
   { code: "DEMO-5201", name: "Costo de ventas por consumo demo", kind: "EXPENSE", normalBalance: "DEBIT" },
   { code: "DEMO-5202", name: "Mermas de inventario demo", kind: "EXPENSE", normalBalance: "DEBIT" },
   { code: "DEMO-5203", name: "Ajustes negativos de inventario demo", kind: "EXPENSE", normalBalance: "DEBIT" },
+  { code: "DEMO-5204", name: "Variaciones de precio en compras demo", kind: "EXPENSE", normalBalance: "DEBIT" },
 ];
 
 export async function main() {
@@ -274,6 +278,7 @@ export async function main() {
           cardType: index === 0 ? "CREDIT" : "DEBIT",
           grossAmountCents: gross, feeAmountCents: fee, feeVatCents: feeVat,
           netAmountCents: gross - fee - feeVat,
+          destinationBankAccountId: sourceBankAccountId,
           settlementDate: isoDatePlus(String(cut.businessDate), 1),
           batchNumber: `L-${String(cut.businessDate).replaceAll("-", "")}-${index + 1}`,
           status: "SETTLED", importedBy: USER_ADMIN,
@@ -286,6 +291,59 @@ export async function main() {
       });
     }
     console.log(`Transacciones de gateway demo: ${rows.length}.`);
+  }
+
+  // Cruzar al menos 2 depósitos bancarios demo contra pasarela si aún no hay
+  // ninguno conciliado, para que el saldo conciliado refleje ingresos reales y
+  // queden otros movimientos UNMATCHED para demostrar la bandeja de conciliación.
+  const [matchedDepositExists] = await db
+    .select({ id: bankTransactions.id })
+    .from(bankTransactions)
+    .where(and(
+      eq(bankTransactions.companyId, COMPANY_ID),
+      eq(bankTransactions.matchStatus, "MATCHED"),
+      sql`${bankTransactions.matchedGatewayTransactionId} IS NOT NULL`,
+    ))
+    .limit(1);
+  if (!matchedDepositExists) {
+    const sampleGateways = await db
+      .select({
+        id: gatewayTransactions.id,
+        netAmountCents: gatewayTransactions.netAmountCents,
+        settlementDate: gatewayTransactions.settlementDate,
+        externalId: gatewayTransactions.externalId,
+      })
+      .from(gatewayTransactions)
+      .where(and(eq(gatewayTransactions.companyId, COMPANY_ID), eq(gatewayTransactions.status, "SETTLED")))
+      .orderBy(desc(gatewayTransactions.transactionDate))
+      .limit(2);
+
+    const matchedNow = new Date();
+    for (const [idx, gw] of sampleGateways.entries()) {
+      const valueDate = String(gw.settlementDate ?? isoDaysAgo(idx + 1)).slice(0, 10);
+      const ref = `DEP-GW-${idx + 1}-${valueDate.replaceAll("-", "")}`;
+      await db.insert(bankTransactions).values({
+        companyId: COMPANY_ID,
+        sourceBankAccountId,
+        valueDate,
+        description: `LIQUIDACION TERMINAL TPV ${gw.externalId ?? ""}`.trim(),
+        reference: ref,
+        amountCents: gw.netAmountCents,
+        fingerprint: buildFingerprint({
+          companyId: COMPANY_ID,
+          sourceBankAccountId,
+          valueDate,
+          reference: ref,
+          amountCents: gw.netAmountCents,
+        }),
+        matchStatus: "MATCHED",
+        matchedGatewayTransactionId: gw.id,
+        matchedAt: matchedNow,
+        matchedBy: USER_SUPER_ADMIN,
+        matchNotes: "Conciliación demo de depósito TPV confirmado en estado de cuenta.",
+        importedBy: USER_ADMIN,
+      }).onConflictDoNothing({ target: bankTransactions.fingerprint });
+    }
   }
 
   // --------------------------------------------------------------------
@@ -482,66 +540,132 @@ export async function main() {
       ],
     },
     {
-      code: "DEMO_DAILY_SALES_CUT",
+      code: "DEMO_SALE_RECOGNIZED_V2",
       name: "Reconocimiento de corte diario de ventas demo",
       eventType: "SALE_RECOGNIZED",
       entries: [
-        { role: "CASH_ASSET", accountCode: "DEMO-1101", required: false },
-        { role: "CARD_CLEARING", accountCode: "DEMO-1103", required: false },
-        { role: "PLATFORM_CLEARING", accountCode: "DEMO-1104", required: false },
-        { role: "OTHER_CLEARING", accountCode: "DEMO-1105", required: false },
+        { role: "CASH", accountCode: "DEMO-1101", required: false },
+        { role: "CARD_RECEIVABLE", accountCode: "DEMO-1103", required: false },
+        { role: "PLATFORM_RECEIVABLE", accountCode: "DEMO-1104", required: false },
+        { role: "OTHER_RECEIVABLE", accountCode: "DEMO-1105", required: false },
         { role: "SALES_REVENUE", accountCode: "DEMO-4101", required: true },
-        { role: "OUTPUT_VAT", accountCode: "DEMO-2190", required: false },
+        { role: "SALES_TAX", accountCode: "DEMO-2190", required: false },
+        { role: "TIPS_PAYABLE", accountCode: "DEMO-2105", required: false },
       ],
     },
     {
-      code: "DEMO_GATEWAY_SETTLEMENT",
+      code: "DEMO_SETTLEMENT_RECOGNIZED",
       name: "Liquidación de terminal y plataforma demo",
-      eventType: "GATEWAY_SETTLED",
+      eventType: "SETTLEMENT_RECOGNIZED",
       entries: [
-        { role: "BANK", accountCode: "DEMO-1102", required: true },
-        { role: "CLEARING", accountCode: "DEMO-1103", required: true },
-        { role: "FEE_EXPENSE", accountCode: "DEMO-5102", required: false },
+        { role: "RECEPTION_SOURCE", accountCode: "DEMO-1102", required: true },
+        { role: "COMMISSION_EXPENSE", accountCode: "DEMO-5102", required: false },
         { role: "RECOVERABLE_TAX", accountCode: "DEMO-1190", required: false },
       ],
     },
     {
-      code: "DEMO_RECEIVING_ACCRUED",
+      code: "DEMO_PURCHASE_RECEIVED",
       name: "Recepción de mercancía por facturar demo",
-      eventType: "RECEIVING_ACCRUED",
+      eventType: "PURCHASE_RECEIVED",
       entries: [
-        { role: "INVENTORY_OR_EXPENSE", accountCode: "DEMO-1150", required: true },
-        { role: "UNBILLED_RECEIPT_LIABILITY", accountCode: "DEMO-2102", required: true },
+        { role: "INVENTORY", accountCode: "DEMO-1150", required: true },
+        { role: "RECEIVING_PENDING", accountCode: "DEMO-2102", required: true },
       ],
     },
     {
-      code: "DEMO_SUPPLIER_INVOICE_MATCHED",
+      code: "DEMO_PURCHASE_INVOICED",
       name: "Factura de proveedor conciliada contra recepción demo",
-      eventType: "SUPPLIER_INVOICE_MATCHED",
+      eventType: "PURCHASE_INVOICED",
       entries: [
-        { role: "UNBILLED_RECEIPT_LIABILITY", accountCode: "DEMO-2102", required: true },
+        { role: "RECEIVING_PENDING", accountCode: "DEMO-2102", required: true },
+        { role: "PURCHASE_VARIANCE", accountCode: "DEMO-5204", required: false },
+        { role: "RECOVERABLE_TAX", accountCode: "DEMO-1190", required: false },
+        { role: "PAYABLE", accountCode: "DEMO-2101", required: true },
+      ],
+    },
+    {
+      code: "DEMO_INVOICE_PAID",
+      name: "Pago de factura de proveedor demo",
+      eventType: "INVOICE_PAID",
+      entries: [
+        { role: "PAYABLE", accountCode: "DEMO-2101", required: true },
+        { role: "PAYMENT_SOURCE", accountCode: "DEMO-1102", required: true },
+      ],
+    },
+    {
+      code: "DEMO_PETTY_CASH_EXPENSE_V2",
+      name: "Salida de caja chica demo",
+      eventType: "PETTY_CASH_EXPENSE",
+      entries: [
+        { role: "EXPENSE", accountCode: "DEMO-5101", required: true },
+        { role: "PETTY_CASH", accountCode: "DEMO-1106", required: true },
+        { role: "RECOVERABLE_TAX", accountCode: "DEMO-1190", required: false },
+      ],
+    },
+    {
+      code: "DEMO_PETTY_CASH_REPLENISHED",
+      name: "Reposición de fondo fijo de caja chica demo",
+      eventType: "PETTY_CASH_REPLENISHED",
+      entries: [
+        { role: "PETTY_CASH", accountCode: "DEMO-1106", required: true },
+        { role: "PAYMENT_SOURCE", accountCode: "DEMO-1102", required: true },
+      ],
+    },
+    {
+      code: "DEMO_PAYROLL_RECOGNIZED",
+      name: "Devengo de nómina aprobada demo",
+      eventType: "PAYROLL_RECOGNIZED",
+      entries: [
+        { role: "PAYROLL_EXPENSE", accountCode: "DEMO-5103", required: true },
+        { role: "TIPS_PAYABLE", accountCode: "DEMO-2105", required: false },
+        { role: "PAYROLL_PAYABLE", accountCode: "DEMO-2103", required: true },
+        { role: "PAYROLL_DEDUCTIONS", accountCode: "DEMO-2104", required: false },
+      ],
+    },
+    {
+      code: "DEMO_PAYROLL_PAID",
+      name: "Dispersión de nómina demo",
+      eventType: "PAYROLL_PAID",
+      entries: [
+        { role: "PAYROLL_PAYABLE", accountCode: "DEMO-2103", required: true },
+        { role: "PAYMENT_SOURCE", accountCode: "DEMO-1102", required: true },
+      ],
+    },
+    {
+      code: "DEMO_INVENTORY_USED",
+      name: "Consumo de inventario (costo de ventas) demo",
+      eventType: "INVENTORY_USED",
+      entries: [
+        { role: "COGS", accountCode: "DEMO-5201", required: true },
+        { role: "INVENTORY", accountCode: "DEMO-1150", required: true },
+      ],
+    },
+    {
+      code: "DEMO_INVENTORY_WASTED",
+      name: "Merma de inventario demo",
+      eventType: "INVENTORY_WASTED",
+      entries: [
+        { role: "WASTE", accountCode: "DEMO-5202", required: true },
+        { role: "INVENTORY", accountCode: "DEMO-1150", required: true },
+      ],
+    },
+    {
+      code: "DEMO_SERVICE_ORDER_RECOGNIZED",
+      name: "Reconocimiento de orden de servicio cerrada demo",
+      eventType: "SERVICE_ORDER_RECOGNIZED",
+      entries: [
+        { role: "EXPENSE", accountCode: "DEMO-5030-MANT", required: true },
         { role: "PAYABLE", accountCode: "DEMO-2101", required: true },
         { role: "RECOVERABLE_TAX", accountCode: "DEMO-1190", required: false },
       ],
     },
     {
-      code: "DEMO_PETTY_CASH_EXPENSE",
-      name: "Salida de caja chica demo",
-      eventType: "PETTY_CASH_EXPENSE",
+      code: "DEMO_SERVICE_ORDER_PAID",
+      name: "Pago de orden de servicio demo",
+      eventType: "SERVICE_ORDER_PAID",
       entries: [
-        { role: "EXPENSE", accountCode: "DEMO-5101", required: true },
-        { role: "PETTY_CASH_ASSET", accountCode: "DEMO-1106", required: true },
-        { role: "RECOVERABLE_TAX", accountCode: "DEMO-1190", required: false },
-      ],
-    },
-    {
-      code: "DEMO_PAYROLL_APPROVED",
-      name: "Devengo de nómina aprobada demo",
-      eventType: "PAYROLL_APPROVED",
-      entries: [
-        { role: "PAYROLL_EXPENSE", accountCode: "DEMO-5103", required: true },
-        { role: "PAYROLL_PAYABLE", accountCode: "DEMO-2103", required: true },
-        { role: "PAYROLL_DEDUCTIONS_LIABILITY", accountCode: "DEMO-2104", required: false },
+        { role: "PAYABLE", accountCode: "DEMO-2101", required: true },
+        { role: "PAYMENT_SOURCE", accountCode: "DEMO-1102", required: true },
       ],
     },
   ];
@@ -633,7 +757,170 @@ export async function main() {
   for (const exp of eligibleExpenses) {
     await recognizeExpense({ companyId: COMPANY_ID, actorId: USER_SUPER_ADMIN }, exp.id).catch(() => {});
   }
-  console.log(`Contabilidad demo configurada: ${accountByCode.size} cuentas, apertura y pólizas publicadas.`);
+
+  // Activar modo contable COMPARISON para la empresa demo: expone Balanza,
+  // Estado de Resultados Contable, Balance General, Pólizas y Puente P&L→Caja
+  // en la navegación de Finanzas sin bloquear flujos operativos.
+  await withCompanyContext({ companyId: COMPANY_ID, actorId: USER_SUPER_ADMIN }, async (tx) => {
+    const now = new Date();
+    await tx
+      .insert(accountingCompanySettings)
+      .values({
+        companyId: COMPANY_ID,
+        mode: "COMPARISON",
+        postingEnabled: true,
+        reviewEnabled: true,
+        openingDate: "2026-01-01",
+        activatedAt: now,
+        activatedBy: USER_SUPER_ADMIN,
+        updatedBy: USER_SUPER_ADMIN,
+      })
+      .onConflictDoUpdate({
+        target: accountingCompanySettings.companyId,
+        set: {
+          mode: "COMPARISON",
+          postingEnabled: true,
+          reviewEnabled: true,
+          openingDate: "2026-01-01",
+          updatedBy: USER_SUPER_ADMIN,
+          updatedAt: now,
+        },
+      });
+
+    // Sembrar pólizas publicadas representativas de ventas, cobro TPV y pagos
+    // (idempotentes por descripción única) para que el Estado de Resultados
+    // Contable, Balance General y Flujo Realizado muestren actividad real.
+    const existingJournals = await tx
+      .select({ description: accountingJournals.description })
+      .from(accountingJournals)
+      .where(eq(accountingJournals.companyId, COMPANY_ID));
+    const postedDescriptions = new Set(existingJournals.map((j) => j.description));
+
+    const recentCuts = await tx
+      .select({
+        id: dailySalesCuts.id,
+        branchId: dailySalesCuts.branchId,
+        businessDate: dailySalesCuts.businessDate,
+        totalSales: dailySalesCuts.totalSales,
+        cashSales: dailySalesCuts.cashSales,
+        cardSales: dailySalesCuts.cardSales,
+        taxAmount: dailySalesCuts.taxAmount,
+      })
+      .from(dailySalesCuts)
+      .where(and(eq(dailySalesCuts.companyId, COMPANY_ID), eq(dailySalesCuts.shift, "COMPLETO")))
+      .orderBy(desc(dailySalesCuts.businessDate))
+      .limit(6);
+
+    for (const cut of recentCuts) {
+      const total = Number(cut.totalSales || 0);
+      if (total <= 0) continue;
+      const descText = `Venta diaria demo · ${cut.businessDate} · Sucursal ${branchIndex(cut.branchId)}`;
+      if (postedDescriptions.has(descText)) continue;
+
+      const cash = Math.max(0, Number(cut.cashSales ?? Math.round(total * 0.35)));
+      const card = Math.max(0, total - cash);
+      const tax = cut.taxAmount != null && cut.taxAmount > 0 && cut.taxAmount < total
+        ? Number(cut.taxAmount)
+        : Math.round(total - total / 1.16);
+      const netRevenue = total - tax;
+
+      const lines = [
+        ...(cash > 0 ? [{ accountId: accountByCode.get("DEMO-1101")!, costCenterId: null, debitCents: cash, creditCents: 0, memo: "Cobro en efectivo" }] : []),
+        ...(card > 0 ? [{ accountId: accountByCode.get("DEMO-1103")!, costCenterId: null, debitCents: card, creditCents: 0, memo: "Cobro en terminal TPV por liquidar" }] : []),
+        { accountId: accountByCode.get("DEMO-4101")!, costCenterId: null, debitCents: 0, creditCents: netRevenue, memo: "Ventas netas de alimentos y bebidas" },
+        ...(tax > 0 ? [{ accountId: accountByCode.get("DEMO-2190")!, costCenterId: null, debitCents: 0, creditCents: tax, memo: "IVA trasladado 16%" }] : []),
+      ];
+
+      const [draft] = await tx
+        .insert(accountingJournals)
+        .values({
+          companyId: COMPANY_ID,
+          accountingDate: String(cut.businessDate),
+          businessDate: String(cut.businessDate),
+          description: descText,
+          currency: "MXN",
+          branchId: cut.branchId,
+          createdBy: USER_SUPER_ADMIN,
+          updatedBy: USER_SUPER_ADMIN,
+        })
+        .returning();
+      if (draft) {
+        await insertJournalLines(tx, COMPANY_ID, draft.id, lines);
+        await postInTransaction(tx, COMPANY_ID, USER_SUPER_ADMIN, draft.id, draft.version, "Publicación de venta diaria demo.");
+        postedDescriptions.add(descText);
+      }
+
+      // Liquidación bancaria T+1 de la porción de tarjeta (con comisión TPV + IVA)
+      const settleDesc = `Liquidación TPV demo · ${cut.businessDate} · Sucursal ${branchIndex(cut.branchId)}`;
+      if (card > 0 && !postedDescriptions.has(settleDesc)) {
+        const fee = Math.round((card * TPV_RATE_BPS) / 10_000);
+        const feeVat = Math.round((fee * TPV_VAT_BPS) / 10_000);
+        const netDeposit = card - fee - feeVat;
+        if (netDeposit > 0) {
+          const settleDate = isoDatePlus(String(cut.businessDate), 1);
+          const [sDraft] = await tx
+            .insert(accountingJournals)
+            .values({
+              companyId: COMPANY_ID,
+              accountingDate: settleDate,
+              businessDate: settleDate,
+              description: settleDesc,
+              currency: "MXN",
+              branchId: cut.branchId,
+              createdBy: USER_SUPER_ADMIN,
+              updatedBy: USER_SUPER_ADMIN,
+            })
+            .returning();
+          if (sDraft) {
+            await insertJournalLines(tx, COMPANY_ID, sDraft.id, [
+              { accountId: accountByCode.get("DEMO-1102")!, costCenterId: null, debitCents: netDeposit, creditCents: 0, memo: "Depósito neto TPV en BBVA" },
+              ...(fee > 0 ? [{ accountId: accountByCode.get("DEMO-5102")!, costCenterId: null, debitCents: fee, creditCents: 0, memo: "Comisión TPV" }] : []),
+              ...(feeVat > 0 ? [{ accountId: accountByCode.get("DEMO-1190")!, costCenterId: null, debitCents: feeVat, creditCents: 0, memo: "IVA acreditable comisión TPV" }] : []),
+              { accountId: accountByCode.get("DEMO-1103")!, costCenterId: null, debitCents: 0, creditCents: card, memo: "Liquidación terminal por cobrar" },
+            ]);
+            await postInTransaction(tx, COMPANY_ID, USER_SUPER_ADMIN, sDraft.id, sDraft.version, "Publicación de liquidación TPV demo.");
+            postedDescriptions.add(settleDesc);
+          }
+        }
+      }
+    }
+
+    // Póliza de pago demo contra proveedores para reflejar salida de banco en Flujo Realizado
+    const paidDemoDesc = "Pago SPEI proveedores demo (corrida conciliada)";
+    if (!postedDescriptions.has(paidDemoDesc)) {
+      const [paidItem] = await tx
+        .select({ amountCents: paymentRunItems.amountCents, settledAt: paymentRunItems.settledAt })
+        .from(paymentRunItems)
+        .innerJoin(paymentRuns, eq(paymentRuns.id, paymentRunItems.paymentRunId))
+        .where(and(eq(paymentRuns.companyId, COMPANY_ID), eq(paymentRunItems.settlementStatus, "CONFIRMED")))
+        .limit(1);
+      if (paidItem && paidItem.amountCents > 0) {
+        const payDate = (paidItem.settledAt ?? new Date()).toISOString().slice(0, 10);
+        const [pDraft] = await tx
+          .insert(accountingJournals)
+          .values({
+            companyId: COMPANY_ID,
+            accountingDate: payDate,
+            businessDate: payDate,
+            description: paidDemoDesc,
+            currency: "MXN",
+            branchId: DEMO_BRANCHES[0].id,
+            createdBy: USER_SUPER_ADMIN,
+            updatedBy: USER_SUPER_ADMIN,
+          })
+          .returning();
+        if (pDraft) {
+          await insertJournalLines(tx, COMPANY_ID, pDraft.id, [
+            { accountId: accountByCode.get("DEMO-2101")!, costCenterId: null, debitCents: paidItem.amountCents, creditCents: 0, memo: "Liquidación pasivo proveedores" },
+            { accountId: accountByCode.get("DEMO-1102")!, costCenterId: null, debitCents: 0, creditCents: paidItem.amountCents, memo: "Salida banco BBVA SPEI" },
+          ]);
+          await postInTransaction(tx, COMPANY_ID, USER_SUPER_ADMIN, pDraft.id, pDraft.version, "Publicación de pago SPEI demo.");
+        }
+      }
+    }
+  });
+
+  console.log(`Contabilidad demo configurada en modo COMPARISON: ${accountByCode.size} cuentas, reglas corregidas, apertura y pólizas publicadas.`);
 
   // Timbrar requiere una acción explícita con seed-fiscalapi-cfdis.
   // Tener credenciales configuradas nunca autoriza efectos externos en el seed demo.

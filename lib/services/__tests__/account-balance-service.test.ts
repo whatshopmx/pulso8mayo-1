@@ -12,6 +12,7 @@ import { db } from "@/lib/db";
 import {
     getAccountAnchorStatus,
     getComputedAccountBalances,
+    getReconciledAccountBalancesWithInTransit,
 } from "../company-bank-account-service";
 
 /**
@@ -114,5 +115,77 @@ describe("getAccountAnchorStatus (interruptor del cash-flow)", () => {
         const partial = await getAccountAnchorStatus("comp-1");
         // 4 activas, 3 ancladas: el fallback resta y debe nombrar el 1 faltante.
         expect(partial.activeCount - partial.anchoredCount).toBe(1);
+    });
+});
+
+describe("getReconciledAccountBalancesWithInTransit (ecuación de 3 saldos)", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("calcula conciliado, estado de cuenta y disponible tras descontar pagos en tránsito", async () => {
+        const accountsChain = {
+            from: vi.fn().mockReturnValue({
+                where: vi.fn().mockResolvedValueOnce([
+                    {
+                        id: "acc-1",
+                        label: "BBVA Operativa",
+                        bankName: "BBVA",
+                        accountLastFour: "1917",
+                        openingBalanceCents: 15_000_000,
+                        openingAsOfDate: "2026-01-01",
+                    },
+                ]),
+            }),
+        };
+        const sumsChain = {
+            from: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({
+                    groupBy: vi.fn().mockResolvedValueOnce([
+                        {
+                            accountId: "acc-1",
+                            matchedNetCents: -189_900,
+                            unmatchedNetCents: -7_320_431,
+                            unmatchedCount: 13,
+                            latestMatchedDate: "2026-11-27",
+                        },
+                    ]),
+                }),
+            }),
+        };
+        const inTransitChain = {
+            from: vi.fn().mockReturnValue({
+                innerJoin: vi.fn().mockReturnValue({
+                    where: vi.fn().mockReturnValue({
+                        groupBy: vi.fn().mockResolvedValueOnce([
+                            {
+                                accountId: "acc-1",
+                                totalCents: 500_000,
+                                count: 2,
+                            },
+                        ]),
+                    }),
+                }),
+            }),
+        };
+
+        vi.mocked(db.select)
+            .mockReturnValueOnce(accountsChain as never)
+            .mockReturnValueOnce(sumsChain as never)
+            .mockReturnValueOnce(inTransitChain as never);
+
+        const res = await getReconciledAccountBalancesWithInTransit("comp-1");
+        expect(res).toHaveLength(1);
+        expect(res[0]).toMatchObject({
+            reconciledBalanceCents: 14_810_100,
+            statementBalanceCents: 7_489_669,
+            unmatchedDeltaCents: -7_320_431,
+            inTransitOutflowsCents: 500_000,
+            inTransitCount: 2,
+            availableEstimatedBalanceCents: 14_310_100,
+        });
+        expect(res[0].reconciledBalanceCents! + res[0].unmatchedDeltaCents!).toBe(
+            res[0].statementBalanceCents
+        );
     });
 });

@@ -167,9 +167,7 @@ function CashFlowContent() {
             <Calendar className="h-7 w-7 text-primary" /> Flujo de efectivo
           </h1>
           <p className="text-sm text-muted-foreground">
-            {/* "facturas vencidas" era falso: los vencidos se construyen sólo de
-                gastos operativos y nunca contienen una factura. */}
-            ¿Me alcanza? · ¿En qué gasto? · ¿Qué semanas son críticas? · ¿Qué gastos están vencidos?
+            ¿Me alcanza? · ¿En qué gasto? · ¿Qué semanas son críticas? · ¿Qué compromisos están vencidos?
           </p>
         </div>
 

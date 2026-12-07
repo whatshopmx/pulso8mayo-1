@@ -6,6 +6,7 @@ import {
     createCompanyBankAccount,
     deactivateCompanyBankAccount,
     getComputedAccountBalances,
+    getReconciledAccountBalancesWithInTransit,
     listCompanyBankAccounts,
     setCompanyBankAccountAnchor,
     setCompanyBankAccountPurpose,
@@ -87,14 +88,28 @@ export async function GET(req: NextRequest) {
         // Saldo computado bajo demanda: sólo los llamadores que lo piden
         // (settings y selector de corrida) cargan la suma del libro.
         if (searchParams.get("withBalances") === "true") {
-            const balances = await getComputedAccountBalances(ctx.userCompanyId);
+            const [balances, reconciledList] = await Promise.all([
+                getComputedAccountBalances(ctx.userCompanyId),
+                getReconciledAccountBalancesWithInTransit(ctx.userCompanyId),
+            ]);
+            const reconciledMap = new Map(reconciledList.map((r) => [r.id, r]));
             return ApiHandler.success(
-                accounts.map((a) => ({
-                    ...a,
-                    openingBalanceCents: balances.get(a.id)?.openingBalanceCents ?? null,
-                    openingAsOfDate: balances.get(a.id)?.asOfDate ?? null,
-                    computedBalanceCents: balances.get(a.id)?.balanceCents ?? null,
-                }))
+                accounts.map((a) => {
+                    const rec = reconciledMap.get(a.id);
+                    return {
+                        ...a,
+                        openingBalanceCents: balances.get(a.id)?.openingBalanceCents ?? null,
+                        openingAsOfDate: balances.get(a.id)?.asOfDate ?? null,
+                        computedBalanceCents: balances.get(a.id)?.balanceCents ?? null,
+                        reconciledBalanceCents: rec?.reconciledBalanceCents ?? null,
+                        statementBalanceCents: rec?.statementBalanceCents ?? null,
+                        unmatchedDeltaCents: rec?.unmatchedDeltaCents ?? 0,
+                        unmatchedCount: rec?.unmatchedCount ?? 0,
+                        inTransitOutflowsCents: rec?.inTransitOutflowsCents ?? 0,
+                        inTransitCount: rec?.inTransitCount ?? 0,
+                        availableEstimatedBalanceCents: rec?.availableEstimatedBalanceCents ?? null,
+                    };
+                })
             );
         }
 

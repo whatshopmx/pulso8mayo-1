@@ -16,6 +16,7 @@ export function netPnLView(branch: BranchPnL): BranchPnL {
     : noDataLine('No se puede presentar utilidad sobre ventas netas sin una base neta documentada.');
   return { ...branch, sales, foodCost: withPercent(branch.foodCost), waste: withPercent(branch.waste),
     labor: withPercent(branch.labor), operatingExpenses: withPercent(branch.operatingExpenses),
+    ...(branch.serviceOrders ? { serviceOrders: withPercent(branch.serviceOrders) } : {}),
     ...(branch.pettyCash ? { pettyCash: withPercent(branch.pettyCash) } : {}),
     ...(branch.commissions ? { commissions: withPercent(branch.commissions) } : {}),
     operatingProfit, weakestLine: weakestOf(branch.weakestLine, sales.source, operatingProfit.source) };

@@ -38,6 +38,11 @@ export interface ReconciledBankAccountBalance {
   /** Importe neto de movimientos importados aún pendientes de conciliar (`UNMATCHED`). */
   unmatchedDeltaCents?: number;
   unmatchedCount?: number;
+  /** Pagos liquidados (`CONFIRMED`) en Tesorería aún sin cruce bancario (`MATCHED`). */
+  inTransitOutflowsCents?: number;
+  inTransitCount?: number;
+  /** Liquidez disponible estimada tras descontar pagos en tránsito del saldo conciliado. */
+  availableEstimatedBalanceCents?: number;
   /** Alias compatible con contratos existentes: igual a `reconciledBalanceCents`. */
   balanceCents: number;
 }
@@ -50,9 +55,16 @@ export interface OpeningBalanceContract {
   isBankAnchored?: boolean;
   /** Saldo bancario conciliado total cuando `isBankAnchored === true`; `null` si no hay ancla bancaria. */
   reconciledBalanceCents?: number | null;
+  /** Saldo según estado de cuenta importado (`reconciledBalanceCents + unmatchedBankDeltaCents`). */
+  statementBalanceCents?: number | null;
   /** Movimientos bancarios importados pendientes de conciliar (`UNMATCHED`) en cuentas ancladas. */
   unmatchedBankDeltaCents?: number;
   unmatchedBankCount?: number;
+  /** Pagos liquidados en Tesorería aún no cruzados con el estado de cuenta bancario. */
+  inTransitOutflowsCents?: number;
+  inTransitCount?: number;
+  /** Liquidez disponible estimada (`reconciledBalanceCents - inTransitOutflowsCents`). */
+  availableEstimatedBalanceCents?: number | null;
   accountBreakdown?: ReconciledBankAccountBalance[] | null;
   unanchoredAccountsCount?: number;
   /** Fecha efectiva del saldo (`YYYY-MM-DD`); `null` cuando no existe ancla ni captura. */
