@@ -29,7 +29,14 @@ export function ledgerMoney(cents:number) {
     .formatToParts(value/hundred===BigInt(0)&&cents<0?-0:value/hundred)
     .map(part=>part.type==="fraction"?fraction.toString().padStart(2,"0"):part.value).join("");
 }
-export const ledgerToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+export const ledgerToday=(now:Date=new Date())=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+export function ledgerCurrentMonthBounds(now:Date=new Date()) {
+  const today=ledgerToday(now);
+  const year=Number(today.slice(0,4)),month=Number(today.slice(5,7));
+  const lastDay=String(new Date(Date.UTC(year,month,0)).getUTCDate()).padStart(2,"0");
+  const ym=today.slice(0,7);
+  return { fromDate:`${ym}-01`, toDate:`${ym}-${lastDay}` };
+}
 export async function ledgerRequest<T>(url:string,init?:RequestInit):Promise<T> {
   const response=await fetch(url,{cache:"no-store",...init});
   const body=await response.json();

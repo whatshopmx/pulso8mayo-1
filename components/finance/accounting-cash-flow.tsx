@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, ArrowDownLeft, ArrowUpRight, CheckCircle2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ledgerCurrentMonthBounds } from "@/components/finance/accounting-types";
 import type { PnlBridgeReport } from "@/lib/services/accounting/pnl-bridge-service";
 
 function formatMxn(cents: number): string {
@@ -13,27 +14,37 @@ function formatMxn(cents: number): string {
   }).format(cents / 100);
 }
 
-function currentMonthBounds() {
-  const now = new Date();
-  const y = now.getUTCFullYear();
-  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
-  const lastDay = String(new Date(Date.UTC(y, now.getUTCMonth() + 1, 0)).getUTCDate()).padStart(2, "0");
-  return { fromDate: `${y}-${m}-01`, toDate: `${y}-${m}-${lastDay}` };
-}
-
 const CATEGORY_LABELS: Record<"FUENTE" | "FECHA" | "ESTIMACION", string> = {
   FUENTE: "Fuente",
   FECHA: "Fecha / Temporal",
   ESTIMACION: "Estimación",
 };
 
-export function AccountingCashFlow({ branchId }: { branchId?: string | null }) {
-  const initial = currentMonthBounds();
-  const [fromDate, setFromDate] = useState(initial.fromDate);
-  const [toDate, setToDate] = useState(initial.toDate);
+export function AccountingCashFlow({
+  branchId,
+  fromDate: controlledFrom,
+  toDate: controlledTo,
+  hideFilters = false,
+}: {
+  branchId?: string | null;
+  fromDate?: string;
+  toDate?: string;
+  hideFilters?: boolean;
+}) {
+  const initial = ledgerCurrentMonthBounds();
+  const [fromDate, setFromDate] = useState(controlledFrom ?? initial.fromDate);
+  const [toDate, setToDate] = useState(controlledTo ?? initial.toDate);
   const [report, setReport] = useState<PnlBridgeReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (controlledFrom) setFromDate(controlledFrom);
+  }, [controlledFrom]);
+
+  useEffect(() => {
+    if (controlledTo) setToDate(controlledTo);
+  }, [controlledTo]);
 
   const loadReport = useCallback(async () => {
     setLoading(true);
@@ -64,6 +75,7 @@ export function AccountingCashFlow({ branchId }: { branchId?: string | null }) {
 
   return (
     <div className="space-y-6">
+      {!hideFilters && (
       <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4">
         <div className="space-y-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="fc18-from">
@@ -94,6 +106,7 @@ export function AccountingCashFlow({ branchId }: { branchId?: string | null }) {
           Actualizar flujo realizado
         </Button>
       </div>
+      )}
 
       {error && (
         <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">

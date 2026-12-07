@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { Download, FileSpreadsheet, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ledgerToday } from "@/components/finance/accounting-types";
 
 export function AccountingExport({ branchId }: { branchId?: string | null }) {
-  const now = new Date();
-  const [year, setYear] = useState(now.getUTCFullYear());
-  const [month, setMonth] = useState(now.getUTCMonth() + 1);
+  const today = ledgerToday();
+  const [year, setYear] = useState(Number(today.slice(0, 4)));
+  const [month, setMonth] = useState(Number(today.slice(5, 7)));
   const [version, setVersion] = useState("");
   const [downloading, setDownloading] = useState<"csv" | "pdf" | null>(null);
   const [error, setError] = useState<string | null>(null);

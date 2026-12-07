@@ -9,7 +9,7 @@ Plan de referencia: `tasks/plan-auditoria-contabilidad-ui-api.md`
 - [x] **Task 4:** Bloquear reversa manual para `SERVICE_ORDER` / `SERVICE_ORDER_PAYMENT` en `journal-service.ts` y ocultar/explicar botones bloqueados en `accounting-journals.tsx` + tests
 
 ## Fase 2: `/dashboard/finance/results/accounting`
-- [ ] **Task 5:** Montar `AccountingCashFlow` (4ta pestaña), sincronizar `useBranch()` con `AccountingStatements` + `AccountingExport`, corregir TZ a `America/Mexico_City`, enlazar folios `#N` a `/polizas`, manejar errores en `openLedger()` y agregar `serviceOrders`/`pettyCash` a `pnl-bridge-service.ts`
+- [x] **Task 5:** Montar `AccountingCashFlow` (4ta pestaña), sincronizar `useBranch()` con `AccountingStatements` + `AccountingExport`, corregir TZ a `America/Mexico_City`, enlazar folios `#N` a `/polizas`, manejar errores en `openLedger()` y agregar `serviceOrders`/`pettyCash` a `pnl-bridge-service.ts`
 
 ## Fase 3: `/dashboard/finance/control-interno/polizas`
 - [ ] **Task 6:** Panel de Hechos Contables Pendientes (`/api/finance/accounting/pending`) con contador y botón Reintentar

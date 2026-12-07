@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { AlertCircle, BookOpen, CheckCircle2, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AccountingCashFlow } from "@/components/finance/accounting-cash-flow";
+import { ledgerCurrentMonthBounds } from "@/components/finance/accounting-types";
 import type {
   CorporateUnassignedRow,
   LedgerEntryRow,
@@ -93,26 +96,31 @@ function formatMxn(cents: number): string {
   }).format(cents / 100);
 }
 
-function currentMonthBounds() {
-  const now = new Date();
-  const y = now.getUTCFullYear();
-  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
-  const lastDay = String(new Date(Date.UTC(y, now.getUTCMonth() + 1, 0)).getUTCDate()).padStart(2, "0");
-  return { fromDate: `${y}-${m}-01`, toDate: `${y}-${m}-${lastDay}` };
-}
-
-export function AccountingStatements() {
-  const initial = currentMonthBounds();
+export function AccountingStatements({
+  branchId: controlledBranchId,
+  onBranchChange,
+}: {
+  branchId?: string | null;
+  onBranchChange?: (branchId: string | null) => void;
+} = {}) {
+  const initial = ledgerCurrentMonthBounds();
   const [fromDate, setFromDate] = useState(initial.fromDate);
   const [toDate, setToDate] = useState(initial.toDate);
-  const [branchId, setBranchId] = useState<string>("");
-  const [tab, setTab] = useState<"trial" | "income" | "balance">("trial");
+  const [branchId, setBranchId] = useState<string>(controlledBranchId ?? "");
+  const [tab, setTab] = useState<"trial" | "income" | "balance" | "cashflow">("trial");
   const [data, setData] = useState<StatementsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [ledger, setLedger] = useState<LedgerPayload | null>(null);
   const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (controlledBranchId !== undefined) {
+      setBranchId(controlledBranchId ?? "");
+    }
+  }, [controlledBranchId]);
 
   const loadStatements = useCallback(async () => {
     setLoading(true);
@@ -143,6 +151,7 @@ export function AccountingStatements() {
 
   const openLedger = async (accountId: string) => {
     setLedgerLoading(true);
+    setLedgerError(null);
     try {
       const qs = new URLSearchParams({ accountId, fromDate, toDate });
       if (branchId) qs.set("branchId", branchId);
@@ -150,9 +159,15 @@ export function AccountingStatements() {
         cache: "no-store",
       });
       const json = await res.json();
-      if (res.ok && json.success) {
-        setLedger(json.data as LedgerPayload);
+      if (!res.ok || !json.success) {
+        setLedger(null);
+        setLedgerError(json?.error?.message ?? "No se pudo consultar el auxiliar de mayor.");
+        return;
       }
+      setLedger(json.data as LedgerPayload);
+    } catch {
+      setLedger(null);
+      setLedgerError("Error de red al consultar el auxiliar de mayor.");
     } finally {
       setLedgerLoading(false);
     }
@@ -193,7 +208,11 @@ export function AccountingStatements() {
           <select
             id="fc17-branch"
             value={branchId}
-            onChange={(e) => setBranchId(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setBranchId(next);
+              onBranchChange?.(next || null);
+            }}
             className="block w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm"
           >
             <option value="">Todas las sucursales (consolidado)</option>
@@ -240,12 +259,13 @@ export function AccountingStatements() {
           </div>
 
           {/* Selector de estado */}
-          <div className="flex gap-2 border-b pb-2">
+          <div className="flex flex-wrap gap-2 border-b pb-2">
             {(
               [
                 { key: "trial", label: "Balanza de Comprobación" },
                 { key: "income", label: "Estado de Resultados" },
                 { key: "balance", label: "Balance General" },
+                { key: "cashflow", label: "Flujo Realizado y Puente P&L" },
               ] as const
             ).map((item) => (
               <button
@@ -469,18 +489,30 @@ export function AccountingStatements() {
               </div>
             </div>
           )}
+
+          {/* Flujo Realizado y Puente P&L */}
+          {tab === "cashflow" && (
+            <AccountingCashFlow
+              branchId={branchId || null}
+              fromDate={fromDate}
+              toDate={toDate}
+              hideFilters
+            />
+          )}
         </>
       )}
 
       {/* Drill-down al mayor */}
-      {(ledger || ledgerLoading) && (
+      {(ledger || ledgerLoading || ledgerError) && (
         <div className="rounded-lg border bg-card p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold">
                 {ledgerLoading
                   ? "Cargando auxiliar..."
-                  : `Auxiliar de mayor: ${ledger?.account.code} ${ledger?.account.name}`}
+                  : ledger
+                    ? `Auxiliar de mayor: ${ledger.account.code} ${ledger.account.name}`
+                    : "Auxiliar de mayor"}
               </h3>
               {ledger && (
                 <p className="text-xs text-muted-foreground">
@@ -489,10 +521,24 @@ export function AccountingStatements() {
                 </p>
               )}
             </div>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setLedger(null)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setLedger(null);
+                setLedgerError(null);
+              }}
+            >
               <X className="h-4 w-4" />
             </Button>
           </div>
+          {ledgerError && (
+            <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{ledgerError}</span>
+            </div>
+          )}
           {ledger && (
             <div className="overflow-x-auto rounded border">
               <table className="w-full text-xs">
@@ -518,7 +564,14 @@ export function AccountingStatements() {
                     ledger.entries.map((e, i) => (
                       <tr key={`${e.journalId}-${i}`}>
                         <td className="px-2.5 py-1.5 font-mono">{e.accountingDate}</td>
-                        <td className="px-2.5 py-1.5 font-mono">#{e.journalNumber ?? "—"}</td>
+                        <td className="px-2.5 py-1.5 font-mono">
+                          <Link
+                            href={`/dashboard/finance/control-interno/polizas?journalId=${e.journalId}`}
+                            className="text-primary underline-offset-2 hover:underline"
+                          >
+                            #{e.journalNumber ?? "—"}
+                          </Link>
+                        </td>
                         <td className="px-2.5 py-1.5">{e.memo ? `${e.description} (${e.memo})` : e.description}</td>
                         <td className="px-2.5 py-1.5 text-muted-foreground">{e.branchName ?? "Corporativo"}</td>
                         <td className="px-2.5 py-1.5 text-right tabular-nums">{formatMxn(e.debitCents)}</td>

@@ -78,6 +78,8 @@ export async function getPnlToCashBridge(
         { key: "waste", label: "Merma", line: b.waste, sign: -1 },
         { key: "labor", label: "Nómina", line: b.labor, sign: -1 },
         { key: "operatingExpenses", label: "Gastos Operativos", line: b.operatingExpenses, sign: -1 },
+        ...(b.serviceOrders ? [{ key: "serviceOrders", label: "Servicios y Mantenimiento (OS)", line: b.serviceOrders, sign: -1 }] : []),
+        ...(b.pettyCash ? [{ key: "pettyCash", label: "Caja Chica", line: b.pettyCash, sign: -1 }] : []),
         { key: "commissions", label: "Comisiones de canal", line: b.commissions, sign: -1 },
       ];
       for (const c of candidates) {
