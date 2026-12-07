@@ -4,6 +4,8 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   authorize: vi.fn(),
   dbSelect: vi.fn(),
+  activate: vi.fn(),
+  disable: vi.fn(),
 }));
 
 vi.mock("@/lib/rbac/abac", () => ({
@@ -16,7 +18,16 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { GET as getMode } from "@/app/api/finance/accounting/mode/route";
+vi.mock("@/lib/services/accounting/activation-service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/services/accounting/activation-service")>();
+  return {
+    ...actual,
+    activateCompanyPilot: mocks.activate,
+    disableCompanyPilot: mocks.disable,
+  };
+});
+
+import { GET as getMode, POST as postMode } from "@/app/api/finance/accounting/mode/route";
 import { journalPrincipal } from "@/lib/services/accounting/journal-http";
 
 const COMPANY_ID = "00000000-0000-4000-8000-000000000001";
@@ -77,5 +88,31 @@ describe("accounting mode and review gate unification", () => {
       { allowDisabledMode: true },
     );
     expect(ctx.companyId).toBe(COMPANY_ID);
+  });
+
+  it("activates and disables accounting mode through POST /api/finance/accounting/mode", async () => {
+    mocks.activate.mockResolvedValue({ companyId: COMPANY_ID, mode: "ACTIVE", postingEnabled: true, reviewEnabled: true });
+    const actRes = await postMode(new NextRequest("http://localhost/api/finance/accounting/mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "ACTIVATE", mode: "ACTIVE" }),
+    }));
+    expect(actRes.status).toBe(200);
+    expect(mocks.activate).toHaveBeenCalledWith(
+      { companyId: COMPANY_ID, actorId: "actor-1", role: "OWNER" },
+      { mode: "ACTIVE", postingEnabled: true, reviewEnabled: true, requireOpening: true },
+    );
+
+    mocks.disable.mockResolvedValue({ companyId: COMPANY_ID, mode: "DISABLED", postingEnabled: false });
+    const disRes = await postMode(new NextRequest("http://localhost/api/finance/accounting/mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "DISABLE", reason: "Revisión externa con despacho" }),
+    }));
+    expect(disRes.status).toBe(200);
+    expect(mocks.disable).toHaveBeenCalledWith(
+      { companyId: COMPANY_ID, actorId: "actor-1", role: "OWNER" },
+      { reason: "Revisión externa con despacho" },
+    );
   });
 });

@@ -2,7 +2,7 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z, ZodError } from "zod";
 import { ApiError, isApiError } from "@/lib/api/error";
-import { accountingJournalLines, accountingJournals, accountingOpeningDocuments, accountingOpenings, users } from "@/lib/db/schema";
+import { accountingAccounts, accountingJournalLines, accountingJournals, accountingOpeningDocuments, accountingOpenings, users } from "@/lib/db/schema";
 import { withCompanyContext } from "@/lib/db/tenant-context";
 import { getRoleScope } from "@/lib/rbac/resource-scope";
 import { hasPermission, type Role } from "@/lib/permissions";
@@ -142,11 +142,17 @@ export function getOpening(ctx: AccountingContext) {
     )).limit(1);
     const lines = await tx.select({
       id: accountingJournalLines.id, accountId: accountingJournalLines.accountId,
+      accountCode: accountingAccounts.code, accountName: accountingAccounts.name,
       debitCents: accountingJournalLines.debitCents, creditCents: accountingJournalLines.creditCents,
       memo: accountingJournalLines.memo, lineNumber: accountingJournalLines.lineNumber,
-    }).from(accountingJournalLines).where(and(
-      eq(accountingJournalLines.companyId, companyId), eq(accountingJournalLines.journalId, opening.journalId),
-    )).orderBy(asc(accountingJournalLines.lineNumber));
+    }).from(accountingJournalLines)
+      .innerJoin(accountingAccounts, and(
+        eq(accountingAccounts.companyId, accountingJournalLines.companyId),
+        eq(accountingAccounts.id, accountingJournalLines.accountId),
+      ))
+      .where(and(
+        eq(accountingJournalLines.companyId, companyId), eq(accountingJournalLines.journalId, opening.journalId),
+      )).orderBy(asc(accountingJournalLines.lineNumber));
     return { opening, documents, journal: journal ?? null, lines, totals: totalsOf(lines) };
   });
 }

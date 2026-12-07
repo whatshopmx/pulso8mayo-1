@@ -10,13 +10,44 @@ const salesRoles = [
   ["PLATFORM_RECEIVABLE", "Cobros de plataformas por recibir"], ["OTHER_RECEIVABLE", "Otros cobros por recibir"],
   ["SALES_REVENUE", "Ingresos por ventas"], ["SALES_TAX", "Impuesto documentado de ventas"], ["TIPS_PAYABLE", "Propinas por entregar"],
 ];
+const optionalRoles = new Set([
+  "EXPENSE", "PAYMENT_SOURCE", "RECOVERABLE_TAX", "PURCHASE_VARIANCE",
+  "COMMISSION_EXPENSE", "TIPS_PAYABLE", "PAYROLL_DEDUCTIONS", "SALES_TAX",
+  "CASH", "CARD_RECEIVABLE", "PLATFORM_RECEIVABLE", "OTHER_RECEIVABLE",
+]);
 export const accountingOperations = [
-  { event: "EXPENSE_RECOGNIZED", label: "Reconocer un gasto aprobado", help: "La partida determina la cuenta del gasto o activo. Aquí defines la obligación por pagar y el impuesto documentado.",
+  { group: "Gastos operativos", event: "EXPENSE_RECOGNIZED", label: "Reconocer un gasto aprobado", help: "La partida determina la cuenta del gasto o activo. Aquí defines la obligación por pagar y el impuesto documentado.",
     roles: [["PAYABLE", "Obligaciones por pagar"], ["RECOVERABLE_TAX", "Impuesto recuperable documentado"], ["EXPENSE", "Gastos sin partida (cuenta general)"]] },
-  { event: "EXPENSE_PAYMENT", label: "Confirmar el pago de un gasto", help: "La corrida usa la cuenta vinculada a su banco. La cuenta general solo se utiliza en pagos manuales.",
+  { group: "Gastos operativos", event: "EXPENSE_PAYMENT", label: "Confirmar el pago de un gasto", help: "La corrida usa la cuenta vinculada a su banco. La cuenta general solo se utiliza en pagos manuales.",
     roles: [["PAYABLE", "Obligaciones por pagar"], ["PAYMENT_SOURCE", "Salida de pagos manuales (cuenta general)"]] },
-  { event: "SALE_RECOGNIZED", label: "Registrar una venta del corte", help: "Separa efectivo, cobros por recibir, ingreso, impuesto y propinas según el desglose documentado del corte.", roles: salesRoles },
-  { event: "SALE_REFUNDED", label: "Registrar una devolución vinculada", help: "Utiliza las mismas cuentas de la venta original. La devolución requiere su referencia y desglose.", roles: salesRoles },
+  { group: "Ventas y liquidaciones", event: "SALE_RECOGNIZED", label: "Registrar una venta del corte", help: "Separa efectivo, cobros por recibir, ingreso, impuesto y propinas según el desglose documentado del corte.", roles: salesRoles },
+  { group: "Ventas y liquidaciones", event: "SALE_REFUNDED", label: "Registrar una devolución vinculada", help: "Utiliza las mismas cuentas de la venta original. La devolución requiere su referencia y desglose.", roles: salesRoles },
+  { group: "Ventas y liquidaciones", event: "SETTLEMENT_RECOGNIZED", label: "Liquidación de terminal / plataforma", help: "Registra el depósito neto en banco, comisión TPV/App e IVA acreditable contra la cuenta por cobrar del adquirente.",
+    roles: [["RECEPTION_SOURCE", "Banco receptor de liquidaciones"], ["COMMISSION_EXPENSE", "Comisiones de terminales y plataformas"], ["RECOVERABLE_TAX", "IVA acreditable de comisión"]] },
+  { group: "Compras y CxP", event: "PURCHASE_RECEIVED", label: "Recepción de mercancía (por facturar)", help: "Registra la entrada al inventario contra el pasivo transitorio de facturas por recibir.",
+    roles: [["INVENTORY", "Inventario de insumos"], ["RECEIVING_PENDING", "Facturas por recibir"]] },
+  { group: "Compras y CxP", event: "PURCHASE_INVOICED", label: "Factura de proveedor conciliada", help: "Cancela facturas por recibir, aplica IVA acreditable y variaciones de precio contra proveedores por pagar.",
+    roles: [["RECEIVING_PENDING", "Facturas por recibir"], ["PAYABLE", "Proveedores por pagar"], ["RECOVERABLE_TAX", "IVA acreditable"], ["PURCHASE_VARIANCE", "Variaciones de precio en compras"]] },
+  { group: "Compras y CxP", event: "PURCHASE_CREDITED", label: "Nota de crédito de proveedor", help: "Disminuye el pasivo con proveedores y ajusta inventario o gasto e IVA acreditable.",
+    roles: [["PAYABLE", "Proveedores por pagar"], ["INVENTORY", "Inventario / ajuste de compra"], ["RECOVERABLE_TAX", "IVA acreditable"]] },
+  { group: "Compras y CxP", event: "INVOICE_PAID", label: "Pago de factura de proveedor", help: "Cancela proveedores por pagar contra el banco de salida de la corrida.",
+    roles: [["PAYABLE", "Proveedores por pagar"], ["PAYMENT_SOURCE", "Banco de salida de pagos"]] },
+  { group: "Órdenes de servicio", event: "SERVICE_ORDER_RECOGNIZED", label: "Reconocimiento de orden de servicio (OS)", help: "Registra el gasto de mantenimiento o servicio y su IVA acreditable contra proveedores por pagar.",
+    roles: [["EXPENSE", "Gasto de mantenimiento / servicios"], ["PAYABLE", "Proveedores por pagar"], ["RECOVERABLE_TAX", "IVA acreditable"]] },
+  { group: "Órdenes de servicio", event: "SERVICE_ORDER_PAID", label: "Pago de orden de servicio (OS)", help: "Cancela el pasivo de la orden de servicio contra el banco de salida.",
+    roles: [["PAYABLE", "Proveedores por pagar"], ["PAYMENT_SOURCE", "Banco de salida de pagos"]] },
+  { group: "Nómina", event: "PAYROLL_RECOGNIZED", label: "Devengo de nómina aprobada", help: "Registra sueldos, propinas, deducciones/retenciones y nómina neta por pagar.",
+    roles: [["PAYROLL_EXPENSE", "Sueldos y salarios"], ["PAYROLL_PAYABLE", "Nómina por pagar"], ["PAYROLL_DEDUCTIONS", "Retenciones y deducciones"], ["TIPS_PAYABLE", "Propinas por pagar"]] },
+  { group: "Nómina", event: "PAYROLL_PAID", label: "Dispersión de nómina", help: "Liquida nómina por pagar contra el banco dispersor.",
+    roles: [["PAYROLL_PAYABLE", "Nómina por pagar"], ["PAYMENT_SOURCE", "Banco dispersor"]] },
+  { group: "Caja chica", event: "PETTY_CASH_EXPENSE", label: "Egreso de caja chica", help: "Registra el gasto menor e IVA acreditable contra el fondo fijo de caja chica.",
+    roles: [["EXPENSE", "Gasto operativo general"], ["PETTY_CASH", "Fondo fijo de caja chica"], ["RECOVERABLE_TAX", "IVA acreditable"]] },
+  { group: "Caja chica", event: "PETTY_CASH_REPLENISHED", label: "Reposición de caja chica", help: "Repone el fondo fijo de caja chica desde el banco operativo.",
+    roles: [["PETTY_CASH", "Fondo fijo de caja chica"], ["PAYMENT_SOURCE", "Banco de reposición"]] },
+  { group: "Inventario", event: "INVENTORY_USED", label: "Consumo de inventario (Costo de ventas)", help: "Traslada consumo de insumos del activo de inventario a costo de ventas.",
+    roles: [["COGS", "Costo de ventas por consumo"], ["INVENTORY", "Inventario de insumos"]] },
+  { group: "Inventario", event: "INVENTORY_WASTED", label: "Merma de inventario", help: "Registra mermas documentadas contra el inventario de insumos.",
+    roles: [["WASTE", "Mermas de inventario"], ["INVENTORY", "Inventario de insumos"]] },
 ];
 export interface RulePreview {
   rule: { id: string; code: string; name: string; version: number; effectiveFrom: string; active: boolean } | null;
@@ -69,7 +100,7 @@ export function GuidedAccountingRules({ accounts, onDone }: { accounts: LedgerAc
       const entries = new Map((detail?.entries ?? []).map(entry => [entry.role, entry]));
       for (const [role] of operation.roles) {
         if (mapping[role]) entries.set(role, { ...entries.get(role), role, accountId: mapping[role],
-          accountName: "", required: !["EXPENSE", "PAYMENT_SOURCE", "RECOVERABLE_TAX"].includes(role) });
+          accountName: "", required: !optionalRoles.has(role) });
         else entries.delete(role);
       }
       await ledgerRequest("/api/finance/accounting/settings", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -86,10 +117,18 @@ export function GuidedAccountingRules({ accounts, onDone }: { accounts: LedgerAc
   return <section aria-labelledby="operations-heading" className="space-y-4 border-t pt-6">
     <div><h2 id="operations-heading" className="text-xl font-semibold">Cuentas para cada operación</h2>
       <p className="mt-1 max-w-prose text-sm text-muted-foreground">El responsable contable revisa esta configuración. Los gastos y pagos se siguen registrando en sus pantallas habituales.</p></div>
-    <div className="grid max-w-xl gap-1 text-sm"><label htmlFor="accounting-operation">Operación</label>
+    <div className="grid max-w-xl gap-1 text-sm"><label htmlFor="accounting-operation">Operación ({accountingOperations.length} disponibles)</label>
       <select id="accounting-operation" className={control} value={eventType} disabled={busy} onChange={e => {
         setEventType(e.target.value); setLoading(true); setError(""); setNotice(""); setEditing(false); setPreview(null);
-      }}>{accountingOperations.map(item => <option key={item.event} value={item.event}>{item.label}</option>)}</select>
+      }}>
+        {Array.from(new Set(accountingOperations.map(o => o.group))).map(group => (
+          <optgroup key={group} label={group}>
+            {accountingOperations.filter(o => o.group === group).map(item => (
+              <option key={item.event} value={item.event}>{item.label}</option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
     </div>
     <p className="max-w-prose text-sm text-muted-foreground">{operation.help}</p>
     {error && <div role="alert" className="space-y-2"><p className="text-sm text-destructive">{error}</p>
@@ -111,7 +150,7 @@ export function GuidedAccountingRules({ accounts, onDone }: { accounts: LedgerAc
     {editing && !loading && <form onSubmit={submit} aria-label="Configurar operación" className="max-w-3xl space-y-4 bg-muted/40 p-4">
       {operation.roles.map(([role, label]) => <div key={role} className="grid gap-1 text-sm">
         <label htmlFor={`operation-${role}`}>{label}</label>
-        <select id={`operation-${role}`} className={control} value={mapping[role] ?? ""} required={role === "PAYABLE" || role === "SALES_REVENUE"}
+        <select id={`operation-${role}`} className={control} value={mapping[role] ?? ""} required={!optionalRoles.has(role)}
           onChange={e => setMapping(value => ({ ...value, [role]: e.target.value }))}>
           <option value="">{role === "EXPENSE" ? "Exigir partida vinculada" : role === "PAYMENT_SOURCE" ? "Usar solo bancos vinculados de tesorería" : "Sin cuenta asignada"}</option>
           {accounts.filter(account => account.active && account.postable).map(account => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}

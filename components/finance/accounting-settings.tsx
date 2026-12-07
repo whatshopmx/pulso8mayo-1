@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AccountingPreparation } from "./accounting-preparation";
 import { Button } from "@/components/ui/button";
@@ -7,10 +8,10 @@ import { Input } from "@/components/ui/input";
 import { toCents } from "@/lib/services/accounting/amounts";
 import { ledgerMoney, ledgerRequest, ledgerToday, type LedgerAccount } from "./accounting-types";
 
-type Opening = { opening: { id: string; openingDate: string; memo: string | null };
+export type Opening = { opening: { id: string; openingDate: string; memo: string | null };
   documents: { id: string; label: string; reference: string; amountCents: number | null }[];
   journal: { id: string; number: number | null; status: string; accountingDate: string; postingReason: string | null } | null;
-  lines: { id: string; accountId: string; debitCents: number; creditCents: number; memo: string | null }[];
+  lines: { id: string; accountId: string; accountCode?: string; accountName?: string; debitCents: number; creditCents: number; memo: string | null }[];
   totals: { debitCents: number; creditCents: number; balanced: boolean } };
 
 type Line = { accountId: string; side: "DEBIT" | "CREDIT"; amount: string; memo: string };
@@ -19,32 +20,39 @@ const control = "min-h-10 w-full rounded-md border border-input bg-background px
 const emptyLine = (side: Line["side"]): Line => ({ accountId: "", side, amount: "", memo: "" });
 
 export function AccountingSettings() {
-  return <AccountingPreparation renderOpening={(accounts, onDone, onError, canPublish) =>
-    <OpeningSection accounts={accounts}
+  return <AccountingPreparation renderOpening={(accounts, onDone, onError, canPublish, initialOpening) =>
+    <OpeningSection accounts={accounts} initialOpening={initialOpening as Opening | null | undefined}
       onDone={onDone} onError={onError} canPublish={canPublish}/>}/>;
 }
-function OpeningSection({ accounts, onDone, onError, canPublish }: {
+function OpeningSection({ accounts, initialOpening, onDone, onError, canPublish }: {
   accounts: LedgerAccount[];
+  initialOpening?: Opening | null;
   onDone: (message: string) => void; onError: (message: string) => void;
   canPublish: boolean;
 }) {
-  const [opening, setOpening] = useState<Opening | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [opening, setOpening] = useState<Opening | null>(initialOpening ?? null);
+  const [loading, setLoading] = useState(initialOpening === undefined);
   const [busy, setBusy] = useState(false);
-  const [date, setDate] = useState("");
+  const [date, setDate] = useState(initialOpening?.opening.openingDate ?? ledgerToday());
   const [memo, setMemo] = useState("");
   const [reason, setReason] = useState("");
   const [lines, setLines] = useState<Line[]>([emptyLine("DEBIT"), emptyLine("CREDIT")]);
   const [documents, setDocuments] = useState<Document[]>([{ label: "", reference: "", amount: "" }]);
 
   useEffect(() => {
+    if (initialOpening !== undefined) {
+      setOpening(initialOpening);
+      setDate(initialOpening?.opening.openingDate ?? ledgerToday());
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     ledgerRequest<Opening | null>("/api/finance/accounting/openings", { signal: controller.signal })
       .then(data => { setOpening(data); setDate(data?.opening.openingDate ?? ledgerToday()); })
       .catch(e => { if (!controller.signal.aborted) onError(e.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [onError]);
+  }, [initialOpening, onError]);
 
   const change = (index: number, patch: Partial<Line>) =>
     setLines(previous => previous.map((line, i) => i === index ? { ...line, ...patch } : line));
@@ -85,7 +93,7 @@ function OpeningSection({ accounts, onDone, onError, canPublish }: {
       </p>
     </div>
     {loading ? <p role="status" className="text-sm text-muted-foreground">Consultando la apertura…</p>
-      : opening ? <OpeningSummary opening={opening}/>
+      : opening ? <OpeningSummary opening={opening} accounts={accounts}/>
       : <form onSubmit={submit} className="space-y-5" aria-label="Capturar apertura">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="grid gap-1 text-sm">Fecha contable
@@ -154,16 +162,50 @@ function OpeningSection({ accounts, onDone, onError, canPublish }: {
   </section>;
 }
 
-function OpeningSummary({ opening }: { opening: Opening }) {
+function OpeningSummary({ opening, accounts }: { opening: Opening; accounts: LedgerAccount[] }) {
+  const accountMap = new Map(accounts.map(a => [a.id, `${a.code} · ${a.name}`]));
   return <div className="space-y-4">
     <dl className="grid gap-3 text-sm sm:grid-cols-3">
       <div><dt className="text-xs uppercase tracking-wide text-muted-foreground">Fecha</dt>
         <dd className="tabular-nums">{opening.opening.openingDate}</dd></div>
       <div><dt className="text-xs uppercase tracking-wide text-muted-foreground">Póliza</dt>
-        <dd className="tabular-nums">{opening.journal ? `#${opening.journal.number ?? "—"}` : "Sin póliza"}</dd></div>
+        <dd className="tabular-nums">
+          {opening.journal ? (
+            <Link href={`/dashboard/finance/control-interno/polizas?journalId=${opening.journal.id}`} className="text-primary underline underline-offset-2">
+              #{opening.journal.number ?? "—"}
+            </Link>
+          ) : "Sin póliza"}
+        </dd></div>
       <div><dt className="text-xs uppercase tracking-wide text-muted-foreground">Motivo</dt>
         <dd>{opening.journal?.postingReason ?? "—"}</dd></div>
     </dl>
+    {opening.lines.length > 0 && (
+      <div className="overflow-x-auto rounded-md border">
+        <table className="w-full text-sm">
+          <caption className="sr-only">Asiento de apertura</caption>
+          <thead className="bg-muted/50 text-left"><tr>
+            <th scope="col" className="px-3 py-2 font-medium">Cuenta y nota</th>
+            <th scope="col" className="px-3 py-2 text-right font-medium">Cargo MXN</th>
+            <th scope="col" className="px-3 py-2 text-right font-medium">Abono MXN</th>
+          </tr></thead>
+          <tbody>{opening.lines.map(line => <tr key={line.id} className="border-t">
+            <td className="px-3 py-2">
+              <span className="font-medium">
+                {line.accountCode ? `${line.accountCode} · ${line.accountName ?? ""}` : accountMap.get(line.accountId) ?? line.accountId}
+              </span>
+              {line.memo && <p className="text-xs text-muted-foreground">{line.memo}</p>}
+            </td>
+            <td className="px-3 py-2 text-right tabular-nums">{ledgerMoney(line.debitCents)}</td>
+            <td className="px-3 py-2 text-right tabular-nums">{ledgerMoney(line.creditCents)}</td>
+          </tr>)}</tbody>
+          <tfoot className="border-t bg-muted/30 font-semibold"><tr>
+            <th scope="row" className="px-3 py-2 text-left">Total apertura</th>
+            <td className="px-3 py-2 text-right tabular-nums">{ledgerMoney(opening.totals.debitCents)}</td>
+            <td className="px-3 py-2 text-right tabular-nums">{ledgerMoney(opening.totals.creditCents)}</td>
+          </tr></tfoot>
+        </table>
+      </div>
+    )}
     <div className="overflow-x-auto rounded-md border">
       <table className="w-full text-sm">
         <caption className="sr-only">Documentos que respaldan la apertura</caption>

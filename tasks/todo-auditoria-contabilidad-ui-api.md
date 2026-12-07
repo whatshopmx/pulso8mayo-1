@@ -16,8 +16,8 @@ Plan de referencia: `tasks/plan-auditoria-contabilidad-ui-api.md`
 - [x] **Task 7:** Filtros (`fromDate`, `toDate`, `sourceType`, `search`), `DELETE` de borradores manuales, nombres de actor legibles + enlace a documento origen, aviso de permisos para `ADMIN`, selector de centro de costo en editor y deep-link `?journalId=`
 
 ## Fase 4: `/dashboard/finance/settings/accounting`
-- [ ] **Task 8:** Exponer las 15 operaciones contables en `accounting-guided-rules.tsx`, sección de `gateway-links`, edición/desactivación de cuentas, sync de `SourceMapping` y actualización de copy obsoleto
-- [ ] **Task 9:** `POST /api/finance/accounting/mode` + tarjeta de control de modo (`DISABLED | COMPARISON | ACTIVE`) y tabla de renglones + link a póliza `#N` en `OpeningSummary`
+- [x] **Task 8:** Exponer las 15 operaciones contables en `accounting-guided-rules.tsx`, sección de `gateway-links`, edición/desactivación de cuentas, sync de `SourceMapping` y actualización de copy obsoleto
+- [x] **Task 9:** `POST /api/finance/accounting/mode` + tarjeta de control de modo (`DISABLED | COMPARISON | ACTIVE`) y tabla de renglones + link a póliza `#N` en `OpeningSummary`
 
 ## Fase 5: Verificación Integral
 - [ ] **Task 10:** Suite unitaria contable en verde, `tsc --noEmit` 0 errores, `next build` limpio y re-ejecución de `pnpm seed:18 -- --reset` en Neon

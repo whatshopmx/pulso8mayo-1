@@ -2,11 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { ApiError } from "@/lib/api/error";
 
-const mocks = vi.hoisted(() => ({ authorize: vi.fn(), read: vi.fn(), preview: vi.fn(), link: vi.fn(), create: vi.fn(),
+const mocks = vi.hoisted(() => ({ authorize: vi.fn(), read: vi.fn(), preview: vi.fn(), link: vi.fn(), create: vi.fn(), update: vi.fn(),
   rule: vi.fn(), resolve: vi.fn(), list: vi.fn() }));
 vi.mock("@/lib/rbac/abac", () => ({ requirePermissionApi: mocks.authorize }));
 vi.mock("@/lib/services/accounting/account-service", () => ({ readAccountingPreparation: mocks.read,
-  createAccount: mocks.create, linkSource: mocks.link, linkGateway: mocks.link, listGatewayLinks: mocks.list }));
+  createAccount: mocks.create, updateAccount: mocks.update, linkSource: mocks.link, linkGateway: mocks.link, listGatewayLinks: mocks.list }));
 vi.mock("@/lib/services/accounting/expense-adapter", () => ({ previewExpenseRecognition: mocks.preview }));
 vi.mock("@/lib/services/accounting/mapping-service", () => ({ getRule: mocks.rule, previewRule: mocks.resolve,
   listRules: mocks.list, createRule: vi.fn() }));
@@ -103,4 +103,11 @@ it("rejects acquiring writes across origins and preserves service authorization 
   mocks.link.mockResolvedValueOnce(input);
   expect((await gatewayPOST(request(input))).status).toBe(201);
   expect(mocks.link).toHaveBeenLastCalledWith({ companyId, actorId: "actor", role: "OWNER" }, input);
+});
+
+it("allows updating an existing account name or active flag through preparation", async () => {
+  mocks.update.mockResolvedValueOnce({ id, active: false });
+  const res = await POST(request({ action: "updateAccount", input: { id, patch: { active: false } } }));
+  expect(res.status).toBe(200);
+  expect(mocks.update).toHaveBeenCalledWith({ companyId, actorId: "actor", role: "OWNER" }, id, { active: false });
 });

@@ -12,16 +12,50 @@ import { ledgerMoney, ledgerRequest, ledgerToday, type LedgerAccount } from "./a
 type Preparation = Awaited<ReturnType<typeof readAccountingPreparation>>;
 type ExpensePreview = Awaited<ReturnType<typeof previewExpenseRecognition>>;
 type Account = Preparation["accounts"][number];
+interface ModeInfo {
+  mode: "DISABLED" | "COMPARISON" | "ACTIVE";
+  reviewEnabled: boolean;
+  postingEnabled: boolean;
+  envReviewEnabled: boolean;
+  envPostingEnabled: boolean;
+  disableReason?: string | null;
+}
+interface GatewayLinkItem {
+  id: string;
+  accountId: string;
+  gatewayAcquirer: string;
+  salesDestination: "CARD" | "PLATFORM" | "OTHER";
+}
+const ACQUIRERS = [
+  ["CLIP", "Clip (TPV)", "CARD"],
+  ["MERCADO_PAGO", "Mercado Pago (TPV)", "CARD"],
+  ["BBVA", "BBVA (TPV)", "CARD"],
+  ["BANORTE", "Banorte (TPV)", "CARD"],
+  ["SANTANDER", "Santander (TPV)", "CARD"],
+  ["RAPPI", "Rappi (Plataforma)", "PLATFORM"],
+  ["UBER_EATS", "Uber Eats (Plataforma)", "PLATFORM"],
+  ["DIDI", "DiDi Food (Plataforma)", "PLATFORM"],
+  ["DOORDASH", "DoorDash (Plataforma)", "PLATFORM"],
+  ["OTHER", "Otro adquirente", "OTHER"],
+] as const;
+const MODE_LABELS: Record<ModeInfo["mode"], string> = {
+  DISABLED: "Desactivado (solo operación)",
+  COMPARISON: "Comparación paralela (COMPARISON)",
+  ACTIVE: "Contabilidad activa (ACTIVE)",
+};
 const control = "min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const usable = (account: Account | undefined, kinds: string[]) => !!account && account.active && account.postable
   && kinds.includes(account.kind) && account.validFrom <= ledgerToday() && (!account.validTo || account.validTo >= ledgerToday());
 
 export function AccountingPreparation({ renderOpening }: {
-  renderOpening: (accounts: LedgerAccount[], onDone: (message: string) => void, onError: (message: string) => void, canPublish: boolean) => ReactNode;
+  renderOpening: (accounts: LedgerAccount[], onDone: (message: string) => void, onError: (message: string) => void, canPublish: boolean, initialOpening?: unknown) => ReactNode;
 }) {
   const [data, setData] = useState<Preparation | null>(null);
   const [checks, setChecks] = useState<RulePreview[]>([]);
+  const [openingData, setOpeningData] = useState<unknown>(undefined);
   const [openingPublished, setOpeningPublished] = useState(false);
+  const [modeInfo, setModeInfo] = useState<ModeInfo | null>(null);
+  const [gatewayLinks, setGatewayLinks] = useState<GatewayLinkItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -34,11 +68,18 @@ export function AccountingPreparation({ renderOpening }: {
     void Promise.all([
       ledgerRequest<Preparation>("/api/finance/accounting/preparation", { signal: controller.signal }),
       ledgerRequest<{ opening: unknown } | null>("/api/finance/accounting/openings", { signal: controller.signal }),
+      ledgerRequest<ModeInfo>("/api/finance/accounting/mode", { signal: controller.signal }).catch(() => null),
+      ledgerRequest<{ items: GatewayLinkItem[] }>("/api/finance/accounting/gateway-links", { signal: controller.signal }).catch(() => ({ items: [] })),
       ...["EXPENSE_RECOGNIZED", "EXPENSE_PAYMENT"].map(eventType => ledgerRequest<RulePreview>(
         `/api/finance/accounting/settings?view=preview&eventType=${eventType}&date=${ledgerToday()}`, { signal: controller.signal })),
-    ]).then(([preparation, opening, ...rules]) => {
+    ]).then(([preparation, opening, mode, gateways, ...rules]) => {
       if (controller.signal.aborted) return;
-      setData(preparation); setOpeningPublished(!!opening); setChecks(rules);
+      setData(preparation);
+      setOpeningData(opening);
+      setOpeningPublished(!!opening);
+      setModeInfo(mode);
+      setGatewayLinks(gateways?.items ?? []);
+      setChecks(rules);
     }).catch(e => {
       if (!controller.signal.aborted) { setData(null); setChecks([]); setError(e.message); }
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -63,7 +104,9 @@ export function AccountingPreparation({ renderOpening }: {
       <p className="mt-2 max-w-prose text-sm">Esta preparación la revisa el responsable contable. Tu equipo sigue usando Gastos y Pagos, con una sola captura.</p>
     </header>
     <nav aria-label="Preparación contable" className="flex flex-wrap gap-x-5 gap-y-3 border-y py-4 text-sm">
+      <a href="#preparation-mode" className="underline underline-offset-4">Modo contable</a>
       <a href="#preparation-sources" className="underline underline-offset-4">Partidas y bancos</a>
+      <a href="#preparation-gateways" className="underline underline-offset-4">Pasarelas TPV / Apps</a>
       <a href="#preparation-operations" className="underline underline-offset-4">Cuentas por operación</a>
       <a href="#preparation-opening" className="underline underline-offset-4">Saldos iniciales</a>
       <a href="#preparation-example" className="underline underline-offset-4">Ver un gasto</a>
@@ -88,8 +131,20 @@ export function AccountingPreparation({ renderOpening }: {
           {prepared && <li>Los vínculos, cuentas básicas y apertura están registrados. Revisa un gasto para comprobar sus datos e impuestos.</li>}
         </ul>
         <p className="text-sm font-medium">{data.postingEnabled ? "La contabilización automática está habilitada en este entorno." : "La contabilización automática está deshabilitada en este entorno."}</p>
-        <p className="max-w-prose text-sm text-muted-foreground">Guardar esta preparación no activa el piloto. Compras, inventarios, nómina y cierre contable integral tienen entregas pendientes.</p>
+        <p className="max-w-prose text-sm text-muted-foreground">
+          {modeInfo
+            ? `Modo actual de la empresa: ${MODE_LABELS[modeInfo.mode]}. Compras, gastos, ventas, liquidaciones, órdenes de servicio, nómina, caja chica e inventario se configuran desde esta pantalla.`
+            : "Configura tus vínculos, reglas por operación y apertura contable antes de habilitar el módulo."}
+        </p>
       </section>
+      {modeInfo && (
+        <AccountingModeCard
+          modeInfo={modeInfo}
+          openingPublished={openingPublished}
+          canManage={data.canPublishOpening}
+          onDone={message => reload(message)}
+        />
+      )}
       <section id="preparation-sources" aria-labelledby="sources-heading" className="scroll-mt-24 space-y-5">
         <div><h2 id="sources-heading" className="text-xl font-semibold">Partidas y bancos que ya utilizas</h2>
           <p className="mt-1 max-w-prose text-sm text-muted-foreground">Elige la cuenta correspondiente a cada partida. Pulso conservará también la sucursal y el centro de costo del gasto.</p></div>
@@ -107,11 +162,36 @@ export function AccountingPreparation({ renderOpening }: {
               hint={`${{ RECEPCION: "Recepción", DISPERSION: "Dispersión", MIXTO: "Mixto" }[bank.purpose]} · ${bank.currency}`}
               disabled={bank.currency !== "MXN"} onDone={() => reload(`Cuenta vinculada a ${bank.label}.`)}/>)}</div>}
         </div>
+        <div id="preparation-gateways" className="scroll-mt-24 border-t pt-5 space-y-3">
+          <div>
+            <h3 className="text-lg font-semibold">Pasarelas y terminales (TPV / Apps)</h3>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">Vincula cada adquirente o plataforma de delivery con su cuenta puente por cobrar para conciliar cortes y liquidaciones.</p>
+          </div>
+          <div className="divide-y">
+            {ACQUIRERS.map(([acquirer, label, defaultDest]) => {
+              const currentLink = gatewayLinks.find(g => g.gatewayAcquirer === acquirer);
+              const currentAcc = data.accounts.find(a => a.id === currentLink?.accountId);
+              return (
+                <GatewayMapping
+                  key={acquirer}
+                  acquirer={acquirer}
+                  label={label}
+                  defaultDestination={currentLink?.salesDestination ?? defaultDest}
+                  accounts={data.accounts}
+                  current={currentAcc}
+                  onDone={() => reload(`Pasarela ${label} vinculada a su cuenta contable.`)}
+                />
+              );
+            })}
+          </div>
+        </div>
         <details id="preparation-accounts" open={showAccounts} onToggle={e => setShowAccounts(e.currentTarget.open)} className="scroll-mt-24 border-t pt-4">
           <summary className="cursor-pointer text-sm font-medium">Catálogo de cuentas contables · {data.accounts.length} cuenta(s)</summary>
           <p className="mt-3 max-w-prose text-sm text-muted-foreground">Si ya tienes un catálogo, utiliza sus códigos y nombres. Añadir una cuenta aquí no crea otro centro de costo ni una cuenta bancaria.</p>
-          {data.accounts.length > 0 && <ul aria-label="Cuentas del catálogo" className="mt-3 max-h-60 space-y-2 overflow-y-auto text-sm">
-            {data.accounts.map(account => <li key={account.id}>{account.code} · {account.name}{account.active ? "" : " · inactiva"}{account.postable ? "" : " · acumulativa"}</li>)}
+          {data.accounts.length > 0 && <ul aria-label="Cuentas del catálogo" className="mt-3 max-h-72 divide-y overflow-y-auto rounded-md border text-sm">
+            {data.accounts.map(account => (
+              <AccountRow key={account.id} account={account} onDone={msg => reload(msg)} />
+            ))}
           </ul>}
           <AccountForm onDone={() => reload("Cuenta contable añadida. Ya puedes vincularla con su partida o banco.")}/>
         </details>
@@ -123,7 +203,7 @@ export function AccountingPreparation({ renderOpening }: {
         <p className="text-sm">{openingPublished ? "La empresa ya tiene una apertura publicada." : "Todavía no hay una apertura publicada."}</p>
         <Button variant="outline" onClick={() => setShowOpening(value => !value)} aria-expanded={showOpening}>
           {showOpening ? "Cerrar saldos iniciales" : openingPublished ? "Consultar apertura publicada" : "Preparar saldos con el responsable contable"}</Button>
-        {showOpening && renderOpening(data.accounts, message => reload(message), setError, data.canPublishOpening)}
+        {showOpening && renderOpening(data.accounts, message => reload(message), setError, data.canPublishOpening, openingData)}
       </section>
       <ExpenseExample key={refresh} expenses={data.expenses}/>
     </>}
@@ -141,6 +221,7 @@ function SourceMapping({ id, label, hint, type, accounts, current, disabled, onD
   const [selected, setSelected] = useState(current?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useEffect(() => { setSelected(current?.id ?? ""); }, [current?.id]);
   const kinds = type === "bankAccountId" ? ["ASSET"] : ["EXPENSE", "ASSET"];
   async function save(e: React.FormEvent) {
     e.preventDefault(); setError(""); setBusy(true);
@@ -196,6 +277,199 @@ function AccountForm({ onDone }: { onDone: () => void }) {
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <Button variant="outline" type="submit" disabled={busy}>{busy ? "Añadiendo…" : "Añadir cuenta contable"}</Button>
   </form>;
+}
+
+function AccountingModeCard({ modeInfo, openingPublished, canManage, onDone }: {
+  modeInfo: ModeInfo; openingPublished: boolean; canManage: boolean; onDone: (message: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [disabling, setDisabling] = useState(false);
+  const [reason, setReason] = useState("");
+
+  async function activate(targetMode: "COMPARISON" | "ACTIVE") {
+    setBusy(true); setError("");
+    try {
+      await ledgerRequest("/api/finance/accounting/mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "ACTIVATE", mode: targetMode, postingEnabled: true, reviewEnabled: true, requireOpening: true }),
+      });
+      onDone(`Modo contable actualizado a ${MODE_LABELS[targetMode]}.`);
+    } catch (e) { setError(e instanceof Error ? e.message : "No se pudo cambiar el modo contable."); }
+    finally { setBusy(false); }
+  }
+
+  async function disable(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError("");
+    try {
+      await ledgerRequest("/api/finance/accounting/mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "DISABLE", reason }),
+      });
+      setDisabling(false); setReason("");
+      onDone("Contabilidad desactivada para esta empresa. El historial de pólizas se conserva intacto.");
+    } catch (err) { setError(err instanceof Error ? err.message : "No se pudo desactivar la contabilidad."); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <section id="preparation-mode" aria-labelledby="mode-heading" className="scroll-mt-24 space-y-3 rounded-lg border bg-card p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="mode-heading" className="text-lg font-semibold">Estado del módulo contable</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Modo actual: <span className="font-medium text-foreground">{MODE_LABELS[modeInfo.mode]}</span>
+            {modeInfo.disableReason && modeInfo.mode === "DISABLED" ? ` · Motivo: ${modeInfo.disableReason}` : ""}
+          </p>
+        </div>
+        {canManage && (
+          <div className="flex flex-wrap gap-2">
+            {modeInfo.mode !== "COMPARISON" && (
+              <Button variant="outline" size="sm" disabled={busy || !openingPublished} onClick={() => void activate("COMPARISON")}>
+                Activar comparación paralela
+              </Button>
+            )}
+            {modeInfo.mode !== "ACTIVE" && (
+              <Button variant="default" size="sm" disabled={busy || !openingPublished} onClick={() => void activate("ACTIVE")}>
+                Activar modo completo
+              </Button>
+            )}
+            {modeInfo.mode !== "DISABLED" && (
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => setDisabling(v => !v)}>
+                {disabling ? "Cancelar pausa" : "Pausar contabilidad"}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+      {!openingPublished && modeInfo.mode === "DISABLED" && (
+        <p className="text-xs text-muted-foreground">Publica los saldos iniciales de apertura para poder activar el modo de comparación o activo.</p>
+      )}
+      {!canManage && (
+        <p className="text-xs text-muted-foreground">Cambiar el modo contable requiere perfil OWNER o SUPER_ADMIN.</p>
+      )}
+      {disabling && (
+        <form onSubmit={disable} className="space-y-3 rounded-md border bg-muted/40 p-3">
+          <label className="block space-y-1 text-sm font-medium">
+            Motivo de desactivación (mínimo 5 caracteres)
+            <Input value={reason} minLength={5} maxLength={500} required disabled={busy} onChange={e => setReason(e.target.value)} placeholder="Ej. Revisión con despacho contable externo" />
+          </label>
+          <Button type="submit" variant="destructive" size="sm" disabled={busy || reason.trim().length < 5}>
+            {busy ? "Desactivando…" : "Confirmar pausa contable"}
+          </Button>
+        </form>
+      )}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </section>
+  );
+}
+
+function GatewayMapping({ acquirer, label, defaultDestination, accounts, current, onDone }: {
+  acquirer: string; label: string; defaultDestination: "CARD" | "PLATFORM" | "OTHER";
+  accounts: Account[]; current?: Account; onDone: () => void;
+}) {
+  const [selected, setSelected] = useState(current?.id ?? "");
+  const [destination, setDestination] = useState<"CARD" | "PLATFORM" | "OTHER">(defaultDestination);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { setSelected(current?.id ?? ""); }, [current?.id]);
+  useEffect(() => { setDestination(defaultDestination); }, [defaultDestination]);
+  const eligible = accounts.filter(a => usable(a, ["ASSET"]) || a.id === current?.id);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setError(""); setBusy(true);
+    try {
+      await ledgerRequest("/api/finance/accounting/gateway-links", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId: selected, gatewayAcquirer: acquirer, salesDestination: destination }),
+      });
+      onDone();
+    } catch (err) { setError(err instanceof Error ? err.message : "No se pudo guardar el vínculo de pasarela."); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <form onSubmit={save} className="grid items-end gap-3 py-3 md:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1fr)_auto]">
+      <div className="min-w-0">
+        <p className="text-sm font-medium">{label}</p>
+        <p className="text-xs text-muted-foreground">{current ? `Vinculada a ${current.code}` : "Sin cuenta puente"}</p>
+      </div>
+      <label className="grid gap-1 text-xs text-muted-foreground">Destino
+        <select className={control} value={destination} disabled={busy} onChange={e => setDestination(e.target.value as "CARD" | "PLATFORM" | "OTHER")}>
+          <option value="CARD">Tarjeta TPV</option>
+          <option value="PLATFORM">Plataforma</option>
+          <option value="OTHER">Otro cobro</option>
+        </select>
+      </label>
+      <label className="grid gap-1 text-xs text-muted-foreground">Cuenta por cobrar (Activo)
+        <select className={control} value={selected} disabled={busy} onChange={e => setSelected(e.target.value)}>
+          <option value="">Selecciona una cuenta</option>
+          {eligible.map(acc => (
+            <option key={acc.id} value={acc.id}>{acc.code} · {acc.name}</option>
+          ))}
+        </select>
+      </label>
+      <Button type="submit" variant="outline" size="sm" disabled={busy || !selected || (selected === current?.id && destination === defaultDestination)}>
+        {busy ? "Guardando…" : "Guardar"}
+      </Button>
+      {error && <p role="alert" className="text-xs text-destructive md:col-span-4">{error}</p>}
+    </form>
+  );
+}
+
+function AccountRow({ account, onDone }: { account: Account; onDone: (message: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(account.name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { setName(account.name); }, [account.name]);
+
+  async function patchAccount(patch: Record<string, unknown>, message: string) {
+    setBusy(true); setError("");
+    try {
+      await ledgerRequest("/api/finance/accounting/preparation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "updateAccount", input: { id: account.id, patch } }),
+      });
+      setEditing(false);
+      onDone(message);
+    } catch (e) { setError(e instanceof Error ? e.message : "No se pudo actualizar la cuenta."); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <li className="px-3 py-2 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0">
+          <span className="font-mono text-xs">{account.code}</span> · {account.name}
+          {account.active ? "" : " · inactiva"}
+          {account.postable ? "" : " · acumulativa"}
+        </span>
+        <div className="flex items-center gap-1.5">
+          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(v => !v)}>
+            {editing ? "Cancelar" : "Renombrar"}
+          </Button>
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void patchAccount({ active: !account.active }, account.active ? `Cuenta ${account.code} desactivada.` : `Cuenta ${account.code} reactivada.`)}>
+            {account.active ? "Desactivar" : "Reactivar"}
+          </Button>
+        </div>
+      </div>
+      {editing && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Input value={name} maxLength={160} disabled={busy} onChange={e => setName(e.target.value)} className="h-8 max-w-sm" />
+          <Button type="button" size="sm" disabled={busy || !name.trim() || name.trim() === account.name} onClick={() => void patchAccount({ name: name.trim() }, `Nombre de ${account.code} actualizado.`)}>
+            Guardar nombre
+          </Button>
+        </div>
+      )}
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    </li>
+  );
 }
 
 function ExpenseExample({ expenses }: { expenses: Preparation["expenses"] }) {

@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { createAccount, linkSource, readAccountingPreparation } from "@/lib/services/accounting/account-service";
+import { createAccount, linkSource, readAccountingPreparation, updateAccount } from "@/lib/services/accounting/account-service";
 import { previewExpenseRecognition } from "@/lib/services/accounting/expense-adapter";
 import { journalError, journalJson, journalPrincipal, journalResponse } from "@/lib/services/accounting/journal-http";
 import { ApiError } from "@/lib/api/error";
@@ -27,9 +27,13 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const ctx = await principal(req, "update");
-    const { action, input } = z.object({ action: z.enum(["account", "link"]), input: z.unknown() }).strict()
+    const { action, input } = z.object({ action: z.enum(["account", "link", "updateAccount"]), input: z.unknown() }).strict()
       .parse(await journalJson(req));
     // The existing services validate the complete input, tenant and active actor.
+    if (action === "updateAccount") {
+      const parsed = z.object({ id: z.uuid(), patch: z.record(z.string(), z.unknown()) }).strict().parse(input);
+      return journalResponse(await updateAccount(ctx, parsed.id, parsed.patch as Parameters<typeof updateAccount>[2]), 200);
+    }
     return journalResponse(action === "account"
       ? await createAccount(ctx, input as Parameters<typeof createAccount>[1])
       : await linkSource(ctx, input as Parameters<typeof linkSource>[1]), 201);
