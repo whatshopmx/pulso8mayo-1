@@ -5,7 +5,7 @@ import {
   dailySalesCuts, payrollRuns, payrollPayslips, cfdiNominaTimbrados,
   paymentRunItems, paymentRuns, employeeProfiles, users, aggregatorSettlements,
   accountingAccounts, accountingCompanySettings, accountingJournals,
-  accountingOpenings, accountingRules, costCenters, operatingExpenses,
+  accountingOpenings, accountingRules, costCenters, financialPeriods, operatingExpenses,
 } from "@/lib/db/schema";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { DekService } from "@/lib/security/dek";
@@ -796,6 +796,17 @@ export async function main() {
       .where(eq(accountingJournals.companyId, COMPANY_ID));
     const postedDescriptions = new Set(existingJournals.map((j) => j.description));
 
+    const closedPeriodsRows = await tx
+      .select({ year: financialPeriods.year, month: financialPeriods.month })
+      .from(financialPeriods)
+      .where(and(eq(financialPeriods.companyId, COMPANY_ID), eq(financialPeriods.status, "CLOSED")));
+    const closedPeriods = new Set(
+      closedPeriodsRows.map((p) => `${p.year}-${String(p.month).padStart(2, "0")}`),
+    );
+    const openFallbackDate = now.toISOString().slice(0, 10);
+    const toOpenAccountingDate = (isoDate: string): string =>
+      closedPeriods.has(isoDate.slice(0, 7)) ? openFallbackDate : isoDate;
+
     const recentCuts = await tx
       .select({
         id: dailySalesCuts.id,
@@ -835,7 +846,7 @@ export async function main() {
         .insert(accountingJournals)
         .values({
           companyId: COMPANY_ID,
-          accountingDate: String(cut.businessDate),
+          accountingDate: toOpenAccountingDate(String(cut.businessDate)),
           businessDate: String(cut.businessDate),
           description: descText,
           currency: "MXN",
@@ -862,7 +873,7 @@ export async function main() {
             .insert(accountingJournals)
             .values({
               companyId: COMPANY_ID,
-              accountingDate: settleDate,
+              accountingDate: toOpenAccountingDate(settleDate),
               businessDate: settleDate,
               description: settleDesc,
               currency: "MXN",
@@ -900,7 +911,7 @@ export async function main() {
           .insert(accountingJournals)
           .values({
             companyId: COMPANY_ID,
-            accountingDate: payDate,
+            accountingDate: toOpenAccountingDate(payDate),
             businessDate: payDate,
             description: paidDemoDesc,
             currency: "MXN",
