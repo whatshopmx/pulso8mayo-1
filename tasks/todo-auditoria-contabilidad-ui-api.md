@@ -6,7 +6,7 @@ Plan de referencia: `tasks/plan-auditoria-contabilidad-ui-api.md`
 - [x] **Task 1:** Reparar exportación CSV/PDF (`app/api/finance/accounting/export/route.ts` — quitar `format` antes de `buildCloseDossier`) + tests HTTP
 - [x] **Task 2:** Desempate determinista en `resolveRuleIn` (`lib/services/accounting/mapping-service.ts`) + desactivar 6 reglas legadas/duplicadas en `scripts/seed-18-finance.ts` + tests
 - [x] **Task 3:** Unificar gate `accounting_company_settings.mode` ↔ `ACCOUNTING_REVIEW_ENABLED` en `mode/route.ts`, `finance-subnav.tsx` y `journal-http.ts` + tests
-- [ ] **Task 4:** Bloquear reversa manual para `SERVICE_ORDER` / `SERVICE_ORDER_PAYMENT` en `journal-service.ts` y ocultar/explicar botones bloqueados en `accounting-journals.tsx` + tests
+- [x] **Task 4:** Bloquear reversa manual para `SERVICE_ORDER` / `SERVICE_ORDER_PAYMENT` en `journal-service.ts` y ocultar/explicar botones bloqueados en `accounting-journals.tsx` + tests
 
 ## Fase 2: `/dashboard/finance/results/accounting`
 - [ ] **Task 5:** Montar `AccountingCashFlow` (4ta pestaña), sincronizar `useBranch()` con `AccountingStatements` + `AccountingExport`, corregir TZ a `America/Mexico_City`, enlazar folios `#N` a `/polizas`, manejar errores en `openLedger()` y agregar `serviceOrders`/`pettyCash` a `pnl-bridge-service.ts`

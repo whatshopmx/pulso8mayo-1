@@ -5,6 +5,7 @@ export interface JournalRow {
 export interface JournalDetail extends JournalRow {
   businessDate:string|null; sourceType:string|null; sourceId:string|null;
   createdBy:string; createdAt:string; postedBy:string|null; postedAt:string|null; postingReason:string|null;
+  reverseBlockReason?:string|null;
   lines:{ accountId:string; accountCode:string; accountName:string; costCenterId:string|null;
     debitCents:number; creditCents:number; memo:string|null }[];
   totals:{debitCents:number;creditCents:number;balanced:boolean};

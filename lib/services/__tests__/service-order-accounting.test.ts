@@ -3,6 +3,7 @@ import {
   buildServiceOrderPaymentLines,
   buildServiceOrderRecognitionLines,
 } from "@/lib/services/accounting/service-order-adapter";
+import { getManualReversalBlockReason } from "@/lib/services/accounting/journal-service";
 
 describe("Service Order Double-Entry Accounting Lines", () => {
   it("builds balanced recognition journal lines (subtotal + IVA = payable)", () => {
@@ -66,5 +67,14 @@ describe("Service Order Double-Entry Accounting Lines", () => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatchObject({ accountId: "acc-ap", debitCents: 116_000, creditCents: 0 });
     expect(lines[1]).toMatchObject({ accountId: "acc-bank", debitCents: 0, creditCents: 116_000 });
+  });
+
+  it("blocks manual reversal for SERVICE_ORDER and SERVICE_ORDER_PAYMENT while allowing manual journals", () => {
+    expect(getManualReversalBlockReason("SERVICE_ORDER")).toMatch(/órdenes de servicio/i);
+    expect(getManualReversalBlockReason("SERVICE_ORDER_PAYMENT")).toMatch(/órdenes de servicio/i);
+    expect(getManualReversalBlockReason("DAILY_SALES_CUT")).toMatch(/devolución/i);
+    expect(getManualReversalBlockReason("PURCHASE_INVOICE")).toMatch(/compras/i);
+    expect(getManualReversalBlockReason(null)).toBeNull();
+    expect(getManualReversalBlockReason("OPERATING_EXPENSE")).toBeNull();
   });
 });

@@ -326,6 +326,29 @@ export function deleteDraft(ctx: AccountingContext, journalId: string, input: z.
   });
 }
 
+export function getManualReversalBlockReason(sourceType: string | null | undefined): string | null {
+  if (!sourceType) return null;
+  if (["DAILY_SALES_CUT", "SALES_REFUND"].includes(sourceType)) {
+    return "Utiliza una devolución vinculada a la venta; la reversa manual no controla su saldo.";
+  }
+  if (["RECEIVING_REPORT", "PURCHASE_INVOICE", "PURCHASE_CREDIT", "INVOICE_PAYMENT"].includes(sourceType)) {
+    return "La corrección de compras requiere revisar los documentos, devoluciones y pagos vinculados.";
+  }
+  if (["SERVICE_ORDER", "SERVICE_ORDER_PAYMENT"].includes(sourceType)) {
+    return "La corrección de órdenes de servicio requiere revisar la orden, su CFDI y el pago vinculado.";
+  }
+  if (sourceType === "INVENTORY_MOVEMENT") {
+    return "Inventario requiere una corrección física vinculada; la reversa manual no cambia sus existencias.";
+  }
+  if (["PAYROLL_PAYSLIP", "PAYROLL_PAYMENT"].includes(sourceType)) {
+    return "La corrección de nómina requiere revisar recibos y pagos vinculados.";
+  }
+  if (["PETTY_CASH_OUT", "PETTY_CASH_REPLENISHMENT"].includes(sourceType)) {
+    return "La corrección de caja chica requiere revisar el movimiento y su comprobante.";
+  }
+  return null;
+}
+
 export function getJournal(ctx: AccountingContext, journalId: string) {
   return run(ctx, "read", async (tx, companyId, _actorId, scope) => {
     const id = idSchema.parse(journalId);
@@ -353,7 +376,13 @@ export function getJournal(ctx: AccountingContext, journalId: string) {
       or(eq(accountingJournals.id, rootId), eq(accountingJournals.reversalOfId, rootId),
         eq(accountingJournals.replacementOfId, rootId), eq(accountingJournals.reversalOfId, id), eq(accountingJournals.replacementOfId, id))))
       .orderBy(asc(accountingJournals.createdAt),asc(accountingJournals.id)).limit(6);
-    return { ...journal, lines, totals: totalsOf(lines), related: related.filter(row => row.id !== id) };
+    return {
+      ...journal,
+      lines,
+      totals: totalsOf(lines),
+      related: related.filter(row => row.id !== id),
+      reverseBlockReason: getManualReversalBlockReason(journal.sourceType),
+    };
   });
 }
 
@@ -385,20 +414,9 @@ export function reverseJournal(ctx: AccountingContext, journalId: string, input:
     const [original] = await tx.select().from(accountingJournals)
       .where(and(eq(accountingJournals.companyId,companyId),eq(accountingJournals.id,id))).limit(1).for("update");
     if (!original) throw ApiError.notFound("Póliza no encontrada.");
-    if (["DAILY_SALES_CUT", "SALES_REFUND"].includes(original.sourceType ?? "")) {
-      throw ApiError.conflict("Utiliza una devolución vinculada a la venta; la reversa manual no controla su saldo.");
-    }
-    if (["RECEIVING_REPORT", "PURCHASE_INVOICE", "PURCHASE_CREDIT", "INVOICE_PAYMENT"].includes(original.sourceType ?? "")) {
-      throw ApiError.conflict("La corrección de compras requiere revisar los documentos, devoluciones y pagos vinculados.");
-    }
-    if (original.sourceType === "INVENTORY_MOVEMENT") {
-      throw ApiError.conflict("Inventario requiere una corrección física vinculada; la reversa manual no cambia sus existencias.");
-    }
-    if (["PAYROLL_PAYSLIP", "PAYROLL_PAYMENT"].includes(original.sourceType ?? "")) {
-      throw ApiError.conflict("La corrección de nómina requiere revisar recibos y pagos vinculados.");
-    }
-    if (["PETTY_CASH_OUT", "PETTY_CASH_REPLENISHMENT"].includes(original.sourceType ?? "")) {
-      throw ApiError.conflict("La corrección de caja chica requiere revisar el movimiento y su comprobante.");
+    const manualReversalBlock = getManualReversalBlockReason(original.sourceType);
+    if (manualReversalBlock) {
+      throw ApiError.conflict(manualReversalBlock);
     }
     if (original.status !== "POSTED" || original.reversalOfId || original.version !== data.expectedVersion) {
       throw ApiError.conflict("Solo se revierte una póliza publicada vigente; vuelve a consultar su versión.");

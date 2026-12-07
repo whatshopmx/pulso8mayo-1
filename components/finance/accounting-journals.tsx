@@ -119,8 +119,11 @@ export function AccountingJournals({branchId,branches}:{branchId:string|null;bra
         {!approval&&<div className="flex flex-wrap gap-2">
           {detail.status==="DRAFT"&&list?.capabilities.update&&!detail.sourceType&&<Button data-editor-trigger="edit" variant="outline" onClick={()=>setEditor("edit")}>Editar borrador</Button>}
           {detail.status==="DRAFT"&&list?.capabilities.publish&&<Button disabled={!detail.totals.balanced||detail.lines.length<2} onClick={()=>setApproval("PUBLISH")}>Publicar póliza</Button>}
-          {detail.status==="POSTED"&&!detail.reversalOfId&&!alreadyReversed&&list?.capabilities.reverse&&<>
-            <Button variant="outline" onClick={()=>setApproval("REVERSE")}>Revertir póliza</Button><Button data-editor-trigger="correct" variant="outline" onClick={()=>setEditor("correct")}>Corregir con reemplazo</Button></>}
+          {detail.status==="POSTED"&&!detail.reversalOfId&&!alreadyReversed&&list?.capabilities.reverse&&(
+            detail.reverseBlockReason
+              ?<p className="text-sm text-muted-foreground">{detail.reverseBlockReason}</p>
+              :<><Button variant="outline" onClick={()=>setApproval("REVERSE")}>Revertir póliza</Button><Button data-editor-trigger="correct" variant="outline" onClick={()=>setEditor("correct")}>Corregir con reemplazo</Button></>
+          )}
           {!list?.capabilities.create&&<p className="text-sm text-muted-foreground">Consulta de tu sucursal. La publicación y corrección requieren autorización contable.</p>}
         </div>}
         {approval&&<form onSubmit={approve} className="space-y-4 rounded-md bg-muted p-4" aria-label="Autorizar movimiento contable">
