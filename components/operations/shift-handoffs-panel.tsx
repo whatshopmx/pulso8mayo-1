@@ -14,7 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { AlertCircle, ArrowLeftRight, CheckCircle2, Loader2, Plus, RefreshCw } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, CheckCircle2, Loader2, MessageCircle, Plus, RefreshCw } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 
 interface ShiftHandoffItemRow {
@@ -459,24 +459,55 @@ export function ShiftHandoffsPanel({ branchId }: Props) {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">
-                        {h.status !== "ACCEPTED" ? (
-                          isOwnHandoff ? (
-                            <span className="text-xs text-muted-foreground">Esperando relevo</span>
-                          ) : (
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {h.status !== "ACCEPTED" && (
                             <Button
-                              variant="outline"
+                              variant="ghost"
                               size="sm"
-                              disabled={acceptingId === h.id}
-                              onClick={() => handleAccept(h)}
                               className="h-8 text-xs"
+                              asChild
                             >
-                              {acceptingId === h.id && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
-                              Aceptar recepción
+                              <a
+                                href={`https://wa.me/?text=${encodeURIComponent(
+                                  `Pulso · Entrega de turno (${h.branchName || "Sucursal"})\n` +
+                                    `Traspaso: ${SHIFT_LABELS[h.outgoingShift] ?? h.outgoingShift} → ${SHIFT_LABELS[h.incomingShift] ?? h.incomingShift}\n` +
+                                    `Pendientes: ${items.length}` +
+                                    (items.length > 0
+                                      ? `\n${items.map((it) => `• ${it.title}`).join("\n")}`
+                                      : "") +
+                                    (h.summaryNotes ? `\nNotas: ${h.summaryNotes}` : "") +
+                                    (typeof window !== "undefined"
+                                      ? `\nConfirma recepción: ${window.location.origin}/dashboard/operations?tab=handoff`
+                                      : ""),
+                                )}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Compartir entrega por WhatsApp"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5 mr-1" />
+                                WhatsApp
+                              </a>
                             </Button>
-                          )
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Confirmada</span>
-                        )}
+                          )}
+                          {h.status !== "ACCEPTED" ? (
+                            isOwnHandoff ? (
+                              <span className="text-xs text-muted-foreground">Esperando relevo</span>
+                            ) : (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={acceptingId === h.id}
+                                onClick={() => handleAccept(h)}
+                                className="h-8 text-xs"
+                              >
+                                {acceptingId === h.id && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
+                                Aceptar recepción
+                              </Button>
+                            )
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Confirmada</span>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   );

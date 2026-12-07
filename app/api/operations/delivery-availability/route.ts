@@ -8,6 +8,7 @@ import {
   listDeliveryAvailability,
   recordDeliveryAvailability,
 } from "@/lib/services/delivery-availability-service";
+import { notifyDeliveryOutageThreshold } from "@/lib/services/operations-whatsapp-alerts";
 import type { DeliveryChannel } from "@/lib/db/schema/delivery-availability";
 
 const postSchema = z.object({
@@ -65,6 +66,16 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
     estimatedDowntimeMinutes: data.estimatedDowntimeMinutes ?? null,
     recordedBy: auth.user.id,
   });
+
+  if (result?.evaluation?.thresholdAlertTriggered) {
+    void notifyDeliveryOutageThreshold({
+      companyId: auth.tenantId,
+      branchId: effectiveBranchId,
+      channel: data.channel,
+      reason: data.reason ?? null,
+      estimatedDowntimeMinutes: data.estimatedDowntimeMinutes ?? null,
+    });
+  }
 
   return ApiHandler.success({
     ...result,

@@ -9,6 +9,7 @@ import {
   createOrSyncShiftHandoff,
   listShiftHandoffs,
 } from "@/lib/services/shift-handoff-service";
+import { notifyShiftHandoffCreated } from "@/lib/services/operations-whatsapp-alerts";
 
 const createSchema = z.object({
   branchId: z.string().uuid(),
@@ -75,6 +76,17 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
       ownerId: item.ownerId?.trim() || auth.user.id,
     })),
   });
+
+  void notifyShiftHandoffCreated({
+    companyId: auth.tenantId,
+    branchId: effectiveBranchId,
+    handedOverBy: auth.user.id,
+    outgoingShift: data.outgoingShift,
+    incomingShift: data.incomingShift,
+    itemCount: Array.isArray(res?.items) ? res.items.length : data.items.length,
+    summaryNotes: data.summaryNotes ?? null,
+  });
+
   return ApiHandler.success(res);
 });
 

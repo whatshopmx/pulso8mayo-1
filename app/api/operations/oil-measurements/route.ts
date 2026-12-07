@@ -9,6 +9,7 @@ import {
   markOilMeasurementReplaced,
   recordOilMeasurement,
 } from "@/lib/services/oil-measurement-service";
+import { notifyOilOutOfRange } from "@/lib/services/operations-whatsapp-alerts";
 
 const createSchema = z.object({
   branchId: z.string().uuid(),
@@ -89,6 +90,18 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
     notes: data.notes ?? null,
     measuredBy: auth.user.id,
   });
+
+  if (measurement?.outOfRange && !measurement.oilReplaced) {
+    void notifyOilOutOfRange({
+      companyId: auth.tenantId,
+      branchId: effectiveBranchId,
+      stationName: measurement.stationName,
+      readingValue: measurement.readingValue,
+      unit: measurement.unit,
+      maxAllowedValue: measurement.maxAllowedValue,
+      actionRequired: measurement.actionRequired,
+    });
+  }
 
   return ApiHandler.success({ measurement });
 });
