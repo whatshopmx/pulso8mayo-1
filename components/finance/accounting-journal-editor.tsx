@@ -20,10 +20,19 @@ export function AccountingJournalEditor({original,correction=false,branchId,bran
     amount:ledgerDecimal(l.debitCents||l.creditCents),memo:l.memo??"",costCenterId:l.costCenterId}))??[
       {accountId:"",side:"DEBIT",amount:"",memo:"",costCenterId:null},{accountId:"",side:"CREDIT",amount:"",memo:"",costCenterId:null}]);
   const [accounts,setAccounts]=useState<LedgerAccount[]>([]),[accountPage,setAccountPage]=useState(1),[hasMore,setHasMore]=useState(false);
+  const [costCenters,setCostCenters]=useState<{id:string;code:string;name:string}[]>([]);
   const [accountReload,setAccountReload]=useState(0);
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const heading=useRef<HTMLHeadingElement>(null),live=useRef(true);
   useEffect(()=>{live.current=true;heading.current?.focus();return()=>{live.current=false;};},[]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    fetch("/api/cost-centers",{cache:"no-store",signal:controller.signal})
+      .then(res=>res.ok?res.json():null)
+      .then(json=>{if(!controller.signal.aborted&&Array.isArray(json?.costCenters))setCostCenters(json.costCenters);})
+      .catch(()=>{/* Optional metadata. */});
+    return()=>controller.abort();
+  },[]);
   useEffect(()=>{
     const controller=new AbortController();setLoading(true);setError("");
     ledgerRequest<{items:LedgerAccount[];hasMore:boolean}>(`/api/finance/accounting/accounts?page=${accountPage}`,{signal:controller.signal})
@@ -75,7 +84,13 @@ export function AccountingJournalEditor({original,correction=false,branchId,bran
           <label className="space-y-1 text-sm">Lado<select className={control} value={line.side} onChange={e=>change(index,{side:e.target.value as Line["side"]})}><option value="DEBIT">Cargo</option><option value="CREDIT">Abono</option></select></label>
           <label className="space-y-1 text-sm">Importe MXN<Input aria-label={`Importe del renglón ${index+1}`} required inputMode="decimal" value={line.amount} onChange={e=>change(index,{amount:e.target.value})}/></label>
         </div>
-        <div className="mt-3 flex flex-wrap items-end gap-3"><label className="min-w-0 flex-1 space-y-1 text-sm">Nota opcional<Input maxLength={200} value={line.memo} onChange={e=>change(index,{memo:e.target.value})}/></label>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          {costCenters.length>0&&<label className="min-w-44 space-y-1 text-sm">Centro de costo (opcional)
+            <select className={control} value={line.costCenterId??""} onChange={e=>change(index,{costCenterId:e.target.value||null})}>
+              <option value="">Sin centro de costo</option>
+              {costCenters.map(cc=><option key={cc.id} value={cc.id}>{cc.code} · {cc.name}</option>)}
+            </select></label>}
+          <label className="min-w-0 flex-1 space-y-1 text-sm">Nota opcional<Input maxLength={200} value={line.memo} onChange={e=>change(index,{memo:e.target.value})}/></label>
           <Button type="button" variant="ghost" disabled={lines.length<=2} onClick={()=>setLines(previous=>previous.filter((_,i)=>i!==index))} aria-label={`Quitar renglón ${index+1}`}>Quitar</Button></div>
       </fieldset>)}</div>
       <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={lines.length>=200} onClick={()=>setLines(previous=>[...previous,{accountId:"",side:"DEBIT",amount:"",memo:"",costCenterId:null}])}>Añadir renglón</Button>

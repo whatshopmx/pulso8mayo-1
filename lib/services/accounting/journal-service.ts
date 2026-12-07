@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { ApiError, isApiError } from "@/lib/api/error";
 import {
@@ -72,6 +72,10 @@ const pageSchema = z.object({
   pageSize: z.number().int().min(1).max(100).default(25),
   status: z.enum(["DRAFT", "POSTED"]).optional(),
   branchId: z.uuid().optional(),
+  fromDate: day.optional(),
+  toDate: day.optional(),
+  sourceType: z.string().trim().min(1).max(40).optional(),
+  search: z.string().trim().min(1).max(120).optional(),
 }).strict();
 
 type JournalLineInput = z.output<typeof lineSchema>[]
@@ -376,8 +380,18 @@ export function getJournal(ctx: AccountingContext, journalId: string) {
       or(eq(accountingJournals.id, rootId), eq(accountingJournals.reversalOfId, rootId),
         eq(accountingJournals.replacementOfId, rootId), eq(accountingJournals.reversalOfId, id), eq(accountingJournals.replacementOfId, id))))
       .orderBy(asc(accountingJournals.createdAt),asc(accountingJournals.id)).limit(6);
+    const actorIds = [...new Set([journal.createdBy, journal.postedBy].filter((v): v is string => Boolean(v)))];
+    const actorRows = actorIds.length > 0
+      ? await tx
+          .select({ id: users.id, name: users.name, email: users.email })
+          .from(users)
+          .where(and(eq(users.companyId, companyId), inArray(users.id, actorIds)))
+      : [];
+    const actorNames = new Map(actorRows.map(a => [a.id, a.name?.trim() || a.email || a.id]));
     return {
       ...journal,
+      createdByName: actorNames.get(journal.createdBy) ?? null,
+      postedByName: journal.postedBy ? actorNames.get(journal.postedBy) ?? null : null,
       lines,
       totals: totalsOf(lines),
       related: related.filter(row => row.id !== id),
@@ -388,21 +402,47 @@ export function getJournal(ctx: AccountingContext, journalId: string) {
 
 export function listJournals(ctx: AccountingContext, options: z.input<typeof pageSchema> = {}) {
   return run(ctx, "read", async (tx, companyId, _actorId, scope) => {
-    const { page, pageSize, status, branchId } = pageSchema.parse(options);
+    const { page, pageSize, status, branchId, fromDate, toDate, sourceType, search } = pageSchema.parse(options);
     if (scope.kind === "BRANCH" && branchId && branchId !== scope.branchId) throw ApiError.forbidden("No tienes acceso a esta sucursal.");
     const effectiveBranch = scope.kind === "BRANCH" ? scope.branchId : branchId;
+    const numericSearch = search && /^\d+$/.test(search.replace(/^#/, "")) ? Number(search.replace(/^#/, "")) : null;
+    const searchCondition = search
+      ? numericSearch !== null && Number.isSafeInteger(numericSearch)
+        ? or(ilike(accountingJournals.description, `%${search}%`), eq(accountingJournals.number, numericSearch))
+        : ilike(accountingJournals.description, `%${search}%`)
+      : undefined;
+    const sourceCondition = sourceType === "MANUAL"
+      ? isNull(accountingJournals.sourceType)
+      : sourceType
+        ? eq(accountingJournals.sourceType, sourceType)
+        : undefined;
+    const whereClause = and(
+      eq(accountingJournals.companyId, companyId),
+      effectiveBranch ? eq(accountingJournals.branchId, effectiveBranch) : undefined,
+      status ? eq(accountingJournals.status, status) : undefined,
+      fromDate ? gte(accountingJournals.accountingDate, fromDate) : undefined,
+      toDate ? lte(accountingJournals.accountingDate, toDate) : undefined,
+      sourceCondition,
+      searchCondition,
+    );
+    const [countRow] = await tx
+      .select({ total: sql<number>`count(*)::int` })
+      .from(accountingJournals)
+      .where(whereClause);
     const rows = await tx.select({ id: accountingJournals.id, number: accountingJournals.number,
       status: accountingJournals.status, description: accountingJournals.description,
       accountingDate: accountingJournals.accountingDate, branchId: accountingJournals.branchId,
+      sourceType: accountingJournals.sourceType,
       version: accountingJournals.version, reversalOfId: accountingJournals.reversalOfId,
       replacementOfId: accountingJournals.replacementOfId,
     }).from(accountingJournals)
-      .where(and(eq(accountingJournals.companyId, companyId), effectiveBranch ? eq(accountingJournals.branchId, effectiveBranch) : undefined,
-        status ? eq(accountingJournals.status, status) : undefined))
+      .where(whereClause)
       .orderBy(desc(accountingJournals.accountingDate), desc(accountingJournals.createdAt), asc(accountingJournals.id))
       .limit(pageSize + 1).offset((page - 1) * pageSize);
     return { items: rows.slice(0, pageSize), page, pageSize, hasMore: rows.length > pageSize,
+      totalCount: countRow?.total ?? rows.length,
       capabilities: { create: hasPermission(ctx.role,"accounting","create"), update: hasPermission(ctx.role,"accounting","update"),
+        delete: hasPermission(ctx.role,"accounting","delete"),
         publish: hasPermission(ctx.role,"accounting","publish"), reverse: hasPermission(ctx.role,"accounting","reverse") } };
   });
 }

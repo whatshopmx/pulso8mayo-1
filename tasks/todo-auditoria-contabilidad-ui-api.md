@@ -13,7 +13,7 @@ Plan de referencia: `tasks/plan-auditoria-contabilidad-ui-api.md`
 
 ## Fase 3: `/dashboard/finance/control-interno/polizas`
 - [x] **Task 6:** Panel de Hechos Contables Pendientes (`/api/finance/accounting/pending`) con contador y botón Reintentar
-- [ ] **Task 7:** Filtros (`fromDate`, `toDate`, `sourceType`, `search`), `DELETE` de borradores manuales, nombres de actor legibles + enlace a documento origen, aviso de permisos para `ADMIN`, selector de centro de costo en editor y deep-link `?journalId=`
+- [x] **Task 7:** Filtros (`fromDate`, `toDate`, `sourceType`, `search`), `DELETE` de borradores manuales, nombres de actor legibles + enlace a documento origen, aviso de permisos para `ADMIN`, selector de centro de costo en editor y deep-link `?journalId=`
 
 ## Fase 4: `/dashboard/finance/settings/accounting`
 - [ ] **Task 8:** Exponer las 15 operaciones contables en `accounting-guided-rules.tsx`, sección de `gateway-links`, edición/desactivación de cuentas, sync de `SourceMapping` y actualización de copy obsoleto

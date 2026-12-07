@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { getJournal, journalDraftSchema, journalUpdateSchema, publishDraft, reverseJournal, updateDraft } from "@/lib/services/accounting/journal-service";
+import { deleteDraft, getJournal, journalDraftSchema, journalUpdateSchema, publishDraft, reverseJournal, updateDraft } from "@/lib/services/accounting/journal-service";
 import { journalError, journalJson, journalPrincipal, journalResponse } from "@/lib/services/accounting/journal-http";
 
 type Params = { params: Promise<{id:string}> };
@@ -21,6 +21,13 @@ export async function PUT(req:NextRequest,{params}:Params) {
     const ctx=await journalPrincipal(req,"update");
     const data=journalUpdateSchema.omit({source:true}).strict().parse(await journalJson(req));
     return journalResponse(await updateDraft(ctx,(await params).id,data));
+  } catch(error) { return journalError(error); }
+}
+export async function DELETE(req:NextRequest,{params}:Params) {
+  try {
+    const ctx=await journalPrincipal(req,"delete");
+    const data=z.object({expectedVersion:version}).strict().parse(await journalJson(req));
+    return journalResponse(await deleteDraft(ctx,(await params).id,data));
   } catch(error) { return journalError(error); }
 }
 export async function POST(req:NextRequest,{params}:Params) {

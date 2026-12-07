@@ -11,7 +11,12 @@ import type { AccountingContext } from "./journal-service";
 export const journalQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
-  status: z.enum(["DRAFT", "POSTED"]).optional(), branchId: z.uuid().optional(),
+  status: z.enum(["DRAFT", "POSTED"]).optional(),
+  branchId: z.uuid().optional(),
+  fromDate: z.iso.date().optional(),
+  toDate: z.iso.date().optional(),
+  sourceType: z.string().trim().min(1).max(40).optional(),
+  search: z.string().trim().min(1).max(120).optional(),
 }).strict();
 
 export async function journalPrincipal(

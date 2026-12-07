@@ -6,15 +6,31 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AccountingJournalEditor } from "./accounting-journal-editor";
 import { AccountingPendingPanel } from "./accounting-pending-panel";
-import { ledgerMoney, ledgerRequest, ledgerToday, type JournalDetail, type JournalList } from "./accounting-types";
+import { accountingSourceMeta, ledgerMoney, ledgerRequest, ledgerToday, type JournalDetail, type JournalList } from "./accounting-types";
 
 const base="/api/finance/accounting/journals";
-export function AccountingJournals({branchId,branches}:{branchId:string|null;branches:{id:string;name:string}[]}) {
-  const [page,setPage]=useState(1),[status,setStatus]=useState(""),[refresh,setRefresh]=useState(0);
+const SOURCE_FILTER_OPTIONS=[
+  ["","Todos los orígenes"],
+  ["MANUAL","Captura manual"],
+  ["OPENING","Apertura contable"],
+  ["OPERATING_EXPENSE","Gastos operativos"],
+  ["EXPENSE_PAYMENT","Pagos de gastos"],
+  ["DAILY_SALES_CUT","Cortes de venta"],
+  ["GATEWAY_SETTLEMENT","Liquidaciones TPV/Apps"],
+  ["PURCHASE_INVOICE","Facturas de compra"],
+  ["INVOICE_PAYMENT","Pagos a proveedores"],
+  ["SERVICE_ORDER","Órdenes de servicio"],
+  ["SERVICE_ORDER_PAYMENT","Pagos de OS"],
+  ["PAYROLL_PAYSLIP","Nómina"],
+  ["PETTY_CASH_OUT","Caja chica"],
+  ["INVENTORY_MOVEMENT","Inventario"],
+] as const;
+export function AccountingJournals({branchId,branches,initialJournalId=null}:{branchId:string|null;branches:{id:string;name:string}[];initialJournalId?:string|null}) {
+  const [page,setPage]=useState(1),[status,setStatus]=useState(""),[sourceType,setSourceType]=useState(""),[fromDate,setFromDate]=useState(""),[toDate,setToDate]=useState(""),[search,setSearch]=useState(""),[refresh,setRefresh]=useState(0);
   const [list,setList]=useState<JournalList|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
-  const [selected,setSelected]=useState<string|null>(null),[detail,setDetail]=useState<JournalDetail|null>(null);
+  const [selected,setSelected]=useState<string|null>(initialJournalId),[detail,setDetail]=useState<JournalDetail|null>(null);
   const [detailError,setDetailError]=useState(""),[detailLoading,setDetailLoading]=useState(false);
-  const [editor,setEditor]=useState<"new"|"edit"|"correct"|null>(null),[approval,setApproval]=useState<"PUBLISH"|"REVERSE"|null>(null);
+  const [editor,setEditor]=useState<"new"|"edit"|"correct"|null>(null),[approval,setApproval]=useState<"PUBLISH"|"REVERSE"|null>(null),[confirmDelete,setConfirmDelete]=useState(false);
   const [view,setView]=useState<"journals"|"pending">("journals"),[pendingCount,setPendingCount]=useState<number>(0);
   const [reason,setReason]=useState(""),[date,setDate]=useState(ledgerToday()),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
   const heading=useRef<HTMLHeadingElement>(null),reasonField=useRef<HTMLTextAreaElement>(null),live=useRef(true);
@@ -25,12 +41,16 @@ export function AccountingJournals({branchId,branches}:{branchId:string|null;bra
     const controller=new AbortController();setLoading(true);setList(null);setError("");
     const query=new URLSearchParams({page:String(page)});
     if(branchId)query.set("branchId",branchId);if(status)query.set("status",status);
+    if(sourceType)query.set("sourceType",sourceType);
+    if(fromDate)query.set("fromDate",fromDate);
+    if(toDate)query.set("toDate",toDate);
+    if(search.trim())query.set("search",search.trim());
     ledgerRequest<JournalList>(`${base}?${query}`,{signal:controller.signal}).then(setList)
       .catch(e=>{if(!controller.signal.aborted)setError(e.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return()=>controller.abort();
-  },[page,status,refresh,branchId]);
+  },[page,status,sourceType,fromDate,toDate,search,refresh,branchId]);
   useEffect(()=>{
-    setDetail(null);setDetailError("");setApproval(null);setReason("");
+    setDetail(null);setDetailError("");setApproval(null);setConfirmDelete(false);setReason("");
     if(!selected){setDetailLoading(false);return;}
     const controller=new AbortController();setDetailLoading(true);
     ledgerRequest<JournalDetail>(`${base}/${selected}`,{signal:controller.signal}).then(data=>{
@@ -72,6 +92,15 @@ export function AccountingJournals({branchId,branches}:{branchId:string|null;bra
     }catch(e){if(live.current)setDetailError(e instanceof Error?e.message:"No se pudo completar la revisión.");}
     finally{if(live.current)setBusy(false);}
   }
+  async function removeDraft() {
+    if(!detail)return;
+    setBusy(true);setDetailError("");
+    try {
+      await ledgerRequest(`${base}/${detail.id}`,{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({expectedVersion:detail.version})});
+      if(live.current){setConfirmDelete(false);setSelected(null);setNotice("Borrador eliminado.");setRefresh(n=>n+1);}
+    }catch(e){if(live.current)setDetailError(e instanceof Error?e.message:"No se pudo eliminar el borrador.");}
+    finally{if(live.current)setBusy(false);}
+  }
   const branchName=(id:string|null)=>id?branches.find(b=>b.id===id)?.name??id:"Corporativo";
   const alreadyReversed=detail?.related.some(row=>row.reversalOfId===detail.id&&row.status==="POSTED");
   return <div className="container mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
@@ -95,10 +124,18 @@ export function AccountingJournals({branchId,branches}:{branchId:string|null;bra
       correction={editor==="correct"} branchId={branchId} branches={branches} onDone={completed} onCancel={()=>{restoreEditorFocus.current=editor;setEditor(null);}}/>:
       view==="pending"?<AccountingPendingPanel branchId={branchId} branches={branches} canRetry={Boolean(list?.capabilities.publish)} onCountChange={setPendingCount}
         onResolved={journalId=>{setRefresh(n=>n+1);if(journalId){setView("journals");setSelected(journalId);}}}/>:
-      <><div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
-        <label className="flex items-center gap-2 text-sm">Estado<select value={status} disabled={busy} onChange={e=>{setStatus(e.target.value);setPage(1);setSelected(null);}}
-          className="min-h-10 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <option value="">Todos</option><option value="DRAFT">Borradores</option><option value="POSTED">Publicadas</option></select></label>
+      <><div className="flex flex-wrap items-end justify-between gap-3 border-b pb-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="grid gap-1 text-xs font-medium text-muted-foreground">Estado<select value={status} disabled={busy} onChange={e=>{setStatus(e.target.value);setPage(1);setSelected(null);}}
+            className="min-h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <option value="">Todos</option><option value="DRAFT">Borradores</option><option value="POSTED">Publicadas</option></select></label>
+          <label className="grid gap-1 text-xs font-medium text-muted-foreground">Origen<select value={sourceType} disabled={busy} onChange={e=>{setSourceType(e.target.value);setPage(1);setSelected(null);}}
+            className="min-h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {SOURCE_FILTER_OPTIONS.map(([val,lbl])=><option key={val||"ALL"} value={val}>{lbl}</option>)}</select></label>
+          <label className="grid gap-1 text-xs font-medium text-muted-foreground">Desde<Input type="date" disabled={busy} value={fromDate} onChange={e=>{setFromDate(e.target.value);setPage(1);setSelected(null);}} className="h-10 w-36"/></label>
+          <label className="grid gap-1 text-xs font-medium text-muted-foreground">Hasta<Input type="date" disabled={busy} value={toDate} onChange={e=>{setToDate(e.target.value);setPage(1);setSelected(null);}} className="h-10 w-36"/></label>
+          <label className="grid gap-1 text-xs font-medium text-muted-foreground">Buscar<Input type="search" disabled={busy} value={search} placeholder="Folio o concepto…" onChange={e=>{setSearch(e.target.value);setPage(1);setSelected(null);}} className="h-10 w-44"/></label>
+        </div>
         <p className="text-sm text-muted-foreground">{branchId?branchName(branchId):"Empresa · incluye partidas corporativas"} · MXN</p></div>
       {loading?<div aria-label="Cargando pólizas" role="status" className="space-y-3">{[1,2,3].map(n=><div key={n} className="h-16 rounded-md bg-muted motion-safe:animate-pulse"/>)}</div>:
         error?<div role="alert" className="space-y-3"><p className="text-sm text-destructive">{error}</p><Button variant="outline" onClick={()=>setRefresh(n=>n+1)}>Volver a consultar</Button></div>:
@@ -114,7 +151,7 @@ export function AccountingJournals({branchId,branches}:{branchId:string|null;bra
             <td className="px-3 py-3"><Button data-journal-trigger={row.id} variant="outline" size="sm" disabled={busy} onClick={()=>{setSelected(row.id);setNotice("");}} aria-label={`Revisar ${row.description}`}>Revisar</Button></td>
           </tr>)}</tbody></table></div>}
       {!error&&!loading&&list&&<nav aria-label="Paginación de pólizas" className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">Página {page} · Hasta {list.pageSize} pólizas por página</p><div className="flex gap-2">
+        <p className="text-sm text-muted-foreground">Página {page} · {list.totalCount!==undefined?`${list.totalCount} póliza(s) en total`:"Hasta "+list.pageSize+" pólizas por página"}</p><div className="flex gap-2">
           <Button variant="outline" disabled={busy||page===1} onClick={()=>{setPage(p=>p-1);setSelected(null);}}>Anterior</Button>
           <Button variant="outline" disabled={busy||!list.hasMore} onClick={()=>{setPage(p=>p+1);setSelected(null);}}>Siguiente</Button></div></nav>}
       {detailLoading&&<p role="status" className="text-sm text-muted-foreground">Cargando renglones e historial…</p>}
@@ -132,16 +169,17 @@ export function AccountingJournals({branchId,branches}:{branchId:string|null;bra
         </table></div>
         <p className="text-sm">{detail.totals.balanced?"Cargos y abonos coinciden.":"La póliza está descuadrada. Corrige los renglones antes de publicar."}</p>
         <div className="space-y-2 text-sm"><h3 className="font-semibold">Origen e historial</h3>
-          <p className="text-muted-foreground">Capturada el {detail.createdAt?.slice(0,10)}<span className="block break-all">Actor {detail.createdBy}</span></p>
-          <p className="break-all text-muted-foreground">{detail.sourceType?`${detail.sourceType} · ${detail.sourceId}`:"Captura manual"}</p>
-          {detail.postingReason&&<><p className="break-words">Motivo de publicación: {detail.postingReason}</p><p className="break-all text-muted-foreground">Publicada el {detail.postedAt?.slice(0,10)} · Actor {detail.postedBy}</p></>}
+          <p className="text-muted-foreground">Capturada el {detail.createdAt?.slice(0,10)} · Por {detail.createdByName??detail.createdBy}</p>
+          {(()=>{const meta=accountingSourceMeta(detail.sourceType,detail.sourceId);return <p className="text-muted-foreground">{meta.label}{meta.href&&<> · <Link href={meta.href} className="text-primary underline underline-offset-2">Abrir módulo origen</Link></>}</p>;})()}
+          {detail.postingReason&&<><p className="break-words">Motivo de publicación: {detail.postingReason}</p><p className="text-muted-foreground">Publicada el {detail.postedAt?.slice(0,10)} · Por {detail.postedByName??detail.postedBy}</p></>}
           {alreadyReversed&&<p>Esta póliza ya tiene una reversa publicada.</p>}
           {detail.related.map(row=><div key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t py-2">
             <Button variant="link" className="h-auto whitespace-normal p-0 text-left" disabled={busy} onClick={()=>setSelected(row.id)}>{row.reversalOfId?"Reversa":row.replacementOfId?"Reemplazo":"Original"} · {row.number?`Póliza ${row.number}`:"Borrador"}</Button>
             <span className="text-muted-foreground">{row.accountingDate} · {row.status==="POSTED"?"Publicada":"Borrador"}</span>{row.postingReason&&<p className="w-full break-words">{row.postingReason}</p>}</div>)}
         </div>
-        {!approval&&<div className="flex flex-wrap gap-2">
+        {!approval&&!confirmDelete&&<div className="flex flex-wrap items-center gap-2">
           {detail.status==="DRAFT"&&list?.capabilities.update&&!detail.sourceType&&<Button data-editor-trigger="edit" variant="outline" onClick={()=>setEditor("edit")}>Editar borrador</Button>}
+          {detail.status==="DRAFT"&&list?.capabilities.delete&&!detail.sourceType&&<Button variant="outline" onClick={()=>setConfirmDelete(true)}>Eliminar borrador</Button>}
           {detail.status==="DRAFT"&&list?.capabilities.publish&&<Button disabled={!detail.totals.balanced||detail.lines.length<2} onClick={()=>setApproval("PUBLISH")}>Publicar póliza</Button>}
           {detail.status==="POSTED"&&!detail.reversalOfId&&!alreadyReversed&&list?.capabilities.reverse&&(
             detail.reverseBlockReason
@@ -149,6 +187,15 @@ export function AccountingJournals({branchId,branches}:{branchId:string|null;bra
               :<><Button variant="outline" onClick={()=>setApproval("REVERSE")}>Revertir póliza</Button><Button data-editor-trigger="correct" variant="outline" onClick={()=>setEditor("correct")}>Corregir con reemplazo</Button></>
           )}
           {!list?.capabilities.create&&<p className="text-sm text-muted-foreground">Consulta de tu sucursal. La publicación y corrección requieren autorización contable.</p>}
+          {list?.capabilities.create&&!list?.capabilities.publish&&<p className="text-sm text-muted-foreground">Puedes capturar y editar borradores. La publicación y reversa requieren perfil OWNER o SUPER_ADMIN.</p>}
+        </div>}
+        {confirmDelete&&<div role="alertdialog" aria-label="Confirmar eliminación de borrador" className="space-y-3 rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm">
+          <p className="font-medium">¿Eliminar este borrador manual?</p>
+          <p className="text-muted-foreground">Esta acción borra el borrador no publicado y sus renglones. Las pólizas publicadas nunca se eliminan.</p>
+          <div className="flex gap-2">
+            <Button variant="destructive" size="sm" disabled={busy} onClick={()=>void removeDraft()}>{busy?"Eliminando…":"Sí, eliminar borrador"}</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={()=>setConfirmDelete(false)}>Cancelar</Button>
+          </div>
         </div>}
         {approval&&<form onSubmit={approve} className="space-y-4 rounded-md bg-muted p-4" aria-label="Autorizar movimiento contable">
           <h3 className="font-semibold">{approval==="PUBLISH"?"Confirmar publicación":"Confirmar reversa"}</h3>
