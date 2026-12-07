@@ -510,9 +510,57 @@ export async function main() {
 
   const existingRules = await withCompanyContext(
     { companyId: COMPANY_ID, actorId: USER_SUPER_ADMIN },
-    (tx) => tx.select({ code: accountingRules.code }).from(accountingRules).where(eq(accountingRules.companyId, COMPANY_ID)),
+    (tx) =>
+      tx
+        .select({
+          id: accountingRules.id,
+          code: accountingRules.code,
+          name: accountingRules.name,
+          eventType: accountingRules.eventType,
+          version: accountingRules.version,
+          effectiveFrom: accountingRules.effectiveFrom,
+          active: accountingRules.active,
+        })
+        .from(accountingRules)
+        .where(eq(accountingRules.companyId, COMPANY_ID))
+        .orderBy(desc(accountingRules.version)),
   );
-  const existingRuleCodes = new Set(existingRules.map((r) => r.code));
+  const latestRuleByCode = new Map<string, (typeof existingRules)[number]>();
+  for (const r of existingRules) {
+    if (!latestRuleByCode.has(r.code)) latestRuleByCode.set(r.code, r);
+  }
+  const existingRuleCodes = new Set(latestRuleByCode.keys());
+
+  // Retirar (por versión inmutable active=false) reglas legadas con eventType/roles obsoletos
+  const LEGACY_RULE_CODES = [
+    "DEMO_DAILY_SALES_CUT",
+    "DEMO_PETTY_CASH_EXPENSE",
+    "DEMO_GATEWAY_SETTLEMENT",
+    "DEMO_PAYROLL_APPROVED",
+    "DEMO_RECEIVING_ACCRUED",
+    "DEMO_SUPPLIER_INVOICE_MATCHED",
+  ];
+  for (const legacyCode of LEGACY_RULE_CODES) {
+    const latest = latestRuleByCode.get(legacyCode);
+    if (latest && latest.active) {
+      await createRule(acctCtx, {
+        code: latest.code,
+        name: latest.name,
+        eventType: latest.eventType,
+        effectiveFrom: isoDatePlus(latest.effectiveFrom, 1),
+        supersedesId: latest.id,
+        active: false,
+        notes: "Regla demo legada retirada automáticamente en favor de la versión vigente.",
+        entries: [
+          {
+            role: "LEGACY_RETIRED",
+            accountId: accountByCode.get("DEMO-5101")!,
+            required: false,
+          },
+        ],
+      });
+    }
+  }
 
   const DEMO_RULES: {
     code: string;
@@ -670,14 +718,35 @@ export async function main() {
     },
   ];
 
+  const REPLACEMENT_V2_CODES = new Set(["DEMO_SALE_RECOGNIZED_V2", "DEMO_PETTY_CASH_EXPENSE_V2"]);
   for (const ruleDef of DEMO_RULES) {
+    const latest = latestRuleByCode.get(ruleDef.code);
     if (!existingRuleCodes.has(ruleDef.code)) {
       await createRule(acctCtx, {
         code: ruleDef.code,
         name: ruleDef.name,
         eventType: ruleDef.eventType,
-        effectiveFrom: "2026-01-01",
+        effectiveFrom: REPLACEMENT_V2_CODES.has(ruleDef.code) ? "2026-01-02" : "2026-01-01",
         active: true,
+        entries: ruleDef.entries.map((e) => ({
+          role: e.role,
+          accountId: accountByCode.get(e.accountCode)!,
+          required: e.required ?? true,
+        })),
+      });
+    } else if (
+      REPLACEMENT_V2_CODES.has(ruleDef.code) &&
+      latest &&
+      latest.effectiveFrom < "2026-01-02"
+    ) {
+      await createRule(acctCtx, {
+        code: ruleDef.code,
+        name: ruleDef.name,
+        eventType: ruleDef.eventType,
+        effectiveFrom: "2026-01-02",
+        supersedesId: latest.id,
+        active: true,
+        notes: "Alineada a fecha efectiva posterior al retiro de regla legada.",
         entries: ruleDef.entries.map((e) => ({
           role: e.role,
           accountId: accountByCode.get(e.accountCode)!,

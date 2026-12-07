@@ -196,12 +196,34 @@ export function ruleBlockers(rule: { active: boolean; version: number } | null, 
   return blockers;
 }
 
+/**
+ * Picks the winning rule from candidates already sorted by
+ * (effectiveFrom DESC, version DESC, createdAt DESC, id DESC).
+ * If a legacy code was retired on the same effectiveFrom as an active
+ * replacement code for the same eventType, the active code wins; an explicit
+ * retirement with a newer effectiveFrom still blocks with RULE_RETIRED.
+ */
+export function pickEffectiveRule<T extends { effectiveFrom: string; active: boolean }>(
+  candidates: readonly T[],
+): T | null {
+  if (candidates.length === 0) return null;
+  const topDate = candidates[0].effectiveFrom;
+  const topActive = candidates.find((c) => c.effectiveFrom === topDate && c.active);
+  return topActive ?? candidates[0];
+}
+
 /** Latest version of a fact effective at the date, with its resolved entries. */
 export async function resolveRuleIn(tx: Tx, companyId: string, eventType: string, date: string) {
-  const [rule] = await tx.select().from(accountingRules).where(and(
+  const candidates = await tx.select().from(accountingRules).where(and(
     eq(accountingRules.companyId, companyId), eq(accountingRules.eventType, eventType),
     lte(accountingRules.effectiveFrom, date),
-  )).orderBy(desc(accountingRules.effectiveFrom), desc(accountingRules.version)).limit(1);
+  )).orderBy(
+    desc(accountingRules.effectiveFrom),
+    desc(accountingRules.version),
+    desc(accountingRules.createdAt),
+    desc(accountingRules.id),
+  ).limit(10);
+  const rule = pickEffectiveRule(candidates);
   const entries = rule ? await listEntriesOf(tx, companyId, rule.id) : [];
   return { eventType, date, rule: rule ?? null, entries, blockers: ruleBlockers(rule ?? null, entries, date, eventType) };
 }
