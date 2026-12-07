@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
 import { ZodError, z } from "zod";
 import { ApiError, isApiError } from "@/lib/api/error";
+import { db } from "@/lib/db";
+import { accountingCompanySettings } from "@/lib/db/schema";
 import { requirePermissionApi } from "@/lib/rbac/abac";
 import type { NextRequest } from "next/server";
 import type { AccountingContext } from "./journal-service";
@@ -11,12 +14,29 @@ export const journalQuerySchema = z.object({
   status: z.enum(["DRAFT", "POSTED"]).optional(), branchId: z.uuid().optional(),
 }).strict();
 
-export async function journalPrincipal(req: NextRequest, action: "read" | "create" | "update" | "publish" | "reverse"): Promise<AccountingContext> {
+export async function journalPrincipal(
+  req: NextRequest,
+  action: "read" | "create" | "update" | "delete" | "publish" | "reverse",
+  options?: { allowDisabledMode?: boolean },
+): Promise<AccountingContext> {
   const { ctx } = await requirePermissionApi("accounting",action,{
     classification:"FINANCIAL",audit:{action:action==="read"?"READ":action==="publish"?"APPROVE":"UPDATE",req},
   });
   if(process.env.ACCOUNTING_REVIEW_ENABLED!=="1") {
     throw new ApiError("La revisión contable aún no está habilitada. Puedes seguir consultando los resultados operativos.",503);
+  }
+  if (!options?.allowDisabledMode && typeof db?.select === "function") {
+    const [setting] = await db
+      .select({ mode: accountingCompanySettings.mode })
+      .from(accountingCompanySettings)
+      .where(eq(accountingCompanySettings.companyId, ctx.userCompanyId))
+      .limit(1);
+    if (setting && setting.mode === "DISABLED") {
+      throw new ApiError(
+        "La contabilidad está desactivada para esta empresa. Actívala en Finanzas → Preparar contabilidad.",
+        409,
+      );
+    }
   }
   return { companyId:ctx.userCompanyId, actorId:ctx.userId, role:ctx.userRole };
 }

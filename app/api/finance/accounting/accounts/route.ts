@@ -5,7 +5,7 @@ import { journalError, journalPrincipal, journalResponse } from "@/lib/services/
 
 export async function GET(req:NextRequest) {
   try {
-    const ctx=await journalPrincipal(req,"create");
+    const ctx=await journalPrincipal(req,"create",{allowDisabledMode:true});
     const query=z.object({page:z.coerce.number().int().min(1).max(10000).default(1)}).strict()
       .parse(Object.fromEntries(req.nextUrl.searchParams));
     return journalResponse(await listAccounts(ctx,{page:query.page,pageSize:100}));

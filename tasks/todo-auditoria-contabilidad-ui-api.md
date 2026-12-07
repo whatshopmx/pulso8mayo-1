@@ -5,7 +5,7 @@ Plan de referencia: `tasks/plan-auditoria-contabilidad-ui-api.md`
 ## Fase 1: Correcciones Críticas de Producción
 - [x] **Task 1:** Reparar exportación CSV/PDF (`app/api/finance/accounting/export/route.ts` — quitar `format` antes de `buildCloseDossier`) + tests HTTP
 - [x] **Task 2:** Desempate determinista en `resolveRuleIn` (`lib/services/accounting/mapping-service.ts`) + desactivar 6 reglas legadas/duplicadas en `scripts/seed-18-finance.ts` + tests
-- [ ] **Task 3:** Unificar gate `accounting_company_settings.mode` ↔ `ACCOUNTING_REVIEW_ENABLED` en `mode/route.ts`, `finance-subnav.tsx` y `journal-http.ts` + tests
+- [x] **Task 3:** Unificar gate `accounting_company_settings.mode` ↔ `ACCOUNTING_REVIEW_ENABLED` en `mode/route.ts`, `finance-subnav.tsx` y `journal-http.ts` + tests
 - [ ] **Task 4:** Bloquear reversa manual para `SERVICE_ORDER` / `SERVICE_ORDER_PAYMENT` en `journal-service.ts` y ocultar/explicar botones bloqueados en `accounting-journals.tsx` + tests
 
 ## Fase 2: `/dashboard/finance/results/accounting`

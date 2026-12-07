@@ -8,7 +8,7 @@ import { hasPermission } from "@/lib/permissions";
 import { getRoleScope } from "@/lib/rbac/resource-scope";
 
 async function principal(req: NextRequest, action: "read" | "update") {
-  const ctx = await journalPrincipal(req, action);
+  const ctx = await journalPrincipal(req, action, { allowDisabledMode: true });
   if (!hasPermission(ctx.role, "settings", "update") || getRoleScope(ctx.role) !== "COMPANY") {
     throw ApiError.forbidden("Preparar la contabilidad requiere permiso de configuración y alcance de empresa.");
   }

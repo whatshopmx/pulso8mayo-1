@@ -135,7 +135,12 @@ export function FinanceSubnav() {
       .then((json) => {
         if (cancelled) return;
         const mode = json?.data?.mode;
-        setAccountingEnabled(mode === "COMPARISON" || mode === "ACTIVE");
+        const uiVisible = json?.data?.uiVisible;
+        setAccountingEnabled(
+          typeof uiVisible === "boolean"
+            ? uiVisible
+            : mode === "COMPARISON" || mode === "ACTIVE",
+        );
       })
       .catch(() => {
         // Fallback conservador: si falla la lectura, se mantiene oculto hasta confirmar activación.

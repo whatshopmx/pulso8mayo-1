@@ -12,7 +12,7 @@ const rulePageSchema = z.object({
 
 export async function GET(req: NextRequest) {
   try {
-    const ctx = await journalPrincipal(req, "read");
+    const ctx = await journalPrincipal(req, "read", { allowDisabledMode: true });
     const view = z.enum(["rules", "preview", "rule"]).parse(req.nextUrl.searchParams.get("view") ?? "rules");
     if (view === "preview") {
       const input = z.object({ eventType: z.string().trim().min(1).max(40), date: z.iso.date() }).strict().parse(query(req));
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const ctx = await journalPrincipal(req, "update");
+    const ctx = await journalPrincipal(req, "update", { allowDisabledMode: true });
     return journalResponse(await createRule(ctx, await journalJson(req)), 201);
   } catch (error) { return journalError(error); }
 }
