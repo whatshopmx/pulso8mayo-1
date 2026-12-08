@@ -3,12 +3,24 @@ import { z } from "zod";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
+import { enforceBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
 import {
     getExtinguisherById,
     updateExtinguisher,
     deleteExtinguisher,
     recordExtinguisherOcr,
 } from "@/lib/services/civil-protection-service";
+
+const READ_ROLES: ReadonlySet<Role> = new Set(["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR", "READONLY"]);
+const WRITE_ROLES: ReadonlySet<Role> = new Set(["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"]);
+
+function assertExtinguisherBranchAccess(user: { role: Role; branchId?: string | null }, branchId: string | null | undefined) {
+    const effective = enforceBranchScope(user.role, user.branchId, branchId);
+    if (effective && branchId && effective !== branchId) {
+        throw ApiError.forbidden("No tienes acceso a extintores de otra sucursal.");
+    }
+}
 
 const updateExtinguisherSchema = z.object({
     extinguisherId: z.string().min(1).optional(),
@@ -50,9 +62,11 @@ export async function GET(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const { tenantId } = await requireTenantAuth();
+        const { tenantId, user } = await requireTenantAuth();
+        if (!READ_ROLES.has(user.role)) throw ApiError.forbidden("Sin permiso para consultar extintores.");
         const { id } = await params;
         const row = await getExtinguisherById(tenantId, id);
+        assertExtinguisherBranchAccess(user, (row as any)?.branchId);
         return ApiHandler.success(row);
     } catch (error) {
         return ApiHandler.error(error);
@@ -65,7 +79,10 @@ export async function PATCH(
 ) {
     try {
         const { tenantId, user } = await requireTenantAuth();
+        if (!WRITE_ROLES.has(user.role)) throw ApiError.forbidden("Sin permiso para modificar extintores.");
         const { id } = await params;
+        const existing = await getExtinguisherById(tenantId, id);
+        assertExtinguisherBranchAccess(user, (existing as any)?.branchId);
         const body = await req.json();
 
         // Sub-recurso OCR: PATCH .../extinguishers/{id} con { ocr: {...} }
@@ -93,8 +110,11 @@ export async function DELETE(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const { tenantId } = await requireTenantAuth();
+        const { tenantId, user } = await requireTenantAuth();
+        if (!WRITE_ROLES.has(user.role)) throw ApiError.forbidden("Sin permiso para eliminar extintores.");
         const { id } = await params;
+        const existing = await getExtinguisherById(tenantId, id);
+        assertExtinguisherBranchAccess(user, (existing as any)?.branchId);
         await deleteExtinguisher(tenantId, id);
         return ApiHandler.success({ deleted: true });
     } catch (error) {

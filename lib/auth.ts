@@ -54,6 +54,10 @@ export const auth = betterAuth({
                 type: "string",
                 required: false
             },
+            functionalProfile: {
+                type: "string",
+                required: false
+            },
             phone: {
                 type: "string",
                 required: false

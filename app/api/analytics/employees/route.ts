@@ -1,23 +1,52 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { employeeProfiles, employeeContracts, employeeAuditLogs, employeeDocuments, employeeOnboarding, employeeOffboarding, companies, branches } from '@/lib/db/schema';
-import { eq, and, gte, lte, count, avg, sql, ilike, or, inArray } from 'drizzle-orm';
+import { employeeProfiles, employeeContracts, employeeDocuments, employeeOnboarding, employeeOffboarding, branches, users } from '@/lib/db/schema';
+import { eq, and, gte, lte, count, avg, sql, inArray } from 'drizzle-orm';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths, subDays } from 'date-fns';
 import { withTenantAuth } from '@/lib/api/with-auth';
+import { enforceBranchScope, getAccessibleBranchIds } from '@/lib/branch-scope';
+import { isApiError } from '@/lib/api/error';
+import type { Role } from '@/lib/permissions';
 
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
-    const searchParams = request.nextUrl.searchParams;
-  const branchId = searchParams.get('branchId');
-  const period = searchParams.get('period') || '30d'; // 7d, 30d, 90d, YTD
-
-  let branchFilter: any = undefined;
-  if (branchId && branchId !== 'all') {
-    const isValidUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(branchId);
-    if (isValidUuid) {
-      branchFilter = branchId;
+    const companyId = auth.tenantId;
+    if (!companyId) {
+      return NextResponse.json({ error: 'Tenant required' }, { status: 403 });
     }
-  }
+
+    const searchParams = request.nextUrl.searchParams;
+    const requestedBranchId = searchParams.get('branchId');
+    const period = searchParams.get('period') || '30d'; // 7d, 30d, 90d, YTD
+
+    const companyBranches = await db
+      .select({ id: branches.id })
+      .from(branches)
+      .where(eq(branches.companyId, companyId));
+    const allBranchIds = companyBranches.map((b) => b.id);
+    const accessibleBranchIds = getAccessibleBranchIds(
+      auth.role as Role,
+      auth.branchId,
+      allBranchIds
+    );
+
+    const normalizedRequested =
+      requestedBranchId && requestedBranchId !== 'all' ? requestedBranchId : null;
+    const effectiveBranchId = enforceBranchScope(
+      auth.role as Role,
+      auth.branchId,
+      normalizedRequested
+    );
+
+    if (effectiveBranchId && !accessibleBranchIds.includes(effectiveBranchId)) {
+      return NextResponse.json(
+        { error: 'Branch does not belong to your company or access scope' },
+        { status: 403 }
+      );
+    }
+
+    const branchFilter = effectiveBranchId ?? undefined;
+    const allowedBranchesForQuery = branchFilter ? [branchFilter] : accessibleBranchIds;
 
     // Calculate date range based on period
     const now = new Date();
@@ -46,8 +75,9 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         endDate = now;
     }
 
-  // Workforce Overview
+  // Workforce Overview (strictly scoped to companyId + allowed branch scope)
   const totalHeadcountConditions: any[] = [
+    eq(users.companyId, companyId),
     eq(employeeProfiles.isActive, true),
     eq(employeeProfiles.employeeStatus, 'ACTIVE'),
   ];
@@ -57,6 +87,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
     ? await db
         .select({ count: count() })
         .from(employeeProfiles)
+        .innerJoin(users, eq(employeeProfiles.userId, users.id))
         .innerJoin(employeeContracts, and(
           eq(employeeProfiles.userId, employeeContracts.userId),
           eq(employeeContracts.status, 'ACTIVE')
@@ -65,9 +96,11 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
     : await db
         .select({ count: count() })
         .from(employeeProfiles)
+        .innerJoin(users, eq(employeeProfiles.userId, users.id))
         .where(and(...totalHeadcountConditions));
 
   const newHiresConditions: any[] = [
+    eq(users.companyId, companyId),
     gte(employeeProfiles.hireDate, startDate),
     lte(employeeProfiles.hireDate, endDate),
   ];
@@ -77,6 +110,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
     ? await db
         .select({ count: count() })
         .from(employeeProfiles)
+        .innerJoin(users, eq(employeeProfiles.userId, users.id))
         .innerJoin(employeeContracts, and(
           eq(employeeProfiles.userId, employeeContracts.userId),
           eq(employeeContracts.status, 'ACTIVE')
@@ -85,26 +119,33 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
     : await db
         .select({ count: count() })
         .from(employeeProfiles)
+        .innerJoin(users, eq(employeeProfiles.userId, users.id))
         .where(and(...newHiresConditions));
+
+    const terminationConditions: any[] = [
+      eq(employeeOffboarding.companyId, companyId),
+      gte(employeeOffboarding.resignationDate, startDate),
+      lte(employeeOffboarding.resignationDate, endDate),
+    ];
+    if (branchFilter) terminationConditions.push(eq(employeeOffboarding.branchId, branchFilter));
 
     const terminations = await db
       .select({ count: count() })
       .from(employeeOffboarding)
-      .where(
-        and(
-          gte(employeeOffboarding.resignationDate, startDate),
-          lte(employeeOffboarding.resignationDate, endDate)
-        )
-      );
+      .where(and(...terminationConditions));
 
   // Average tenure (in months)
-  const avgTenureConditions: any[] = [eq(employeeProfiles.isActive, true)];
+  const avgTenureConditions: any[] = [
+    eq(users.companyId, companyId),
+    eq(employeeProfiles.isActive, true),
+  ];
   if (branchFilter) avgTenureConditions.push(eq(employeeContracts.branchId, branchFilter));
 
   const avgTenure = branchFilter
     ? await db
         .select({ avgMonths: avg(sql`EXTRACT(EPOCH FROM (NOW() - ${employeeProfiles.hireDate})) / 2592000`) })
         .from(employeeProfiles)
+        .innerJoin(users, eq(employeeProfiles.userId, users.id))
         .innerJoin(employeeContracts, and(
           eq(employeeProfiles.userId, employeeContracts.userId),
           eq(employeeContracts.status, 'ACTIVE')
@@ -113,10 +154,14 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
     : await db
         .select({ avgMonths: avg(sql`EXTRACT(EPOCH FROM (NOW() - ${employeeProfiles.hireDate})) / 2592000`) })
         .from(employeeProfiles)
+        .innerJoin(users, eq(employeeProfiles.userId, users.id))
         .where(and(...avgTenureConditions));
 
   // Demographics - Gender Distribution
-  const genderConditions: any[] = [eq(employeeProfiles.isActive, true)];
+  const genderConditions: any[] = [
+    eq(users.companyId, companyId),
+    eq(employeeProfiles.isActive, true),
+  ];
   if (branchFilter) genderConditions.push(eq(employeeContracts.branchId, branchFilter));
 
   const genderDistribution = branchFilter
@@ -126,6 +171,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
           count: count(),
         })
         .from(employeeProfiles)
+        .innerJoin(users, eq(employeeProfiles.userId, users.id))
         .innerJoin(employeeContracts, and(
           eq(employeeProfiles.userId, employeeContracts.userId),
           eq(employeeContracts.status, 'ACTIVE')
@@ -138,11 +184,15 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
           count: count(),
         })
         .from(employeeProfiles)
+        .innerJoin(users, eq(employeeProfiles.userId, users.id))
         .where(and(...genderConditions))
         .groupBy(employeeProfiles.gender);
 
   // Department Distribution
-  const deptConditions: any[] = [eq(employeeProfiles.isActive, true)];
+  const deptConditions: any[] = [
+    eq(users.companyId, companyId),
+    eq(employeeProfiles.isActive, true),
+  ];
   if (branchFilter) deptConditions.push(eq(employeeContracts.branchId, branchFilter));
 
   const departmentDistribution = branchFilter
@@ -152,6 +202,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
           count: count(),
         })
         .from(employeeProfiles)
+        .innerJoin(users, eq(employeeProfiles.userId, users.id))
         .innerJoin(employeeContracts, and(
           eq(employeeProfiles.userId, employeeContracts.userId),
           eq(employeeContracts.status, 'ACTIVE')
@@ -164,10 +215,18 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
           count: count(),
         })
         .from(employeeProfiles)
+        .innerJoin(users, eq(employeeProfiles.userId, users.id))
         .where(and(...deptConditions))
         .groupBy(employeeProfiles.department);
 
     // Compensation Analytics - Average Salary by Department
+    const avgSalaryConditions: any[] = [
+      eq(users.companyId, companyId),
+      eq(employeeProfiles.isActive, true),
+      eq(employeeContracts.status, 'ACTIVE'),
+    ];
+    if (branchFilter) avgSalaryConditions.push(eq(employeeContracts.branchId, branchFilter));
+
     const avgSalaryByDept = await db
       .select({
         department: employeeProfiles.department,
@@ -175,39 +234,42 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         count: count(),
       })
       .from(employeeContracts)
+      .innerJoin(users, eq(employeeContracts.userId, users.id))
       .leftJoin(employeeProfiles, eq(employeeContracts.userId, employeeProfiles.userId))
-      .where(
-        and(
-          eq(employeeProfiles.isActive, true),
-          eq(employeeContracts.status, 'ACTIVE')
-        )
-      )
+      .where(and(...avgSalaryConditions))
       .groupBy(employeeProfiles.department);
 
-    // Attendance Analytics (mock data for now - will integrate with shift sessions later)
-    const attendanceRate = 94.5; // Placeholder
-    const absenteeismRate = 2.3; // Placeholder
-    const tardinessRate = 3.2; // Placeholder
+    // Attendance & Performance Analytics: return honest null until real metrics are wired
+    const attendanceRate: number | null = null;
+    const absenteeismRate: number | null = null;
+    const tardinessRate: number | null = null;
+    const avgPerformanceRating: number | null = null;
 
-    // Performance Analytics (mock data - will integrate with performance reviews later)
-    const avgPerformanceRating = 3.8; // Placeholder out of 5
+    // Compliance Metrics (scoped to companyId + optional branchFilter)
+    const docBaseConditions: any[] = [eq(users.companyId, companyId)];
+    if (branchFilter && allowedBranchesForQuery.length > 0) {
+      docBaseConditions.push(inArray(users.branchId, allowedBranchesForQuery));
+    }
 
-    // Compliance Metrics
     const totalRequiredDocs = await db
       .select({ count: count() })
       .from(employeeDocuments)
-      .where(eq(employeeDocuments.isRequired, true));
+      .innerJoin(users, eq(employeeDocuments.userId, users.id))
+      .where(and(...docBaseConditions, eq(employeeDocuments.isRequired, true)));
 
     const validatedDocs = await db
       .select({ count: count() })
       .from(employeeDocuments)
-      .where(eq(employeeDocuments.status, 'VALIDATED'));
+      .innerJoin(users, eq(employeeDocuments.userId, users.id))
+      .where(and(...docBaseConditions, eq(employeeDocuments.status, 'VALIDATED')));
 
     const expiringDocs = await db
       .select({ count: count() })
       .from(employeeDocuments)
+      .innerJoin(users, eq(employeeDocuments.userId, users.id))
       .where(
         and(
+          ...docBaseConditions,
           eq(employeeDocuments.status, 'VALIDATED'),
           gte(employeeDocuments.expirationDate, now),
           lte(employeeDocuments.expirationDate, new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)) // Next 30 days
@@ -217,18 +279,20 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
     const activeOnboardings = await db
       .select({ count: count() })
       .from(employeeOnboarding)
-      .where(eq(employeeOnboarding.status, 'IN_PROGRESS'));
+      .innerJoin(users, eq(employeeOnboarding.userId, users.id))
+      .where(and(...docBaseConditions, eq(employeeOnboarding.status, 'IN_PROGRESS')));
 
     const completedOnboardings = await db
       .select({ count: count() })
       .from(employeeOnboarding)
-      .where(eq(employeeOnboarding.status, 'COMPLETED'));
+      .innerJoin(users, eq(employeeOnboarding.userId, users.id))
+      .where(and(...docBaseConditions, eq(employeeOnboarding.status, 'COMPLETED')));
 
     const onboardingCompletionRate = activeOnboardings[0].count + completedOnboardings[0].count > 0
       ? (completedOnboardings[0].count / (activeOnboardings[0].count + completedOnboardings[0].count)) * 100
       : 0;
 
-    // Headcount Trend (last 6 months)
+    // Headcount Trend (last 6 months, scoped to companyId)
     const headcountTrend = [];
     for (let i = 5; i >= 0; i--) {
       const monthStart = startOfMonth(subMonths(now, i));
@@ -237,22 +301,26 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
       const monthHires = await db
         .select({ count: count() })
         .from(employeeProfiles)
+        .innerJoin(users, eq(employeeProfiles.userId, users.id))
         .where(
           and(
+            ...docBaseConditions,
             gte(employeeProfiles.hireDate, monthStart),
             lte(employeeProfiles.hireDate, monthEnd)
           )
         );
 
+      const monthTermConditions: any[] = [
+        eq(employeeOffboarding.companyId, companyId),
+        gte(employeeOffboarding.resignationDate, monthStart),
+        lte(employeeOffboarding.resignationDate, monthEnd),
+      ];
+      if (branchFilter) monthTermConditions.push(eq(employeeOffboarding.branchId, branchFilter));
+
       const monthTerms = await db
         .select({ count: count() })
         .from(employeeOffboarding)
-        .where(
-          and(
-            gte(employeeOffboarding.resignationDate, monthStart),
-            lte(employeeOffboarding.resignationDate, monthEnd)
-          )
-        );
+        .where(and(...monthTermConditions));
 
       headcountTrend.push({
         month: monthStart.toLocaleString('es-MX', { month: 'short', year: '2-digit' }),
@@ -337,6 +405,9 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
       insights,
     });
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error('Error fetching employee analytics:', error);
     return NextResponse.json(
       { error: 'Failed to fetch employee analytics data' },

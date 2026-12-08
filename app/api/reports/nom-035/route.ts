@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { complianceReportService, ReportFilters } from '@/lib/services/ComplianceReportService';
+import { enforceBranchScope } from '@/lib/branch-scope';
+import { isApiError } from '@/lib/api/error';
+import type { Role } from '@/lib/permissions';
+
+const REPORT_ALLOWED_ROLES: Role[] = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR', 'READONLY'];
 
 /**
  * POST /api/reports/nom-035
@@ -15,8 +20,13 @@ export async function POST(request: NextRequest) {
     try {
         const session = await auth.api.getSession({ headers: request.headers });
 
-        if (!session?.user) {
+        if (!session?.user || !session.user.companyId) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const userRole = ((session.user as any).role || 'EMPLEADO') as Role;
+        if (!REPORT_ALLOWED_ROLES.includes(userRole)) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
 
         const body = await request.json();
@@ -59,10 +69,19 @@ export async function POST(request: NextRequest) {
         }
 
         // Generate report data
+        const effectiveBranchId = enforceBranchScope(
+            userRole,
+            (session.user as any).branchId,
+            branchId
+        );
+        if (!effectiveBranchId || effectiveBranchId !== branchId) {
+            return NextResponse.json({ error: 'Forbidden: branch outside your scope' }, { status: 403 });
+        }
+
         const filters: ReportFilters = {
             startDate: start,
             endDate: end,
-            branchId,
+            branchId: effectiveBranchId,
             companyId: session.user.companyId
         };
 
@@ -87,6 +106,9 @@ export async function POST(request: NextRequest) {
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error('Error generating NOM-035 report:', error);
 
         if (error instanceof Error) {
@@ -118,8 +140,13 @@ export async function GET(request: NextRequest) {
     try {
         const session = await auth.api.getSession({ headers: request.headers });
 
-        if (!session?.user) {
+        if (!session?.user || !session.user.companyId) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const userRole = ((session.user as any).role || 'EMPLEADO') as Role;
+        if (!REPORT_ALLOWED_ROLES.includes(userRole)) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
 
         const { searchParams } = new URL(request.url);
@@ -151,10 +178,19 @@ export async function GET(request: NextRequest) {
             );
         }
 
+        const effectiveBranchId = enforceBranchScope(
+            userRole,
+            (session.user as any).branchId,
+            branchId
+        );
+        if (!effectiveBranchId || effectiveBranchId !== branchId) {
+            return NextResponse.json({ error: 'Forbidden: branch outside your scope' }, { status: 403 });
+        }
+
         const filters: ReportFilters = {
             startDate: start,
             endDate: end,
-            branchId,
+            branchId: effectiveBranchId,
             companyId: session.user.companyId
         };
 
@@ -163,6 +199,12 @@ export async function GET(request: NextRequest) {
         return NextResponse.json(reportData);
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
+        if (error instanceof Error && error.message === 'Branch not found') {
+            return NextResponse.json({ error: 'Branch not found' }, { status: 404 });
+        }
         console.error('Error fetching NOM-035 report data:', error);
         return NextResponse.json(
             { error: 'Failed to fetch report data' },

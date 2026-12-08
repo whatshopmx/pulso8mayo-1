@@ -56,3 +56,92 @@ export function distributeEqualCents(
     })),
   };
 }
+
+export interface WeightedStaffInput {
+  userId: string;
+  hoursWorked: number;
+}
+
+export interface WeightedPropinaAsignacion extends PropinaAsignacionCalculada {
+  hoursWorked: number;
+}
+
+export interface WeightedPropinasReparto {
+  totalDistributedCents: number;
+  perStaffAmountCents: number;
+  asignaciones: WeightedPropinaAsignacion[];
+}
+
+/**
+ * Reparte `totalPoolCents` de forma proporcional a `hoursWorked` usando el
+ * método de resto mayor (Hamilton) con desempate determinista por `userId`.
+ * Garantiza conservación exacta de centavos: sum(assignedAmountCents) === totalPoolCents.
+ */
+export function distributeWeightedCents(
+  totalPoolCents: number,
+  staff: readonly WeightedStaffInput[]
+): WeightedPropinasReparto {
+  if (staff.length === 0) {
+    throw new RangeError(
+      "No hay empleados registrados en esta sucursal para distribuir propinas."
+    );
+  }
+  if (!Number.isInteger(totalPoolCents) || totalPoolCents < 0) {
+    throw new RangeError("El monto de propinas debe ser un entero en centavos >= 0.");
+  }
+
+  const normalized = staff.map((s) => ({
+    userId: s.userId,
+    hoursWorked: s.hoursWorked > 0 ? s.hoursWorked : 0,
+  }));
+  const totalHours = normalized.reduce((acc, s) => acc + s.hoursWorked, 0);
+
+  // If all hours are 0, fall back to equal weights (1 each)
+  const effectiveWeights = normalized.map((s) => ({
+    ...s,
+    weight: totalHours > 0 ? s.hoursWorked : 1,
+  }));
+  const totalWeight = effectiveWeights.reduce((acc, s) => acc + s.weight, 0);
+
+  const provisional = effectiveWeights.map((s) => {
+    const exact = (totalPoolCents * s.weight) / totalWeight;
+    const base = Math.floor(exact);
+    return {
+      userId: s.userId,
+      hoursWorked: s.hoursWorked,
+      base,
+      remainder: exact - base,
+    };
+  });
+
+  const baseSum = provisional.reduce((acc, p) => acc + p.base, 0);
+  const residualCents = totalPoolCents - baseSum;
+
+  const rankedIndices = provisional
+    .map((p, idx) => ({ idx, remainder: p.remainder, userId: p.userId }))
+    .sort((a, b) => {
+      if (b.remainder !== a.remainder) return b.remainder - a.remainder;
+      return a.userId.localeCompare(b.userId);
+    });
+
+  const extraByIdx = new Set<number>(
+    rankedIndices.slice(0, residualCents).map((r) => r.idx)
+  );
+
+  const asignaciones: WeightedPropinaAsignacion[] = provisional.map((p, idx) => ({
+    userId: p.userId,
+    hoursWorked: p.hoursWorked,
+    assignedAmountCents: p.base + (extraByIdx.has(idx) ? 1 : 0),
+  }));
+
+  const totalDistributedCents = asignaciones.reduce(
+    (acc, a) => acc + a.assignedAmountCents,
+    0
+  );
+
+  return {
+    totalDistributedCents,
+    perStaffAmountCents: Math.floor(totalPoolCents / staff.length),
+    asignaciones,
+  };
+}

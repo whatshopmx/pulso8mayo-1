@@ -4,6 +4,9 @@ import { requireTenant } from "@/lib/tenant-context";
 import { db } from "@/lib/db";
 import { users, employeeProfiles, branches, employeeDocuments } from "@/lib/db/schema";
 import { eq, and, isNull, inArray } from "drizzle-orm";
+import { enforceBranchScope, getAccessibleBranchIds } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
+import type { Role } from "@/lib/permissions";
 
 export interface EmployeeDocument {
     id: string;
@@ -55,19 +58,68 @@ export async function GET(req: NextRequest) {
         }
 
         const tenant = await requireTenant();
-        const { searchParams } = new URL(req.url);
-        const userId = searchParams.get("userId");
-        const branchId = searchParams.get("branchId");
+        if (!tenant.id) {
+            return NextResponse.json({ error: "Empresa no asignada" }, { status: 403 });
+        }
 
-        // Get all employees
+        const userRole = ((session.user as any).role || "EMPLEADO") as Role;
+        const userBranchId = (session.user as any).branchId as string | undefined;
+
+        const { searchParams } = new URL(req.url);
+        const requestedUserId = searchParams.get("userId");
+        const requestedBranchId = searchParams.get("branchId");
+
+        // EMPLEADO cannot view PII (RFC/CURP/NSS) of other employees
+        if (userRole === "EMPLEADO" && requestedUserId && requestedUserId !== session.user.id) {
+            return NextResponse.json({ error: "No tienes permiso para ver expedientes de terceros" }, { status: 403 });
+        }
+        if (userRole === "EMPLEADO" && !requestedUserId) {
+            return NextResponse.json({ error: "No tienes permiso para listar expedientes de la empresa" }, { status: 403 });
+        }
+
+        // Load only branches belonging to this tenant
+        const companyBranches = await db
+            .select({ id: branches.id, name: branches.name })
+            .from(branches)
+            .where(eq(branches.companyId, tenant.id));
+
+        const accessibleBranchIds = getAccessibleBranchIds(
+            userRole,
+            userBranchId,
+            companyBranches.map((b) => b.id)
+        );
+        const effectiveBranchId = enforceBranchScope(
+            userRole,
+            userBranchId,
+            requestedBranchId
+        );
+
+        if (effectiveBranchId && !accessibleBranchIds.includes(effectiveBranchId)) {
+            return NextResponse.json(
+                { error: "La sucursal solicitada no pertenece a tu empresa o alcance" },
+                { status: 403 }
+            );
+        }
+
+        const visibleBranches = companyBranches.filter((b) =>
+            effectiveBranchId ? b.id === effectiveBranchId : accessibleBranchIds.includes(b.id)
+        );
+
+        // Get employees strictly within tenant and branch scope
         const conditions = [
-            eq(users.companyId, tenant.id as string),
+            eq(users.companyId, tenant.id),
             isNull(users.deletedAt),
         ];
 
-        if (branchId) {
-            conditions.push(eq(users.branchId, branchId));
+        if (userRole === "EMPLEADO") {
+            conditions.push(eq(users.id, session.user.id));
+        } else if (effectiveBranchId) {
+            conditions.push(eq(users.branchId, effectiveBranchId));
+        } else if (accessibleBranchIds.length > 0 && userRole !== "OWNER" && userRole !== "ADMIN" && userRole !== "SUPER_ADMIN") {
+            conditions.push(inArray(users.branchId, accessibleBranchIds));
         }
+
+        const userId = userRole === "EMPLEADO" ? session.user.id : requestedUserId;
 
         const employees = await db
             .select({
@@ -99,12 +151,9 @@ export async function GET(req: NextRequest) {
     });
         }
 
-        // Get branch info
-        const branchesAll = await db.query.branches.findMany({
-            columns: { id: true, name: true }
-        });
+        // Build branch map strictly from tenant-scoped visible branches
         const branchMap: Record<string, string> = Object.fromEntries(
-            branchesAll.map(b => [b.id, b.name])
+            visibleBranches.map(b => [b.id, b.name])
         );
 
         // Build compliance for each employee
@@ -175,9 +224,12 @@ export async function GET(req: NextRequest) {
                 totalExpired,
             },
             requiredDocuments: REQUIRED_DOCS,
-            branches: branchesAll,
+            branches: visibleBranches,
         });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Error fetching expediente:", error);
         return NextResponse.json({ error: "Error interno" }, { status: 500 });
     }

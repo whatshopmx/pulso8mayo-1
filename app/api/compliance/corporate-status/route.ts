@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
+import { getAccessibleBranchIds } from "@/lib/branch-scope";
 import { ApiHandler } from "@/lib/api/response";
 import { db } from "@/lib/db";
 import { branches, incidents, users } from "@/lib/db/schema";
@@ -30,11 +31,19 @@ export async function GET(request: NextRequest) {
       ? new Date(startDateParam) 
       : new Date(new Date().setDate(endDate.getDate() - 30));
 
-    // Get all branches in the company
-    const branchList = await db.query.branches.findMany({
+    // Get branches in the company filtered strictly to user's accessible branch scope
+    const allCompanyBranches = await db.query.branches.findMany({
       where: eq(branches.companyId, tenant.id),
       orderBy: branches.name,
     });
+    const accessibleIds = new Set(
+      getAccessibleBranchIds(
+        user.role,
+        user.branchId,
+        allCompanyBranches.map((b) => b.id)
+      )
+    );
+    const branchList = allCompanyBranches.filter((b) => accessibleIds.has(b.id));
 
     const corporateStatus = await Promise.all(
       branchList.map(async (branch) => {

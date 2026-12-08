@@ -2,9 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { requireTenant } from "@/lib/tenant-context";
 import { db } from "@/lib/db";
-import { users, employeeProfiles } from "@/lib/db/schema";
-import { eq, and, isNull } from "drizzle-orm";
+import { users, employeeProfiles, companies, payrollItems, payrollRuns } from "@/lib/db/schema";
+import { eq, and, isNull, gte, lte, sql } from "drizzle-orm";
 import { jsPDF } from "jspdf";
+import { enforceBranchScope } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
+import type { Role } from "@/lib/permissions";
+
+const SAT_CERT_ALLOWED_ROLES: Role[] = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE"];
 
 export interface SalaryCertificate {
     userId: string;
@@ -58,11 +63,34 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: "No autorizado" }, { status: 401 });
         }
 
+        const userRole = ((session.user as any).role || "EMPLEADO") as Role;
+        if (!SAT_CERT_ALLOWED_ROLES.includes(userRole)) {
+            return NextResponse.json({ error: "No tienes permiso para consultar constancias SAT" }, { status: 403 });
+        }
+
         const tenant = await requireTenant();
+        if (!tenant.id) {
+            return NextResponse.json({ error: "Empresa no asignada" }, { status: 403 });
+        }
+
+        const effectiveBranchId = enforceBranchScope(
+            userRole,
+            (session.user as any).branchId,
+            tenant.branchId
+        );
+
         const { searchParams } = new URL(req.url);
         const year = searchParams.get("year") ? parseInt(searchParams.get("year")!) : new Date().getFullYear() - 1;
 
-        // Get employees with RFC
+        // Get employees with RFC scoped to companyId (+ branch for GERENTE)
+        const empConditions = [
+            eq(users.companyId, tenant.id),
+            isNull(users.deletedAt),
+        ];
+        if (effectiveBranchId) {
+            empConditions.push(eq(users.branchId, effectiveBranchId));
+        }
+
         const employees = await db
             .select({
                 id: users.id,
@@ -73,10 +101,7 @@ export async function GET(req: NextRequest) {
             })
             .from(users)
             .leftJoin(employeeProfiles, eq(users.id, employeeProfiles.userId))
-            .where(and(
-                eq(users.companyId, tenant.id as string),
-                isNull(users.deletedAt)
-            ));
+            .where(and(...empConditions));
 
         const valid = employees.filter(e => e.rfc && e.rfc.length >= 12);
         const pending = employees.filter(e => !e.rfc || e.rfc.length < 12);
@@ -110,22 +135,44 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: "No autorizado" }, { status: 401 });
         }
 
+        const userRole = ((session.user as any).role || "EMPLEADO") as Role;
+        if (!SAT_CERT_ALLOWED_ROLES.includes(userRole)) {
+            return NextResponse.json({ error: "No tienes permiso para emitir constancias SAT" }, { status: 403 });
+        }
+
         const tenant = await requireTenant();
+        if (!tenant.id) {
+            return NextResponse.json({ error: "Empresa no asignada" }, { status: 403 });
+        }
+
         const body = await req.json();
         const userId = body.userId;
-        const year = body.year || new Date().getFullYear() - 1;
+        const year = Number(body.year) || new Date().getFullYear() - 1;
 
         if (!userId) {
             return NextResponse.json({ error: "userId requerido" }, { status: 400 });
         }
 
-        // Get employee data
+        // Get employee strictly scoped to tenant.id (+ branch scope for GERENTE)
         const employee = await db.query.users.findFirst({
-            where: eq(users.id, userId),
+            where: and(
+                eq(users.id, userId),
+                eq(users.companyId, tenant.id),
+                isNull(users.deletedAt)
+            ),
         });
 
         if (!employee) {
             return NextResponse.json({ error: "Empleado no encontrado" }, { status: 404 });
+        }
+
+        const effectiveBranchId = enforceBranchScope(
+            userRole,
+            (session.user as any).branchId,
+            employee.branchId
+        );
+        if (effectiveBranchId && employee.branchId && effectiveBranchId !== employee.branchId) {
+            return NextResponse.json({ error: "No tienes permiso sobre empleados de otra sucursal" }, { status: 403 });
         }
 
         const profile = await db.query.employeeProfiles.findFirst({
@@ -137,8 +184,38 @@ export async function POST(req: NextRequest) {
         const employeeNumber = profile?.employeeNumber || "N/A";
         const name = employee.name || "Sin nombre";
         const company = await db.query.companies.findFirst({
-            where: eq(users.companyId, tenant.id as string),
+            where: eq(companies.id, tenant.id),
         });
+
+        // Aggregate real annual payroll amounts for this employee in this company
+        const yearStart = new Date(Date.UTC(year, 0, 1, 0, 0, 0));
+        const yearEnd = new Date(Date.UTC(year, 11, 31, 23, 59, 59));
+        let totalIncomeCents = 0;
+        let totalIsrWithheldCents = 0;
+        let totalNetPayCents = 0;
+        try {
+            const [totals] = await db
+                .select({
+                    totalGross: sql<number>`coalesce(sum(${payrollItems.grossPay}), 0)`,
+                    totalIsr: sql<number>`coalesce(sum(${payrollItems.isrTax}), 0)`,
+                    totalNet: sql<number>`coalesce(sum(${payrollItems.netPay}), 0)`,
+                })
+                .from(payrollItems)
+                .innerJoin(payrollRuns, eq(payrollItems.payrollRunId, payrollRuns.id))
+                .where(
+                    and(
+                        eq(payrollRuns.companyId, tenant.id),
+                        eq(payrollItems.userId, userId),
+                        gte(payrollRuns.periodStart, yearStart),
+                        lte(payrollRuns.periodEnd, yearEnd)
+                    )
+                );
+            totalIncomeCents = Number(totals?.totalGross || 0);
+            totalIsrWithheldCents = Number(totals?.totalIsr || 0);
+            totalNetPayCents = Number(totals?.totalNet || 0);
+        } catch {
+            // Leave at 0 if no payroll records exist for the selected year
+        }
 
         // Generate PDF
         const doc = new jsPDF();
@@ -148,7 +225,7 @@ export async function POST(req: NextRequest) {
         doc.text("DE NÓMINA (ART. 76 FRACC. IX LISR)", 105, 21, { align: "center" });
 
         doc.setFontSize(9);
-        doc.text(`Año: ${year}`, 15, 35);
+        doc.text(`Año fiscal: ${year}`, 15, 35);
         doc.text(`Fecha de emisión: ${new Date().toLocaleDateString("es-MX")}`, 15, 42);
 
         doc.setFontSize(10);
@@ -162,22 +239,33 @@ export async function POST(req: NextRequest) {
         doc.text(`RFC: ${company?.taxId || "XAXX000101EXX"}`, 15, 102);
         doc.text(`Nombre o Denominación: ${company?.name || "Empresa"}`, 15, 109);
 
-        doc.text("DECLARACIÓN", 15, 120);
+        doc.text("RESUMEN DE PERCEPCIONES Y RETENCIONES", 15, 121);
         doc.setFontSize(9);
-        doc.text(`El que suscribe, declara bajo protesta de decir verdad que la información contenida en este documento`, 15, 128);
-        doc.text(`es correcta y veraz, y que las cantidades均是 de conformidad con lo dispuesto en los artículos`, 15, 135);
-        doc.text(`76 fracción IX y 118 de la Ley del Impuesto sobre la Renta.`, 15, 142);
+        doc.text(`Total de ingresos gravados y exentos: ${formatCurrency(totalIncomeCents)}`, 15, 129);
+        doc.text(`Total de ISR retenido: ${formatCurrency(totalIsrWithheldCents)}`, 15, 136);
+        doc.text(`Total neto pagado: ${formatCurrency(totalNetPayCents)}`, 15, 143);
 
+        doc.setFontSize(10);
+        doc.text("DECLARACIÓN", 15, 156);
+        doc.setFontSize(9);
+        doc.text(`El que suscribe declara bajo protesta de decir verdad que la información contenida en este documento`, 15, 164);
+        doc.text(`es correcta y veraz, y que las cantidades fueron determinadas de conformidad con lo dispuesto en los`, 15, 171);
+        doc.text(`artículos 76 fracción IX y 99 de la Ley del Impuesto sobre la Renta.`, 15, 178);
+
+        const safeFileName = name.replace(/[^a-zA-Z0-9_-]/g, "_");
         const pdfBuffer = Buffer.from(doc.output("arraybuffer"));
         const blob = new Blob([pdfBuffer], { type: "application/pdf" });
 
         return new Response(blob, {
             headers: {
                 "Content-Type": "application/pdf",
-                "Content-Disposition": `attachment; filename="Constancia_${year}_${name}.pdf"`,
+                "Content-Disposition": `attachment; filename="Constancia_${year}_${safeFileName}.pdf"`,
             },
         });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Error generating certificate:", error);
         return NextResponse.json({ error: "Error interno" }, { status: 500 });
     }

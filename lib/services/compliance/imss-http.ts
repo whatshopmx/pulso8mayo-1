@@ -15,7 +15,7 @@ import { todayInMx } from './imss-rules';
  * no impide una petición directa.
  */
 export function canConfigureImss(role: UserRole): boolean {
-    return role === 'SUPER_ADMIN' || role === 'ADMIN';
+    return role === 'SUPER_ADMIN' || role === 'OWNER' || role === 'ADMIN';
 }
 
 const generationSchema = z.object({
@@ -28,7 +28,7 @@ const generationSchema = z.object({
 });
 
 export async function imssAccess(acknowledge = false) {
-    const context = await requireRoleApi(acknowledge ? ['SUPER_ADMIN', 'ADMIN'] : ['SUPER_ADMIN', 'ADMIN', 'GERENTE', 'SUPERVISOR']);
+    const context = await requireRoleApi(acknowledge ? ['SUPER_ADMIN', 'OWNER', 'ADMIN'] : ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR']);
     const tenant = await requireTenant();
     if (!tenant.id) throw ApiError.badRequest('La sesión no tiene empresa');
     const scoped = context.userRole === 'GERENTE' || context.userRole === 'SUPERVISOR';
@@ -43,7 +43,7 @@ export async function imssAccess(acknowledge = false) {
  * `EMPLEADO` sigue fuera: no tiene acceso al módulo.
  */
 export async function imssConfigAccess() {
-    const context = await requireRoleApi(['SUPER_ADMIN', 'ADMIN', 'GERENTE', 'SUPERVISOR', 'READONLY']);
+    const context = await requireRoleApi(['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR', 'READONLY']);
     const tenant = await requireTenant();
     if (!tenant.id) throw ApiError.badRequest('La sesión no tiene empresa');
     const scoped = context.userRole === 'GERENTE' || context.userRole === 'SUPERVISOR';

@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { db } from "./db";
 import * as schema from "./db/schema";
 import type { Role } from "./permissions";
+import { isBranchScopedRole } from "./rbac/resource-scope";
 import { BRANCH_COOKIE_NAME, BRANCH_SCOPE_ALL, BRANCH_SCOPE_COOKIE_NAME } from "./branch-cookies";
 
 export const TENANT_HEADER = "x-pulso-tenant-id";
@@ -46,8 +47,8 @@ export async function getCurrentTenant() {
    */
   const alcanceEsTodas =
     cookieStore.get(BRANCH_SCOPE_COOKIE_NAME)?.value === BRANCH_SCOPE_ALL;
-  const rol = (session.user as { role?: string }).role;
-  const esFijadoASucursal = rol === "GERENTE" || rol === "SUPERVISOR";
+  const rol = ((session.user as { role?: string }).role ?? "EMPLEADO") as Role;
+  const esFijadoASucursal = isBranchScopedRole(rol);
   const sucursalDeLaSesion = (session.user as { branchId?: string }).branchId ?? null;
 
   const branchIdDelAlcance = esFijadoASucursal

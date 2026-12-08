@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { ApiError } from "@/lib/api/error";
 import type { UserRole } from "@/lib/rbac/permissions";
 
-const MANAGEMENT_ROLES: UserRole[] = ['SUPER_ADMIN', 'ADMIN', 'GERENTE', 'SUPERVISOR'];
+const MANAGEMENT_ROLES: UserRole[] = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR'];
 
 /**
  * Server-component guard: redirects to sign-in if unauthenticated,

@@ -12,6 +12,18 @@ import { db } from "@/lib/db";
 import { branches } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { PredictiveScoringService } from "@/lib/services/predictive-scoring-service";
+import { enforceBranchScope } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
+import type { Role } from "@/lib/permissions";
+
+const PREDICTIONS_ALLOWED_ROLES: ReadonlySet<Role> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+  "READONLY",
+]);
 
 export async function GET(request: NextRequest) {
   try {
@@ -23,10 +35,22 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { searchParams } = request.nextUrl;
-    const branchId = searchParams.get("branchId");
+    const userRole = ((session.user as any).role || "EMPLEADO") as Role;
+    const userBranchId = (session.user as any).branchId as string | undefined;
 
-    if (branchId) {
+    if (!PREDICTIONS_ALLOWED_ROLES.has(userRole)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const { searchParams } = request.nextUrl;
+    const requestedBranchId = searchParams.get("branchId");
+    const effectiveBranchId = enforceBranchScope(userRole, userBranchId, requestedBranchId);
+
+    if (requestedBranchId && effectiveBranchId && requestedBranchId !== effectiveBranchId) {
+      return NextResponse.json({ error: "Forbidden: branch outside your scope" }, { status: 403 });
+    }
+
+    if (effectiveBranchId) {
       // Multi-tenant: verify the branch belongs to this tenant before
       // returning any prediction data for it.
       const [branch] = await db
@@ -34,7 +58,7 @@ export async function GET(request: NextRequest) {
         .from(branches)
         .where(
           and(
-            eq(branches.id, branchId),
+            eq(branches.id, effectiveBranchId),
             eq(branches.companyId, session.user.companyId),
           ),
         )
@@ -45,22 +69,25 @@ export async function GET(request: NextRequest) {
       }
 
       const [compliance, merma, rotacion] = await Promise.all([
-        PredictiveScoringService.predictComplianceRisk(branchId),
-        PredictiveScoringService.predictMermaRisk(branchId),
-        PredictiveScoringService.predictRotacionRisk(branchId),
+        PredictiveScoringService.predictComplianceRisk(effectiveBranchId),
+        PredictiveScoringService.predictMermaRisk(effectiveBranchId),
+        PredictiveScoringService.predictRotacionRisk(effectiveBranchId),
       ]);
 
       const results = [compliance, merma, rotacion].filter(Boolean);
       return NextResponse.json({ predictions: results });
     }
 
-    // All branches for the tenant
+    // All branches for the tenant (only reachable by COMPANY-scoped roles)
     const predictions = await PredictiveScoringService.predictAll(
       session.user.companyId,
     );
 
     return NextResponse.json({ predictions });
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("[Predictions API] Error:", error);
     return NextResponse.json(
       { error: "Failed to generate predictions" },

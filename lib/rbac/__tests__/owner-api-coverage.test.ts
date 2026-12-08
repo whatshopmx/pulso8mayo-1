@@ -31,4 +31,31 @@ describe("OWNER API role coverage", () => {
 
     expect(missingOwner).toEqual([]);
   });
+
+  it("includes OWNER in MANAGEMENT_ROLES and IMSS access helpers", () => {
+    const requireRoleSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "lib/rbac/require-role.ts"),
+      "utf8"
+    );
+    expect(requireRoleSrc).toMatch(/MANAGEMENT_ROLES[^;]*'OWNER'/);
+
+    const imssHttpSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "lib/services/compliance/imss-http.ts"),
+      "utf8"
+    );
+    expect(imssHttpSrc).toMatch(/canConfigureImss[\s\S]*?'OWNER'/);
+    expect(imssHttpSrc).toMatch(/imssAccess[\s\S]*?'OWNER'/);
+    expect(imssHttpSrc).toMatch(/imssConfigAccess[\s\S]*?'OWNER'/);
+  });
+
+  it("exposes functionalProfile in better-auth additionalFields and uses isBranchScopedRole in tenant-context", () => {
+    const authSrc = fs.readFileSync(path.resolve(process.cwd(), "lib/auth.ts"), "utf8");
+    expect(authSrc).toContain("functionalProfile:");
+
+    const tenantCtxSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "lib/tenant-context.ts"),
+      "utf8"
+    );
+    expect(tenantCtxSrc).toContain("isBranchScopedRole");
+  });
 });

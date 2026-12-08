@@ -121,6 +121,10 @@ export function validarRetiroFondo(input: ValidarRetiroFondoInput): void {
   if (!input.concept || input.concept.trim() === "") {
     throw ApiError.badRequest("Describe el concepto del retiro de caja chica.");
   }
+
+  if (!input.evidenceUrl || input.evidenceUrl.trim() === "") {
+    throw ApiError.badRequest("Adjunta la foto del ticket o comprobante para registrar el retiro de caja chica.");
+  }
 }
 
 /**

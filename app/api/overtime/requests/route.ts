@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { assertFunctionalPermission, requireTenantAuth } from '@/lib/api/with-auth';
 import { isApiError } from '@/lib/api/error';
+import { assertBranchOfCompany, enforceBranchScope } from '@/lib/branch-scope';
 import { db } from '@/lib/db';
 import { shiftApprovals, users, branches } from '@/lib/db/schema';
 import { eq, and, desc } from 'drizzle-orm';
+import type { Role } from '@/lib/permissions';
 
 /**
  * GET /api/overtime/requests
@@ -43,9 +45,15 @@ export async function GET(req: NextRequest) {
             conditions.push(eq(shiftApprovals.requestedFor, userId));
         }
 
-        // Filter by branch
-        if (branchId) {
-            conditions.push(eq(shiftApprovals.branchId, branchId));
+        // Filter by branch strictly within user scope & tenant
+        const effectiveBranchId = enforceBranchScope(
+            authCtx.user.role as Role,
+            authCtx.user.branchId,
+            branchId
+        );
+        if (effectiveBranchId) {
+            await assertBranchOfCompany(authCtx.tenantId, effectiveBranchId);
+            conditions.push(eq(shiftApprovals.branchId, effectiveBranchId));
         }
 
         // Get overtime requests
@@ -118,12 +126,26 @@ export async function POST(req: NextRequest) {
             );
         }
 
+        // Verify branch belongs to tenant and user's branch scope
+        await assertBranchOfCompany(authCtx.tenantId, branchId);
+        const effectiveBranchId = enforceBranchScope(
+            authCtx.user.role as Role,
+            authCtx.user.branchId,
+            branchId
+        );
+        if (effectiveBranchId && effectiveBranchId !== branchId) {
+            return NextResponse.json(
+                { error: 'La sucursal no pertenece a tu alcance' },
+                { status: 403 }
+            );
+        }
+
         // Create overtime request
         const [request] = await db
             .insert(shiftApprovals)
             .values({
                 companyId: authCtx.tenantId,
-                branchId,
+                branchId: effectiveBranchId ?? branchId,
                 approvalType: 'OVERTIME',
                 requestedBy: authCtx.user.id,
                 requestedFor: authCtx.user.id,

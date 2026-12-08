@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
-import { requireTenant } from "@/lib/tenant-context";
+import { requireTenant, requireAuth } from "@/lib/tenant-context";
+import { assertBranchOfCompany, enforceBranchScope } from "@/lib/branch-scope";
 import { db } from "@/lib/db";
 import { plannedShifts, users, branches } from "@/lib/db/schema";
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
@@ -97,8 +98,18 @@ export async function GET(req: NextRequest) {
             return ApiHandler.error(ApiError.badRequest("Branch ID is required"));
         }
 
-        // Construir where clause
-        const conditions = [eq(plannedShifts.branchId, branchId)];
+        const { user: authUser } = await requireAuth();
+        await assertBranchOfCompany(tenant.id, branchId);
+        const effectiveBranchId = enforceBranchScope(authUser.role, authUser.branchId, branchId);
+        if (!effectiveBranchId || effectiveBranchId !== branchId) {
+            return ApiHandler.error(ApiError.forbidden("No tienes acceso a esta sucursal"));
+        }
+
+        // Construir where clause acotado estrictamente al tenant
+        const conditions = [
+            eq(plannedShifts.companyId, tenant.id),
+            eq(plannedShifts.branchId, effectiveBranchId),
+        ];
         
         if (start) {
             conditions.push(gte(plannedShifts.shiftDate, start));
@@ -181,19 +192,29 @@ export async function POST(req: NextRequest) {
             ? bulkCreateShiftsSchema.parse(body)
             : [createShiftSchema.parse(body)];
 
+        const { user: authUser } = await requireAuth();
+
         // Validaciones por cada turno
         const validatedShifts = [];
         for (const shiftData of data) {
-            // 1. Verificar que el usuario existe
+            // 1. Verificar que el usuario existe y pertenece a la misma empresa
             const user = await db.query.users.findFirst({
-                where: eq(users.id, shiftData.userId),
+                where: and(
+                    eq(users.id, shiftData.userId),
+                    eq(users.companyId, tenant.id!)
+                ),
             });
 
             if (!user) {
                 return ApiHandler.error(ApiError.notFound(`Usuario no encontrado: ${shiftData.userId}`));
             }
 
-            // 2. Verificar que la sucursal existe y pertenece a la compañía del tenant
+            // 2. Verificar que la sucursal existe, pertenece a la compañía y al alcance del usuario
+            const effectiveBranchId = enforceBranchScope(authUser.role, authUser.branchId, shiftData.branchId);
+            if (!effectiveBranchId || effectiveBranchId !== shiftData.branchId) {
+                return ApiHandler.error(ApiError.forbidden("No tienes permiso sobre la sucursal solicitada"));
+            }
+
             const branch = await db.query.branches.findFirst({
                 where: and(
                     eq(branches.id, shiftData.branchId),
@@ -406,19 +427,29 @@ export async function DELETE(req: NextRequest) {
             return ApiHandler.error(ApiError.badRequest("Shift ID is required"));
         }
 
-        // Verificar que el turno existe
+        const { user: authUser } = await requireAuth();
+
+        // Verificar que el turno existe y pertenece a la empresa del tenant
         const shift = await db.query.plannedShifts.findFirst({
-            where: eq(plannedShifts.id, id),
+            where: and(
+                eq(plannedShifts.id, id),
+                eq(plannedShifts.companyId, tenant.id)
+            ),
         });
 
         if (!shift) {
             return ApiHandler.error(ApiError.notFound("Turno no encontrado"));
         }
 
+        const effectiveBranchId = enforceBranchScope(authUser.role, authUser.branchId, shift.branchId);
+        if (!effectiveBranchId || effectiveBranchId !== shift.branchId) {
+            return ApiHandler.error(ApiError.forbidden("No tienes permiso para cancelar turnos de otra sucursal"));
+        }
+
         // En lugar de eliminar, marcamos como CANCELLED
         const [updatedShift] = await db.update(plannedShifts)
             .set({ status: "CANCELLED", updatedAt: new Date() })
-            .where(eq(plannedShifts.id, id))
+            .where(and(eq(plannedShifts.id, id), eq(plannedShifts.companyId, tenant.id)))
             .returning();
 
         return ApiHandler.success(updatedShift);

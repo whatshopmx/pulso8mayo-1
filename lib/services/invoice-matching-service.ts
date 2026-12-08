@@ -105,11 +105,14 @@ export class InvoiceMatchingService {
 
             let discType: 'NONE' | 'QUANTITY' | 'PRICE' | 'BOTH' = 'NONE';
             
-            // Check quantity discrepancy with tolerance
-            const qtyDiffPct = orderedQty > 0
-                ? Math.abs(orderedQty - invoicedQty) / orderedQty * 100
+            // Check quantity discrepancy with tolerance (3-way: invoiced vs received, plus over-invoicing vs PO)
+            const recVsInvDiffPct = receivedQty > 0
+                ? (Math.abs(receivedQty - invoicedQty) / receivedQty) * 100
                 : (invoicedQty > 0 ? 100 : 0);
-            if (qtyDiffPct > tolerancePercent) {
+            const overOrderedPct = orderedQty > 0
+                ? (invoicedQty > orderedQty ? ((invoicedQty - orderedQty) / orderedQty) * 100 : 0)
+                : (invoicedQty > 0 ? 100 : 0);
+            if (recVsInvDiffPct > tolerancePercent || overOrderedPct > tolerancePercent) {
                 quantityDiscrepancy = true;
                 isPerfectMatch = false;
                 discType = 'QUANTITY';

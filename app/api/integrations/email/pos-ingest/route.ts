@@ -19,6 +19,7 @@ import { withCompanyContext } from "@/lib/db/tenant-context";
 import {
   branches,
   channelSkuMappings,
+  companies,
   recipes,
   users,
 } from "@/lib/db/schema";
@@ -36,8 +37,13 @@ const attachmentSchema = z.object({
   contentBase64: z.string().min(1),
 });
 
+const recipientFieldSchema = z.union([z.string().trim().min(3), z.array(z.string().trim().min(3)).min(1)]);
+
 const inboundEmailSchema = z.object({
-  to: z.string().trim().min(3),
+  to: recipientFieldSchema,
+  /** Destinatario real del envelope SMTP (Resend Inbound / Cloudflare Workers) para soportar CC y CCO (BCC). */
+  envelopeTo: recipientFieldSchema.optional(),
+  deliveredTo: z.string().trim().min(3).optional(),
   from: z.string().trim().min(3),
   subject: z.string().optional(),
   businessDate: z
@@ -45,18 +51,73 @@ const inboundEmailSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
   source: z.enum(["pos", "uber", "rappi", "didi", "otros"]).default("pos"),
+  companyId: z.string().uuid().optional(),
+  companySlug: z.string().trim().min(1).optional(),
   branchCode: z.string().trim().min(1).optional(),
   attachments: z.array(attachmentSchema).min(1),
 });
 
-/** Extrae el código de sucursal de un alias tipo `cortes+CDMX01@ingest.pulso.mx`. */
-export function extractBranchCodeFromRecipient(toAddress: string): string | null {
+const GENERIC_LOCAL_PREFIXES = new Set(["cortes", "pos", "ventas", "ingest", "noreply"]);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function normalizeCompanySlug(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+/**
+ * Extrae `companyIdentifier` y `branchCode` de un destinatario de ingesta
+ * tipo `<slugEmpresa>+<branchCode>@cortes.pulso.mx` o `<slugEmpresa>@cortes.pulso.mx`.
+ */
+export function parseIngestRecipient(toAddress: string): {
+  companyIdentifier: string | null;
+  branchCode: string | null;
+} {
   const emailMatch = /([a-zA-Z0-9._%+-]+)@/.exec(toAddress);
-  const localPart = emailMatch ? emailMatch[1] : toAddress;
+  const localPart = (emailMatch ? emailMatch[1] : toAddress).trim();
   const plusIdx = localPart.indexOf("+");
-  if (plusIdx < 0) return null;
-  const tag = localPart.slice(plusIdx + 1).trim();
-  return tag.length > 0 ? tag : null;
+
+  if (plusIdx < 0) {
+    const prefix = localPart.toLowerCase();
+    if (!prefix || GENERIC_LOCAL_PREFIXES.has(prefix)) {
+      return { companyIdentifier: null, branchCode: null };
+    }
+    return { companyIdentifier: localPart, branchCode: null };
+  }
+
+  const rawPrefix = localPart.slice(0, plusIdx).trim();
+  const rawTag = localPart.slice(plusIdx + 1).trim();
+  const companyIdentifier =
+    rawPrefix.length > 0 && !GENERIC_LOCAL_PREFIXES.has(rawPrefix.toLowerCase())
+      ? rawPrefix
+      : null;
+
+  return {
+    companyIdentifier,
+    branchCode: rawTag.length > 0 ? rawTag : null,
+  };
+}
+
+/** Extrae el código de sucursal de un alias tipo `grupomadera+CDMX01@cortes.pulso.mx`. */
+export function extractBranchCodeFromRecipient(toAddress: string): string | null {
+  return parseIngestRecipient(toAddress).branchCode;
+}
+
+function collectCandidateRecipients(payload: z.infer<typeof inboundEmailSchema>): string[] {
+  const list: string[] = [];
+  const pushField = (val?: string | string[]) => {
+    if (!val) return;
+    if (Array.isArray(val)) list.push(...val);
+    else list.push(val);
+  };
+  // Envelope / Delivered-To first so BCC (CCO) works reliably
+  pushField(payload.envelopeTo);
+  pushField(payload.deliveredTo);
+  pushField(payload.to);
+  return list;
 }
 
 function verifyWebhookSecret(req: NextRequest): boolean {
@@ -84,40 +145,149 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = inboundEmailSchema.parse(await req.json());
-    const branchCode = payload.branchCode ?? extractBranchCodeFromRecipient(payload.to);
-    if (!branchCode) {
+    const candidateRecipients = collectCandidateRecipients(payload);
+
+    let parsedCompanyIdOrSlug: string | null = payload.companySlug ?? null;
+    let parsedBranchCode: string | null = payload.branchCode ?? null;
+
+    for (const addr of candidateRecipients) {
+      const parsed = parseIngestRecipient(addr);
+      if (!parsedCompanyIdOrSlug && parsed.companyIdentifier) {
+        parsedCompanyIdOrSlug = parsed.companyIdentifier;
+      }
+      if (!parsedBranchCode && parsed.branchCode) {
+        parsedBranchCode = parsed.branchCode;
+      }
+      if (parsedCompanyIdOrSlug && parsedBranchCode) break;
+    }
+
+    // 1. Resolve tenant (companyId) strictly BEFORE querying branches
+    let resolvedCompanyId: string | null = payload.companyId ?? null;
+
+    if (!resolvedCompanyId && parsedCompanyIdOrSlug) {
+      if (UUID_RE.test(parsedCompanyIdOrSlug)) {
+        const [byId] = await db
+          .select({ id: companies.id })
+          .from(companies)
+          .where(eq(companies.id, parsedCompanyIdOrSlug))
+          .limit(1);
+        resolvedCompanyId = byId?.id ?? null;
+      } else {
+        const targetSlug = normalizeCompanySlug(parsedCompanyIdOrSlug);
+        const allCompanies = await db
+          .select({ id: companies.id, name: companies.name, taxId: companies.taxId })
+          .from(companies);
+        const matches = allCompanies.filter(
+          (c) =>
+            normalizeCompanySlug(c.name) === targetSlug ||
+            (c.taxId && normalizeCompanySlug(c.taxId) === targetSlug)
+        );
+        if (matches.length > 1) {
+          return NextResponse.json(
+            { error: `Identificador de empresa ambiguo "${parsedCompanyIdOrSlug}". Usa el RFC o ID de empresa.` },
+            { status: 409 },
+          );
+        }
+        resolvedCompanyId = matches[0]?.id ?? null;
+      }
+    }
+
+    if (!resolvedCompanyId) {
       return NextResponse.json(
-        { error: "No se identificó el código de sucursal en el destinatario (usa cortes+<codigo>@...)." },
+        {
+          error:
+            "No se pudo identificar la empresa en el destinatario. Usa <slugEmpresa>+<codigoSucursal>@cortes.pulso.mx (CC o CCO).",
+        },
         { status: 400 },
       );
     }
 
-    const [branch] = await db
-      .select({
-        id: branches.id,
-        companyId: branches.companyId,
-        name: branches.name,
-        code: branches.code,
-        managerId: branches.managerId,
-      })
-      .from(branches)
-      .where(ilike(branches.code, branchCode))
-      .limit(1);
+    const senderEmailMatch = /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/.exec(payload.from);
+    const senderEmail = senderEmailMatch ? senderEmailMatch[1].toLowerCase() : payload.from.toLowerCase();
 
-    if (!branch || !branch.companyId) {
+    // 2. Resolve branch STRICTLY within resolvedCompanyId (zero cross-tenant collisions)
+    let branch:
+      | { id: string; companyId: string | null; name: string; code: string | null; managerId: string | null }
+      | undefined;
+
+    if (parsedBranchCode) {
+      const [matched] = await db
+        .select({
+          id: branches.id,
+          companyId: branches.companyId,
+          name: branches.name,
+          code: branches.code,
+          managerId: branches.managerId,
+        })
+        .from(branches)
+        .where(
+          and(
+            eq(branches.companyId, resolvedCompanyId),
+            ilike(branches.code, parsedBranchCode)
+          )
+        )
+        .limit(1);
+      branch = matched;
+    } else {
+      // Fallback for `<slugEmpresa>@cortes.pulso.mx`: infer branch from sender within same company, or single-branch company
+      const [senderWithBranch] = await db
+        .select({ branchId: users.branchId })
+        .from(users)
+        .where(and(eq(users.companyId, resolvedCompanyId), ilike(users.email, senderEmail)))
+        .limit(1);
+
+      if (senderWithBranch?.branchId) {
+        const [bySender] = await db
+          .select({
+            id: branches.id,
+            companyId: branches.companyId,
+            name: branches.name,
+            code: branches.code,
+            managerId: branches.managerId,
+          })
+          .from(branches)
+          .where(
+            and(
+              eq(branches.companyId, resolvedCompanyId),
+              eq(branches.id, senderWithBranch.branchId)
+            )
+          )
+          .limit(1);
+        branch = bySender;
+      } else {
+        const companyBranches = await db
+          .select({
+            id: branches.id,
+            companyId: branches.companyId,
+            name: branches.name,
+            code: branches.code,
+            managerId: branches.managerId,
+          })
+          .from(branches)
+          .where(eq(branches.companyId, resolvedCompanyId))
+          .limit(2);
+        if (companyBranches.length === 1) {
+          branch = companyBranches[0];
+        }
+      }
+    }
+
+    if (!branch || branch.companyId !== resolvedCompanyId) {
       return NextResponse.json(
-        { error: `Sucursal no encontrada para el código "${branchCode}".` },
+        {
+          error: parsedBranchCode
+            ? `Sucursal "${parsedBranchCode}" no encontrada para esta empresa.`
+            : "No se pudo deducir la sucursal. Indica <slugEmpresa>+<codigoSucursal>@cortes.pulso.mx.",
+        },
         { status: 404 },
       );
     }
 
-    const companyId = branch.companyId;
+    const companyId = resolvedCompanyId;
     const defaultDay = payload.businessDate ?? new Date().toISOString().slice(0, 10);
     const source: ChannelImportSource = payload.source;
 
     // Resolver actor corporativo para auditoría (remitente si es usuario de la empresa, o gerente/admin)
-    const senderEmailMatch = /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/.exec(payload.from);
-    const senderEmail = senderEmailMatch ? senderEmailMatch[1].toLowerCase() : payload.from.toLowerCase();
 
     const [senderUser] = await db
       .select({ id: users.id })

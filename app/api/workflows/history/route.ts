@@ -5,6 +5,9 @@ import { db } from "@/lib/db";
 import { workflowInstances, workflowTemplates, branches, users, workflowInstanceSteps, incidents } from "@/lib/db/schema";
 import { eq, desc, asc, and, gte, lte, sql, inArray, count, isNull } from "drizzle-orm";
 import { localDayRangeUtc, startOfLocalDayUtc } from "@/lib/workflows/today";
+import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
+import type { Role } from "@/lib/permissions";
 
 export async function GET(request: NextRequest) {
     try {
@@ -33,14 +36,31 @@ export async function GET(request: NextRequest) {
         const offset = (page - 1) * limit;
 
         // Build conditions
+        const userRole = ((session.user as any).role || "EMPLEADO") as Role;
+        const userBranchId = (session.user as any).branchId as string | undefined;
+        const requestedBranch = branchId && branchId !== "all" ? branchId : null;
+
+        const effectiveBranchId = enforceBranchScope(userRole, userBranchId, requestedBranch);
+        if (requestedBranch && effectiveBranchId && requestedBranch !== effectiveBranchId) {
+            return NextResponse.json({ error: "Forbidden: branch outside your scope" }, { status: 403 });
+        }
+        if (effectiveBranchId) {
+            await assertBranchOfCompany(session.user.companyId, effectiveBranchId);
+        }
+
         const conditions = [
             eq(workflowTemplates.companyId, session.user.companyId),
             eq(workflowInstances.workflowTemplateId, sql`cast(${workflowTemplates.id} as text)`)
         ];
 
-        // Filter by branch if provided
-        if (branchId && branchId !== "all") {
-            conditions.push(eq(workflowInstances.branchId, branchId));
+        // Filter by effective branch scope
+        if (effectiveBranchId) {
+            conditions.push(eq(workflowInstances.branchId, effectiveBranchId));
+        }
+
+        // EMPLEADO only sees their own assigned instances
+        if (userRole === "EMPLEADO") {
+            conditions.push(eq(workflowInstances.assigneeId, session.user.id));
         }
 
         // Apply Presets
@@ -194,6 +214,9 @@ export async function GET(request: NextRequest) {
             }
         });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Failed to fetch workflow history:", error);
         return NextResponse.json(
             { error: "Failed to fetch workflow history" },

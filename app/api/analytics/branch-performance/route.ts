@@ -16,6 +16,7 @@ import { eq, sql, and, gte, lte, inArray, desc } from "drizzle-orm";
 import { headers } from "next/headers";
 import { subDays, startOfDay, endOfDay } from "date-fns";
 import { enforceBranchScope, getAccessibleBranchIds } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
 
 export async function GET(req: NextRequest) {
   try {
@@ -54,6 +55,13 @@ export async function GET(req: NextRequest) {
       userBranchId,
       requestedBranchId
     );
+
+    if (effectiveBranchId && !accessibleBranchIds.includes(effectiveBranchId)) {
+      return NextResponse.json(
+        { error: "Branch does not belong to your company or access scope" },
+        { status: 403 }
+      );
+    }
 
     const targetBranchIds = effectiveBranchId
       ? [effectiveBranchId]
@@ -267,6 +275,9 @@ export async function GET(req: NextRequest) {
       period: { days, startDate: startDate.toISOString(), endDate: endDate.toISOString() },
     });
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("[Branch Performance API] Error:", error);
     return NextResponse.json(
       { error: "Failed to fetch branch performance" },

@@ -11,6 +11,7 @@ import {
   registerOutflow,
   replenishFund,
 } from "@/lib/services/petty-cash-service";
+import { isPeriodClosed } from "@/lib/services/financial-period-service";
 
 const PETTY_CASH_ROLES: UserRole[] = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"];
 const PETTY_CASH_FUND_ADMIN_ROLES: UserRole[] = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE"];
@@ -29,10 +30,11 @@ const registerOutflowSchema = z.object({
    * ya salió, aunque no haya pasado por la cola de autorización.
    */
   costCenterId: z.string().uuid("El centro de costo es inválido.").optional().nullable(),
-  evidenceUrl: z.string().optional().nullable(),
+  evidenceUrl: z.string().trim().min(1, "Adjunta la foto del ticket o comprobante del retiro."),
   workflowInstanceId: z.string().optional().nullable(),
   approvedBy: z.string().optional().nullable(),
   authorizationNotes: z.string().optional().nullable(),
+  movementDate: z.string().optional().nullable(),
 });
 
 const openFundSchema = z.object({
@@ -129,6 +131,17 @@ export const POST = withRoleAuth(PETTY_CASH_ROLES, async (req, { auth }) => {
     }
     await assertBranchOfCompany(auth.tenantId, branchId);
 
+    // Block movements in closed accounting periods
+    const effectiveDate = data.movementDate ? new Date(data.movementDate) : new Date();
+    if (await isPeriodClosed(auth.tenantId, effectiveDate)) {
+      throw ApiError.conflict("No se pueden registrar movimientos de caja chica en un periodo cerrado.");
+    }
+
+    // Segregation of duties: the person registering the outflow cannot self-approve it
+    if (data.approvedBy && data.approvedBy === auth.user.id) {
+      throw ApiError.forbidden("Quien registra el retiro no puede auto-aprobarlo (segregación de funciones).");
+    }
+
     const result = await registerOutflow({
       companyId: auth.tenantId,
       branchId,
@@ -136,11 +149,10 @@ export const POST = withRoleAuth(PETTY_CASH_ROLES, async (req, { auth }) => {
       concept: data.concept,
       category: data.category,
       costCenterId: data.costCenterId || null,
-      evidenceUrl: data.evidenceUrl || undefined,
+      evidenceUrl: data.evidenceUrl,
       workflowInstanceId: data.workflowInstanceId || undefined,
       registeredBy: auth.user.id,
-      // Siempre de la sesión autenticada, nunca del body del cliente.
-      approvedBy: auth.user.id,
+      approvedBy: data.approvedBy || undefined,
       authorizationNotes: data.authorizationNotes || undefined,
     });
     return ApiHandler.success(result);

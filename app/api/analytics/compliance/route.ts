@@ -4,6 +4,9 @@ import { incidents, workflowInstances, workflowTemplates, branches } from "@/lib
 import { eq, sql, and, gte, lte, desc, inArray } from "drizzle-orm";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
+import { enforceBranchScope, getAccessibleBranchIds } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
+import type { Role } from "@/lib/permissions";
 
 export async function GET(req: Request) {
     try {
@@ -16,12 +19,15 @@ export async function GET(req: Request) {
         }
 
         const companyId = session.user.companyId;
+        const userRole = ((session.user as any).role || "EMPLEADO") as Role;
+        const userBranchId = (session.user as any).branchId as string | undefined;
 
         // Get params for date range and branch filtering
         const { searchParams } = new URL(req.url);
         const startDate = searchParams.get('startDate');
         const endDate = searchParams.get('endDate');
-        const requestedBranchId = searchParams.get('branch') || searchParams.get('branchId');
+        const rawRequestedBranch = searchParams.get('branch') || searchParams.get('branchId');
+        const requestedBranchId = rawRequestedBranch && rawRequestedBranch !== 'all' ? rawRequestedBranch : null;
 
         const companyBranches = await db
             .select({ id: branches.id })
@@ -29,11 +35,20 @@ export async function GET(req: Request) {
             .where(eq(branches.companyId, companyId));
 
         const companyBranchIds = companyBranches.map(b => b.id);
-        
+        const accessibleBranchIds = getAccessibleBranchIds(userRole, userBranchId, companyBranchIds);
+        const effectiveBranchId = enforceBranchScope(userRole, userBranchId, requestedBranchId);
+
+        if (requestedBranchId && effectiveBranchId && requestedBranchId !== effectiveBranchId) {
+            return NextResponse.json({ error: "Forbidden: branch outside your scope" }, { status: 403 });
+        }
+        if (effectiveBranchId && !accessibleBranchIds.includes(effectiveBranchId)) {
+            return NextResponse.json({ error: "Forbidden: branch outside your company" }, { status: 403 });
+        }
+
         // Determine effective target branch IDs
-        const targetBranchIds = (requestedBranchId && requestedBranchId !== 'all' && companyBranchIds.includes(requestedBranchId))
-            ? [requestedBranchId]
-            : companyBranchIds;
+        const targetBranchIds = effectiveBranchId
+            ? [effectiveBranchId]
+            : accessibleBranchIds;
 
         if (targetBranchIds.length === 0) {
             return NextResponse.json({
@@ -186,6 +201,9 @@ export async function GET(req: Request) {
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Analytics Error:", error);
         return new NextResponse("Internal Server Error", { status: 500 });
     }

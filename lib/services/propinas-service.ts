@@ -3,8 +3,8 @@
 
 import { db } from "@/lib/db";
 import { propinas, propinaAsignaciones, users, branches, shiftSessions } from "@/lib/db/schema";
-import { eq, and, desc, sql } from "drizzle-orm";
-import { distributeEqualCents } from "./propinas-distribution";
+import { eq, and, desc, gte, lte, isNull } from "drizzle-orm";
+import { distributeWeightedCents } from "./propinas-distribution";
 
 export interface CalculatePropinasInput {
   companyId: string;
@@ -36,7 +36,7 @@ export async function calculatePropinasDistribution(input: CalculatePropinasInpu
     );
   }
 
-  // Fetch active staff in branch for that date/shift from shiftSessions or users
+  // Fetch operational staff in branch (EMPLEADO — LFT Art. 346: tips belong to floor staff, not corporate admins)
   const staff = await db
     .select({
       id: users.id,
@@ -47,28 +47,61 @@ export async function calculatePropinasDistribution(input: CalculatePropinasInpu
     .where(
       and(
         eq(users.companyId, input.companyId),
-        eq(users.branchId, input.branchId)
+        eq(users.branchId, input.branchId),
+        isNull(users.deletedAt)
       )
     );
 
-  const activeStaff = staff.filter(
-    (u) => u.role === "GERENTE" || u.role === "SUPERVISOR" || u.role === "ADMIN" || u.role === "SUPER_ADMIN" || !u.role
-  );
+  const operationalStaff = staff.filter((u) => u.role === "EMPLEADO" || !u.role);
 
-  if (activeStaff.length === 0) {
-    throw new Error("No hay empleados registrados en esta sucursal para distribuir propinas.");
+  if (operationalStaff.length === 0) {
+    throw new Error("No hay empleados operativos (EMPLEADO) registrados en esta sucursal para distribuir propinas.");
   }
 
-  // Equal or hours-weighted allocation (default 8 hours per staff member in shift).
-  // La aritmética pura vive en ./propinas-distribution para poder
-  // property-testearla; hoy replica el histórico Math.floor (residuo perdido —
-  // ver el header de ese módulo).
-  const hoursPerStaff = 8;
-  const totalWeightedHours = activeStaff.length * hoursPerStaff;
-  const reparto = distributeEqualCents(
-    input.totalPoolCents,
-    activeStaff.map((u) => u.id)
-  );
+  // Compute actual hours worked from shiftSessions for the businessDate (Mexico City day window)
+  const dayStart = new Date(`${input.businessDate}T00:00:00-06:00`);
+  const dayEnd = new Date(`${input.businessDate}T23:59:59.999-06:00`);
+  const sessions = await db
+    .select({
+      userId: shiftSessions.userId,
+      startedAt: shiftSessions.startedAt,
+      endedAt: shiftSessions.endedAt,
+      totalBreakMinutes: shiftSessions.totalBreakMinutes,
+    })
+    .from(shiftSessions)
+    .where(
+      and(
+        eq(shiftSessions.companyId, input.companyId),
+        eq(shiftSessions.branchId, input.branchId),
+        gte(shiftSessions.startedAt, dayStart),
+        lte(shiftSessions.startedAt, dayEnd)
+      )
+    );
+
+  const operationalIds = new Set(operationalStaff.map((u) => u.id));
+  const hoursByUser = new Map<string, number>();
+
+  for (const s of sessions) {
+    if (!operationalIds.has(s.userId)) continue;
+    const endMs = s.endedAt ? s.endedAt.getTime() : Date.now();
+    const grossMinutes = Math.max(0, (endMs - s.startedAt.getTime()) / 60000);
+    const netMinutes = Math.max(0, grossMinutes - Number(s.totalBreakMinutes || 0));
+    const hours = Math.round((netMinutes / 60) * 100) / 100;
+    if (hours > 0) {
+      hoursByUser.set(s.userId, (hoursByUser.get(s.userId) ?? 0) + hours);
+    }
+  }
+
+  // Prefer employees who actually clocked in that day; fallback to all operational staff at 8h if no sessions exist
+  const weightedStaff =
+    hoursByUser.size > 0
+      ? Array.from(hoursByUser.entries()).map(([userId, hoursWorked]) => ({
+          userId,
+          hoursWorked,
+        }))
+      : operationalStaff.map((u) => ({ userId: u.id, hoursWorked: 8 }));
+
+  const reparto = distributeWeightedCents(input.totalPoolCents, weightedStaff);
   const perStaffAmountCents = reparto.perStaffAmountCents;
   const totalDistributedCents = reparto.totalDistributedCents;
 
@@ -86,19 +119,19 @@ export async function calculatePropinasDistribution(input: CalculatePropinasInpu
     })
     .returning();
 
-  const assignmentsToInsert = activeStaff.map((emp) => ({
+  const assignmentsToInsert = reparto.asignaciones.map((asig) => ({
     propinaId: propinaHeader.id,
-    userId: emp.id,
-    hoursWorked: String(hoursPerStaff),
+    userId: asig.userId,
+    hoursWorked: String(asig.hoursWorked),
     points: "1.0",
-    assignedAmountCents: perStaffAmountCents,
+    assignedAmountCents: asig.assignedAmountCents,
   }));
 
   await db.insert(propinaAsignaciones).values(assignmentsToInsert);
 
   return {
     header: propinaHeader,
-    staffCount: activeStaff.length,
+    staffCount: reparto.asignaciones.length,
     perStaffAmountCents,
     totalDistributedCents,
   };
