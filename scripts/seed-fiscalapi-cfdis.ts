@@ -8,7 +8,7 @@
 // Idempotente: si un documento ya tiene factura con UUID real (timbrado), se omite.
 
 import "dotenv/config";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   cfdiRecibidos,
@@ -28,6 +28,7 @@ import {
   stampExpenseInvoice,
   stampPurchaseOrderInvoice,
   stampServiceOrderInvoice,
+  stampStandaloneInvoice,
 } from "@/lib/services/fiscal-invoicing-service";
 
 function centsFromPesos(pesos: number): number {
@@ -76,6 +77,7 @@ export async function seedFiscalApiCfdis(companyId: string) {
   let ocCount = 0;
   let osCount = 0;
   let goCount = 0;
+  let standaloneCount = 0;
 
   // ── 1. Órdenes de Compra (OC) ──────────────────────────────────────────────
   const existingPoInvoices = await db
@@ -409,8 +411,97 @@ export async function seedFiscalApiCfdis(companyId: string) {
     console.log(`  ✓ GO ${exp.folio ?? exp.id.slice(0, 8)} → UUID ${stamped.uuid} (${stamped.issuerTin} · $${(totalCents / 100).toFixed(2)})`);
   }
 
-  console.log(`\n✓ CFDIs FiscalAPI timbrados y vinculados: ${ocCount} OC, ${osCount} OS, ${goCount} GO.`);
-  return { oc: ocCount, os: osCount, go: goCount };
+  // ── 4. Facturas de proveedor sin OC/OS (standalone sin timbrar) ────────────
+  const linkedExpenseInvoiceIds = new Set(
+    expenses.map((e) => e.invoiceId).filter((id): id is string => Boolean(id)),
+  );
+  const standaloneInvs = await db
+    .select()
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.companyId, companyId),
+        isNull(invoices.purchaseOrderId),
+        isNull(invoices.serviceOrderId),
+        isNotNull(invoices.supplierId),
+        isNull(invoices.satStatus),
+      ),
+    );
+
+  const stampableStandalone = standaloneInvs.filter((inv) => !linkedExpenseInvoiceIds.has(inv.id));
+  console.log(`\n── Timbrando CFDIs para Facturas de Proveedor sin OC (${stampableStandalone.length} candidatas) ──`);
+  for (const inv of stampableStandalone) {
+    const stamped = await stampStandaloneInvoice(inv.id);
+    if (stamped.status !== "TIMBRADO" || !stamped.uuid) {
+      console.warn(`  ✗ FAC ${inv.folio ?? inv.id.slice(0, 8)}: ${stamped.status} — ${stamped.message}`);
+      continue;
+    }
+
+    const supplier = inv.supplierId ? supplierById.get(inv.supplierId) : undefined;
+    const issuerPerson = resolveTestPerson(stamped.issuerTin);
+    const matchedPayee =
+      (supplier?.payeeId ? allPayees.find((p) => p.id === supplier.payeeId) : undefined) ??
+      (stamped.issuerTin ? payeeByTin.get(stamped.issuerTin.toUpperCase()) : undefined);
+
+    const totalCents = centsFromPesos(stamped.stampedTotal ?? stamped.expectedTotal);
+    const hasTax = (inv.taxAmount ?? 0) > 0;
+    const subtotalCents = hasTax ? Math.round(totalCents / 1.16) : totalCents;
+    const taxCents = totalCents - subtotalCents;
+
+    await db
+      .update(invoices)
+      .set({
+        uuid: stamped.uuid,
+        serie: inv.serie || "FA",
+        destination: "INVENTORY_PURCHASE",
+        classifiedAt: new Date(),
+        classifiedBy: classifierUserId,
+        classificationReason: `CFDI timbrado en FiscalAPI para factura ${inv.folio ?? inv.id.slice(0, 8)}`,
+        classificationSource: "CAPTURE",
+        payeeId: matchedPayee?.id ?? null,
+        subtotal: subtotalCents,
+        taxAmount: taxCents,
+        total: totalCents,
+        rfcEmisor: stamped.issuerTin ?? supplier?.taxId ?? "",
+        nombreEmisor: issuerPerson?.legalName ?? supplier?.name ?? null,
+        rfcReceptor: recipient.tin,
+        nombreReceptor: recipient.legalName,
+        satStatus: "VIGENTE",
+        satCheckedAt: new Date(),
+      })
+      .where(eq(invoices.id, inv.id));
+
+    if (inv.uuid && inv.uuid !== stamped.uuid) {
+      await db
+        .delete(cfdiRecibidos)
+        .where(and(eq(cfdiRecibidos.companyId, companyId), eq(cfdiRecibidos.invoiceUuid, inv.uuid)));
+    }
+
+    await db
+      .insert(cfdiRecibidos)
+      .values({
+        companyId,
+        invoiceUuid: stamped.uuid,
+        issuerTin: stamped.issuerTin ?? supplier?.taxId ?? "",
+        issuerName: issuerPerson?.legalName ?? supplier?.name ?? null,
+        recipientTin: recipient.tin,
+        amountCents: totalCents,
+        currency: "MXN",
+        invoiceDate: new Date(),
+        satCertificationDate: new Date(),
+        conciliationStatus: "CONCILIADA",
+        matchedSupplierId: inv.supplierId,
+        matchedPayeeId: matchedPayee?.id ?? null,
+        rawMetadata: { fiscalApiInvoiceId: stamped.invoiceId, source: "STANDALONE_INVOICE", folio: inv.folio },
+      })
+      .onConflictDoNothing();
+
+    standaloneCount++;
+    console.log(`  ✓ FAC ${inv.folio ?? inv.id.slice(0, 8)} → UUID ${stamped.uuid} (${stamped.issuerTin} · $${(totalCents / 100).toFixed(2)})`);
+  }
+
+  console.log(`\n✓ CFDIs FiscalAPI timbrados y vinculados: ${ocCount} OC, ${osCount} OS, ${goCount} GO, ${standaloneCount} FAC.`);
+  return { oc: ocCount, os: osCount, go: goCount, standalone: standaloneCount };
 }
 
 if (require.main === module) {

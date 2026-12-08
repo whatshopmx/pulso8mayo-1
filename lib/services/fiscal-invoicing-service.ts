@@ -18,6 +18,7 @@ import { and, eq, inArray, desc } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   inventoryItems,
+  invoices,
   operatingExpenses,
   payees,
   purchaseOrderItems,
@@ -49,7 +50,7 @@ export interface CfdiVerification {
 }
 
 export interface StampedCfdi extends CfdiVerification {
-  source: "PURCHASE_ORDER" | "SERVICE_ORDER" | "OPERATING_EXPENSE";
+  source: "PURCHASE_ORDER" | "SERVICE_ORDER" | "OPERATING_EXPENSE" | "STANDALONE_INVOICE";
   sourceId: string;
   reference: string;
   uuid: string | null;
@@ -571,5 +572,62 @@ export async function stampServiceOrderInvoice(serviceOrderId: string): Promise<
       recipientTin: built.recipient.tin,
     },
     built.expectedTotal
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Facturas de proveedor sin OC/OS (standalone)
+// ---------------------------------------------------------------------------
+
+export async function stampStandaloneInvoice(invoiceId: string): Promise<StampedCfdi> {
+  const [inv] = await db.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(1);
+  if (!inv) throw new Error(`Factura ${invoiceId} no encontrada`);
+  if (!inv.total || inv.total <= 0) throw new Error(`La factura ${inv.folio ?? invoiceId} no tiene total válido`);
+
+  let supplierName: string | null = inv.nombreEmisor ?? null;
+  let supplierTaxId: string | null = inv.rfcEmisor || null;
+  if (inv.supplierId) {
+    const [sup] = await db.select().from(suppliers).where(eq(suppliers.id, inv.supplierId)).limit(1);
+    if (sup) {
+      supplierName = sup.name;
+      supplierTaxId = sup.taxId;
+    }
+  }
+
+  const { person: issuer, matched: issuerMatched } = resolveIssuer(supplierTaxId);
+  const recipient = resolveRecipient();
+
+  const hasTax = (inv.taxAmount ?? 0) > 0;
+  const total = centavos(inv.total);
+  const unitPrice = hasTax ? dosDecimales(total / 1.16) : total;
+  const ref = inv.folio ?? inv.id.slice(0, 8).toUpperCase();
+
+  const items: CfdiItemPayload[] = [
+    {
+      itemCode: "01010101",
+      quantity: 1,
+      unitOfMeasurementCode: "H87",
+      description: `Suministro de insumos · Factura ${ref}${supplierName ? ` · ${supplierName}` : ""}`.slice(0, 980),
+      unitPrice,
+      taxObjectCode: hasTax ? "02" : "01",
+      itemSku: skuDeLinea(invoiceId, `FAC-${ref}`),
+      itemTaxes: hasTax ? [{ taxCode: "002", taxTypeCode: "Tasa", taxRate: "0.160000", taxFlagCode: "T" }] : undefined,
+    },
+  ];
+
+  const payload = buildInvoiceBase(items, inv.serie || "FA", issuer, recipient);
+  const expectedTotal = expectedTotalOf(items);
+
+  return stamp(
+    payload,
+    {
+      source: "STANDALONE_INVOICE",
+      sourceId: invoiceId,
+      reference: ref,
+      issuerTin: issuer.tin,
+      issuerMatched,
+      recipientTin: recipient.tin,
+    },
+    expectedTotal
   );
 }
