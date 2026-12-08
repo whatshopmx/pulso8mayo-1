@@ -3,9 +3,10 @@ import { db } from "@/lib/db";
 import {
   companyBankAccounts, bankTransactions, gatewayTransactions, branchTerminals,
   dailySalesCuts, payrollRuns, payrollPayslips, cfdiNominaTimbrados,
-  paymentRunItems, paymentRuns, employeeProfiles, users, aggregatorSettlements,
+  paymentRunItems, paymentRuns, paymentRequests, employeeProfiles, users, aggregatorSettlements,
   accountingAccounts, accountingCompanySettings, accountingJournals,
   accountingOpenings, accountingRules, costCenters, financialPeriods, operatingExpenses,
+  invoices, serviceOrders,
 } from "@/lib/db/schema";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { DekService } from "@/lib/security/dek";
@@ -354,25 +355,54 @@ export async function main() {
   console.log(`Payables recurrentes OPEN: +${payables.created} nuevas sobre ${payables.contractsConsidered} contratos considerados.`);
 
   // --------------------------------------------------------------------
-  // 4b. Solicitudes de Pago Trazables (FIN-04) con folios consecutivos SP.
+  // 4b. Solicitudes de Pago Trazables (FIN-04) con folios consecutivos SP,
+  //     vinculadas a UUIDs reales de Gasto, Factura y Orden de Servicio.
   //     Idempotentes por (companyId, obligationType, obligationId).
   // --------------------------------------------------------------------
+  const [mantExpense] = await db
+    .select()
+    .from(operatingExpenses)
+    .where(and(eq(operatingExpenses.companyId, COMPANY_ID), eq(operatingExpenses.category, "MANTENIMIENTO")))
+    .limit(1);
+  const [invForRequest] = await db
+    .select()
+    .from(invoices)
+    .where(and(eq(invoices.companyId, COMPANY_ID), eq(invoices.folio, "7701")))
+    .limit(1);
+  const [osForRequest] = await db
+    .select()
+    .from(serviceOrders)
+    .where(and(eq(serviceOrders.companyId, COMPANY_ID), eq(serviceOrders.folio, "OS-POL-2026-0001")))
+    .limit(1);
+
+  // Limpiar solicitudes demo previas con obligationId sintético si existieran.
+  await db
+    .delete(paymentRequests)
+    .where(
+      and(
+        eq(paymentRequests.companyId, COMPANY_ID),
+        inArray(paymentRequests.obligationId, ["DEMO-OBL-MANT-001", "FAC-9842", "OS-CORP-2026-DEMO1"]),
+      ),
+    );
+
   const reqPending = await createOrGetPaymentRequest({
     companyId: COMPANY_ID,
-    branchId: DEMO_BRANCHES[0].id,
+    branchId: mantExpense?.branchId ?? DEMO_BRANCHES[0].id,
     obligationType: "EXPENSE",
-    obligationId: "DEMO-OBL-MANT-001",
-    description: "Mantenimiento preventivo de extractores cocina Condesa",
-    totalAmountCents: 348000,
+    obligationId: mantExpense?.id ?? "DEMO-OBL-MANT-001",
+    description: mantExpense?.description ?? "Mantenimiento preventivo de extractores cocina Condesa",
+    totalAmountCents: mantExpense?.amount ?? 348000,
     requestedBy: USER_ADMIN,
   });
   const reqApproved = await createOrGetPaymentRequest({
     companyId: COMPANY_ID,
-    branchId: DEMO_BRANCHES[1].id,
+    branchId: invForRequest?.branchId ?? DEMO_BRANCHES[1].id,
     obligationType: "INVOICE",
-    obligationId: "FAC-9842",
-    description: "Factura proveedor conciliada 3-Way Match (Polanco)",
-    totalAmountCents: 487200,
+    obligationId: invForRequest?.id ?? "FAC-9842",
+    description: invForRequest
+      ? `Factura ${invForRequest.serie ? `${invForRequest.serie}-` : ""}${invForRequest.folio ?? invForRequest.id.slice(0, 8)} · ${invForRequest.nombreEmisor ?? "Proveedor"}`
+      : "Factura proveedor conciliada 3-Way Match (Polanco)",
+    totalAmountCents: invForRequest?.total ?? 487200,
     requestedBy: USER_ADMIN,
   });
   if (reqApproved.request.approvalStatus === "PENDING") {
@@ -383,13 +413,16 @@ export async function main() {
       reason: "Aprobada para programación en corrida SPEI.",
     });
   }
+  const osTotalCents = osForRequest?.amount && osForRequest.amount > 0 ? osForRequest.amount : 1200000;
   const reqPartial = await createOrGetPaymentRequest({
     companyId: COMPANY_ID,
-    branchId: null,
+    branchId: osForRequest?.branchId ?? null,
     obligationType: "SERVICE_ORDER",
-    obligationId: "OS-CORP-2026-DEMO1",
-    description: "Anticipo 50% renovación de póliza de fumigación corporativa",
-    totalAmountCents: 1200000,
+    obligationId: osForRequest?.id ?? "OS-CORP-2026-DEMO1",
+    description: osForRequest
+      ? `Anticipo 50% ${osForRequest.folio} · ${(osForRequest.scope ?? "Orden de servicio").slice(0, 80)}`
+      : "Anticipo 50% renovación de póliza de fumigación corporativa",
+    totalAmountCents: osTotalCents,
     requestedBy: USER_ADMIN,
   });
   if (reqPartial.request.approvalStatus === "PENDING") {
@@ -404,7 +437,7 @@ export async function main() {
     await recordPaymentRequestExecution({
       companyId: COMPANY_ID,
       requestId: reqPartial.request.id,
-      amountCents: 600000,
+      amountCents: Math.round(osTotalCents / 2),
     });
   }
   console.log(
