@@ -3,7 +3,7 @@ import { requireTenant, requireAuth } from "@/lib/tenant-context";
 import { hasPermission } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { receivingReports, receivingReportItems, inventoryItems, suppliers } from "@/lib/db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, gte, sql } from "drizzle-orm";
 
 /**
  * GET /api/inventory/supplier-variance
@@ -20,8 +20,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Sin permisos" }, { status: 403 });
     }
 
+    const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+
     const rows = await db
       .select({
+        reportId: receivingReports.id,
         supplierId: receivingReports.supplierId,
         supplierName: suppliers.name,
         itemName: inventoryItems.name,
@@ -37,6 +40,7 @@ export async function GET(req: NextRequest) {
       .where(
         and(
           eq(receivingReports.companyId, tenant.id),
+          gte(receivingReports.receivedAt, ninetyDaysAgo),
           sql`${receivingReportItems.orderedQuantity} IS NOT NULL`
         )
       );
@@ -44,7 +48,7 @@ export async function GET(req: NextRequest) {
     const bySupplier = new Map<string, {
       supplierId: string;
       name: string;
-      reports: number;
+      reportIds: Set<string>;
       shortQty: number;
       receivedQty: number;
       orderedQty: number;
@@ -64,7 +68,7 @@ export async function GET(req: NextRequest) {
         bySupplier.set(sid, {
           supplierId: sid,
           name: r.supplierName || "Sin proveedor",
-          reports: 0,
+          reportIds: new Set<string>(),
           shortQty: 0,
           receivedQty: 0,
           orderedQty: 0,
@@ -73,40 +77,42 @@ export async function GET(req: NextRequest) {
         });
       }
       const agg = bySupplier.get(sid)!;
+      if (r.reportId) agg.reportIds.add(r.reportId);
       const ordered = Number(r.orderedQty ?? 0);
       const received = Number(r.receivedQty ?? 0);
       const short = Math.max(0, ordered - received);
       agg.orderedQty += ordered;
       agg.receivedQty += received;
       agg.shortQty += short;
-      agg.shortValueCents += short * (r.unitCost ?? 0);
+      agg.shortValueCents += Math.round(short * (r.unitCost ?? 0));
       if (short > 0 && r.receivedAt) {
         const day = new Date(r.receivedAt).toLocaleDateString("es-MX", { weekday: "long" });
         addDay(agg.byDay, day, short);
       }
-      agg.reports += 1;
     }
 
-    const result = Array.from(bySupplier.values()).map((a) => {
-      const shortagePct = a.orderedQty > 0 ? (a.shortQty / a.orderedQty) * 100 : 0;
-      // pico = día con más faltante
-      let peakDay: { day: string; shortQty: number } | null = null;
-      for (const [day, v] of Object.entries(a.byDay)) {
-        if (!peakDay || v.shortQty > peakDay.shortQty) peakDay = { day, shortQty: v.shortQty };
-      }
-      return {
-        supplierId: a.supplierId,
-        name: a.name,
-        reports: a.reports,
-        shortQty: a.shortQty,
-        orderedQty: a.orderedQty,
-        receivedQty: a.receivedQty,
-        shortagePct: Math.round(shortagePct * 100) / 100,
-        shortValueCents: a.shortValueCents,
-        byDay: a.byDay,
-        peakDay,
-      };
-    });
+    const result = Array.from(bySupplier.values())
+      .map((a) => {
+        const shortagePct = a.orderedQty > 0 ? (a.shortQty / a.orderedQty) * 100 : 0;
+        // pico = día con más faltante
+        let peakDay: { day: string; shortQty: number } | null = null;
+        for (const [day, v] of Object.entries(a.byDay)) {
+          if (!peakDay || v.shortQty > peakDay.shortQty) peakDay = { day, shortQty: v.shortQty };
+        }
+        return {
+          supplierId: a.supplierId,
+          name: a.name,
+          reports: a.reportIds.size,
+          shortQty: a.shortQty,
+          orderedQty: a.orderedQty,
+          receivedQty: a.receivedQty,
+          shortagePct: Math.round(shortagePct * 100) / 100,
+          shortValueCents: a.shortValueCents,
+          byDay: a.byDay,
+          peakDay,
+        };
+      })
+      .sort((a, b) => b.shortValueCents - a.shortValueCents || b.shortagePct - a.shortagePct);
 
     return NextResponse.json({ suppliers: result });
   } catch (error) {
