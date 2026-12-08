@@ -347,7 +347,24 @@ export default function PODetailPage() {
                           {inv.folio ? `Folio ${inv.serie ? `${inv.serie}-${inv.folio}` : inv.folio}` : `CFDI ${(inv.uuid as string).slice(0, 8)}`}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {formatCurrency(inv.total as number)} · {formatDate(inv.fecha as string)}
+                          {formatCurrency(inv.total as number)} · Emisión: {formatDate(inv.fecha as string)}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Vence:{" "}
+                          {inv.dueDate ? (
+                            <span
+                              className={
+                                inv.paymentStatus === "PENDING" &&
+                                String(inv.dueDate) < new Date().toISOString().slice(0, 10)
+                                  ? "text-destructive font-medium"
+                                  : "text-foreground font-medium"
+                              }
+                            >
+                              {formatDate(`${String(inv.dueDate)}T12:00:00Z`)}
+                            </span>
+                          ) : (
+                            <span className="text-warning-text font-medium">Sin vencimiento</span>
+                          )}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {(inv.matchStatus as string) || "Sin conciliar"} ·{" "}

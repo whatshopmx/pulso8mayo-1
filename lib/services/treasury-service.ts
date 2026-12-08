@@ -687,7 +687,7 @@ export class TreasuryService {
 
     const candidatas = await db.query.invoices.findMany({
       where: and(...conditions),
-      orderBy: (inv, { asc }) => [asc(inv.fecha)],
+      orderBy: (inv, { asc }) => [sql`${inv.dueDate} ASC NULLS LAST`, asc(inv.fecha)],
     });
     const programadas = await referenciasProgramadas(companyId, "INVOICE");
     return candidatas.filter((factura) => !programadas.has(factura.id));
@@ -896,6 +896,12 @@ export class TreasuryService {
           );
         }
 
+        if (!invoice.dueDate) {
+          throw ApiError.badRequest(
+            "La factura no tiene fecha de vencimiento. Captúrala antes de programarla para pago."
+          );
+        }
+
         // Antes esto era `if (invoice.supplierId)`: una factura sin proveedor
         // se saltaba la verificación de CLABE entera. No hay a quién
         // transferirle, así que no es pagable.
@@ -1050,6 +1056,12 @@ export class TreasuryService {
           );
         }
 
+        if (!expense.dueDate) {
+          throw ApiError.badRequest(
+            "El gasto operativo no tiene fecha de vencimiento. Captúrala antes de programarlo para pago.",
+          );
+        }
+
         if (!expense.payeeId) {
           throw ApiError.badRequest(
             "Este gasto no tiene contraparte (payee) asignada. Un gasto casual sin contraparte no tiene a quién transferirle; asígnale una antes de programarlo para pago.",
@@ -1142,6 +1154,12 @@ export class TreasuryService {
         if (!invoice) {
           throw ApiError.badRequest(
             `La orden de servicio ${order.folio} no tiene factura CFDI asociada.`,
+          );
+        }
+
+        if (!invoice.dueDate) {
+          throw ApiError.badRequest(
+            `La factura de la orden de servicio ${order.folio} no tiene fecha de vencimiento. Captúrala antes de programarla para pago.`,
           );
         }
 
@@ -1387,7 +1405,7 @@ export class TreasuryService {
         if (item.itemType === 'INVOICE') {
           const inv = await db.query.invoices.findFirst({
             where: eq(invoices.id, item.referenceId),
-            columns: { folio: true, uuid: true, rfcEmisor: true, nombreEmisor: true, fecha: true }
+            columns: { folio: true, uuid: true, rfcEmisor: true, nombreEmisor: true, fecha: true, dueDate: true }
           });
           return { ...item, invoiceDetails: inv || null };
         }
@@ -1401,7 +1419,7 @@ export class TreasuryService {
         if (item.itemType === 'OPERATING_EXPENSE') {
           const exp = await db.query.operatingExpenses.findFirst({
             where: eq(operatingExpenses.id, item.referenceId),
-            columns: { folio: true, description: true, category: true, status: true }
+            columns: { folio: true, description: true, category: true, status: true, dueDate: true }
           });
           return { ...item, expenseDetails: exp || null };
         }
@@ -1414,6 +1432,7 @@ export class TreasuryService {
               invoiceFolio: invoices.folio,
               invoiceUuid: invoices.uuid,
               nombreEmisor: invoices.nombreEmisor,
+              dueDate: invoices.dueDate,
               payeeName: payees.name,
             })
             .from(serviceOrders)

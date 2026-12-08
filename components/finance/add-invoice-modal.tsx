@@ -27,6 +27,46 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { formatCents } from "@/lib/utils";
 
+function todayLocalIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function renderDueDateBadge(dueDate: string | null | undefined) {
+  if (!dueDate) {
+    return (
+      <Badge variant="outline" className="bg-warning/10 text-warning-text border-warning/25 text-xs font-normal whitespace-nowrap">
+        Sin vencimiento
+      </Badge>
+    );
+  }
+  const today = todayLocalIso();
+  const formatted = new Date(`${dueDate.slice(0, 10)}T12:00:00Z`).toLocaleDateString("es-MX", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+  const isOverdue = dueDate.slice(0, 10) < today;
+  const isToday = dueDate.slice(0, 10) === today;
+  return (
+    <div className="flex flex-col">
+      <span
+        className={`text-xs font-mono whitespace-nowrap ${
+          isOverdue
+            ? "text-destructive font-semibold"
+            : isToday
+              ? "text-warning-text font-semibold"
+              : "text-foreground"
+        }`}
+      >
+        {formatted}
+      </span>
+      {isOverdue && <span className="text-[10px] text-destructive">Vencida</span>}
+      {isToday && <span className="text-[10px] text-warning-text">Vence hoy</span>}
+    </div>
+  );
+}
+
 export function AddPaymentRunItemModal({
   runId,
   branchId,
@@ -204,12 +244,25 @@ export function AddPaymentRunItemModal({
     );
   }, [payrollRuns, searchQuery]);
 
-  // Checkbox helpers
+  // Checkbox helpers (solo partidas con fecha de vencimiento son seleccionables)
+  const selectableInvoices = useMemo(
+    () => filteredInvoices.filter((i) => Boolean(i.dueDate)),
+    [filteredInvoices],
+  );
+  const selectableExpenses = useMemo(
+    () => filteredExpenses.filter((e) => Boolean(e.dueDate)),
+    [filteredExpenses],
+  );
+  const selectableServiceOrders = useMemo(
+    () => filteredServiceOrders.filter((s) => Boolean(s.dueDate)),
+    [filteredServiceOrders],
+  );
+
   const toggleSelectAllInvoices = () => {
-    if (selectedInvoiceIds.length === filteredInvoices.length) {
+    if (selectableInvoices.length > 0 && selectedInvoiceIds.length === selectableInvoices.length) {
       setSelectedInvoiceIds([]);
     } else {
-      setSelectedInvoiceIds(filteredInvoices.map((i) => i.id));
+      setSelectedInvoiceIds(selectableInvoices.map((i) => i.id));
     }
   };
 
@@ -220,10 +273,10 @@ export function AddPaymentRunItemModal({
   };
 
   const toggleSelectAllExpenses = () => {
-    if (selectedExpenseIds.length === filteredExpenses.length) {
+    if (selectableExpenses.length > 0 && selectedExpenseIds.length === selectableExpenses.length) {
       setSelectedExpenseIds([]);
     } else {
-      setSelectedExpenseIds(filteredExpenses.map((e) => e.id));
+      setSelectedExpenseIds(selectableExpenses.map((e) => e.id));
     }
   };
 
@@ -248,10 +301,10 @@ export function AddPaymentRunItemModal({
   };
 
   const toggleSelectAllServiceOrders = () => {
-    if (selectedServiceOrderIds.length === filteredServiceOrders.length) {
+    if (selectableServiceOrders.length > 0 && selectedServiceOrderIds.length === selectableServiceOrders.length) {
       setSelectedServiceOrderIds([]);
     } else {
-      setSelectedServiceOrderIds(filteredServiceOrders.map((s) => s.id));
+      setSelectedServiceOrderIds(selectableServiceOrders.map((s) => s.id));
     }
   };
 
@@ -614,14 +667,16 @@ export function AddPaymentRunItemModal({
                         <TableHead className="w-10 text-center">
                           <Checkbox
                             checked={
-                              filteredInvoices.length > 0 &&
-                              selectedInvoiceIds.length === filteredInvoices.length
+                              selectableInvoices.length > 0 &&
+                              selectedInvoiceIds.length === selectableInvoices.length
                             }
                             onCheckedChange={toggleSelectAllInvoices}
+                            disabled={selectableInvoices.length === 0}
                             aria-label="Seleccionar todas"
                           />
                         </TableHead>
-                        <TableHead className="w-28 text-xs font-semibold">Fecha</TableHead>
+                        <TableHead className="w-28 text-xs font-semibold">Emisión</TableHead>
+                        <TableHead className="w-28 text-xs font-semibold">Vencimiento</TableHead>
                         <TableHead className="w-32 text-xs font-semibold">Folio</TableHead>
                         <TableHead className="text-xs font-semibold">Emisor / Proveedor</TableHead>
                         <TableHead className="w-36 text-xs font-semibold">Conciliación</TableHead>
@@ -632,6 +687,7 @@ export function AddPaymentRunItemModal({
                     <TableBody>
                       {filteredInvoices.map((inv) => {
                         const isSelected = selectedInvoiceIds.includes(inv.id);
+                        const missingDueDate = !inv.dueDate;
                         return (
                           <TableRow
                             key={inv.id}
@@ -642,6 +698,8 @@ export function AddPaymentRunItemModal({
                             <TableCell className="text-center">
                               <Checkbox
                                 checked={isSelected}
+                                disabled={missingDueDate}
+                                title={missingDueDate ? "Captura la fecha de vencimiento antes de programar el pago" : undefined}
                                 onCheckedChange={() => toggleSelectInvoice(inv.id)}
                                 aria-label={`Seleccionar factura ${inv.folio}`}
                               />
@@ -654,6 +712,9 @@ export function AddPaymentRunItemModal({
                                     year: "numeric",
                                   })
                                 : "-"}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap">
+                              {renderDueDateBadge(inv.dueDate)}
                             </TableCell>
                             <TableCell className="font-mono text-xs font-bold text-foreground">
                               {inv.folio || "S/F"}
@@ -691,7 +752,8 @@ export function AddPaymentRunItemModal({
                                 size="sm"
                                 variant="outline"
                                 className="h-7 text-xs px-2.5 gap-1 hover:bg-primary hover:text-primary-foreground transition-colors"
-                                disabled={addingId === inv.id || isBatchAdding}
+                                disabled={missingDueDate || addingId === inv.id || isBatchAdding}
+                                title={missingDueDate ? "Captura la fecha de vencimiento antes de programar el pago" : undefined}
                                 onClick={() => addInvoice(inv)}
                               >
                                 {addingId === inv.id ? (
@@ -738,16 +800,18 @@ export function AddPaymentRunItemModal({
                         <TableHead className="w-10 text-center">
                           <Checkbox
                             checked={
-                              filteredExpenses.length > 0 &&
-                              selectedExpenseIds.length === filteredExpenses.length
+                              selectableExpenses.length > 0 &&
+                              selectedExpenseIds.length === selectableExpenses.length
                             }
                             onCheckedChange={toggleSelectAllExpenses}
+                            disabled={selectableExpenses.length === 0}
                             aria-label="Seleccionar todos"
                           />
                         </TableHead>
                         <TableHead className="text-xs font-semibold">Descripción del Gasto</TableHead>
-                        <TableHead className="w-48 text-xs font-semibold">Contraparte / Proveedor</TableHead>
-                        <TableHead className="w-36 text-xs font-semibold">Categoría</TableHead>
+                        <TableHead className="w-44 text-xs font-semibold">Contraparte / Proveedor</TableHead>
+                        <TableHead className="w-32 text-xs font-semibold">Categoría</TableHead>
+                        <TableHead className="w-28 text-xs font-semibold">Vencimiento</TableHead>
                         <TableHead className="w-32 text-right text-xs font-semibold">Monto</TableHead>
                         <TableHead className="w-24 text-right text-xs font-semibold">Acción</TableHead>
                       </TableRow>
@@ -755,6 +819,7 @@ export function AddPaymentRunItemModal({
                     <TableBody>
                       {filteredExpenses.map((exp) => {
                         const isSelected = selectedExpenseIds.includes(exp.id);
+                        const missingDueDate = !exp.dueDate;
                         return (
                           <TableRow
                             key={exp.id}
@@ -765,6 +830,8 @@ export function AddPaymentRunItemModal({
                             <TableCell className="text-center">
                               <Checkbox
                                 checked={isSelected}
+                                disabled={missingDueDate}
+                                title={missingDueDate ? "Captura la fecha de vencimiento antes de programar el pago" : undefined}
                                 onCheckedChange={() => toggleSelectExpense(exp.id)}
                                 aria-label={`Seleccionar gasto ${exp.description}`}
                               />
@@ -784,6 +851,9 @@ export function AddPaymentRunItemModal({
                                 {exp.category}
                               </Badge>
                             </TableCell>
+                            <TableCell className="whitespace-nowrap">
+                              {renderDueDateBadge(exp.dueDate)}
+                            </TableCell>
                             <TableCell className="text-right font-mono font-bold text-xs whitespace-nowrap">
                               {formatCents(exp.amount)} MXN
                             </TableCell>
@@ -792,7 +862,8 @@ export function AddPaymentRunItemModal({
                                 size="sm"
                                 variant="outline"
                                 className="h-7 text-xs px-2.5 gap-1 hover:bg-primary hover:text-primary-foreground transition-colors"
-                                disabled={addingId === exp.id || isBatchAdding}
+                                disabled={missingDueDate || addingId === exp.id || isBatchAdding}
+                                title={missingDueDate ? "Captura la fecha de vencimiento antes de programar el pago" : undefined}
                                 onClick={() => addExpense(exp)}
                               >
                                 {addingId === exp.id ? (
@@ -839,16 +910,18 @@ export function AddPaymentRunItemModal({
                         <TableHead className="w-10 text-center">
                           <Checkbox
                             checked={
-                              filteredServiceOrders.length > 0 &&
-                              selectedServiceOrderIds.length === filteredServiceOrders.length
+                              selectableServiceOrders.length > 0 &&
+                              selectedServiceOrderIds.length === selectableServiceOrders.length
                             }
                             onCheckedChange={toggleSelectAllServiceOrders}
+                            disabled={selectableServiceOrders.length === 0}
                             aria-label="Seleccionar todas las órdenes"
                           />
                         </TableHead>
                         <TableHead className="w-40 text-xs font-semibold">Folio OS</TableHead>
                         <TableHead className="text-xs font-semibold">Contraparte / CFDI</TableHead>
-                        <TableHead className="w-32 text-xs font-semibold">Sucursal</TableHead>
+                        <TableHead className="w-28 text-xs font-semibold">Sucursal</TableHead>
+                        <TableHead className="w-28 text-xs font-semibold">Vencimiento</TableHead>
                         <TableHead className="w-32 text-right text-xs font-semibold">Monto</TableHead>
                         <TableHead className="w-24 text-right text-xs font-semibold">Acción</TableHead>
                       </TableRow>
@@ -856,6 +929,7 @@ export function AddPaymentRunItemModal({
                     <TableBody>
                       {filteredServiceOrders.map((so) => {
                         const isSelected = selectedServiceOrderIds.includes(so.id);
+                        const missingDueDate = !so.dueDate;
                         return (
                           <TableRow
                             key={so.id}
@@ -866,6 +940,8 @@ export function AddPaymentRunItemModal({
                             <TableCell className="text-center">
                               <Checkbox
                                 checked={isSelected}
+                                disabled={missingDueDate}
+                                title={missingDueDate ? "Captura la fecha de vencimiento antes de programar el pago" : undefined}
                                 onCheckedChange={() => toggleSelectServiceOrder(so.id)}
                                 aria-label={`Seleccionar orden ${so.folio}`}
                               />
@@ -884,6 +960,9 @@ export function AddPaymentRunItemModal({
                             <TableCell className="text-xs text-muted-foreground">
                               {so.branchName || "—"}
                             </TableCell>
+                            <TableCell className="whitespace-nowrap">
+                              {renderDueDateBadge(so.dueDate)}
+                            </TableCell>
                             <TableCell className="text-right font-mono font-bold text-xs whitespace-nowrap">
                               {formatCents(so.totalCents)} MXN
                             </TableCell>
@@ -892,7 +971,8 @@ export function AddPaymentRunItemModal({
                                 size="sm"
                                 variant="outline"
                                 className="h-7 text-xs px-2.5 gap-1 hover:bg-primary hover:text-primary-foreground transition-colors"
-                                disabled={addingId === so.id || isBatchAdding}
+                                disabled={missingDueDate || addingId === so.id || isBatchAdding}
+                                title={missingDueDate ? "Captura la fecha de vencimiento antes de programar el pago" : undefined}
                                 onClick={() => addServiceOrder(so)}
                               >
                                 {addingId === so.id ? (

@@ -1150,10 +1150,6 @@ export async function rescheduleOperatingExpense(
     throw ApiError.badRequest("La fecha debe venir como YYYY-MM-DD.");
   }
 
-  if (newDueDate < today) {
-    throw ApiError.badRequest("La nueva fecha no puede ser anterior a hoy.");
-  }
-
   const [expense] = await db
     .select()
     .from(operatingExpenses)
@@ -1179,6 +1175,12 @@ export async function rescheduleOperatingExpense(
 
   if (expense.status === "REJECTED") {
     throw ApiError.badRequest("Un gasto rechazado no se puede reprogramar.");
+  }
+
+  // Captura inicial (dueDate === null) admite una fecha ya vencida para poder
+  // regularizar gastos antiguos; reprogramar una fecha existente no puede moverse al pasado.
+  if (expense.dueDate && newDueDate < today) {
+    throw ApiError.badRequest("La nueva fecha no puede ser anterior a hoy.");
   }
 
   const [updated] = await db

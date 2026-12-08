@@ -162,6 +162,7 @@ export function FiscalCfdiBuzonPanel() {
                   <TableHead>Emisor (RFC y Razón Social)</TableHead>
                   <TableHead>UUID SAT</TableHead>
                   <TableHead>Sucursal</TableHead>
+                  <TableHead>Vencimiento</TableHead>
                   <TableHead className="text-right">Total</TableHead>
                   <TableHead className="text-center">SAT / Pago</TableHead>
                 </TableRow>
@@ -192,6 +193,26 @@ export function FiscalCfdiBuzonPanel() {
                     </TableCell>
                     <TableCell className="align-top py-2.5 text-xs text-muted-foreground whitespace-nowrap">
                       {item.branchName || "Corporativo"}
+                    </TableCell>
+                    <TableCell className="align-top py-2.5 text-xs font-mono whitespace-nowrap">
+                      {item.dueDate ? (
+                        <span
+                          className={
+                            item.paymentStatus === "PENDING" &&
+                            item.dueDate.slice(0, 10) < new Date().toISOString().slice(0, 10)
+                              ? "text-destructive font-semibold"
+                              : "text-foreground"
+                          }
+                        >
+                          {new Date(`${item.dueDate.slice(0, 10)}T12:00:00Z`).toLocaleDateString("es-MX", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </span>
+                      ) : (
+                        <span className="text-warning-text font-sans">Sin fecha</span>
+                      )}
                     </TableCell>
                     <TableCell className="align-top py-2.5 text-right font-semibold text-xs tabular-nums whitespace-nowrap">
                       {formatCents(item.totalCents)}

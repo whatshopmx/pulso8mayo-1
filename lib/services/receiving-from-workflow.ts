@@ -208,6 +208,7 @@ export async function extractReceivingFromInstance(instanceId: string): Promise<
           branchId: instance.branchId,
         },
         {
+          businessDate: (instance.completedAt ?? new Date()).toISOString().slice(0, 10),
           items: [],
           supplierId,
           purchaseOrderId: typeof poId === "string" ? poId : undefined,
@@ -346,6 +347,7 @@ async function extractV3Items(args: {
       branchId: instance.branchId,
     },
     {
+      businessDate: (instance.completedAt ?? new Date()).toISOString().slice(0, 10),
       items: rejected ? [] : items,
       supplierId: po.supplierId,
       purchaseOrderId: po.id,

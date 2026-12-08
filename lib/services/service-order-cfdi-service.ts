@@ -14,6 +14,7 @@ import { ApiError } from "@/lib/api/error";
 import { isBranchScopedRole } from "@/lib/branch-scope";
 import type { Role } from "@/lib/permissions";
 import { normalizeCfdiRfc, parseOperatingCfdi } from "./operating-cfdi-parser";
+import { resolveInvoiceDueDate } from "./invoice-due-date";
 
 export interface ServiceOrderCfdiActor {
   userId: string;
@@ -32,64 +33,11 @@ export interface ServiceOrderCfdiUploadResult {
   dueDate: string;
 }
 
-const ISO_DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-function isValidIsoDay(day: string): boolean {
-  const m = ISO_DAY_RE.exec(day);
-  if (!m) return false;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const dom = Number(m[3]);
-  const dt = new Date(Date.UTC(year, month - 1, dom));
-  return (
-    dt.getUTCFullYear() === year &&
-    dt.getUTCMonth() === month - 1 &&
-    dt.getUTCDate() === dom
-  );
-}
-
-function addUtcDays(isoDay: string, days: number): string {
-  const dt = new Date(`${isoDay}T00:00:00Z`);
-  dt.setUTCDate(dt.getUTCDate() + days);
-  return dt.toISOString().slice(0, 10);
-}
-
 /**
- * Resuelve la fecha de vencimiento (`dueDate`) del CFDI de una Orden de Servicio:
- *   1. Si el usuario captura un `dueDate` explícito válido (>= fecha CFDI), manda.
- *   2. Si no, y el proveedor asociado tiene `paymentTermsDays > 0`, suma esos días a la fecha del CFDI.
- *   3. Fallback conservador: fecha de emisión del CFDI (contado).
+ * Resuelve la fecha de vencimiento (`dueDate`) del CFDI de una Orden de Servicio.
+ * Re-exporta la regla canónica compartida en `invoice-due-date.ts`.
  */
-export function resolveServiceOrderCfdiDueDate(input: {
-  invoiceDateIso: string;
-  explicitDueDate?: string | null;
-  supplierPaymentTermsDays?: number | null;
-}): string {
-  const emissionDate = input.invoiceDateIso.slice(0, 10);
-  if (!isValidIsoDay(emissionDate)) {
-    throw ApiError.badRequest("La fecha de emisión del CFDI no es válida.");
-  }
-
-  const explicit = input.explicitDueDate?.trim() || null;
-  if (explicit) {
-    if (!isValidIsoDay(explicit)) {
-      throw ApiError.badRequest("La fecha de vencimiento debe tener formato YYYY-MM-DD válido.");
-    }
-    if (explicit < emissionDate) {
-      throw ApiError.badRequest(
-        `La fecha de vencimiento (${explicit}) no puede ser anterior a la emisión del CFDI (${emissionDate}).`,
-      );
-    }
-    return explicit;
-  }
-
-  const terms = input.supplierPaymentTermsDays;
-  if (typeof terms === "number" && Number.isInteger(terms) && terms > 0) {
-    return addUtcDays(emissionDate, terms);
-  }
-
-  return emissionDate;
-}
+export const resolveServiceOrderCfdiDueDate = resolveInvoiceDueDate;
 
 /**
  * Captura directa de un CFDI XML para una Orden de Servicio (`destination = 'SERVICE_ORDER'`).

@@ -14,6 +14,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { FileText, Upload, Check, AlertTriangle, ArrowRight, Loader2, RefreshCw, Eye, AlertCircle, CheckCircle2, TrendingUp, Printer, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import {
+    evaluateReceivingTemperaturePolicy,
+    expectedTemperatureRange,
+    type ItemStorageType,
+} from "@/lib/services/receiving-temperature";
+import { RescheduleDueDatePopover } from "@/components/finance/reschedule-due-date-popover";
+
+function todayLocalIso(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 /** Destinos visibles en Inventario; gastos y órdenes de servicio tienen su propio circuito. */
 const INVENTORY_DESTINATION_LABELS: Record<string, string> = {
@@ -48,6 +59,7 @@ interface ParsedInvoice {
     folio?: string;
     serie?: string;
     fecha: string;
+    dueDate?: string | null;
     subTotal: number;
     total: number;
     moneda: string;
@@ -68,6 +80,7 @@ interface InventoryProduct {
     name: string;
     sku?: string;
     unit?: string;
+    storageType?: ItemStorageType | null;
 }
 
 export default function InvoiceUploadPage() {
@@ -75,6 +88,7 @@ export default function InvoiceUploadPage() {
     
     // Upload & Match State
     const [file, setFile] = useState<File | null>(null);
+    const [uploadDueDate, setUploadDueDate] = useState<string>("");
     const [isParsing, setIsParsing] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [parsedData, setParsedData] = useState<{
@@ -97,6 +111,8 @@ export default function InvoiceUploadPage() {
     const [isLoadingProducts, setIsLoadingProducts] = useState(true);
     const [selectedPOId, setSelectedPOId] = useState<string>("none");
     const [mappedItems, setMappedItems] = useState<Record<number, string>>({}); // index -> inventoryItemId
+    const [receivingBusinessDate, setReceivingBusinessDate] = useState<string>(() => todayLocalIso());
+    const [itemTemperatures, setItemTemperatures] = useState<Record<number, number | "">>({});
 
     // History State
     const [invoicesList, setInvoicesList] = useState<any[]>([]);
@@ -188,6 +204,8 @@ export default function InvoiceUploadPage() {
             setFile(e.target.files[0]);
             setParsedData(null);
             setMappedItems({});
+            setItemTemperatures({});
+            setReceivingBusinessDate(todayLocalIso());
             setProductSearch("");
         }
     };
@@ -203,6 +221,9 @@ export default function InvoiceUploadPage() {
         formData.append("file", file);
         // Esta entrada es de compra de inventario; los CFDI de gasto se capturan en Finanzas.
         formData.append("destination", "INVENTORY_PURCHASE");
+        if (uploadDueDate) {
+            formData.append("dueDate", uploadDueDate);
+        }
 
         try {
             const res = await fetch("/api/inventory/invoices/upload", {
@@ -262,10 +283,28 @@ export default function InvoiceUploadPage() {
             return;
         }
 
+        const missingTempNames = parsedData.items
+            .map((item, idx) => {
+                const product = productById.get(mappedItems[idx]);
+                const tempVal = itemTemperatures[idx];
+                const policy = evaluateReceivingTemperaturePolicy(
+                    tempVal !== undefined && tempVal !== "" ? Number(tempVal) : undefined,
+                    product?.storageType ?? null,
+                );
+                return policy.missingReading ? (product?.name || item.concepto.descripcion) : null;
+            })
+            .filter((n): n is string => Boolean(n));
+
+        if (missingTempNames.length > 0) {
+            toast.error(`Captura la temperatura NOM-251 para: ${missingTempNames.join(", ")}`);
+            return;
+        }
+
         setIsSubmitting(true);
 
         try {
             const receivingItems = parsedData.items.map((item, index) => {
+                const tempVal = itemTemperatures[index];
                 return {
                     itemId: mappedItems[index],
                     quantity: item.concepto.cantidad,
@@ -273,6 +312,7 @@ export default function InvoiceUploadPage() {
                     batchNumber: `XML-${parsedData.invoice.folio || 'LOTE'}-${Date.now().toString(36).slice(-4)}`,
                     expirationDate: undefined,
                     productionDate: undefined,
+                    temperature: tempVal !== undefined && tempVal !== "" ? Number(tempVal) : undefined,
                 };
             });
 
@@ -280,6 +320,7 @@ export default function InvoiceUploadPage() {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
+                    businessDate: receivingBusinessDate || todayLocalIso(),
                     items: receivingItems,
                     supplierId: parsedData.supplier?.id || undefined,
                     purchaseOrderId: selectedPOId !== "none" ? selectedPOId : undefined,
@@ -295,6 +336,8 @@ export default function InvoiceUploadPage() {
             setParsedData(null);
             setFile(null);
             setMappedItems({});
+            setItemTemperatures({});
+            setReceivingBusinessDate(todayLocalIso());
             setActiveTab("history"); // Redirect to history to see 3-way match
         } catch (err: any) {
             console.error(err);
@@ -474,6 +517,21 @@ export default function InvoiceUploadPage() {
                                         </div>
                                     )}
                                 </div>
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="upload-invoice-due-date" className="text-sm">
+                                        Fecha de vencimiento (opcional)
+                                    </Label>
+                                    <Input
+                                        id="upload-invoice-due-date"
+                                        type="date"
+                                        value={uploadDueDate}
+                                        onChange={(e) => setUploadDueDate(e.target.value)}
+                                        className="max-w-xs"
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        Si se deja vacía, se calcula automáticamente con la fecha de emisión + días de crédito del proveedor (o contado si es 0).
+                                    </p>
+                                </div>
                             </CardContent>
                             <CardFooter className="flex justify-end gap-3">
                                 <Button
@@ -532,9 +590,15 @@ export default function InvoiceUploadPage() {
                                         </div>
 
                                         <div className="grid grid-cols-2 gap-2 border-b pb-2">
-                                            <span className="text-muted-foreground">Fecha:</span>
+                                            <span className="text-muted-foreground">Fecha emisión:</span>
                                             <span className="text-right">
-                                                {new Date(parsedData.invoice.fecha).toLocaleDateString()}
+                                                {new Date(parsedData.invoice.fecha).toLocaleDateString("es-MX")}
+                                            </span>
+                                            <span className="text-muted-foreground">Vencimiento:</span>
+                                            <span className="text-right font-medium tabular-nums">
+                                                {parsedData.invoice.dueDate
+                                                    ? new Date(`${parsedData.invoice.dueDate}T12:00:00Z`).toLocaleDateString("es-MX")
+                                                    : "Sin fecha"}
                                             </span>
                                             <span className="text-muted-foreground">Moneda:</span>
                                             <span className="text-right">{parsedData.invoice.moneda}</span>
@@ -577,6 +641,24 @@ export default function InvoiceUploadPage() {
                                                 elige la correcta o registra entrada directa.
                                             </p>
                                         )}
+                                    </CardContent>
+                                </Card>
+
+                                {/* Receiving Business Date Card */}
+                                <Card>
+                                    <CardHeader className="pb-3">
+                                        <CardTitle className="text-base">Fecha de Recepción</CardTitle>
+                                        <CardDescription>
+                                            Fecha de negocio en la que ingresa la mercancía
+                                        </CardDescription>
+                                    </CardHeader>
+                                    <CardContent>
+                                        <Input
+                                            aria-label="Fecha de recepción de negocio"
+                                            type="date"
+                                            value={receivingBusinessDate}
+                                            onChange={(e) => setReceivingBusinessDate(e.target.value)}
+                                        />
                                     </CardContent>
                                 </Card>
 
@@ -694,6 +776,30 @@ export default function InvoiceUploadPage() {
                                                                     ))}
                                                                 </SelectContent>
                                                             </Select>
+                                                            {(selectedProduct?.storageType === "REFRIGERATED" || selectedProduct?.storageType === "FROZEN") && (() => {
+                                                                const range = expectedTemperatureRange(selectedProduct.storageType);
+                                                                return (
+                                                                    <div className="pt-1.5 space-y-1">
+                                                                        <Label htmlFor={`invoice-temp-${index}`} className="text-xs text-muted-foreground">
+                                                                            Temp. (°C) *{range ? ` · esperado ${range.label}` : ""}
+                                                                        </Label>
+                                                                        <Input
+                                                                            id={`invoice-temp-${index}`}
+                                                                            type="number"
+                                                                            step="0.1"
+                                                                            value={itemTemperatures[index] ?? ""}
+                                                                            onChange={(e) =>
+                                                                                setItemTemperatures((prev) => ({
+                                                                                    ...prev,
+                                                                                    [index]: e.target.value === "" ? "" : Number(e.target.value),
+                                                                                }))
+                                                                            }
+                                                                            placeholder={range ? `Ej. ${range.maxC}` : "Ej. 4.0"}
+                                                                            className="h-9 text-xs"
+                                                                        />
+                                                                    </div>
+                                                                );
+                                                            })()}
                                                         </div>
                                                     </div>
                                                 );
@@ -753,7 +859,8 @@ export default function InvoiceUploadPage() {
                                         <TableHeader>
                                             <TableRow>
                                                 <TableHead>Folio / Serie</TableHead>
-                                                <TableHead>Fecha</TableHead>
+                                                <TableHead>Emisión</TableHead>
+                                                <TableHead>Vencimiento</TableHead>
                                                 <TableHead>Emisor / Proveedor</TableHead>
                                                 <TableHead>Destino</TableHead>
                                                 <TableHead>PO Asociada</TableHead>
@@ -770,7 +877,23 @@ export default function InvoiceUploadPage() {
                                                         {invoice.folio || 'S/F'}
                                                     </TableCell>
                                                     <TableCell>
-                                                        {new Date(invoice.fecha).toLocaleDateString()}
+                                                        {new Date(invoice.fecha).toLocaleDateString("es-MX")}
+                                                    </TableCell>
+                                                    <TableCell className="tabular-nums whitespace-nowrap">
+                                                        {invoice.dueDate ? (
+                                                            <span
+                                                                className={
+                                                                    invoice.paymentStatus === "PENDING" &&
+                                                                    invoice.dueDate < todayLocalIso()
+                                                                        ? "text-destructive font-medium"
+                                                                        : "text-foreground"
+                                                                }
+                                                            >
+                                                                {new Date(`${invoice.dueDate}T12:00:00Z`).toLocaleDateString("es-MX")}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-xs text-warning-text font-medium">Sin fecha</span>
+                                                        )}
                                                     </TableCell>
                                                     <TableCell>
                                                         <div className="font-semibold text-foreground">{invoice.supplierName || 'Desconocido'}</div>
@@ -895,10 +1018,34 @@ export default function InvoiceUploadPage() {
                             </DialogHeader>
 
                             {/* Summary Metadata */}
-                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm border-b pb-4">
+                            <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm border-b pb-4">
                                 <div>
                                     <span className="text-muted-foreground block">Fecha Factura</span>
-                                    <span className="font-semibold">{new Date(selectedInvoiceDetail.invoice.fecha).toLocaleDateString()}</span>
+                                    <span className="font-semibold">{new Date(selectedInvoiceDetail.invoice.fecha).toLocaleDateString("es-MX")}</span>
+                                </div>
+                                <div>
+                                    <span className="text-muted-foreground block">Vencimiento</span>
+                                    <div className="flex flex-col gap-1">
+                                        <span className="font-semibold tabular-nums">
+                                            {selectedInvoiceDetail.invoice.dueDate
+                                                ? new Date(`${selectedInvoiceDetail.invoice.dueDate}T12:00:00Z`).toLocaleDateString("es-MX")
+                                                : "Sin fecha"}
+                                        </span>
+                                        {selectedInvoiceDetail.invoice.paymentStatus === "PENDING" && (
+                                            <RescheduleDueDatePopover
+                                                kind="INVOICE"
+                                                entityId={selectedInvoiceDetail.invoice.id}
+                                                currentDueDate={selectedInvoiceDetail.invoice.dueDate ?? null}
+                                                minDate={selectedInvoiceDetail.invoice.fecha?.slice(0, 10) ?? null}
+                                                onUpdated={(newDue) => {
+                                                    setSelectedInvoiceDetail((prev: any) =>
+                                                        prev ? { ...prev, invoice: { ...prev.invoice, dueDate: newDue } } : prev
+                                                    );
+                                                    void fetchInvoices();
+                                                }}
+                                            />
+                                        )}
+                                    </div>
                                 </div>
                                 <div>
                                     <span className="text-muted-foreground block">Proveedor</span>

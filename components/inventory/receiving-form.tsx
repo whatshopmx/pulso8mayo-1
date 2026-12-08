@@ -20,10 +20,16 @@ interface ReceivingFormProps {
 
 const NO_SUPPLIER = "__NONE__";
 
+function todayLocalIso(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function ReceivingForm({ itemId, itemName, itemUnit = "UNIT", suppliers = [], onSuccess }: ReceivingFormProps) {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [locations, setLocations] = useState<Array<{ id: string; name: string; type: string }>>([]);
     const [formData, setFormData] = useState({
+        businessDate: todayLocalIso(),
         quantity: "",
         batchNumber: `BATCH-${Date.now()}`,
         expirationDate: "",
@@ -55,6 +61,7 @@ export function ReceivingForm({ itemId, itemName, itemUnit = "UNIT", suppliers =
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
+                    businessDate: formData.businessDate || todayLocalIso(),
                     items: [{
                         itemId,
                         quantity: Number(formData.quantity),
@@ -77,6 +84,7 @@ export function ReceivingForm({ itemId, itemName, itemUnit = "UNIT", suppliers =
             
             // Reset form
             setFormData({
+                businessDate: todayLocalIso(),
                 quantity: "",
                 batchNumber: `BATCH-${Date.now()}`,
                 expirationDate: "",
@@ -205,6 +213,17 @@ export function ReceivingForm({ itemId, itemName, itemUnit = "UNIT", suppliers =
                                 </SelectContent>
                             </Select>
                         </div>
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="receiving-form-business-date">Fecha de recepción *</Label>
+                        <Input
+                            id="receiving-form-business-date"
+                            type="date"
+                            value={formData.businessDate}
+                            onChange={(e) => setFormData({ ...formData, businessDate: e.target.value })}
+                            required
+                        />
                     </div>
 
                     <div className="space-y-2">

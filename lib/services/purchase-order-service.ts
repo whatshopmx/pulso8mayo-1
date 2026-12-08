@@ -379,6 +379,7 @@ export class PurchaseOrderService {
         uuid: invoices.uuid,
         total: invoices.total,
         fecha: invoices.fecha,
+        dueDate: invoices.dueDate,
         matchStatus: invoices.matchStatus,
         paymentStatus: invoices.paymentStatus,
       })

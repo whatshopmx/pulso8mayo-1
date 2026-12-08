@@ -128,6 +128,7 @@ export async function getAccountsPayable(
         destination: invoices.destination,
         folio: invoices.folio,
         serie: invoices.serie,
+        fecha: invoices.fecha,
         total: invoiceOutstandingCents(),
         dueDate: invoices.dueDate,
         supplierId: invoices.supplierId,
@@ -180,6 +181,7 @@ export async function getAccountsPayable(
         invoiceId: invoices.id,
         invoiceFolio: invoices.folio,
         invoiceSerie: invoices.serie,
+        invoiceFecha: invoices.fecha,
         total: invoices.total,
         dueDate: invoices.dueDate,
         payeeId: sql<string | null>`coalesce(${invoices.payeeId}, ${serviceProviders.payeeId})`,
@@ -322,6 +324,9 @@ export async function getAccountsPayable(
     if (is3WayBlocked) {
       canPay = false;
       blockedReason = "Bloqueada por discrepancia en 3-Way Match sin autorización de excepción";
+    } else if (!due) {
+      canPay = false;
+      blockedReason = "Falta fecha de vencimiento. Captúrala antes de programar el pago.";
     } else if (!row.supplierId) {
       canPay = false;
       blockedReason = "Factura sin proveedor asignado";
@@ -336,6 +341,8 @@ export async function getAccountsPayable(
     items.push({
       id: row.id,
       source: "INVOICE",
+      invoiceId: row.id,
+      emissionDate: row.fecha ? row.fecha.slice(0, 10) : null,
       invoiceDestination: row.destination ?? "UNCLASSIFIED",
       reference,
       folio: [row.serie, row.folio].filter(Boolean).join("-") || null,
@@ -359,6 +366,7 @@ export async function getAccountsPayable(
   for (const row of expenseRows) {
     if (row.amount <= 0) continue;
     const due = row.dueDate ?? null;
+    if (due === null) missingDueDateCount++;
     const days = due ? daysUntil(due, todayMs) : null;
 
     // Fase payees: la contraparte real del gasto ("Inmobiliaria X") vence a
@@ -375,7 +383,10 @@ export async function getAccountsPayable(
     let canPay = true;
     let blockedReason: string | null = null;
 
-    if (!row.payeeId) {
+    if (!due) {
+      canPay = false;
+      blockedReason = "Gasto sin fecha de vencimiento. Captúrala antes de programar el pago.";
+    } else if (!row.payeeId) {
       canPay = false;
       blockedReason = "Gasto operativo sin contraparte (payee) asignada";
     } else if (bankAccountStatus === "MISSING") {
@@ -389,6 +400,8 @@ export async function getAccountsPayable(
     items.push({
       id: row.id,
       source: "OPERATING_EXPENSE",
+      invoiceId: null,
+      emissionDate: null,
       reference: row.description,
       folio: row.folio ?? null,
       counterparty,
@@ -434,6 +447,9 @@ export async function getAccountsPayable(
     if (row.serviceOrderStatus !== "CLOSED") {
       canPay = false;
       blockedReason = `Orden de servicio pendiente de cierre/conformidad (${row.serviceOrderStatus})`;
+    } else if (!due) {
+      canPay = false;
+      blockedReason = "Factura de orden de servicio sin fecha de vencimiento. Captúrala antes de programar el pago.";
     } else if (!row.payeeId) {
       canPay = false;
       blockedReason = "Orden de servicio sin contraparte (payee) asignada";
@@ -448,6 +464,8 @@ export async function getAccountsPayable(
     items.push({
       id: row.serviceOrderId,
       source: "SERVICE_ORDER",
+      invoiceId: row.invoiceId,
+      emissionDate: row.invoiceFecha ? row.invoiceFecha.slice(0, 10) : null,
       invoiceDestination: "SERVICE_ORDER",
       reference,
       folio: row.serviceOrderFolio,

@@ -48,6 +48,11 @@ interface ReceivingWorkflowProps {
     branchId?: string;
 }
 
+function todayLocalIso(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, initialPOId, branchId }: ReceivingWorkflowProps) {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isOCRing, setIsOCRing] = useState(false);
@@ -58,6 +63,7 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
     const [invoicesList, setInvoicesList] = useState<any[]>([]);
     const [selectedInvoiceId, setSelectedInvoiceId] = useState<string>("");
     const [invoiceNumber, setInvoiceNumber] = useState<string>("");
+    const [businessDate, setBusinessDate] = useState<string>(() => todayLocalIso());
     const [notes, setNotes] = useState<string>("");
     const [scanMode, setScanMode] = useState(false);
     const [scannedBarcode, setScannedBarcode] = useState("");
@@ -84,6 +90,7 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
         setSelectedPOId("");
         setSelectedInvoiceId("");
         setInvoiceNumber("");
+        setBusinessDate(todayLocalIso());
         setNotes("");
         setStep("supplier-po");
         setIsDialogOpen(false);
@@ -359,6 +366,7 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
+                    businessDate: businessDate || todayLocalIso(),
                     items: receivingItems.map(item => ({
                         itemId: item.itemId,
                         quantity: item.quantity,
@@ -496,6 +504,21 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                                             ))}
                                         </SelectContent>
                                     </Select>
+                                </div>
+                            </div>
+
+                            <div className="grid gap-4 md:grid-cols-2">
+                                <div className="space-y-2">
+                                    <Label htmlFor="receiving-business-date">Fecha de recepción (negocio) *</Label>
+                                    <Input
+                                        id="receiving-business-date"
+                                        type="date"
+                                        value={businessDate}
+                                        onChange={(e) => setBusinessDate(e.target.value)}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        Fecha efectiva en la que se recibe la mercancía (usada para póliza contable e inventario).
+                                    </p>
                                 </div>
                             </div>
 

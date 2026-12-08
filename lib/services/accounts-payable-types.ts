@@ -46,6 +46,10 @@ export const AGING_BUCKET_LABELS: Record<AgingBucket, string> = {
 export interface PayableItem {
   id: string;
   source: PayableSource;
+  /** ID del CFDI subyacente (`id` para INVOICE, `invoices.id` para SERVICE_ORDER). */
+  invoiceId?: string | null;
+  /** Fecha de emisión `YYYY-MM-DD` del CFDI, útil como cota mínima al reprogramar vencimiento. */
+  emissionDate?: string | null;
   /** Destino fiscal; UNCLASSIFIED conserva elegibilidad histórica hasta su revisión. */
   invoiceDestination?: InvoiceDestination;
   /** Folio del CFDI o descripción del gasto. */

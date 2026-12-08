@@ -10,6 +10,7 @@ import { normalizeCfdiRfc, parseOperatingCfdi } from "./operating-cfdi-parser";
 import { createOperatingExpenseIn, notifyOperatingExpenseCreated, type CreateExpenseInput } from "./expense-service";
 import { associatePayeeInvoiceIn } from "./payee-finance-service";
 import { AuditService } from "./audit-service";
+import { resolveInvoiceDueDate } from "./invoice-due-date";
 
 const common = { branchId: z.uuid(), payeeId: z.uuid() };
 const confirmation = z.discriminatedUnion("mode", [
@@ -79,6 +80,14 @@ export async function confirmOperatingCfdi(actor: OperatingCfdiActor, xml: strin
           return { result: { invoiceId: existing.id, expenseId: linked[0].id, outcome: "EXISTING" as const } };
         }
       }
+      const resolvedCreateDueDate =
+        data.mode === "CREATE"
+          ? resolveInvoiceDueDate({
+              invoiceDateIso: document.fecha,
+              explicitDueDate: data.dueDate ?? null,
+            })
+          : target?.dueDate ?? null;
+
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${actor.companyId}, 505))`);
       let invoice = existing;
       if (!invoice) {
@@ -110,13 +119,13 @@ export async function confirmOperatingCfdi(actor: OperatingCfdiActor, xml: strin
           classificationReason: "CFDI operativo confirmado desde Finanzas", uuid: document.uuid, folio: document.folio, serie: document.serie,
           fecha: document.fecha, subtotal: document.subtotalCents, taxAmount: document.taxCents, total: document.totalCents, currency: document.currency,
           rfcEmisor: document.emitter.rfc, nombreEmisor: document.emitter.name, rfcReceptor: document.receiver.rfc, nombreReceptor: document.receiver.name,
-          dueDate: data.mode === "CREATE" ? data.dueDate : target?.dueDate, xmlContent: xml,
+          dueDate: resolvedCreateDueDate, xmlContent: xml,
         }).returning();
       }
       let notice: Notice | undefined;
       if (data.mode === "CREATE") {
         const input: CreateExpenseInput = { companyId: actor.companyId, branchId: branch.id, payeeId: payee.id, requestedBy: actor.userId,
-          category: data.category, description: data.description, costCenterId: data.costCenterId, dueDate: data.dueDate,
+          category: data.category, description: data.description, costCenterId: data.costCenterId, dueDate: resolvedCreateDueDate ?? undefined,
           businessDate: document.fecha.slice(0, 10), amountCents: document.totalCents, taxCents: document.taxCents };
         const creation = await createOperatingExpenseIn(tx, input);
         target = creation.expense; notice = { input, creation };

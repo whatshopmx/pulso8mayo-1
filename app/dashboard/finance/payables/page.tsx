@@ -59,6 +59,7 @@ import {
   type CreatePaymentRunInitialItem,
 } from "@/components/finance/create-payment-run-modal";
 import { PaymentRequestsPanel } from "@/components/finance/payment-requests-panel";
+import { RescheduleDueDatePopover } from "@/components/finance/reschedule-due-date-popover";
 
 /**
  * Cuentas por Pagar.
@@ -413,10 +414,10 @@ function PayablesContent() {
             <div className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/5 p-3 text-xs">
               <Clock className="w-4 h-4 text-warning-text shrink-0 mt-px" />
               <span>
-                <span className="font-semibold">{data.missingDueDateCount}</span> factura
-                {data.missingDueDateCount === 1 ? "" : "s"} sin fecha de vencimiento utilizable. No
-                entran en la proyección de tesorería hasta que se capture. Suele deberse a que el
-                proveedor no tiene días de crédito configurados.
+                <span className="font-semibold">{data.missingDueDateCount}</span> partida
+                {data.missingDueDateCount === 1 ? "" : "s"} sin fecha de vencimiento. Están
+                bloqueadas para corridas de pago hasta que captures su vencimiento con el botón{" "}
+                <span className="font-medium">Capturar fecha</span> en la tabla.
               </span>
             </div>
           )}
@@ -702,7 +703,7 @@ function PayablesContent() {
                           </div>
                         </TableCell>
                         <TableCell className="align-top py-2.5">
-                          <div className="flex flex-col gap-0.5">
+                          <div className="flex flex-col gap-1">
                             <span className="text-sm tabular-nums">{item.dueDate ?? "Sin fecha"}</span>
                             <span
                               className={`text-xs px-1.5 py-0.5 rounded-full border w-fit ${statusBadgeClasses(
@@ -717,6 +718,23 @@ function PayablesContent() {
                                     ? "Vence hoy"
                                     : `en ${item.daysUntilDue} días`}
                             </span>
+                            {(item.source === "INVOICE" || item.source === "SERVICE_ORDER") && (item.invoiceId || item.source === "INVOICE") && (
+                              <RescheduleDueDatePopover
+                                kind="INVOICE"
+                                entityId={item.invoiceId ?? item.id}
+                                currentDueDate={item.dueDate}
+                                minDate={item.emissionDate ?? null}
+                                onUpdated={() => void load(true)}
+                              />
+                            )}
+                            {item.source === "OPERATING_EXPENSE" && (
+                              <RescheduleDueDatePopover
+                                kind="OPERATING_EXPENSE"
+                                entityId={item.id}
+                                currentDueDate={item.dueDate}
+                                onUpdated={() => void load(true)}
+                              />
+                            )}
                           </div>
                         </TableCell>
                         <TableCell className="text-right font-semibold tabular-nums align-top py-2.5">

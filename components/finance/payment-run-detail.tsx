@@ -534,6 +534,7 @@ export function PaymentRunDetail({ runId }: { runId: string }) {
                     <TableRow className="hover:bg-transparent">
                       <TableHead>Tipo</TableHead>
                       <TableHead>Concepto / Referencia</TableHead>
+                      <TableHead>Vencimiento</TableHead>
                       <TableHead>Notas</TableHead>
                       <TableHead className="text-right">Monto</TableHead>
                       <TableHead className="text-center">Liquidación</TableHead>
@@ -611,6 +612,29 @@ export function PaymentRunDetail({ runId }: { runId: string }) {
                                 {item.expenseDetails.description}
                               </span>
                             )}
+                          </TableCell>
+                          <TableCell className="text-xs font-mono whitespace-nowrap">
+                            {(() => {
+                              const itemDue =
+                                item.invoiceDetails?.dueDate ??
+                                item.expenseDetails?.dueDate ??
+                                item.serviceOrderDetails?.dueDate ??
+                                null;
+                              if (!itemDue) return <span className="text-muted-foreground">—</span>;
+                              const formattedDue = new Date(`${String(itemDue).slice(0, 10)}T12:00:00Z`).toLocaleDateString("es-MX", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              });
+                              const isPast =
+                                settlementStatus !== "CONFIRMED" &&
+                                String(itemDue).slice(0, 10) < new Date().toISOString().slice(0, 10);
+                              return (
+                                <span className={isPast ? "text-destructive font-semibold" : "text-foreground"}>
+                                  {formattedDue}
+                                </span>
+                              );
+                            })()}
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground max-w-[180px] truncate">
                             {item.notes || "-"}

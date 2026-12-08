@@ -50,6 +50,7 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { RescheduleDueDatePopover } from "@/components/finance/reschedule-due-date-popover";
 
 const STATUS_CONFIG: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" | "warning" }> = {
   DRAFT: { label: "Borrador", variant: "secondary" },
@@ -518,27 +519,56 @@ function LinkedInvoiceSection({
   const queryClient = useQueryClient();
   const linkMutation = useLinkInvoiceToServiceOrder(orderId);
   const [uuidInput, setUuidInput] = useState("");
+  const [uploadDueDate, setUploadDueDate] = useState("");
   const [searching, setSearching] = useState(false);
   const [uploadingXml, setUploadingXml] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
   if (invoice) {
+    const isOverdue =
+      invoice.paymentStatus === "PENDING" &&
+      Boolean(invoice.dueDate) &&
+      String(invoice.dueDate) < new Date().toISOString().slice(0, 10);
+
     return (
       <div className="flex items-start gap-3 text-sm">
         <span className="mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary shrink-0">
           <Receipt className="h-4 w-4" />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-1">
           <p className="font-medium">
             {invoice.folio ? `Folio ${invoice.serie ? `${invoice.serie}-${invoice.folio}` : invoice.folio}` : `CFDI ${invoice.uuid.slice(0, 8)}`}
           </p>
           <p className="text-xs text-muted-foreground font-mono truncate">{invoice.uuid}</p>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            {formatCurrency(invoice.total)} · {formatDate(invoice.fecha)} ·{" "}
+          <p className="text-xs text-muted-foreground">
+            {formatCurrency(invoice.total)} · Emisión: {formatDate(invoice.fecha)} ·{" "}
             <span className={invoice.paymentStatus === "PENDING" ? "text-warning-text" : ""}>
               {INVOICE_PAYMENT_LABEL[invoice.paymentStatus] ?? invoice.paymentStatus}
             </span>
           </p>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>
+              Vence:{" "}
+              {invoice.dueDate ? (
+                <span className={isOverdue ? "text-destructive font-medium" : "text-foreground font-medium"}>
+                  {formatDate(`${invoice.dueDate}T12:00:00Z`)}
+                </span>
+              ) : (
+                <span className="text-warning-text font-medium">Sin vencimiento</span>
+              )}
+            </span>
+            {canWrite && invoice.paymentStatus === "PENDING" && (
+              <RescheduleDueDatePopover
+                kind="INVOICE"
+                entityId={invoice.id}
+                currentDueDate={invoice.dueDate ?? null}
+                minDate={invoice.fecha?.slice(0, 10) ?? null}
+                onUpdated={() => {
+                  void queryClient.invalidateQueries({ queryKey: ["service-orders"] });
+                }}
+              />
+            )}
+          </div>
         </div>
       </div>
     );
@@ -557,6 +587,9 @@ function LinkedInvoiceSection({
     try {
       const form = new FormData();
       form.append("file", file);
+      if (uploadDueDate) {
+        form.append("dueDate", uploadDueDate);
+      }
       const res = await fetch(`/api/service-orders/${orderId}/invoice`, {
         method: "POST",
         body: form,
@@ -606,7 +639,19 @@ function LinkedInvoiceSection({
       <p className="text-sm text-muted-foreground">
         Carga el XML (CFDI 4.0) directamente en esta orden de servicio para enviarla a CxP y Tesorería, o enlaza un UUID existente sin clasificar.
       </p>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1">
+          <Label htmlFor={`so-due-date-${orderId}`} className="text-xs text-muted-foreground">
+            Vencimiento (opcional)
+          </Label>
+          <Input
+            id={`so-due-date-${orderId}`}
+            type="date"
+            value={uploadDueDate}
+            onChange={(e) => setUploadDueDate(e.target.value)}
+            className="h-9 text-xs w-44"
+          />
+        </div>
         <Label
           htmlFor={`so-xml-upload-${orderId}`}
           className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"

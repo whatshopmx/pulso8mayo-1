@@ -19,6 +19,7 @@ import { ApiError } from "@/lib/api/error";
 import type { BranchScope } from "@/lib/branch-scope";
 import { equipmentService } from "@/lib/services/equipment-service";
 import { draftFolio, nextFolio, type IssuedFolio } from "@/lib/services/folio-generator";
+import { resolveInvoiceDueDate } from "@/lib/services/invoice-due-date";
 import {
     createApprovalRequests,
     resolveApprovalChain,
@@ -181,6 +182,7 @@ export async function getOrderDetail(
                 uuid: invoices.uuid,
                 total: invoices.total,
                 fecha: invoices.fecha,
+                dueDate: invoices.dueDate,
                 paymentStatus: invoices.paymentStatus,
             })
             .from(invoices)
@@ -723,6 +725,8 @@ export async function linkInvoice(
             payeeId: invoices.payeeId,
             supplierId: invoices.supplierId,
             rfcEmisor: invoices.rfcEmisor,
+            fecha: invoices.fecha,
+            dueDate: invoices.dueDate,
         })
         .from(invoices)
         .where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, companyId)))
@@ -777,13 +781,17 @@ export async function linkInvoice(
             .limit(1);
         resolvedPayeeId = sp?.payeeId ?? null;
     }
-    if (!resolvedPayeeId && (order.supplierId || invoice.supplierId)) {
+    let supplierPaymentTermsDays: number | null = null;
+    if (order.supplierId || invoice.supplierId) {
         const [sup] = await db
-            .select({ payeeId: suppliers.payeeId })
+            .select({ payeeId: suppliers.payeeId, paymentTermsDays: suppliers.paymentTermsDays })
             .from(suppliers)
             .where(and(eq(suppliers.id, (order.supplierId ?? invoice.supplierId)!), eq(suppliers.companyId, companyId)))
             .limit(1);
-        resolvedPayeeId = sup?.payeeId ?? null;
+        supplierPaymentTermsDays = sup?.paymentTermsDays ?? null;
+        if (!resolvedPayeeId) {
+            resolvedPayeeId = sup?.payeeId ?? null;
+        }
     }
     if (!resolvedPayeeId && invoice.rfcEmisor?.trim()) {
         const normalizedRfc = invoice.rfcEmisor.trim().toUpperCase().replace(/\s/g, "");
@@ -807,6 +815,13 @@ export async function linkInvoice(
         );
     }
 
+    const resolvedDueDate =
+        invoice.dueDate ??
+        resolveInvoiceDueDate({
+            invoiceDateIso: invoice.fecha,
+            supplierPaymentTermsDays,
+        });
+
     await db
         .update(invoices)
         .set({
@@ -814,6 +829,7 @@ export async function linkInvoice(
             branchId: order.branchId,
             payeeId: resolvedPayeeId,
             destination: "SERVICE_ORDER",
+            dueDate: resolvedDueDate,
             classifiedAt: new Date(),
             classifiedBy: actorId ?? order.createdBy,
             classificationReason: `Factura vinculada manualmente a orden de servicio ${order.folio}`,

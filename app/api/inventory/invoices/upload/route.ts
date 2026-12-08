@@ -5,6 +5,7 @@ import { enforceBranchScope } from "@/lib/branch-scope";
 import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import { CFDIParserService } from "@/lib/services/cfdi-parser";
 import { InvoiceMatchingService } from "@/lib/services/invoice-matching-service";
+import { resolveInvoiceDueDate } from "@/lib/services/invoice-due-date";
 import { withCompanyContext } from "@/lib/db/tenant-context";
 import { suppliers, inventoryItems, purchaseOrders, invoices, invoiceLines, receivingReports } from "@/lib/db/schema";
 import { eq, and, or, ilike, sql, inArray } from "drizzle-orm";
@@ -64,6 +65,12 @@ export async function POST(req: NextRequest) {
                 { status: 400 }
             );
         }
+
+        const requestedDueDateRaw = formData.get("dueDate");
+        const requestedDueDate =
+            typeof requestedDueDateRaw === "string" && requestedDueDateRaw.trim()
+                ? requestedDueDateRaw.trim()
+                : null;
 
         const xmlText = await file.text();
         const parsedCFDI = CFDIParserService.parse(xmlText);
@@ -223,6 +230,12 @@ export async function POST(req: NextRequest) {
                     });
                 }
 
+                const resolvedDueDate = resolveInvoiceDueDate({
+                    invoiceDateIso: parsedCFDI.fecha,
+                    explicitDueDate: requestedDueDate,
+                    supplierPaymentTermsDays: matchedSupplier?.paymentTermsDays ?? null,
+                });
+
                 // 4. Save Invoice and Lines in DB
                 const [inv] = await tx.insert(invoices).values({
                     companyId: session.user.companyId || "",
@@ -240,6 +253,7 @@ export async function POST(req: NextRequest) {
                     folio: parsedCFDI.folio || null,
                     serie: parsedCFDI.serie || null,
                     fecha: parsedCFDI.fecha,
+                    dueDate: resolvedDueDate,
                     subtotal: Math.round(parsedCFDI.subTotal * 100),
                     taxAmount: Math.round((parsedCFDI.total - parsedCFDI.subTotal) * 100),
                     total: Math.round(parsedCFDI.total * 100),
@@ -340,6 +354,7 @@ export async function POST(req: NextRequest) {
                 folio: invoiceRecord.folio,
                 serie: invoiceRecord.serie,
                 fecha: invoiceRecord.fecha,
+                dueDate: invoiceRecord.dueDate,
                 subTotal: parsedCFDI.subTotal,
                 total: parsedCFDI.total,
                 moneda: parsedCFDI.moneda,

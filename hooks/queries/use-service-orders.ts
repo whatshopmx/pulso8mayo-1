@@ -122,6 +122,7 @@ export interface ServiceOrderDetail {
     uuid: string;
     total: number;
     fecha: string;
+    dueDate: string | null;
     paymentStatus: "PENDING" | "PAID" | "CANCELLED";
   } | null;
 }
