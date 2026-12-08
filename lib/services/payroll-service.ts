@@ -44,6 +44,12 @@ import {
   type WorkerImssBreakdown,
 } from "./payroll-imss-service";
 import {
+  computePayrollInputFingerprint,
+  summarizePayslipTotals,
+  type OrdinaryPayrollPayslipSnapshot,
+  type OrdinaryPayrollRunSnapshot,
+} from "./payroll-snapshot-service";
+import {
   resolvePayrollAdjustmentsForPeriod,
   type PayrollAdjustmentRecord,
   type PayrollAdjustmentsBreakdown,
@@ -2643,6 +2649,44 @@ export function construirDesgloseNomina(payroll: {
   return { desglosePercepciones, desgloseDeducciones };
 }
 
+const STATE_ISN_RATES_2026: Record<string, number> = {
+  cdmx: 4.0,
+  "ciudad de mexico": 4.0,
+  "distrito federal": 4.0,
+  "nuevo leon": 3.0,
+  monterrey: 3.0,
+  jalisco: 2.0,
+  guadalajara: 2.0,
+  "estado de mexico": 3.0,
+  edomex: 3.0,
+  "quintana roo": 4.0,
+  cancun: 4.0,
+  "playa del carmen": 4.0,
+  "baja california": 4.25,
+  tijuana: 4.25,
+  yucatan: 3.0,
+  merida: 3.0,
+  queretaro: 3.0,
+  puebla: 3.0,
+  guanajuato: 3.0,
+};
+
+/**
+ * Resuelve la tasa estatal de Impuesto Sobre Nómina (ISN %) vigente 2026
+ * a partir del estado o dirección de la sucursal (CDMX 4%, NL 3%, Jalisco 2%, etc.).
+ */
+export function resolveStateIsnRatePercent(stateOrAddress?: string | null): number {
+  if (!stateOrAddress) return 3.0;
+  const norm = stateOrAddress
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  for (const [key, rate] of Object.entries(STATE_ISN_RATES_2026)) {
+    if (norm.includes(key)) return rate;
+  }
+  return 3.0;
+}
+
 export async function executePayrollRun(
   companyId: string,
   startDate: string,
@@ -2652,6 +2696,8 @@ export async function executePayrollRun(
   options?: {
     dbInstance?: any;
     geographicZone?: MinimumWageZone;
+    branchId?: string;
+    payFrequency?: "WEEKLY" | "BIWEEKLY" | "MONTHLY";
   }
 ) {
   validatePayrollPeriod(startDate, endDate);
@@ -2695,25 +2741,46 @@ export async function executePayrollRun(
     status: 'PROCESSING'
   }).returning())) as any[];
 
-  // 2. Get all active employees in company
+  // 2. Get active employees in company (optionally filtered by branchId and/or payFrequency)
+  const staffWhereConditions = [
+    eq(users.companyId, companyId),
+    eq(employeeProfiles.isActive, true),
+    ...(options?.branchId ? [eq(users.branchId, options.branchId)] : []),
+  ];
+
   const activeStaff = await dbInstance
     .select({
       userId: users.id,
       name: users.name,
+      branchId: users.branchId,
+      employeeNumber: employeeProfiles.employeeNumber,
       rfc: employeeProfiles.rfc,
       curp: employeeProfiles.curp,
       nss: employeeProfiles.nss,
     })
     .from(users)
     .innerJoin(employeeProfiles, eq(users.id, employeeProfiles.userId))
-    .where(
-      and(
-        eq(users.companyId, companyId),
-        eq(employeeProfiles.isActive, true)
-      )
-    );
+    .where(and(...staffWhereConditions));
+
+  // Load branch addresses to resolve state-specific ISN rate per branch
+  const companyBranchRows = await dbInstance
+    .select({ id: branches.id, address: branches.address, name: branches.name })
+    .from(branches)
+    .where(eq(branches.companyId, companyId));
+  const branchIsnMap = new Map<string, number>(
+    companyBranchRows.map((b: { id: string; address: string | null; name: string }) => [
+      b.id,
+      resolveStateIsnRatePercent(b.address || b.name),
+    ])
+  );
 
   const results = [];
+  const payslipSnapshots: OrdinaryPayrollPayslipSnapshot[] = [];
+  let ruleVersions: OrdinaryPayrollRunSnapshot["ruleVersions"] = {
+    isrTableVersion: null,
+    imssRuleVersion: null,
+    umaDailyCents: null,
+  };
 
   for (const emp of activeStaff) {
     try {
@@ -2721,7 +2788,21 @@ export async function executePayrollRun(
          throw new Error(`Empleado ${emp.name} no tiene RFC configurado.`);
       }
 
-      const payrollCalc = await calculateEmployeePayroll(emp.userId, startDate, endDate, options);
+      const statePayrollTaxPercent = emp.branchId ? branchIsnMap.get(emp.branchId) ?? 3.0 : 3.0;
+      const payrollCalc = await calculateEmployeePayroll(emp.userId, startDate, endDate, {
+        ...options,
+        branchId: emp.branchId ?? options?.branchId,
+        employerBurdenConfig: {
+          statePayrollTaxPercent,
+        },
+      });
+      if (
+        options?.payFrequency &&
+        payrollCalc.contractDetails?.periodicity &&
+        payrollCalc.contractDetails.periodicity !== options.payFrequency
+      ) {
+        continue;
+      }
       if (!payrollCalc.completeness.canApprove) {
         const reasons = payrollCalc.completeness.blockingIssues
           .map((issue) => `${issue.code}: ${issue.message} (${issue.recoveryAction})`)
@@ -2729,6 +2810,42 @@ export async function executePayrollRun(
         throw new Error(`Resultado incompleto bloquea timbrado para ${emp.name || emp.userId}: ${reasons}`);
       }
       const desglose = construirDesgloseNomina(payrollCalc);
+
+      if (!ruleVersions.isrTableVersion) {
+        ruleVersions = {
+          isrTableVersion: payrollCalc.isrBreakdown?.tableVersion ?? null,
+          imssRuleVersion: payrollCalc.imssWorkerBreakdown?.ruleVersion ?? null,
+          umaDailyCents: payrollCalc.imssWorkerBreakdown?.umaDailyCents ?? null,
+        };
+      }
+
+      const payslipSnapshot: OrdinaryPayrollPayslipSnapshot = {
+        userId: emp.userId,
+        employeeNumber: emp.employeeNumber || emp.userId,
+        employeeName: emp.name || "Sin Nombre",
+        rfc: emp.rfc,
+        curp: emp.curp || "",
+        nss: emp.nss || "",
+        dailySalaryCents: payrollCalc.salarioDiarioCents,
+        payableDays: payrollCalc.attendanceBreakdown.payableDays,
+        baseSalaryCents: payrollCalc.baseSalaryCents,
+        propinasCents: payrollCalc.propinasCents,
+        holidayPayCents: payrollCalc.holidayPayCents,
+        overtimePayCents: payrollCalc.overtimePayCents,
+        vacationPrimeCents: payrollCalc.vacationPrimeCents,
+        bonusesAndIncidencesCents: payrollCalc.bonusesAndIncidencesCents,
+        isrRetenidoCents: payrollCalc.isrRetenidoCents,
+        imssObreroCents: payrollCalc.imssObreroCents,
+        loanDeductionsCents: payrollCalc.loanDeductionsCents,
+        incidenceDeductionsCents: payrollCalc.incidenceDeductionsCents,
+        totalPercepcionesCents: payrollCalc.totalPercepcionesCents,
+        totalDeduccionesCents: payrollCalc.totalDeduccionesCents,
+        netPayCents: payrollCalc.totalPercepcionesCents - payrollCalc.totalDeduccionesCents,
+        employerSocialSecurityCents: payrollCalc.employerSocialSecurityCents,
+        desglosePercepciones: desglose.desglosePercepciones,
+        desgloseDeducciones: desglose.desgloseDeducciones,
+        completeness: payrollCalc.completeness,
+      };
       
       // Timbrar nómina
       const timbrado = await timbrarNomina({
@@ -2746,7 +2863,7 @@ export async function executePayrollRun(
         ...desglose,
       });
 
-      // Save payslip
+      // Save payslip with immutable ordinarySnapshot for export & treasury
       const [payslip] = (await runExecutor((tx) => tx.insert(payrollPayslips).values({
         runId: run.id,
         userId: emp.userId,
@@ -2759,8 +2876,10 @@ export async function executePayrollRun(
         cfdiUuid: timbrado.uuid,
         cfdiStatus: timbrado.status,
         selloDigital: timbrado.selloDigital,
+        ordinarySnapshot: payslipSnapshot,
       }).returning())) as any[];
-      
+
+      payslipSnapshots.push(payslipSnapshot);
       results.push({ success: true, userId: emp.userId, payslip });
     } catch (err: any) {
       console.error(`Error procesando nómina para ${emp.userId}:`, err);
@@ -2786,11 +2905,45 @@ export async function executePayrollRun(
     }
   }
 
-  // Update run status
+  // Update run status & persist immutable ordinarySnapshot when run completes cleanly
   const hasErrors = results.some(r => !r.success);
+  const now = new Date();
+  let runSnapshot: OrdinaryPayrollRunSnapshot | null = null;
+  let inputFingerprint: string | null = null;
+
+  if (!hasErrors && payslipSnapshots.length > 0) {
+    inputFingerprint = computePayrollInputFingerprint({
+      periodStart: startDate,
+      periodEnd: endDate,
+      ruleVersions,
+      payslips: payslipSnapshots,
+    });
+    runSnapshot = {
+      schemaVersion: 1,
+      snapshotVersion: 1,
+      periodStart: startDate,
+      periodEnd: endDate,
+      inputFingerprint,
+      ruleVersions,
+      totals: summarizePayslipTotals(payslipSnapshots),
+      approvedBy: performedBy ?? null,
+      approvedAt: now.toISOString(),
+    };
+  }
+
   await runExecutor(async (tx) => {
     await tx.update(payrollRuns).set({
-      status: hasErrors ? 'COMPLETED_WITH_ERRORS' : 'COMPLETED'
+      status: hasErrors ? 'COMPLETED_WITH_ERRORS' : 'COMPLETED',
+      ...(runSnapshot
+        ? {
+            snapshotVersion: 1,
+            inputFingerprint,
+            ordinarySnapshot: runSnapshot,
+            approvedBy: performedBy ?? null,
+            approvedAt: now,
+            updatedAt: now,
+          }
+        : { updatedAt: now }),
     }).where(and(eq(payrollRuns.id, run.id), eq(payrollRuns.companyId, companyId)));
     if (!hasErrors) {
       if (isAccountingPostingEnabled() && !performedBy) {
@@ -2804,6 +2957,7 @@ export async function executePayrollRun(
 
   return {
     runId: run.id,
+    snapshotVersion: runSnapshot ? 1 : null,
     results
   };
 }

@@ -51,10 +51,12 @@ type PaymentRunItemType = typeof paymentRunItemTypeEnum.enumValues[number];
 
 /** Snake/ Camel/Es headers que el CSV del banco trae, mapeados a campos. */
 const HEADER_ALIASES = {
-    date: ["fecha", "date", "fecha_valor", "fechavalor", "fecha operacion"],
-    description: ["descripcion", "description", "concepto", "detalle", "descripción"],
+    date: ["fecha", "date", "fecha_valor", "fechavalor", "fecha operacion", "fecha de operacion"],
+    description: ["descripcion", "description", "concepto", "detalle", "descripción", "movimiento"],
     amount: ["monto", "importe", "amount", "abono_cargo", "cargo/abono"],
-    reference: ["referencia", "reference", "folio", "ref"],
+    debit: ["cargo", "cargos", "retiro", "retiros", "debito", "egreso", "egresos"],
+    credit: ["abono", "abonos", "deposito", "depositos", "credito", "ingreso", "ingresos"],
+    reference: ["referencia", "reference", "folio", "ref", "num documento"],
 } as const;
 
 export interface ParsedBankRow {
@@ -206,20 +208,41 @@ function mapHeader(h: string): keyof typeof HEADER_ALIASES | null {
     return null;
 }
 
-/** CSV completo → renglones normalizados + errores por línea. */
+/** CSV completo → renglones normalizados + errores por línea (soporta BBVA/Banorte/Santander con encabezados previos y Cargo/Abono). */
 export function parseBankStatementCsv(csvText: string): ParseResult {
     const lines = csvText.split(/\r?\n/).filter((l) => l.trim());
     if (lines.length === 0) return { rows: [], errors: [] };
 
-    const delimiter = detectDelimiter(lines[0]);
-    const headers = splitCsvLine(lines[0], delimiter).map(mapHeader);
+    // Auto-detect header row among first 15 lines (skips BBVA/Banorte/Santander metadata preamble)
+    let headerRowIndex = -1;
+    let delimiter = ",";
+    let headers: Array<keyof typeof HEADER_ALIASES | null> = [];
 
-    const requiredAll = ["date", "description", "amount"] as const;
-    const missing = requiredAll.filter((r) => !headers.includes(r));
-    if (missing.length > 0) {
+    const maxScan = Math.min(lines.length, 15);
+    for (let idxLine = 0; idxLine < maxScan; idxLine++) {
+        const candidateDelim = detectDelimiter(lines[idxLine]);
+        const candidateHeaders = splitCsvLine(lines[idxLine], candidateDelim).map(mapHeader);
+        const hasDate = candidateHeaders.includes("date");
+        const hasDesc = candidateHeaders.includes("description");
+        const hasAmount =
+            candidateHeaders.includes("amount") ||
+            (candidateHeaders.includes("debit") && candidateHeaders.includes("credit"));
+        if (hasDate && hasDesc && hasAmount) {
+            headerRowIndex = idxLine;
+            delimiter = candidateDelim;
+            headers = candidateHeaders;
+            break;
+        }
+    }
+
+    if (headerRowIndex < 0) {
+        delimiter = detectDelimiter(lines[0]);
+        headers = splitCsvLine(lines[0], delimiter).map(mapHeader);
+        const requiredAll = ["date", "description", "amount"] as const;
+        const missing = requiredAll.filter((r) => !headers.includes(r));
         throw ApiError.badRequest(
             "El CSV no trae las columnas esperadas. Encabezado requerido: fecha, descripción, " +
-            "monto (y opcionalmente referencia). Columnas reconocidas: " +
+            "monto (o columnas separadas cargo y abono; opcionalmente referencia). Columnas reconocidas: " +
             requiredAll.map((r) => r).join(", "),
             { missingColumns: missing }
         );
@@ -229,16 +252,36 @@ export function parseBankStatementCsv(csvText: string): ParseResult {
     const dateIdx = idx("date");
     const descIdx = idx("description");
     const amountIdx = idx("amount");
+    const debitIdx = idx("debit");
+    const creditIdx = idx("credit");
     const refIdx = headers.indexOf("reference");
+    const usesSplitDebitCredit = amountIdx < 0 && debitIdx >= 0 && creditIdx >= 0;
 
     const rows: ParsedBankRow[] = [];
     const errors: ParseError[] = [];
 
-    for (let i = 1; i < lines.length; i++) {
+    for (let i = headerRowIndex + 1; i < lines.length; i++) {
         const cells = splitCsvLine(lines[i], delimiter);
         const valueDate = parseDate(cells[dateIdx] ?? "");
-        const amountCents = parseAmount(cells[amountIdx] ?? "");
         const description = (cells[descIdx] ?? "").trim();
+
+        let amountCents: number | null = null;
+        if (usesSplitDebitCredit) {
+            const rawDebit = (cells[debitIdx] ?? "").trim();
+            const rawCredit = (cells[creditIdx] ?? "").trim();
+            const debitVal = rawDebit ? parseAmount(rawDebit) : 0;
+            const creditVal = rawCredit ? parseAmount(rawCredit) : 0;
+            if ((rawDebit && debitVal === null) || (rawCredit && creditVal === null)) {
+                amountCents = null;
+            } else if (!rawDebit && !rawCredit) {
+                amountCents = null;
+            } else {
+                const net = Math.abs(creditVal ?? 0) - Math.abs(debitVal ?? 0);
+                amountCents = net;
+            }
+        } else {
+            amountCents = parseAmount(cells[amountIdx] ?? "");
+        }
 
         if (!valueDate || amountCents === null || !description) {
             errors.push({

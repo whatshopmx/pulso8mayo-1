@@ -14,6 +14,11 @@ import {
   SalesIngestionError,
   type SalesCutShift,
 } from "@/lib/services/sales-ingestion-service";
+import { parsePosSpreadsheetBuffer } from "@/lib/services/pos-spreadsheet-parser";
+import { SalesIngestService, guessMapping } from "@/lib/services/sales-ingest-service";
+import { db } from "@/lib/db";
+import { recipes } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 
 /** Mismos roles que la captura y la lectura del módulo de ventas. */
 const ROLES_VENTAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
@@ -124,7 +129,41 @@ export const POST = withRoleAuth([...ROLES_VENTAS], async (req, { auth }) => {
       precomputed: preview,
     });
 
-    return ApiHandler.success(result);
+    // Bridge product-level POS rows into sales_entries when the uploaded file includes a product mix
+    let salesEntriesSynced = false;
+    let syncedItemCount = 0;
+    try {
+      const parsedSheet = await parsePosSpreadsheetBuffer(buffer, file.name);
+      if (parsedSheet.rows.length > 0 && parsedSheet.headers.length > 0) {
+        const guessed = guessMapping(parsedSheet.headers);
+        if (guessed.product && guessed.quantity) {
+          const companyRecipes = await db
+            .select({ id: recipes.id, name: recipes.name })
+            .from(recipes)
+            .where(eq(recipes.companyId, companyId));
+          if (companyRecipes.length > 0) {
+            const ingestRes = await SalesIngestService.ingest({
+              companyId,
+              branchId,
+              actorId: user.id,
+              rows: parsedSheet.rows,
+              mapping: guessed,
+              defaultDate: preview.businessDate || businessDateStr || new Date().toISOString().slice(0, 10),
+            });
+            salesEntriesSynced = (ingestRes?.created ?? 0) > 0;
+            syncedItemCount = ingestRes?.created ?? 0;
+          }
+        }
+      }
+    } catch {
+      // Summary-only POS cuts (without item-level product mix) continue cleanly
+    }
+
+    return ApiHandler.success({
+      ...result,
+      salesEntriesSynced,
+      syncedItemCount,
+    });
   } catch (error) {
     if (error instanceof SalesIngestionError) {
       return ApiHandler.error(new ApiError(error.message, 400, error.code));

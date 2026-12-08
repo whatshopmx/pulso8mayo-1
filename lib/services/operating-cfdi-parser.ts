@@ -8,15 +8,19 @@ const SCALE = BigInt(1000000);
 const MAX_DB_CENTS = BigInt(2147483647);
 interface Element { uri: string; name: string; attrs: Record<string, string>; children: Element[] }
 export interface OperatingCfdiTax {
-  code: "002"; factor: "Tasa" | "Exento"; rate?: string; baseCents: number; amountCents: number;
+  code: "002" | "003"; factor: "Tasa" | "Cuota" | "Exento"; rate?: string; baseCents: number; amountCents: number;
+}
+export interface OperatingCfdiWithholding {
+  code: "001" | "002"; amountCents: number; baseCents?: number; factor?: "Tasa"; rate?: string;
 }
 export interface OperatingCfdiPreview {
   uuid: string; version: "4.0"; invoiceType: "I"; fecha: string; folio?: string; serie?: string; currency: "MXN";
   emitter: { rfc: string; name: string }; receiver: { rfc: string; name: string };
-  subtotalCents: number; taxCents: number; withheldTaxCents: 0; totalCents: number;
+  subtotalCents: number; taxCents: number; iepsCents: number; withheldTaxCents: number; totalCents: number;
   taxes: OperatingCfdiTax[];
+  withholdings: OperatingCfdiWithholding[];
   concepts: { code: string; description: string; quantity: string; unitCode: string; unitValue: string;
-    amountCents: number; taxObject: string; taxes: OperatingCfdiTax[] }[];
+    amountCents: number; taxObject: string; taxes: OperatingCfdiTax[]; withholdings: OperatingCfdiWithholding[] }[];
 }
 const reject = (message: string): never => { throw ApiError.badRequest(message); };
 const attr = (node: Element, key: string) => {
@@ -94,35 +98,89 @@ function readXml(xml: string): Element {
 }
 function readTax(node: Element, calculate: boolean): OperatingCfdiTax {
   children(node, []);
-  if (attr(node, "Impuesto") !== "002") reject("Solo se admite IVA trasladado; IEPS y otros impuestos requieren un tratamiento no soportado.");
-  const baseCents = cents(attr(node, "Base"), "base del IVA");
-  if (!baseCents) reject("La base del IVA debe ser positiva.");
+  const code = attr(node, "Impuesto");
+  if (code !== "002" && code !== "003") reject("Solo se admite IVA (002) e IEPS (003) trasladado.");
+  const baseCents = cents(attr(node, "Base"), "base del impuesto");
+  if (!baseCents) reject("La base del impuesto debe ser positiva.");
   const factor = attr(node, "TipoFactor");
   if (factor === "Exento") {
-    if (node.attrs.Importe !== undefined || node.attrs.TasaOCuota !== undefined) reject("El IVA exento no debe declarar tasa o importe.");
-    return { code: "002", factor, baseCents, amountCents: 0 };
+    if (node.attrs.Importe !== undefined || node.attrs.TasaOCuota !== undefined) reject("El impuesto exento no debe declarar tasa o importe.");
+    return { code, factor, baseCents, amountCents: 0 };
   }
-  if (factor !== "Tasa") reject("Solo se admite IVA por tasa o exento.");
-  const rateValue = decimal(attr(node, "TasaOCuota"), "tasa de IVA");
-  if (![BigInt(0), BigInt(80000), BigInt(160000)].includes(rateValue)) reject("La tasa de IVA no está soportada; solo se admite 0%, 8% o 16%.");
-  const rate = `0.${String(rateValue).padStart(6, "0")}`;
-  const amountCents = cents(attr(node, "Importe"), "IVA trasladado");
-  // Comprobar el importe declarado con redondeo decimal explícito a centavos;
-  // el resultado siempre conserva el importe del XML, no lo reemplaza.
-  if (calculate && BigInt(amountCents) !== (BigInt(baseCents) * rateValue + SCALE / BigInt(2)) / SCALE) {
-    reject("El importe del IVA no corresponde a su base y tasa.");
+  if (code === "002") {
+    if (factor !== "Tasa") reject("Solo se admite IVA por tasa o exento.");
+    const rateValue = decimal(attr(node, "TasaOCuota"), "tasa de IVA");
+    if (![BigInt(0), BigInt(80000), BigInt(160000)].includes(rateValue)) reject("La tasa de IVA no está soportada; solo se admite 0%, 8% o 16%.");
+    const rate = `0.${String(rateValue).padStart(6, "0")}`;
+    const amountCents = cents(attr(node, "Importe"), "IVA trasladado");
+    if (calculate && BigInt(amountCents) !== (BigInt(baseCents) * rateValue + SCALE / BigInt(2)) / SCALE) {
+      reject("El importe del IVA no corresponde a su base y tasa.");
+    }
+    return { code: "002", factor: "Tasa", rate, baseCents, amountCents };
   }
-  return { code: "002", factor: "Tasa", rate, baseCents, amountCents };
+  // IEPS ("003"): supports Tasa and Cuota
+  if (factor !== "Tasa" && factor !== "Cuota") reject("El IEPS solo admite TipoFactor Tasa, Cuota o Exento.");
+  const rateRaw = attr(node, "TasaOCuota");
+  const rateValue = decimal(rateRaw, "tasa o cuota de IEPS");
+  const amountCents = cents(attr(node, "Importe"), "IEPS trasladado");
+  if (calculate && factor === "Tasa" && BigInt(amountCents) !== (BigInt(baseCents) * rateValue + SCALE / BigInt(2)) / SCALE) {
+    reject("El importe del IEPS no corresponde a su base y tasa.");
+  }
+  return { code: "003", factor, rate: rateRaw, baseCents, amountCents };
 }
-const key = (tax: OperatingCfdiTax) => `${tax.factor}:${tax.rate ?? ""}`;
-function transfers(node: Element, calculate: boolean): OperatingCfdiTax[] {
-  if (node.attrs.TotalImpuestosRetenidos !== undefined || node.children.some(c => c.name === "Retenciones")) reject("Las retenciones requieren un tratamiento no soportado.");
-  children(node, ["Traslados"]); // Retenciones y cualquier otro impuesto se rechazan.
-  const group = one(node, "Traslados"); children(group, ["Traslado"]);
-  if (!group.children.length) reject("El desglose de impuestos está vacío.");
-  const result = group.children.map(t => readTax(t, calculate));
-  if (new Set(result.map(key)).size !== result.length) reject("El desglose de IVA contiene traslados duplicados.");
-  return result;
+
+function readConceptWithholding(node: Element): OperatingCfdiWithholding {
+  children(node, []);
+  const code = attr(node, "Impuesto");
+  if (code !== "001" && code !== "002") reject("Solo se admiten retenciones de ISR (001) e IVA (002).");
+  const baseCents = cents(attr(node, "Base"), "base de retención");
+  if (!baseCents) reject("La base de retención debe ser positiva.");
+  const factor = attr(node, "TipoFactor");
+  if (factor !== "Tasa") reject("Las retenciones solo admiten TipoFactor Tasa.");
+  const rateRaw = attr(node, "TasaOCuota");
+  const rateValue = decimal(rateRaw, "tasa de retención");
+  const amountCents = cents(attr(node, "Importe"), "importe retenido");
+  if (BigInt(amountCents) !== (BigInt(baseCents) * rateValue + SCALE / BigInt(2)) / SCALE) {
+    reject("El importe de la retención no corresponde a su base y tasa.");
+  }
+  return { code, factor: "Tasa", rate: rateRaw, baseCents, amountCents };
+}
+
+function readGlobalWithholding(node: Element): OperatingCfdiWithholding {
+  children(node, []);
+  const code = attr(node, "Impuesto");
+  if (code !== "001" && code !== "002") reject("Solo se admiten retenciones globales de ISR (001) e IVA (002).");
+  const amountCents = cents(attr(node, "Importe"), "importe retenido global");
+  return { code, amountCents };
+}
+
+const key = (tax: OperatingCfdiTax) => `${tax.code}:${tax.factor}:${tax.rate ?? ""}`;
+
+function parseTaxBlock(node: Element, calculate: boolean): { taxes: OperatingCfdiTax[]; withholdings: OperatingCfdiWithholding[] } {
+  children(node, ["Traslados", "Retenciones"]);
+  const transferGroup = one(node, "Traslados", false);
+  const retGroup = one(node, "Retenciones", false);
+  if (!transferGroup && !retGroup) reject("El bloque de impuestos está vacío.");
+
+  let taxes: OperatingCfdiTax[] = [];
+  if (transferGroup) {
+    children(transferGroup, ["Traslado"]);
+    if (!transferGroup.children.length) reject("El desglose de impuestos trasladados está vacío.");
+    taxes = transferGroup.children.map(t => readTax(t, calculate));
+    if (new Set(taxes.map(key)).size !== taxes.length) reject("El desglose de traslados contiene impuestos duplicados.");
+  }
+
+  let withholdings: OperatingCfdiWithholding[] = [];
+  if (retGroup) {
+    children(retGroup, ["Retencion"]);
+    if (!retGroup.children.length) reject("El desglose de retenciones está vacío.");
+    withholdings = retGroup.children.map(r => calculate ? readConceptWithholding(r) : readGlobalWithholding(r));
+    if (!calculate && new Set(withholdings.map(w => w.code)).size !== withholdings.length) {
+      reject("El desglose global de retenciones contiene impuestos duplicados.");
+    }
+  }
+
+  return { taxes, withholdings };
 }
 
 /** Validación local y acotada: no consulta al SAT ni verifica firmas criptográficas. */
@@ -161,10 +219,20 @@ export function parseOperatingCfdi(xml: string, expectedReceiverRfc: string): Op
     const taxObject = attr(concept, "ObjetoImp"), taxNode = one(concept, "Impuestos", false);
     if (!["01", "02"].includes(taxObject)) reject("El objeto de impuesto requiere un desglose no soportado.");
     if ((taxObject === "01" && taxNode) || (taxObject === "02" && !taxNode)) reject("El objeto de impuesto y su desglose no coinciden.");
-    const taxes = taxNode ? transfers(taxNode, true) : [];
-    if (taxes.length > 1 || taxes.some(t => t.baseCents !== amountCents)) reject("Solo se admite una base íntegra de IVA por concepto, sin mezcla de tratamientos.");
+    const parsedTaxBlock = taxNode ? parseTaxBlock(taxNode, true) : { taxes: [], withholdings: [] };
+    const { taxes, withholdings } = parsedTaxBlock;
+    const conceptIepsCents = taxes.filter(t => t.code === "003").reduce((sum, t) => sum + t.amountCents, 0);
+    for (const t of taxes) {
+      const validBase = t.code === "002"
+        ? (t.baseCents === amountCents || t.baseCents === amountCents + conceptIepsCents)
+        : (t.baseCents === amountCents);
+      if (!validBase) reject("La base del impuesto en el concepto no coincide con su importe.");
+    }
+    if (withholdings.some(w => w.baseCents !== amountCents)) {
+      reject("La base de la retención en el concepto no coincide con su importe.");
+    }
     return { code: attr(concept, "ClaveProdServ"), description: attr(concept, "Descripcion"), quantity,
-      unitCode: attr(concept, "ClaveUnidad"), unitValue, amountCents, taxObject, taxes };
+      unitCode: attr(concept, "ClaveUnidad"), unitValue, amountCents, taxObject, taxes, withholdings };
   });
   const subtotalCents = cents(attr(root, "SubTotal"), "subtotal"), totalCents = cents(attr(root, "Total"), "total");
   if (!subtotalCents || concepts.reduce((sum, c) => sum + c.amountCents, 0) !== subtotalCents) reject("El subtotal no coincide con los conceptos del CFDI.");
@@ -173,16 +241,34 @@ export function parseOperatingCfdi(xml: string, expectedReceiverRfc: string): Op
     const previous = grouped.get(key(tax));
     grouped.set(key(tax), { ...tax, baseCents: tax.baseCents + (previous?.baseCents ?? 0), amountCents: tax.amountCents + (previous?.amountCents ?? 0) });
   }
-  const global = one(root, "Impuestos", false), taxes = global ? transfers(global, false) : [];
+  const groupedWithholdings = new Map<"001" | "002", number>();
+  for (const w of concepts.flatMap(c => c.withholdings)) {
+    groupedWithholdings.set(w.code, (groupedWithholdings.get(w.code) ?? 0) + w.amountCents);
+  }
+  const global = one(root, "Impuestos", false);
+  const globalParsed = global ? parseTaxBlock(global, false) : { taxes: [], withholdings: [] };
+  const { taxes, withholdings } = globalParsed;
   if (taxes.length !== grouped.size || taxes.some(t => {
     const expected = grouped.get(key(t));
     return !expected || t.baseCents !== expected.baseCents || t.amountCents !== expected.amountCents;
-  })) reject("El IVA global no coincide con el desglose de los conceptos.");
+  })) reject("Los impuestos trasladados globales no coinciden con el desglose de los conceptos.");
+  if (withholdings.length !== groupedWithholdings.size || withholdings.some(w => groupedWithholdings.get(w.code) !== w.amountCents)) {
+    reject("Las retenciones globales no coinciden con el desglose de los conceptos.");
+  }
   const taxCents = taxes.reduce((sum, t) => sum + t.amountCents, 0);
+  const iepsCents = taxes.filter(t => t.code === "003").reduce((sum, t) => sum + t.amountCents, 0);
+  const withheldTaxCents = withholdings.reduce((sum, w) => sum + w.amountCents, 0);
   const declaredTax = global?.attrs.TotalImpuestosTrasladados;
-  if ((taxes.some(t => t.factor === "Tasa") && declaredTax === undefined)
-    || (declaredTax !== undefined && cents(declaredTax, "total de IVA") !== taxCents)) reject("El total de IVA no coincide con los traslados declarados.");
-  if (totalCents !== subtotalCents + taxCents) reject("El total del CFDI no concilia con subtotal e IVA; no se infiere un impuesto neto.");
+  if ((taxes.some(t => t.factor !== "Exento") && declaredTax === undefined)
+    || (declaredTax !== undefined && cents(declaredTax, "total de impuestos trasladados") !== taxCents)) {
+    reject("El total de impuestos trasladados no coincide con los traslados declarados.");
+  }
+  const declaredWithheld = global?.attrs.TotalImpuestosRetenidos;
+  if ((withholdings.length > 0 && declaredWithheld === undefined)
+    || (declaredWithheld !== undefined && cents(declaredWithheld, "total de impuestos retenidos") !== withheldTaxCents)) {
+    reject("El total de impuestos retenidos no coincide con las retenciones declaradas.");
+  }
+  if (totalCents !== subtotalCents + taxCents - withheldTaxCents) reject("El total del CFDI no concilia con subtotal, traslados y retenciones.");
   return { uuid, version: "4.0", invoiceType: "I", fecha: date(attr(root, "Fecha")), folio: root.attrs.Folio,
-    serie: root.attrs.Serie, currency: "MXN", emitter, receiver, subtotalCents, taxCents, withheldTaxCents: 0, totalCents, taxes, concepts };
+    serie: root.attrs.Serie, currency: "MXN", emitter, receiver, subtotalCents, taxCents, iepsCents, withheldTaxCents, totalCents, taxes, withholdings, concepts };
 }

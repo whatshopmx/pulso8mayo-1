@@ -6,13 +6,20 @@ import { branches, financialPeriods, users } from "@/lib/db/schema";
 import { withCompanyContext } from "@/lib/db/tenant-context";
 import { resolveBranchScope } from "@/lib/branch-scope";
 import { isAccountingPostingEnabled } from "./expense-adapter";
+import { isPeriodClosed } from "../financial-period-service";
 
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
 type Writer = Pick<Tx, "select" | "insert">;
 /** The SQL AFTER INSERT trigger persists the fact in this source transaction. */
 export async function persistSalesCutInScope<T>(scope: { companyId: string; branchId: string;
   actorId?: string; businessDate: string }, operation: (writer: Writer) => Promise<T>) {
-  if (!isAccountingPostingEnabled()) return operation(db);
+  if (!isAccountingPostingEnabled()) {
+    // Always enforce closed-period protection even when full accounting posting is disabled
+    if (scope.companyId && scope.businessDate && await isPeriodClosed(scope.companyId, scope.businessDate)) {
+      throw ApiError.conflict("El periodo está cerrado; no se puede capturar el corte.");
+    }
+    return operation(db);
+  }
   const parsed = z.object({ companyId: z.uuid(), branchId: z.uuid(), actorId: z.string().min(1).max(160),
     businessDate: z.iso.date().refine(value => value >= "0001-01-01") }).safeParse(scope);
   if (!parsed.success) throw ApiError.badRequest("La captura contable requiere empresa, sucursal, fecha y actor explícitos.");

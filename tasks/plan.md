@@ -1,585 +1,844 @@
-# Implementation Plan: Remediación del Módulo de Inventario para Grupos QSR (1 Marca · 3–15 Sucursales)
+# Implementation Plan: Remediación de Auditoría ICP — Pulso HORECA
 
 ## Overview
 
-Este plan descompone en **17 tareas verticales pequeñas (XS–M)** la remediación del módulo de inventario de Pulso HORECA para cadenas QSR de 1 marca con 3 a 15 sucursales en México. Ataca en orden estricto de riesgo: (1) corrección de bugs de cálculo en el reporte de varianza (AvT) y hueco RBAC, (2) tolerancia operativa en la carga POS y persistencia corporativa de mapeos, (3) brechas críticas de piso QSR (merma de platillo terminado, conteo rápido multi-unidad/shelf-to-sheet/paralelo, modificadores/empaques por canal e ingesta POS), y (4) escala con CEDIS/Comisariato y consolidación de rutas redundantes.
+Este plan descompone en tareas pequeñas, verificables y ordenadas por dependencias la remediación completa de los hallazgos detectados en la auditoría de alineación ICP (`auditoria-icp-modulos.md`). El objetivo es llevar Pulso HORECA de su madurez actual (5.3/10) a un estado apto para pilotos controlados (al cerrar **Ola 1 — P0**) y operación comercial completa para grupos restauranteros mexicanos de 3–15 sucursales (al cerrar **Ola 2 — Operación de Campo** y **Ola 3 — Brechas Comerciales MX**).
 
 ## Architecture Decisions
 
-- **Un solo motor de cálculo teórico:** `ReportsService.getVarianceReport` debe dejar de mantener un expander paralelo sin conversiones ni rendimientos; reutilizará `recipe-cost-engine.ts` y los snapshots históricos de `sales_consumption_revisions` cuando existan.
-- **Migraciones estrictamente aditivas:** Todo cambio de esquema usará columnas nullable o con defaults seguros (`pnpm db:generate` → `pnpm db:migrate`), preservando compatibilidad hacia atrás con tenants existentes (`saleShortfallPolicy = 'BLOCK'`, `branchType = 'STORE'`). Nunca usar `pnpm db:push` destructivo.
-- **Contratos de catálogo operativo:** Cualquier campo nuevo en `tenantOperatingConfig` se declara en `lib/company/operating-policy-catalog.ts` para mantener en verde los contract tests estáticos.
-- **Aislamiento multi-tenant y RLS:** Toda tabla nueva incluye `company_id`, índices compuestos y políticas RLS verificables.
-- **Vertical slicing sin "big bang":** Cada tarea deja el sistema compilando y con pruebas en verde antes de pasar a la siguiente.
+- **Seguridad multi-tenant primero (Fail-Fast):** Ninguna mejora funcional entra antes de cerrar las fugas cross-tenant, restaurar el acceso del rol `OWNER` y sellar el aislamiento por sucursal (`branchId`).
+- **Una sola fuente de verdad (One Platform, One Truth):** WhatsApp debe invocar los mismos motores server-side que Web (`VerificationEngine`, `WorkflowExecutionService`, `IncidentEngine` y Outbox), eliminando llamadas HTTP loopback sin sesión y lógicas duplicadas.
+- **Integridad monetaria y legal estricta:** Todo dinero se mantiene en centavos enteros (`* 100`), se prohíbe fabricar datos (`Math.random()`) en documentos legales y toda exportación/tesorería de nómina consume el snapshot aprobado de `payroll-snapshot-service`.
+- **Zona horaria operativa explícita:** Turnos, cortes de caja y Smart Links evalúan fechas con la zona horaria de la sucursal (`America/Mexico_City` por defecto), nunca en UTC crudo.
+- **Ingesta POS por Resend Inbound (CC/BCC):** Subdominio dedicado `@cortes.pulso.mx` con formato `<slugEmpresa>+<branchCode>@cortes.pulso.mx` (y fallback `<slugEmpresa>@cortes.pulso.mx` deduciendo sucursal del remitente dentro de la misma empresa), leyendo el destinatario desde el *envelope* para soportar CC y CCO (BCC).
+- **CSD/FIEL multi-tenant:** Almacenamiento cifrado con AES-256-GCM en Postgres (Neon) usando llave maestra en `.env`, sin depender del fallback local de R2.
+- **Alcance de nómina en Ola 3:** Nómina por sucursal/periodicidad (`WEEKLY`/`BIWEEKLY`) e ISN estatal por sucursal; el complemento en efectivo fuera de timbrado IMSS se pospone fuera de Ola 3.
+- **Gestor de paquetes y verificación:** Todos los comandos usan `pnpm` (`pnpm test:unit`, `pnpm test:integration`, `pnpm run build`, `pnpm run lint`).
 
 ## Dependency Graph
 
-```
-Fase 1 (P0 — Confiabilidad y RBAC)
-  Task 1 (Fix doble resta transferencias AvT)
-    └── Task 2 (Conversiones, yield y snapshots en AvT)
-  Task 3 (RBAC + auditoría en conteo ciego)  [paralelo con 1–2]
-  ─── Checkpoint 1 ───
-  Task 4 (Política déficit diferido en ventas POS + schema)
-    └── Task 5 (Conciliación de déficits en recepción + badge panel)
-  Task 6 (Plantillas corporativas de mapeo + parser Excel/CSV)  [paralelo con 4–5]
-  ─── Checkpoint 2 (Fin P0) ───
-
-Fase 2 (P1 — Precisión QSR y Piso)
-  Task 7 (Merma de receta terminada con explosión FEFO en API)
-    └── Task 8 (Selector Insumo vs Platillo en formulario de merma)
-  ─── Checkpoint 3 ───
-  Task 9 (Conteos concurrentes por área disjunta)
-  Task 10 (Orden shelf-to-sheet por ubicación)  [paralelo con 9]
-    └── Task 11 (Captura multi-unidad en cuadrícula de conteo)
-  ─── Checkpoint 4 ───
-  Task 12 (Modificadores POS en recetas y consumo teórico)
-  Task 13 (Reglas de empaques por canal Dine-In/Delivery)  [paralelo con 12]
-  Task 14a (Cadencia de cortes configurable + workflow cierre)
-  Task 14b (Buzón Email-to-Ingest con adjuntos + cola PENDING_SKU)  [depende de Task 4 y 6]
-  ─── Checkpoint 5 (Fin P1) ───
-
-Fase 3 (P2 — Escala CEDIS y UX)
-  Task 15 (branchType STORE/CEDIS/DARK_KITCHEN + exclusión en KPIs tienda)
-    └── Task 16 (Requisiciones tiendas → Plan producción CEDIS → Transferencias lote)
-  Task 17 (Redirección canónica de rutas redundantes de inventario)  [paralelo con 15–16]
-  ─── Checkpoint 6 (Fin P2 / Complete) ───
+```text
+[Ola 1A: RBAC OWNER + Tenant/Branch Scope (T1–T8)]
+        │
+        ├──► [Ola 1B: 3-Way Match, Caja Chica, Propinas, Payroll Snapshot (T9–T12)]
+        │           │
+        │           └──► CHECKPOINT 2: Piloto Controlado Web
+        │
+        ├──► [Ola 2A: WhatsApp E2E, AI Verifications UI, Workflows/Cron (T13–T17)]
+        │           │
+        │           └──► [Ola 2B: Turnos MX/LFT, Breaks/OT, Inventario FEFO/Merma (T18–T21)]
+        │                       │
+        │                       └──► CHECKPOINT 4: Operación Diaria en Piso
+        │
+        └──► [Ola 3: Fiscal/CFDI MX, IDSE DISPMAG, Finiquito, POS→Sales, Bancos/Agregadores, Dossier (T22–T29)]
+                    │
+                    └──► CHECKPOINT 5: Listo para Venta Comercial ICP
 ```
 
 ---
 
-## Task List
+## Detailed Task Breakdown
 
-### Phase 1: Confiabilidad, RBAC y Desbloqueo POS (P0)
+### Phase 1: Ola 1A — Seguridad Multi-Tenant, RBAC y Desbloqueo de `OWNER` (P0)
 
-## Task 1: Remove double subtraction of outgoing transfers in variance report
+## Task 1: Desbloquear rol `OWNER`, `functionalProfile` y candado de sucursal base
 
-**Description:** `InventoryReportsService.getUsageReport` ya incorpora `TRANSFER` con signo negativo dentro del flujo neto de `actualQty`, pero `ReportsService.getVarianceReport` vuelve a restar `transfersOutQty` al calcular `varianceQty`. Esta tarea elimina la doble resta y conserva `transfersOutQty` solo como dato informativo.
+**Description:** Restaurar el acceso del usuario principal del ICP (`OWNER`) en los guards de gestión e IMSS, exponer `functionalProfile` en la sesión de `better-auth` para que SSR/proxy respeten perfiles (`FINANZAS`/`COMPRAS`/`RH`), y asegurar que `READONLY` y `EMPLEADO` no evadan el filtro de sucursal en `lib/tenant-context.ts`.
 
 **Acceptance criteria:**
-- [ ] `varianceQty` en `ReportsService.getVarianceReport` se calcula como `actualQty - wasteQty - theoreticalQty` sin volver a restar `transfersOutQty`.
-- [ ] Una sucursal con inventario inicial `10`, transferencia saliente `3`, inventario final `5` y consumo teórico `2` reporta `actualQty = 2` y `varianceQty = 0`.
-- [ ] `transfersOutQty` sigue devolviéndose en `VarianceReportRow` con valor positivo informativo para trazabilidad en UI.
+- [ ] `'OWNER'` está incluido en `MANAGEMENT_ROLES` (`lib/rbac/require-role.ts`) y en `canConfigureImss`, `imssAccess` e `imssConfigAccess` (`lib/services/compliance/imss-http.ts`).
+- [ ] `lib/auth.ts` expone `functionalProfile` dentro de `additionalFields` de usuario en sesión.
+- [ ] `lib/tenant-context.ts` aplica restricción de sucursal para roles `READONLY` y `EMPLEADO` además de `GERENTE`/`SUPERVISOR`.
 
 **Verification:**
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/variance-report-accuracy.test.ts tests/unit/inventory/inventory-reports-accuracy.test.ts`
+- [ ] Tests pass: `pnpm test:unit lib/rbac/__tests__/owner-api-coverage.test.ts`
 - [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Iniciar sesión como `OWNER` y verificar acceso sin 403/redirect a `/dashboard/operations`, `/dashboard/labor` y `/api/imss/*`.
 
 **Dependencies:** None
 
 **Files likely touched:**
-- `lib/services/reports-service.ts`
-- `tests/unit/inventory/variance-report-accuracy.test.ts`
-
-**Estimated scope:** Small (2 files)
-
----
-
-## Task 2: Align variance theoretical demand with unit conversions, yield, and historical snapshots
-
-**Description:** Reemplazar `ReportsService.accumulateTheoretical` (que hace N+1 queries y suma cantidades crudas sin convertir unidades ni aplicar `yieldPercent`) para resolver demanda teórica en batch usando `recipe-cost-engine.ts` y priorizar `sales_consumption_revisions.recipeSnapshot` cuando exista una revisión registrada para la venta.
-
-**Acceptance criteria:**
-- [ ] Una receta con `150 g` sobre insumo en `KG` y `yieldPercent = 75` calcula `0.2000 KG` de consumo teórico por unidad vendida (en lugar de `150`).
-- [ ] Ventas con `sales_consumption_revisions` usan su `recipeSnapshot` histórico y no cambian su teórico al modificar la receta actual.
-- [ ] El cálculo elimina el loop de queries N+1 por venta/ingrediente (carga grafo de recetas y conversiones del tenant en batch).
-
-**Verification:**
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/variance-report-accuracy.test.ts tests/unit/inventory/cogs-unit-yield.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-
-**Dependencies:** Task 1
-
-**Files likely touched:**
-- `lib/services/reports-service.ts`
-- `lib/services/recipe-cost-engine.ts`
-- `tests/unit/inventory/variance-report-accuracy.test.ts`
-
-**Estimated scope:** Medium (3 files)
-
----
-
-## Task 3: Enforce corporate RBAC and audit log on blind stock count toggle
-
-**Description:** Cerrar el hueco de seguridad en `toggleBlindCountSetting` dentro de la página de conteo físico, restringiendo la mutación a roles corporativos (`SUPER_ADMIN`, `OWNER`, `ADMIN`), ocultando el control a roles de sucursal y registrando el cambio en `AuditService`.
-
-**Acceptance criteria:**
-- [ ] `toggleBlindCountSetting` rechaza intentos de `GERENTE`, `SUPERVISOR`, `EMPLEADO` y `READONLY` sin modificar `companies.blindStockCount`.
-- [ ] La UI de `/dashboard/inventory/stock-count` solo renderiza el toggle para roles corporativos (`SUPER_ADMIN`, `OWNER`, `ADMIN`).
-- [ ] Cada cambio exitoso registra evento de auditoría con `actorId`, `companyId`, valor previo y nuevo.
-
-**Verification:**
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/inventory-rbac-control.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Iniciar sesión como `GERENTE` y verificar que el toggle de conteo ciego no aparece y el Server Action no altera el flag.
-
-**Dependencies:** None
-
-**Files likely touched:**
-- `app/dashboard/inventory/stock-count/page.tsx`
-- `tests/unit/inventory/inventory-rbac-control.test.ts`
-
-**Estimated scope:** XS (2 files)
-
----
-
-### Checkpoint: After Tasks 1–3
-- [ ] `pnpm run test:unit tests/unit/inventory/` pasa al 100%
-- [ ] `pnpm run build` sin errores
-- [ ] AvT validado sin doble resta ni errores de conversión y RBAC de conteo ciego cerrado
-- [ ] Revisión con usuario antes de agregar cambios de esquema de Tasks 4–6
-
----
-
-## Task 4: Add configurable deferred shortfall policy for POS sales consumption
-
-**Description:** Permitir que un grupo QSR configure `saleShortfallPolicy` (`'BLOCK' | 'DEFER_RECONCILE'`) en `tenantOperatingConfig` para que la ingesta POS nunca pierda ventas del día cuando falte capturar una recepción previa; en modo `DEFER_RECONCILE` se consume el stock disponible por FEFO y se registra el déficit pendiente en `inventory_consumption_shortfalls`.
-
-**Acceptance criteria:**
-- [ ] Existe migración aditiva para `tenant_operating_config.sale_shortfall_policy` (default `'BLOCK'`) y tabla `inventory_consumption_shortfalls` (con `company_id`, `branch_id`, `item_id`, `shortfall_qty`, `status`, RLS), registrada en `lib/company/operating-policy-catalog.ts`.
-- [ ] En modo `'BLOCK'` el comportamiento actual (`SaleConsumptionError('INSUFFICIENT_STOCK')`) permanece idéntico.
-- [ ] En modo `'DEFER_RECONCILE'` los lotes nunca bajan de `0`, la venta queda registrada en `sales_entries`/`sales_consumption_revisions` y se inserta el déficit abierto correspondiente.
-
-**Verification:**
-- [ ] Migration generated cleanly: `pnpm db:generate`
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/sale-shortfall-policy.test.ts lib/services/__tests__/sale-consumption-contract.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-
-**Dependencies:** None
-
-**Files likely touched:**
-- `lib/db/schema.ts`
-- `lib/services/tenant-config-service.ts`
-- `lib/company/operating-policy-catalog.ts`
-- `lib/services/sale-consumption-service.ts`
-- `tests/unit/inventory/sale-shortfall-policy.test.ts`
-
-**Estimated scope:** Medium (5 files + migration)
-
----
-
-## Task 5: Reconcile open sale shortfalls on receiving and surface dashboard indicator
-
-**Description:** Cuando una sucursal recibe mercancía en `receiving-service.ts`, liquidar automáticamente (o marcar listos para conciliación FEFO) los déficits abiertos de ese insumo en `inventory_consumption_shortfalls` y mostrar un indicador de déficits pendientes en el dashboard principal de inventario.
-
-**Acceptance criteria:**
-- [ ] Al registrar una recepción de un insumo con déficits `OPEN` en la misma sucursal, se reconcilian hasta la cantidad recibida generando movimiento `USAGE` trazable y actualizando el déficit a `RECONCILED` (o reduciendo saldo restante).
-- [ ] `GET /api/inventory/dashboard` incluye conteo y monto estimado de déficits `OPEN` respetando `branchId` scope.
-- [ ] El panel `/dashboard/inventory` muestra una alerta accionable solo cuando `openShortfallsCount > 0`.
-
-**Verification:**
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/sale-shortfall-policy.test.ts tests/unit/inventory/receiving-atomicity.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-
-**Dependencies:** Task 4
-
-**Files likely touched:**
-- `lib/services/receiving-service.ts`
-- `app/api/inventory/dashboard/route.ts`
-- `components/inventory/quick-alerts.tsx`
-- `tests/unit/inventory/sale-shortfall-policy.test.ts`
-
-**Estimated scope:** Medium (4 files)
-
----
-
-## Task 6: Persist POS mapping templates per company and support native Excel (.xlsx/.xls)
-
-**Description:** Mover las plantillas de mapeo de columnas de `localStorage` en `sales-entry-client.tsx` a perfiles guardados en BD por `companyId` (reutilizados también por `upload-pos` y correo), y soportar archivos Excel nativos (`.xlsx`/`.xls`) además de `.csv` con detección automática de la fila real de encabezados mediante `pos-column-aliases.ts`.
-
-**Acceptance criteria:**
-- [ ] Existe tabla aditiva `pos_csv_mapping_profiles` (scoped por `company_id` y `source`) con endpoints `GET`/`PUT /api/inventory/sales-entry/mapping-profiles` protegidos por `requireTenantAuth`.
-- [ ] El parser compartido acepta `.xlsx`, `.xls` y `.csv`, detectando encabezados incluso con filas de título/logo arriba de la tabla.
-- [ ] Tanto `/dashboard/inventory/sales-entry` como `POST /api/workflows/smart-links/upload-pos` usan el perfil corporativo guardado con fallback a `guessMapping`.
-
-**Verification:**
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/sales-entry-bulk.test.ts tests/unit/inventory/sales-entry-smart-link.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Guardar plantilla como `ADMIN` y subir un `.xlsx` de SoftRestaurant/Excel en ventana incógnita como `GERENTE` verificando parseo automático.
-
-**Dependencies:** None
-
-**Files likely touched:**
-- `lib/db/schema/channel-integrations.ts`
-- `app/api/inventory/sales-entry/mapping-profiles/route.ts`
-- `app/api/workflows/smart-links/upload-pos/route.ts`
-- `app/dashboard/inventory/sales-entry/sales-entry-client.tsx`
-- `tests/unit/inventory/sales-entry-bulk.test.ts`
-
-**Estimated scope:** Medium (5 files + migration)
-
----
-
-### Checkpoint: Phase 1 (P0) Complete — After Tasks 4–6
-- [ ] `pnpm run test:unit tests/unit/inventory/` (todas las suites en verde)
-- [ ] `pnpm run lint` y `pnpm run build` sin errores
-- [ ] Revisión humana de resultados de Fase 1 antes de iniciar Fase 2
-
----
-
-### Phase 2: Precisión QSR y Velocidad Operativa en Piso (P1)
-
-## Task 7: Support finished-recipe waste explosion via FEFO in waste API
-
-**Description:** Extender `POST /api/inventory/waste` para permitir registrar merma de producto terminado (`targetType: 'RECIPE'`) en motivos operativos (`CUSTOMER_RETURN`, `DAMAGED`, `QUALITY`, `SPILLAGE`, `STAFF`, `COURTESY`), explotando los ingredientes de la receta y descontándolos por FEFO en una sola transacción.
-
-**Acceptance criteria:**
-- [ ] `POST /api/inventory/waste` con `targetType: 'RECIPE'`, `recipeId` y `quantity` expande ingredientes vía `expandRecipeLeaves` y descuenta lotes por FEFO dentro de una transacción atómica (o crea `PENDING_APPROVAL` sin descontar si el motivo es `STAFF`/`COURTESY`).
-- [ ] El costo registrado (`totalLoss`) se calcula desde el costo unitario real de los lotes consumidos (o costo de ficha cuando está pendiente de aprobación).
-- [ ] El flujo actual de merma por insumo crudo (`targetType: 'ITEM'` o ausente) mantiene 100% compatibilidad hacia atrás.
-
-**Verification:**
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/recipe-waste-fefo.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-
-**Dependencies:** None
-
-**Files likely touched:**
-- `app/api/inventory/waste/route.ts`
-- `app/api/inventory/waste/[id]/approval/route.ts`
-- `lib/services/recipe-production.ts`
-- `tests/unit/inventory/recipe-waste-fefo.test.ts`
-
-**Estimated scope:** Medium (4 files)
-
----
-
-## Task 8: Add finished-recipe selector to waste capture UI
-
-**Description:** Agregar un selector rápido ("Insumo crudo" vs "Platillo / Receta") en `WasteForm` para que el gerente o supervisor en piso pueda registrar mermas de platillos armados (devoluciones, caídas, errores de comanda) sin buscar ingrediente por ingrediente.
-
-**Acceptance criteria:**
-- [ ] `WasteForm` permite alternar entre captura por Insumo y por Platillo/Receta, ocultando el selector de lote cuando se elige Platillo.
-- [ ] Muestra la estimación de pérdida económica del platillo antes de confirmar en el diálogo destructivo.
-- [ ] Al confirmar, invalida `["inventory", "waste-history"]` y muestra el nombre de la receta en el historial de mermas.
-
-**Verification:**
-- [ ] Tests pass: `pnpm test:e2e tests/inventory-waste.spec.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Registrar merma de 2 platillos por `CUSTOMER_RETURN` desde `/dashboard/inventory/waste` y comprobar descuento en kardex de ingredientes.
-
-**Dependencies:** Task 7
-
-**Files likely touched:**
-- `components/inventory/waste-form.tsx`
-- `app/dashboard/inventory/waste/waste-history-client.tsx`
-- `tests/inventory-waste.spec.ts`
-
-**Estimated scope:** Small (3 files)
-
----
-
-### Checkpoint: After Tasks 7–8
-- [ ] Merma por insumo y merma por platillo terminado funcionan de extremo a extremo
-- [ ] Tests unitarios + E2E de merma en verde
-
----
-
-## Task 9: Allow concurrent stock counts across disjoint branch areas
-
-**Description:** Relajar la restricción en `StockCountService` que impide iniciar más de un conteo activo por sucursal, pasando a validar traslape real de `(branchId, category, storageLocationId)` para permitir conteos paralelos (p. ej. cocina fría + almacén seco simultáneamente).
-
-**Acceptance criteria:**
-- [ ] Dos usuarios pueden iniciar conteos activos simultáneos en la misma sucursal siempre que sus categorías o ubicaciones (`storageLocationId`) no se traslapen.
-- [ ] Intentar iniciar un conteo que comparta categoría sin filtro de ubicación (o la misma ubicación + categoría) sigue devolviendo error controlado (`active-count` / `409`).
-- [ ] Al aprobar ajustes de ambos conteos, cada uno procesa solo su subconjunto de filas sin corromper las del otro.
-
-**Verification:**
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/stock-count-launcher.test.ts tests/unit/inventory/stock-count-concurrency.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-
-**Dependencies:** None
-
-**Files likely touched:**
-- `lib/services/stock-count-service.ts`
-- `app/api/inventory/stock-count/route.ts`
-- `tests/unit/inventory/stock-count-concurrency.test.ts`
-
-**Estimated scope:** Small (3 files)
-
----
-
-## Task 10: Add shelf-to-sheet sort order for storage locations
-
-**Description:** Agregar `sortOrder` configurable por insumo/ubicación para que las filas del conteo físico se presenten en el orden exacto de recorrido del almacén o cámara fría (shelf-to-sheet) en vez de orden alfabético.
-
-**Acceptance criteria:**
-- [ ] Existe migración aditiva para columna `sort_order` (integer, nullable) en la configuración de ubicación/ítem y consulta de `StockCountService.getCountRows` ordena por `sortOrder ASC NULLS LAST, name ASC`.
-- [ ] El administrador o gerente puede reordenar ítems dentro de una ubicación en `location-manager.tsx`.
-- [ ] Si una ubicación no tiene orden configurado, conserva el orden alfabético actual sin cambios.
-
-**Verification:**
-- [ ] Migration generated cleanly: `pnpm db:generate`
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/batch-storage-location.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-
-**Dependencies:** None
-
-**Files likely touched:**
-- `lib/db/schema.ts`
-- `lib/services/stock-count-service.ts`
-- `app/api/inventory/storage-locations/[id]/route.ts`
-- `components/inventory/location-manager.tsx`
-- `tests/unit/inventory/batch-storage-location.test.ts`
-
-**Estimated scope:** Medium (5 files + migration)
-
----
-
-## Task 11: Enable multi-unit compound capture in stock count grid
-
-**Description:** Permitir capturar cantidades compuestas por presentación en `StockCountGrid` (p. ej. `2 Cajas + 3 Bolsas + 0.5 KG`) usando las conversiones registradas en `unit_conversions`, convirtiendo automáticamente a la unidad base antes de persistir el borrador y calcular varianzas.
-
-**Acceptance criteria:**
-- [ ] Para insumos que tienen conversiones registradas en `unit_conversions`, la fila en `StockCountGrid` ofrece captura rápida por presentaciones y muestra el total consolidado en unidad base en tiempo real.
-- [ ] El valor guardado en el borrador sigue siendo compatible con el contrato `numeric(12,4)` de la unidad base y conserva detalle de desglose opcional para revisión.
-- [ ] Insumos sin conversiones mantienen el input único actual con navegación por `Enter`/`Tab`.
-
-**Verification:**
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/stock-count-multiunit.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Capturar `2 CAJA (12 KG)` + `0.5 KG` en móvil/tablet y verificar que guarda `24.5000 KG`.
-
-**Dependencies:** Task 10
-
-**Files likely touched:**
-- `components/inventory/stock-count-grid.tsx`
-- `lib/workflows/stock-count-grid.ts`
-- `app/api/inventory/stock-count/rows/route.ts`
-- `tests/unit/inventory/stock-count-multiunit.test.ts`
-
-**Estimated scope:** Medium (4 files)
-
----
-
-### Checkpoint: After Tasks 9–11
-- [ ] Conteos paralelos, orden shelf-to-sheet y captura multi-unidad probados y en verde
-- [ ] `pnpm run build` limpio
-
----
-
-## Task 12: Add recipe modifiers schema and theoretical demand expansion
-
-**Description:** Modelar modificadores de menú QSR (`ADD`, `REMOVE`, `REPLACE` como "extra queso", "sin cebolla", "leche de almendra") vinculados a códigos externos POS para incluirlos en el cálculo de demanda teórica y consumo de ventas.
-
-**Acceptance criteria:**
-- [ ] Existe tabla aditiva `recipe_modifiers` (con `company_id`, `external_code`, `action`, `item_id`, `quantity`, `unit`, RLS) y endpoints CRUD bajo `/api/inventory/recipes/modifiers`.
-- [ ] `buildSaleRecipeSnapshot` / `saleSnapshotDemand` aplica modificadores recibidos en la línea de venta sin permitir demanda negativa en un ingrediente (`max(0, base + delta)`).
-- [ ] Existen pruebas unitarias cubriendo `ADD`, `REMOVE` y `REPLACE` con conversión de unidades.
-
-**Verification:**
-- [ ] Migration generated cleanly: `pnpm db:generate`
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/recipe-modifiers.test.ts lib/services/__tests__/sale-consumption-snapshot.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-
-**Dependencies:** Task 2
-
-**Files likely touched:**
-- `lib/db/schema/channel-integrations.ts`
-- `lib/services/sale-consumption-snapshot.ts`
-- `app/api/inventory/recipes/modifiers/route.ts`
-- `tests/unit/inventory/recipe-modifiers.test.ts`
-
-**Estimated scope:** Medium (4 files + migration)
-
----
-
-## Task 13: Add channel packaging rules for Dine-In, Takeout, and Delivery
-
-**Description:** Crear reglas configurables de empaques/desechables por canal (`DINE_IN`, `TAKEOUT`, `UBER`, `RAPPI`, `DIDI`) a nivel orden, categoría o receta, para descontar automáticamente bolsas, cajas, sellos y cubiertos sin duplicar recetas por canal.
-
-**Acceptance criteria:**
-- [ ] Existe tabla aditiva `channel_packaging_rules` (con `company_id`, `channel`, `scope`, `recipe_id?`, `item_id`, `quantity`, `unit`, RLS) y endpoint CRUD `/api/inventory/recipes/packaging`.
-- [ ] Al procesar una venta con canal `UBER`/`RAPPI`/`DIDI`/`TAKEOUT`, la demanda teórica agrega los empaques correspondientes de la regla activa.
-- [ ] Una venta `DINE_IN` no descuenta empaques exclusivos de delivery.
-
-**Verification:**
-- [ ] Migration generated cleanly: `pnpm db:generate`
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/channel-packaging.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-
-**Dependencies:** Task 2
-
-**Files likely touched:**
-- `lib/db/schema/channel-integrations.ts`
-- `lib/services/sale-consumption-snapshot.ts`
-- `app/api/inventory/recipes/packaging/route.ts`
-- `tests/unit/inventory/channel-packaging.test.ts`
-
-**Estimated scope:** Medium (4 files + migration)
-
----
-
-## Task 14a: Configurable sales-cut cadence for workflows and reminders
-
-**Description:** Agregar `salesMixCadence` (`'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY'`) en `tenantOperatingConfig` para adaptar el workflow de cierre y `cron-sales-cut-reminder.ts` al ritmo real de cada grupo QSR sin generar falsas alertas diarias en cadenas con cierres semanales o quincenales.
-
-**Acceptance criteria:**
-- [ ] Migración aditiva agrega `sales_mix_cadence` (default `'DAILY'`) en `tenant_operating_config`, registrada en `lib/company/operating-policy-catalog.ts`.
-- [ ] `cron-sales-cut-reminder.ts` evalúa vencimiento y dedupeKey según la cadencia configurada de la empresa.
-- [ ] El cierre por workflow (y smart-link) acepta rangos de periodo (diario/semanal/quincenal/mensual) sin perder trazabilidad por fecha.
-
-**Verification:**
-- [ ] Migration generated cleanly: `pnpm db:generate`
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/sales-cadence-reminder.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-
-**Dependencies:** Task 6
-
-**Files likely touched:**
-- `lib/db/schema.ts`
-- `lib/services/tenant-config-service.ts`
-- `lib/company/operating-policy-catalog.ts`
-- `lib/inngest/functions/cron-sales-cut-reminder.ts`
-- `tests/unit/inventory/sales-cadence-reminder.test.ts`
-
-**Estimated scope:** Medium (5 files + migration)
-
----
-
-## Task 14b: Email-to-Ingest attachment webhook and PENDING_SKU resolution queue
-
-**Description:** Implementar un buzón de correo entrante por empresa/sucursal (`POST /api/integrations/email/pos-ingest`) que reciba reportes adjuntos `.xlsx`/`.csv` enviados automáticamente por el POS o reenviados por el gerente, aplique la plantilla corporativa y enrute productos nuevos no reconocidos a una bandeja rápida de resolución `PENDING_SKU` sin rechazar el archivo completo.
-
-**Acceptance criteria:**
-- [ ] El webhook verifica firma del proveedor inbound y valida alias de sucursal o remitente autorizado; rechaza correos no autorizados con `401`/`403` y procesa reenvíos de forma idempotente por hash de adjunto.
-- [ ] Las filas con SKU/producto nuevo quedan en `channel_import_rows` con `rowStatus = 'PENDING_SKU'` mientras las filas válidas sí se aplican; notifica al `ADMIN` para mapear en 1 clic.
-- [ ] Al resolver un `PENDING_SKU` en `/dashboard/inventory/sales-entry`, se crea el mapeo en `channel_sku_mappings` y se aplica el consumo pendiente del lote.
-
-**Verification:**
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/email-pos-ingest.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-
-**Dependencies:** Task 4, Task 6
-
-**Files likely touched:**
-- `app/api/integrations/email/pos-ingest/route.ts`
-- `lib/services/channel-import-service.ts`
-- `lib/services/channel-mapping-service.ts`
-- `app/dashboard/inventory/sales-entry/sales-entry-client.tsx`
-- `tests/unit/inventory/email-pos-ingest.test.ts`
+- `lib/rbac/require-role.ts`
+- `lib/services/compliance/imss-http.ts`
+- `lib/auth.ts`
+- `lib/tenant-context.ts`
+- `lib/rbac/__tests__/owner-api-coverage.test.ts`
 
 **Estimated scope:** Medium (5 files)
 
 ---
 
-### Checkpoint: Phase 2 (P1) Complete — After Tasks 12–14
-- [ ] `pnpm run test:unit tests/unit/inventory/` y `pnpm run test:integration` en verde
-- [ ] Flujo end-to-end (Recepción → Producción → Venta POS con modificador y empaque → Merma receta → Conteo multi-unidad → Reporte AvT) cuadra a ±0.01%
-- [ ] Revisión con usuario antes de iniciar Fase 3
+## Task 2: Cerrar fugas cross-tenant en endpoints de Analytics
 
----
-
-### Phase 3: Escala CEDIS/Comisariato y Simplificación UX (P2)
-
-## Task 15: Add branchType enum and exclude CEDIS from store KPI rankings
-
-**Description:** Agregar el tipo de unidad `branchType` (`'STORE' | 'CEDIS' | 'DARK_KITCHEN'`, default `'STORE'`) en `branches` para que los centros de producción/abasto no distorsionen promedios de Food Cost ni rankings de ventas de tienda en `CrossBranchService` y `ExecutiveReportService`.
+**Description:** Filtrar por `companyId`/`tenantId` las consultas de empleados en `/api/analytics/employees`, eliminar las métricas mock hardcodeadas (L187–193), y validar pertenencia de `?branchId=` al tenant autenticado en `branch-performance` y `temperature-monitoring` para todos los roles (incluidos `OWNER`/`ADMIN`).
 
 **Acceptance criteria:**
-- [ ] Migración aditiva agrega `branch_type` con default `'STORE'` en `branches` sin alterar sucursales existentes.
-- [ ] `CrossBranchService.getBranchQSRRanking` y `ExecutiveReportService.getReport` separan o excluyen nodos `CEDIS` de los promedios de venta/Food Cost de tiendas.
-- [ ] `SuggestedOrderService` y su UI preseleccionan automáticamente la sucursal `CEDIS` en modo de compra consolidada `CEDIS`.
+- [ ] `/api/analytics/employees` filtra `employeeProfiles` y `employeeOffboarding` por `auth.tenantId` y calcula o devuelve `null`/cero honesto en lugar de constantes mock.
+- [ ] `/api/analytics/branch-performance` y `/api/analytics/temperature-monitoring` rechazan con `403`/`404` cualquier `branchId` perteneciente a otra empresa.
 
 **Verification:**
-- [ ] Migration generated cleanly: `pnpm db:generate`
-- [ ] Tests pass: `pnpm run test:unit lib/services/__tests__/cross-branch-qsr.test.ts tests/unit/inventory/consolidated-orders.test.ts`
+- [ ] Tests pass: `pnpm test:unit tests/unit/analytics`
 - [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Consultar los 3 endpoints con `branchId` de otro tenant y confirmar rechazo `403`/`404`.
 
-**Dependencies:** None
+**Dependencies:** Task 1
 
 **Files likely touched:**
-- `lib/db/schema/core.ts`
-- `lib/services/cross-branch-service.ts`
-- `lib/services/executive-report-service.ts`
-- `app/dashboard/inventory/suggested-orders/page.tsx`
-- `lib/services/__tests__/cross-branch-qsr.test.ts`
-
-**Estimated scope:** Medium (5 files + migration)
-
----
-
-## Task 16: Consolidate branch requisitions into CEDIS production plan and batch transfers
-
-**Description:** Cerrar el flujo de Comisariato para 3–15 sucursales convirtiendo requisiciones abiertas de las tiendas en una sola corrida consolidada de `production_plans` en el `CEDIS` y generando borradores de transferencia FEFO por sucursal destino al completar la producción.
-
-**Acceptance criteria:**
-- [ ] Endpoint `POST /api/inventory/production/cedis-consolidate` agrupa requisiciones abiertas de sucursales `STORE` por sub-receta/ítem y crea el `production_plan` diario del `CEDIS`.
-- [ ] Al completar las líneas producidas en el `CEDIS`, se generan borradores de transferencia FEFO trazables hacia cada sucursal solicitante por la cantidad asignada.
-- [ ] Bloquea acceso si la sucursal origen no tiene `branchType = 'CEDIS'` o no pertenece al tenant.
-
-**Verification:**
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/cedis-flow.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-
-**Dependencies:** Task 15
-
-**Files likely touched:**
-- `lib/services/production-service.ts`
-- `app/api/inventory/production/cedis-consolidate/route.ts`
-- `app/dashboard/inventory/production/production-client.tsx`
-- `tests/unit/inventory/cedis-flow.test.ts`
+- `app/api/analytics/employees/route.ts`
+- `app/api/analytics/branch-performance/route.ts`
+- `app/api/analytics/temperature-monitoring/route.ts`
+- `tests/unit/analytics/tenant-isolation.test.ts`
 
 **Estimated scope:** Medium (4 files)
 
 ---
 
-## Task 17: Consolidate redundant inventory dashboard routes into canonical redirects
+## Task 3: Cerrar fugas en Expediente y Reportes NOM-251/NOM-035 y eliminar `Math.random()`
 
-**Description:** Reducir la dispersión de las 43 páginas bajo `app/dashboard/inventory/` redirigiendo rutas solapadas (`/expirations` → `/lotes`, `/costing` → `/recipes`, `/claims` → `/invoices`, `/reports` → `/reports/operational` o `/reports/executive` según rol) manteniendo intactos todos los deep-links externos.
+**Description:** Añadir RBAC y aislamiento por empresa/sucursal en `/api/expediente`, propagar y filtrar `companyId` en `ComplianceReportService` para evitar descargas PDF cross-tenant en `nom-251` y `nom-035`, y eliminar por completo la generación aleatoria de puntajes (`Math.random()`) en el PDF oficial de NOM-035 reemplazándola por un estado honesto `SIN_DATOS`.
 
 **Acceptance criteria:**
-- [ ] Las rutas legadas (`/expirations`, `/costing`, `/claims`, `/reports`) hacen `redirect()` hacia la ruta/pestaña canónica definida en `inventory-navigation.ts`.
-- [ ] Ningún enlace interno de `inventory-navigation.ts`, alertas o mensajes de WhatsApp produce 404 ni bucle de redirección.
-- [ ] `inventory-navigation.test.ts` y `pnpm run build` pasan sin advertencias de rutas rotas.
+- [ ] `/api/expediente` filtra sucursales y empleados por `companyId` + branch scope, y bloquea con `403` que `EMPLEADO` vea RFC/CURP/NSS de terceros.
+- [ ] `ComplianceReportService` valida `companyId` en todas sus queries; `/api/reports/nom-251` y `/api/reports/nom-035` rechazan `branchId` ajeno.
+- [ ] `ComplianceReportService` no contiene `Math.random()`; cuando no hay encuestas NOM-035, el PDF declara explícitamente `SIN_DATOS` y no emite puntajes inventados.
 
 **Verification:**
-- [ ] Tests pass: `pnpm run test:unit tests/unit/inventory/inventory-navigation.test.ts`
-- [ ] E2E & lint: `pnpm run lint && pnpm run build`
+- [ ] Tests pass: `pnpm test:unit tests/unit/compliance`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Descargar PDF NOM-035 en una sucursal sin encuestas y verificar que muestre `SIN_DATOS`.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/api/expediente/route.ts`
+- `lib/services/ComplianceReportService.ts`
+- `app/api/reports/nom-251/route.ts`
+- `app/api/reports/nom-035/route.ts`
+
+**Estimated scope:** Medium (4 files)
+
+---
+
+## Task 4: Corregir IDOR, bug SQL y PDF corrupto en `/api/sat/certificates`
+
+**Description:** Asegurar `/api/sat/certificates` con verificación de rol/tenant (`companyId`), corregir la consulta SQL que referencia `users.companyId` sobre la tabla `companies`, y reparar la generación del PDF para incluir montos reales y codificación UTF-8 limpia sin caracteres corruptos.
+
+**Acceptance criteria:**
+- [ ] `/api/sat/certificates` exige RBAC adecuado y verifica que `userId` pertenezca al `companyId` de la sesión.
+- [ ] La consulta a `companies` usa la columna correcta (`companies.id`) y no falla en tiempo de ejecución.
+- [ ] El PDF generado incluye los montos del certificado y no contiene caracteres corruptos.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/finance/sat-certificates.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Generar constancia para un empleado del mismo tenant (200 con montos legibles) y para un empleado de otro tenant (403/404).
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/api/sat/certificates/route.ts`
+- `tests/unit/finance/sat-certificates.test.ts`
+
+**Estimated scope:** Small (2 files)
+
+---
+
+## Task 5: Resolver colisión cross-tenant en ingesta de email POS (`pos-ingest`) con Resend Inbound CC/BCC
+
+**Description:** Restringir la resolución de sucursales en `/api/integrations/email/pos-ingest` para identificar primero la empresa desde el destinatario *envelope* de Resend Inbound (`<slugEmpresa>+<branchCode>@cortes.pulso.mx` o `<slugEmpresa>@cortes.pulso.mx`, compatible con Para/CC/BCC) y luego buscar la sucursal filtrando estrictamente por `companyId` + `branchCode`, evitando que dos cadenas con `SUC01` mezclen ventas e inventario.
+
+**Acceptance criteria:**
+- [ ] Extrae `companySlug` y `branchCode` desde `envelopeTo` / `to` (soportando CC y BCC) y resuelve `companyId` antes de consultar `branches`.
+- [ ] La búsqueda de sucursal filtra siempre por `and(eq(branches.companyId, companyId), ilike(branches.code, branchCode))` (o deduce sucursal única del remitente dentro de `companyId` cuando no hay `+branchCode`).
+- [ ] Si un correo entrante no puede asociarse inequívocamente a un tenant único, el endpoint rechaza con error controlado (`400`/`404`) sin escribir datos.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/integrations/pos-ingest-tenant.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Simular dos empresas con sucursal `SUC01` y comprobar que el correo aterriza exclusivamente en la empresa correspondiente.
 
 **Dependencies:** None
 
 **Files likely touched:**
-- `app/dashboard/inventory/expirations/page.tsx`
-- `app/dashboard/inventory/costing/page.tsx`
-- `app/dashboard/inventory/claims/page.tsx`
-- `app/dashboard/inventory/reports/page.tsx`
-- `lib/inventory/inventory-navigation.ts`
+- `app/api/integrations/email/pos-ingest/route.ts`
+- `tests/unit/integrations/pos-ingest-tenant.test.ts`
 
-**Estimated scope:** Small (5 files)
+**Estimated scope:** Small (2 files)
 
 ---
 
-### Checkpoint: Complete — After Tasks 15–17
-- [ ] `pnpm run test:unit tests/unit/inventory/` al 100%
-- [ ] `pnpm run test:integration` en verde
-- [ ] `pnpm test:e2e` en verde
-- [ ] `pnpm run lint` y `pnpm run build` sin errores
-- [ ] Todos los criterios de aceptación verificados y listos para revisión humana
+## Task 6: Cerrar IDORs multi-tenant en endpoints de RH (`shifts`, `breaks`, `overtime`)
+
+**Description:** Validar que `branchId`, `sessionId` y `userId` en `/api/shifts`, `/api/breaks` y `/api/overtime/requests` pertenezcan al `companyId` (y sucursales permitidas) del usuario autenticado antes de leer o mutar registros.
+
+**Acceptance criteria:**
+- [ ] `/api/shifts`, `/api/breaks` y `/api/overtime/requests` rechazan con `403`/`404` cualquier operación sobre `branchId`, `sessionId` o `userId` de otra empresa.
+- [ ] Los roles restringidos por sucursal (`GERENTE`/`SUPERVISOR`) solo pueden operar sobre sus sucursales asignadas.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/labor/hr-idor.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Intentar aprobar un overtime o cerrar un break de otro tenant y confirmar respuesta `403`/`404`.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/api/shifts/route.ts`
+- `app/api/breaks/route.ts`
+- `app/api/overtime/requests/route.ts`
+- `tests/unit/labor/hr-idor.test.ts`
+
+**Estimated scope:** Medium (4 files)
+
+---
+
+## Task 7: Aplicar branch scope y RBAC en Protección Civil `[id]` y NOM-035/Action Plans
+
+**Description:** Cerrar el acceso sin filtro de sucursal en las rutas de detalle `[id]` de Protección Civil (`drills`, `exits`, `extinguishers`), en `compliance/nom-035/action-plan` y en `compliance/action-plans/[id]/lifecycle`.
+
+**Acceptance criteria:**
+- [ ] Las rutas `[id]` de `drills`, `exits` y `extinguishers` verifican pertenencia a `companyId` y al conjunto de sucursales visibles del usuario.
+- [ ] `nom-035/action-plan` y `action-plans/[id]/lifecycle` aplican RBAC y branch scope consistentes con `lib/tenant-context.ts`.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit lib/rbac/__tests__/resource-scope.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Como `GERENTE` de Sucursal A, intentar editar un extintor o plan de acción de Sucursal B y confirmar `403`/`404`.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/api/civil-protection/drills/[id]/route.ts`
+- `app/api/civil-protection/exits/[id]/route.ts`
+- `app/api/civil-protection/extinguishers/[id]/route.ts`
+- `app/api/compliance/nom-035/action-plan/route.ts`
+- `app/api/compliance/action-plans/[id]/lifecycle/route.ts`
+
+**Estimated scope:** Medium (5 files)
+
+---
+
+## Task 8: Aplicar branch scope y RBAC en lectura operativa y analítica restante
+
+**Description:** Asegurar que los endpoints de consulta de historial de workflows, estado corporativo de cumplimiento, analítica de cumplimiento/predicciones y estadísticas de equipos respeten el alcance de sucursales del usuario autenticado.
+
+**Acceptance criteria:**
+- [ ] Los 5 endpoints aplican `getAllowedBranchIds` / `lib/tenant-context.ts` y nunca devuelven registros de sucursales no autorizadas.
+- [ ] Un `GERENTE` que pasa `?branchId=<otra-sucursal>` recibe `403` o resultado vacío acotado a su sucursal.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit lib/rbac/__tests__/request-branch-scope.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Probar los 5 endpoints como `GERENTE` vs `OWNER` y verificar el filtrado correcto.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/api/workflows/history/route.ts`
+- `app/api/compliance/corporate-status/route.ts`
+- `app/api/analytics/compliance/route.ts`
+- `app/api/analytics/predictions/route.ts`
+- `app/api/equipment/stats/route.ts`
+
+**Estimated scope:** Medium (5 files)
+
+---
+
+### Checkpoint 1: Seguridad Multi-Tenant y Desbloqueo `OWNER` (After Tasks 1–8)
+- [ ] `pnpm test:unit` pasa al 100%
+- [ ] `pnpm run build` compila sin errores
+- [ ] `OWNER` accede a IMSS y a todas las vistas de gestión sin 403/redirects
+- [ ] Cero fugas cross-tenant y branch scope verificado entre Sucursal A y Sucursal B
+- [ ] Revisión humana antes de pasar a Phase 2
+
+---
+
+### Phase 2: Ola 1B — Integridad Financiera, Propinas y Pipeline de Nómina (P0)
+
+## Task 9: Corregir `perform3WayMatch` para validar contra `receivedQty`
+
+**Description:** Modificar `perform3WayMatch` en `lib/services/invoice-matching-service.ts` para que compare `invoicedQty` contra `receivedQty` (además de detectar desviaciones frente a `orderedQty`), evitando marcar *perfect match* cuando el proveedor entrega menos mercancía de la facturada.
+
+**Acceptance criteria:**
+- [ ] Si `orderedQty = 100`, `receivedQty = 60` e `invoicedQty = 100`, el resultado es discrepancia de cantidad (`QUANTITY_MISMATCH` o equivalente) y nunca *perfect match*.
+- [ ] Si `receivedQty === invoicedQty` dentro de la tolerancia configurada, el match aprueba correctamente.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/inventory/invoice-matching.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Ejecutar caso 100 pedido / 60 recibido / 100 facturado y verificar bloqueo de pago.
+
+**Dependencies:** None
+
+**Files likely touched:**
+- `lib/services/invoice-matching-service.ts`
+- `tests/unit/inventory/invoice-matching.test.ts`
+
+**Estimated scope:** Small (2 files)
+
+---
+
+## Task 10: Endurecer política y API de Caja Chica
+
+**Description:** Exigir `evidenceUrl` (foto de ticket) en retiros/gastos de caja chica según política, impedir auto-aprobación (`registeredBy === approvedBy`) y bloquear movimientos en periodos contables cerrados (`isPeriodClosed`).
+
+**Acceptance criteria:**
+- [ ] Retiros sin `evidenceUrl` válido son rechazados con `400`.
+- [ ] El usuario que registra un retiro no puede aprobarlo (`403` SoD).
+- [ ] Movimientos con fecha en un periodo cerrado son rechazados con `409`.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/finance/petty-cash-policy.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Intentar registrar retiro sin foto y auto-aprobar en `/api/petty-cash`; confirmar rechazos.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `lib/finance/petty-cash-policy.ts`
+- `app/api/petty-cash/route.ts`
+- `tests/unit/finance/petty-cash-policy.test.ts`
+
+**Estimated scope:** Small (3 files)
+
+---
+
+## Task 11: Corregir reparto de propinas (`propinas-service`)
+
+**Description:** Invertir el filtro de roles en `lib/services/propinas-service.ts` para incluir al personal operativo (`EMPLEADO`) en lugar de solo mandos, calcular horas reales trabajadas desde `shiftSessions` y distribuir determinísticamente los centavos residuales para que la suma repartida sea exactamente igual al pool total.
+
+**Acceptance criteria:**
+- [ ] El reparto incluye usuarios con rol `EMPLEADO` (meseros/cocina/barra) elegibles en la sucursal y periodo.
+- [ ] Las horas trabajadas provienen de `shiftSessions` reales del periodo.
+- [ ] La suma de centavos asignados a todos los empleados es estrictamente igual al total del pool (cero centavos evaporados).
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/labor/propinas-service.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Repartir $1,000.00 MXN (100,000 centavos) entre 3 empleados y verificar que la suma de asignaciones sea exactamente 100,000 centavos.
+
+**Dependencies:** Task 6
+
+**Files likely touched:**
+- `lib/services/propinas-service.ts`
+- `tests/unit/labor/propinas-service.test.ts`
+
+**Estimated scope:** Small (2 files)
+
+---
+
+## Task 12: Conectar `POST /api/payroll/run` con `payroll-snapshot-service`
+
+**Description:** Integrar la persistencia del `ordinarySnapshot` (borrador y aprobación) dentro del flujo de `POST /api/payroll/run` y `payroll-service.ts` para que `/api/payroll/export` y la sincronización con Tesorería lean el snapshot sin lanzar `409 Conflict`.
+
+**Acceptance criteria:**
+- [ ] Al ejecutar `POST /api/payroll/run` se genera y persiste el `ordinarySnapshot` mediante `payroll-snapshot-service`.
+- [ ] Al aprobar la corrida, `GET /api/payroll/export` y `payroll-treasury-service` retornan `200` con los totales consistentes (no `409`).
+- [ ] Los tests de integración existentes de snapshot de nómina continúan pasando.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:integration tests/integration/payroll-nom03-snapshot-db.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Correr nómina, aprobar y exportar CSV/Tesorería extremo a extremo sin 409.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/api/payroll/run/route.ts`
+- `lib/services/payroll-service.ts`
+- `lib/services/payroll-snapshot-service.ts`
+
+**Estimated scope:** Medium (3 files)
+
+---
+
+### Checkpoint 2: Hotfixes P0 Completos — Apto para Piloto Controlado Web (After Tasks 9–12)
+- [ ] `pnpm test:unit` y `pnpm test:integration` pasan en todos los suites modificados
+- [ ] `pnpm run build` y `pnpm run lint` limpios
+- [ ] Flujo financiero crítico verificado: 3-Way Match, Caja Chica, Propinas y Nómina → Exportación/Tesorería
+- [ ] Revisión humana para autorizar pilotos controlados por web y pasar a Ola 2
+
+---
+
+### Phase 3: Ola 2A — Operación de Campo: WhatsApp, Verificaciones IA y Workflows (P1)
+
+## Task 13: Reparar máquina de estados y envío de respuestas en WhatsApp Router
+
+**Description:** Corregir los 4 defectos críticos de `workflow-state-manager.ts` (estado inicial `WAITING_EVIDENCE` cuando el paso 1 pide foto, filtro por `status` en `getState`, `updateState` por `id` en lugar de todo el teléfono, y operador `lt` en `cleanupExpiredStates`), enviar efectivamente `result.reply` al empleado desde `whatsapp-router`, y reemplazar el `sessionId: 'default'` hardcodeado por resolución multi-tenant de sesión WHAPI.
+
+**Acceptance criteria:**
+- [ ] `whatsapp-router` envía `result.reply` por WhatsApp cuando un workflow o evidencia genera respuesta.
+- [ ] `getState` filtra estados activos, `updateState` solo muta el registro por `id` y `cleanupExpiredStates` expira únicamente sesiones con `expiresAt < now`.
+- [ ] La sesión WHAPI se resuelve por `companyId`/`branchId` sin hardcodear `'default'`.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/whatsapp/workflow-state-manager.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Simular webhook de inicio de checklist y envío de foto en paso 1; verificar que el usuario recibe respuesta de confirmación.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `lib/whatsapp/workflow-state-manager.ts`
+- `lib/whatsapp/message-router.ts`
+- `lib/inngest/functions/whatsapp-router.ts`
+- `tests/unit/whatsapp/workflow-state-manager.test.ts`
+
+**Estimated scope:** Medium (4 files)
+
+---
+
+## Task 14: Reemplazar auto-aprobación 401 en `evidence-processor` y conectar cierre a `WorkflowExecutionService`
+
+**Description:** Eliminar la llamada HTTP sin sesión a `/api/ai/verify` en `lib/whatsapp/evidence-processor.ts` (que provocaba 401 y auto-aprobación con `confidence: 0.7`) invocando directamente `VerificationEngine` server-side, y enrutar el cierre del último paso a través de `WorkflowExecutionService` para marcar `COMPLETED`, ejecutar `IncidentEngine` y disparar eventos Outbox.
+
+**Acceptance criteria:**
+- [ ] `evidence-processor` invoca `VerificationEngine.evaluate` server-side con la configuración del tenant; ante error real de IA marca para revisión manual (nunca auto-aprueba).
+- [ ] Al completar el último paso por WhatsApp, la instancia pasa a `COMPLETED`, corre `IncidentEngine` y emite eventos al Outbox igual que en Web.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/whatsapp/evidence-processor.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Completar un workflow con falla de evidencia por WhatsApp y verificar creación de incidente en dashboard.
+
+**Dependencies:** Task 13
+
+**Files likely touched:**
+- `lib/whatsapp/evidence-processor.ts`
+- `lib/services/workflow-execution-service.ts`
+- `tests/unit/whatsapp/evidence-processor.test.ts`
+
+**Estimated scope:** Medium (3 files)
+
+---
+
+## Task 15: Reparar Smart Links públicos y de Corte de Caja
+
+**Description:** Corregir `/api/workflows/public/[token]` para resolver identidad/rol del ejecutor desde el token firmado en lugar de `const currentUser = null`, y reparar `/api/workflows/smart-links/corte-caja` para operar sin login web, clasificar el turno usando la zona horaria de la sucursal (`America/Mexico_City`) y convertir pesos a centavos (`* 100`).
+
+**Acceptance criteria:**
+- [ ] `/api/workflows/public/[token]` permite ejecutar workflows con `requiredRole` cuando el token firmado autoriza ese rol.
+- [ ] `/api/workflows/smart-links/corte-caja` funciona con token sin sesión web, usa timezone de sucursal y guarda montos en centavos enteros (`pesos * 100`).
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/workflows/smart-links.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Enviar un corte de caja de $1,250.50 MXN a las 21:00 hora CDMX vía Smart Link y verificar `125050` centavos y turno nocturno/vespertino correcto.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `app/api/workflows/public/[token]/route.ts`
+- `app/api/workflows/smart-links/corte-caja/route.ts`
+- `tests/unit/workflows/smart-links.test.ts`
+
+**Estimated scope:** Small (3 files)
+
+---
+
+## Task 16: Conectar acciones reales en `/dashboard/ai-verifications`
+
+**Description:** Reemplazar el `useState` local mock y `toast.info` en `/dashboard/ai-verifications/page.tsx` por mutaciones reales persistidas en base de datos (aprobar manualmente y solicitar nueva foto notificando por WhatsApp), aplicando branch scope en el listado y en la mutación.
+
+**Acceptance criteria:**
+- [ ] "Aprobar manualmente" persiste la aprobación en DB con auditoría (`reviewedBy`, `reviewedAt`) y sobrevive a recarga de página.
+- [ ] "Solicitar nueva foto" marca el paso como rechazado/pendiente de evidencia y dispara notificación real al empleado.
+- [ ] La bandeja y el endpoint filtran por `companyId` y sucursales permitidas del usuario.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/workflows/ai-verifications-api.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Aprobar una evidencia en `/dashboard/ai-verifications`, recargar la página y verificar que el estado persiste.
+
+**Dependencies:** Task 1, Task 13
+
+**Files likely touched:**
+- `app/dashboard/ai-verifications/page.tsx`
+- `app/api/ai/verify/route.ts`
+- `tests/unit/workflows/ai-verifications-api.test.ts`
+
+**Estimated scope:** Medium (3 files)
+
+---
+
+## Task 17: Corregir bugs de motor de workflows, recordatorios y escalación de incidentes
+
+**Description:** Corregir en `workflow-execution-service.ts` el sobrescrito de `startedAt`, el atascamiento cuando el último paso es `SKIPPED`/`FAILED` y la pre-siembra de `step.metadata` en `value`; resolver el 404 en el primer lanzamiento de Recepción v3 en `execute/route.ts`; ajustar `cron-workflow-reminders` a ventana/frecuencia de 5 minutos incluyendo `IN_PROGRESS`; y en `incident-escalation.ts` escalar a `OWNER` si no hay supervisor y mostrar el nombre de sucursal en vez del UUID.
+
+**Acceptance criteria:**
+- [ ] `startedAt` se fija una sola vez; instancias cuyo último paso es `SKIPPED` o `FAILED` cierran correctamente; `value` inicia vacío sin contaminarse con `metadata`.
+- [ ] Primer lanzamiento de Recepción v3 responde `200`/`201` (no `404`).
+- [ ] `cron-workflow-reminders` corre cada 5 minutos (`*/5 * * * *`) y cubre estados `PENDING` e `IN_PROGRESS`.
+- [ ] `incident-escalation` escala a `OWNER` cuando no existe supervisor en la sucursal e incluye `branch.name` legible en el mensaje.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/workflows/execution-and-escalation.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Disparar escalación en sucursal sin supervisor y confirmar envío al `OWNER` con nombre de sucursal.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `lib/services/workflow-execution-service.ts`
+- `app/api/workflows/execute/route.ts`
+- `lib/cron/workflow-reminders.ts`
+- `lib/inngest/functions/incident-escalation.ts`
+
+**Estimated scope:** Medium (4 files)
+
+---
+
+### Checkpoint 3: Operación de Campo WhatsApp + Workflows E2E (After Tasks 13–17)
+- [ ] `pnpm test:unit` pasa al 100%
+- [ ] `pnpm run build` compila sin errores
+- [ ] Flujo completo WhatsApp → Foto → `VerificationEngine` → Cierre → Incidente → Bandeja `/dashboard/ai-verifications` funciona extremo a extremo
+- [ ] Smart Links funcionan sin login web
+
+---
+
+### Phase 4: Ola 2B — Turnos MX, Asistencia e Integridad de Inventario (P1)
+
+## Task 18: Corregir turnos nocturnos/UTC, jornadas LFT y query SQL en `shift-service-extended`
+
+**Description:** Reemplazar cálculos de fecha UTC en `shift-service.ts` por la zona horaria de la sucursal (`America/Mexico_City`), actualizar `shift-rules.ts` para aplicar jornadas diurna (8h), mixta (7.5h) y nocturna (7h) del Art. 61 LFT con detección correcta de solapamiento tras medianoche, y corregir la query `sql.raw` con `$1,$2` en `shift-service-extended.ts`.
+
+**Acceptance criteria:**
+- [ ] Turnos después de las 18:00h hora CDMX se registran en el día operativo correcto de la sucursal.
+- [ ] `shift-rules.ts` valida límites 8h/7.5h/7h según tipo de jornada LFT y detecta solapamientos que cruzan las 00:00.
+- [ ] `shift-service-extended.ts` ejecuta consultas parametrizadas Drizzle sin error SQL.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/labor/shift-rules-mx.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Crear turno 22:00–05:00 y comprobar clasificación nocturna (7h) y sin desfase de fecha.
+
+**Dependencies:** Task 6
+
+**Files likely touched:**
+- `lib/services/shift-service.ts`
+- `lib/services/shift-rules.ts`
+- `lib/services/shift-service-extended.ts`
+- `tests/unit/labor/shift-rules-mx.test.ts`
+
+**Estimated scope:** Medium (4 files)
+
+---
+
+## Task 19: Sincronizar `breaks` y `overtime` hacia `shiftSessions`
+
+**Description:** Actualizar `PUT /api/breaks` para recalcular y persistir `shiftSessions.totalBreakMinutes`, y actualizar la aprobación en `/api/overtime/requests` para reflejar los minutos aprobados en `shiftSessions.overtimeMinutes`, cerrando la desconexión entre asistencia y nómina.
+
+**Acceptance criteria:**
+- [ ] Cerrar un break en `PUT /api/breaks` actualiza `shiftSessions.totalBreakMinutes` en la misma transacción.
+- [ ] Aprobar una solicitud en `/api/overtime/requests` actualiza `shiftSessions.overtimeMinutes`.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/labor/attendance-sync.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Registrar y cerrar un descanso de 30 min y aprobar 1h extra; verificar campos en `shiftSessions`.
+
+**Dependencies:** Task 6, Task 18
+
+**Files likely touched:**
+- `app/api/breaks/route.ts`
+- `app/api/overtime/requests/route.ts`
+- `tests/unit/labor/attendance-sync.test.ts`
+
+**Estimated scope:** Small (3 files)
+
+---
+
+## Task 20: Corregir merma FEFO sin `batchId`, doble descuento en tránsito y recepción en cuarentena
+
+**Description:** Hacer que `/api/inventory/waste` consuma lotes vía FEFO (`FOR UPDATE`) cuando `batchId` no se envía, eliminar el doble descuento en destino para merma en tránsito en `inventory-service.ts`, y corregir `receiving-service.ts` para que recepciones en cuarentena no sumen a la OC ni actualicen `lastCost`, no sobrescriban `invoice_lines`, y fallen explícitamente si falta conversión de unidades.
+
+**Acceptance criteria:**
+- [ ] Merma sin `batchId` descuenta `inventory_batches` en orden FEFO manteniendo kardex y stock vivo 100% cuadrados.
+- [ ] Merma en tránsito registra el impacto neto una sola vez en destino.
+- [ ] Recepción en cuarentena no incrementa cantidad recibida de OC ni altera `lastCost`; falta de conversión de unidad lanza error explícito.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/inventory/waste-and-receiving.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Registrar merma sin `batchId` y verificar decremento en `inventory_batches`.
+
+**Dependencies:** Task 9
+
+**Files likely touched:**
+- `app/api/inventory/waste/route.ts`
+- `lib/services/inventory-service.ts`
+- `lib/services/receiving-service.ts`
+- `tests/unit/inventory/waste-and-receiving.test.ts`
+
+**Estimated scope:** Medium (4 files)
+
+---
+
+## Task 21: Deduplicar alertas de stock bajo y corregir sugerencias de producción
+
+**Description:** Añadir deduplicación por `(branchId, itemId)` y filtrado de destinatarios por sucursal en `stock-alert-service.ts` para detener el spam cada 6h, y corregir `production-service.ts` para que reste el stock disponible del platillo/subreceta preparado (no de ingredientes crudos) al calcular la cantidad sugerida a producir.
+
+**Acceptance criteria:**
+- [ ] `stock-alert-service` no reenvía alertas idénticas dentro de la ventana de cooldown y solo notifica a gerentes de la sucursal afectada.
+- [ ] `production-service` sugiere producción positiva cuando hay pronóstico y 0 unidades preparadas en línea, independientemente del stock de materia prima.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/inventory/stock-alerts-production.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Ejecutar alerta de stock dos veces seguidas y confirmar que la segunda es deduplicada.
+
+**Dependencies:** None
+
+**Files likely touched:**
+- `lib/services/stock-alert-service.ts`
+- `lib/services/production-service.ts`
+- `tests/unit/inventory/stock-alerts-production.test.ts`
+
+**Estimated scope:** Small (3 files)
+
+---
+
+### Checkpoint 4: Operación Diaria de Turnos e Inventario Verificada (After Tasks 18–21)
+- [ ] `pnpm test:unit` pasa al 100%
+- [ ] `pnpm run build` y `pnpm run lint` limpios
+- [ ] Turnos nocturnos MX, breaks/overtime sincronizados, merma FEFO y producción verificados
+- [ ] Revisión humana antes de iniciar Ola 3 (Brechas Comerciales MX)
+
+---
+
+### Phase 5: Ola 3 — Cierre de Brechas Comerciales ICP México (P2)
+
+## Task 22: Soportar IEPS y retenciones ISR/IVA en `operating-cfdi-parser`
+
+**Description:** Extender `lib/services/operating-cfdi-parser.ts` para parsear y validar correctamente CFDIs 4.0 con IEPS (bebidas alcohólicas, refrescos) y retenciones de ISR/IVA (rentas persona física, honorarios, fletes) sin rechazarlos por descuadre de totales.
+
+**Acceptance criteria:**
+- [ ] CFDIs reales con IEPS trasladado pasan validación y exponen desglose `iepsCents`.
+- [ ] CFDIs con retenciones de ISR e IVA concilian `subtotal + traslados - retenciones = total`.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/finance/operating-cfdi-parser.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Subir XML CFDI 4.0 con IEPS y XML con retenciones en vista de gastos y verificar vista previa exacta.
+
+**Dependencies:** None
+
+**Files likely touched:**
+- `lib/services/operating-cfdi-parser.ts`
+- `tests/unit/finance/operating-cfdi-parser.test.ts`
+
+**Estimated scope:** Small (2 files)
+
+---
+
+## Task 23: Gestión multi-tenant de CSD/FIEL y habilitación controlada de Buzón SAT
+
+**Description:** Eliminar el cableado a RFC/CSD de prueba en `lib/services/fiscal-service.ts` para cargar credenciales fiscales por `companyId` desde configuración segura del tenant, y reemplazar el bloqueo duro de entorno en `lib/fiscal/buzon-access.ts` por feature flag / validación de credenciales configuradas por empresa.
+
+**Acceptance criteria:**
+- [ ] `fiscal-service` usa RFC y CSD configurados para el `companyId` (falla con error accionable si faltan, sin caer silenciosamente a datos de sandbox en producción).
+- [ ] `buzon-access.ts` permite acceso en producción cuando la empresa tiene credenciales válidas y permiso RBAC.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/finance/fiscal-service-tenant.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Verificar que una empresa sin CSD configurado recibe error claro en lugar de timbrar con RFC de prueba.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `lib/services/fiscal-service.ts`
+- `lib/fiscal/buzon-access.ts`
+- `tests/unit/finance/fiscal-service-tenant.test.ts`
+
+**Estimated scope:** Small (3 files)
+
+---
+
+## Task 24: Implementar layout oficial IDSE DISPMAG (168 bytes) y tope SDI 25 UMAs
+
+**Description:** Reescribir `renderIdse` en `lib/services/compliance/imss-parser.ts` para emitir el formato oficial DISPMAG de ancho fijo (168 caracteres por línea, sin pipes, respetando orden `apellido paterno / materno / nombre`) y actualizar `calculateSDI` en `imss-rules.ts` para aplicar el tope legal de 25 UMAs y soporte de salario mixto/variable.
+
+**Acceptance criteria:**
+- [ ] Cada línea generada por `renderIdse` mide exactamente 168 caracteres según especificación DISPMAG (sin delimitadores `|`).
+- [ ] Los apellidos y nombre se colocan en las posiciones oficiales sin inversión.
+- [ ] `calculateSDI` topa el resultado en `25 * UMA_DIARIA` y soporta componente variable.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit lib/services/compliance/imss-parser.test.ts lib/services/compliance/imss-rules.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Exportar archivo IDSE de prueba y validar longitud de 168 bytes por línea.
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+- `lib/services/compliance/imss-parser.ts`
+- `lib/services/compliance/imss-rules.ts`
+- `lib/services/compliance/imss-parser.test.ts`
+- `lib/services/compliance/imss-rules.test.ts`
+
+**Estimated scope:** Medium (4 files)
+
+---
+
+## Task 25: Completar cálculo legal de finiquito (renuncia voluntaria vs despido)
+
+**Description:** Actualizar `lib/services/ai-severance-calculator.ts` para distinguir explícitamente renuncia voluntaria vs despido injustificado/justificado, usar `unpaidVacationDays` y `proportionalAguinaldoDays`, aplicar la regla de 15 años de antigüedad para prima de antigüedad en renuncia (Art. 162-III LFT) y calcular retención ISR Art. 95 cuando aplique.
+
+**Acceptance criteria:**
+- [ ] Renuncia voluntaria con <15 años no incluye 3 meses de indemnización ni prima de antigüedad; con >=15 años sí incluye prima de antigüedad topada a 2 salarios mínimos.
+- [ ] Incluye días de vacaciones no pagadas, prima vacacional y aguinaldo proporcional reales.
+- [ ] Calcula ISR de separación conforme al Art. 95 LISR.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/labor/severance-calculator.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Comparar escenario de renuncia (3 años) vs despido injustificado (3 años) y validar desglose.
+
+**Dependencies:** None
+
+**Files likely touched:**
+- `lib/services/ai-severance-calculator.ts`
+- `tests/unit/labor/severance-calculator.test.ts`
+
+**Estimated scope:** Small (2 files)
+
+---
+
+## Task 26: Conectar cortes POS (`daily_sales_cuts`) con `sales_entries` y arqueo vía `PATCH`
+
+**Description:** Crear el puente de sincronización entre `daily_sales_cuts` (subida de archivo POS) y `sales_entries` para que el P&L y Food Cost usen ventas reales sin doble captura, añadir un endpoint `PATCH` para capturar `cashCountedCents` (arqueo) en cortes subidos por archivo, y aplicar validación de periodo cerrado incluso si el módulo contable completo está apagado.
+
+**Acceptance criteria:**
+- [ ] Subir un corte POS en `/api/sales/cuts/upload` alimenta o vincula `sales_entries` sin duplicar ventas.
+- [ ] Existe `PATCH` para registrar `cashCountedCents` y recalcular diferencia de caja.
+- [ ] Cortes en periodos cerrados son rechazados independientemente del flag de contabilidad.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/finance/sales-cut-bridge.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Subir corte POS, capturar arqueo vía `PATCH` y verificar que el P&L refleja ventas reales.
+
+**Dependencies:** Task 10
+
+**Files likely touched:**
+- `app/api/sales/cuts/upload/route.ts`
+- `lib/services/accounting/sales-cut-capture.ts`
+- `app/api/sales/cuts/[id]/route.ts`
+- `tests/unit/finance/sales-cut-bridge.test.ts`
+
+**Estimated scope:** Medium (4 files)
+
+---
+
+## Task 27: Parser bancario MX (`Cargo`/`Abono`) y conciliación de agregadores Art. 113-A
+
+**Description:** Extender el parser de estados de cuenta bancarios para soportar columnas separadas `Cargo`/`Abono` y encabezados previos típicos de BBVA, Banorte y Santander, y ampliar el modelo de conciliación de agregadores (Rappi/Uber/DiDi) para contemplar promociones co-fondeadas, contracargos y retenciones fiscales Art. 113-A / 18-J.
+
+**Acceptance criteria:**
+- [ ] El parser bancario ingesta CSV/XLSX con columnas `Cargo` y `Abono` y omite filas de encabezado institucional.
+- [ ] La conciliación de agregadores desglosa comisión, promociones co-fondeadas, contracargos y retenciones ISR/IVA Art. 113-A/18-J en centavos enteros.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/finance/bank-and-aggregators-mx.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Importar un estado de cuenta formato BBVA/Banorte y verificar signos de cargo/abono correctos.
+
+**Dependencies:** None
+
+**Files likely touched:**
+- `lib/services/bank-reconciliation-service.ts`
+- `lib/services/aggregator-reconciliation-service.ts`
+- `tests/unit/finance/bank-and-aggregators-mx.test.ts`
+
+**Estimated scope:** Medium (3 files)
+
+---
+
+## Task 28: Nómina por sucursal/periodicidad e ISN estatal por sucursal
+
+**Description:** Permitir que `executePayrollRun` filtre empleados por `branchId` y periodicidad (`WEEKLY` piso vs `BIWEEKLY` corporativo), y leer la tasa de ISN desde la configuración/estado de cada sucursal en lugar de una sola tasa global por empresa.
+
+**Acceptance criteria:**
+- [ ] `POST /api/payroll/run` acepta `branchId` (opcional) y `payFrequency` (`WEEKLY`/`BIWEEKLY`) generando corridas independientes sin colisión.
+- [ ] El cálculo de ISN aplica la tasa correspondiente al estado de cada sucursal (ej. CDMX 4%, NL 3%, Jalisco 2%).
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/labor/payroll-branch-isn.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Ejecutar nómina semanal para Sucursal CDMX y quincenal para Corporativo NL verificando tasas ISN distintas.
+
+**Dependencies:** Task 12
+
+**Files likely touched:**
+- `lib/services/payroll-service.ts`
+- `app/api/payroll/run/route.ts`
+- `tests/unit/labor/payroll-branch-isn.test.ts`
+
+**Estimated scope:** Small (3 files)
+
+---
+
+## Task 29: Dossier de Auditoría 1-clic por sucursal e integración de `temperature_logs` en NOM-251
+
+**Description:** Integrar los registros de `temperature_logs` y calibración de equipos en el reporte NOM-251 de `ComplianceReportService`, y crear un endpoint de Dossier de Auditoría 1-clic por sucursal que empaquete evidencias de NOM-251, Protección Civil, NOM-035 e IMSS en un solo descargable con acceso restringido por tenant/sucursal.
+
+**Acceptance criteria:**
+- [ ] El reporte NOM-251 incluye lecturas y desviaciones reales de `temperature_logs` junto con checklists completados.
+- [ ] `GET /api/compliance/audit-dossier?branchId=...` genera un paquete consolidado (PDF/ZIP) con las 4 secciones normativas y respeta RBAC/branch scope.
+- [ ] Se añade acción de descarga 1-clic en la vista de cumplimiento por sucursal.
+
+**Verification:**
+- [ ] Tests pass: `pnpm test:unit tests/unit/compliance/audit-dossier.test.ts`
+- [ ] Build succeeds: `pnpm run build`
+- [ ] Manual check: Descargar Dossier 1-clic para una sucursal y verificar que incluye `temperature_logs`, Protección Civil, NOM-035 e IMSS.
+
+**Dependencies:** Task 3, Task 7, Task 24
+
+**Files likely touched:**
+- `lib/services/ComplianceReportService.ts`
+- `app/api/compliance/audit-dossier/route.ts`
+- `app/dashboard/compliance/page.tsx`
+- `tests/unit/compliance/audit-dossier.test.ts`
+
+**Estimated scope:** Medium (4 files)
+
+---
+
+### Checkpoint 5: Madurez Comercial ICP Completa (After Tasks 22–29)
+- [ ] `pnpm test:unit` y `pnpm test:integration` pasan al 100%
+- [ ] `pnpm run build` y `pnpm run lint` limpios
+- [ ] Todos los hallazgos P0, P1 y P2 de la auditoría cerrados y verificados
+- [ ] Listo para revisión final y lanzamiento comercial ICP
 
 ---
 
 ## Parallelization Opportunities
 
-- **Seguro paralelizar:**
-  - Fase 1: `Task 3` (RBAC conteo ciego) en paralelo con `Task 1 → Task 2` (AvT); luego `Task 6` (perfiles CSV) en paralelo con `Task 4 → Task 5` (déficits POS).
-  - Fase 2: `Task 7 → Task 8` (merma por receta) en paralelo con `Task 9` (conteo paralelo) y `Task 10 → Task 11` (shelf-to-sheet + multi-unidad); `Task 12` (modificadores) en paralelo con `Task 13` (empaques por canal).
-  - Fase 3: `Task 17` (redirección de rutas) en paralelo con `Task 15 → Task 16` (CEDIS).
+- **Seguro paralelizar (después de Task 1):**
+  - Ola 1A: Tasks 2, 3, 4, 5, 6, 7 y 8 tocan rutas de API independientes y pueden ejecutarse en paralelo.
+  - Ola 1B: Tasks 9, 10, 11 y 12 pertenecen a subsistemas distintos (Compras, Caja Chica, Propinas, Nómina).
+  - Ola 2: Stream WhatsApp/Workflows (Tasks 13→14, 15, 16, 17) en paralelo con Stream Turnos (Tasks 18→19) y Stream Inventario (Tasks 20, 21).
+  - Ola 3: Tasks 22, 23, 24, 25, 26, 27 y 28 son independientes entre sí (solo Task 29 depende de 3, 7 y 24).
 - **Debe ser secuencial:**
-  - Migraciones Drizzle (`Tasks 4, 6, 10, 12, 13, 15`) para evitar conflictos de numeración de archivos en `drizzle/`.
-  - `Task 1 → Task 2`, `Task 4 → Task 5`, `Task 7 → Task 8`, `Task 10 → Task 11`, `Task 15 → Task 16`.
+  - `Task 1` antes de las demás tareas de seguridad/RBAC.
+  - `Task 13` antes de `Task 14` (estado de WhatsApp antes del procesador de evidencia).
+  - `Task 18` antes de `Task 19` (turnos MX antes de sincronización de breaks/overtime).
+  - `Task 12` antes de `Task 28` (snapshot de nómina antes de segmentación por sucursal).
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
-|---|---|---|
-| Conflictos o regresiones en migraciones Drizzle | High | Solo migraciones aditivas (nullable o con default); nunca `pnpm db:push`; correr migraciones en orden secuencial. |
-| Regresión en tenants actuales que esperan bloqueo estricto de stock en ventas POS | High | `saleShortfallPolicy` arranca en `'BLOCK'` por default; `'DEFER_RECONCILE'` es opt-in explícito por empresa. |
-| Desfase en contract tests de `tenantOperatingConfig` | Med | Actualizar `lib/company/operating-policy-catalog.ts` dentro de `Task 4` y ejecutar su suite de contrato. |
-| Ruptura de links en notificaciones/WhatsApp al consolidar rutas | Med | Usar `redirect()` en Server Components en lugar de borrar carpetas de ruta (`Task 17`). |
-| Costo de mantenimiento de conectores POS propietarios | Med | Estrategia Zero-API: plantillas corporativas Excel/CSV + workflows por cadencia + Email-to-Ingest (`Tasks 6, 14a, 14b`) con cola `PENDING_SKU`. |
+|------|--------|------------|
+| Endurecer branch scope o RBAC rompe flujos existentes de `GERENTE`/`OWNER` | High | Ejecutar `lib/rbac/__tests__/*` y verificar manualmente cada rol en Checkpoint 1 antes de avanzar. |
+| Cambio de timezone UTC → `America/Mexico_City` altera registros históricos de turnos | High | Aplicar conversión solo en cálculos/nuevos registros y cubrir casos borde (18:00–06:00) con tests unitarios en Task 18. |
+| `drizzle-kit push` destructivo si alguna tarea de Ola 3 requiere columna nueva (ej. ISN estatal por sucursal) | High | Usar únicamente migraciones incrementales (`pnpm db:generate` + `pnpm db:migrate`), nunca `pnpm db:push`. |
+| Credenciales reales de FiscalAPI/SAT no disponibles en CI | Med | Mantener mocks deterministas en unit tests y validar flujo de error accionable cuando faltan CSD en Task 23. |
+| `strict: false` en TypeScript oculta errores de tipo en refactors | Med | Escribir unit tests con Vitest para cada tarea y correr `pnpm run build` en cada checkpoint. |
 
-## Open Questions
+## Decisions Locked (Resolved Open Questions)
 
-- **Política de stock insuficiente en ventas POS (`Task 4`):** Confirmar si el perfil QSR debe activar `DEFER_RECONCILE` por defecto al onboarding (manteniendo `BLOCK` para tenants actuales).
-- **Proveedor Email Inbound (`Task 14b`):** Confirmar si usaremos Resend Inbound (ya tienes `RESEND_API_KEY`) o Cloudflare Email Workers para recibir adjuntos de cortes.
+1. **Ingesta de email POS (Task 5):** Resend Inbound en subdominio `@cortes.pulso.mx` con formato `<slugEmpresa>+<branchCode>@cortes.pulso.mx` (y fallback `<slugEmpresa>@cortes.pulso.mx` por remitente del tenant), leyendo destinatario *envelope* para soportar CC y CCO (BCC).
+2. **Nómina mixta (Task 28):** Pospuesta fuera de Ola 3; Ola 3 cubre nómina por sucursal/periodicidad e ISN estatal por sucursal.
+3. **CSD/FIEL multi-tenant (Task 23):** Cifrado AES-256-GCM en Postgres (Neon) con llave maestra en `.env`.
+4. **Orden de ejecución:** Ola 1 completa (Phase 1 Tasks 1–8 → Checkpoint 1 → Phase 2 Tasks 9–12 → Checkpoint 2) antes de Ola 2.

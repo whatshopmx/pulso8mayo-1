@@ -57,9 +57,64 @@ describe("T06a: CFDI operativo validado sin inferir impuesto neto", () => {
     expect(result).toMatchObject({ subtotalCents: 200002, taxCents: 32000, totalCents: 232002 });
     expect(result.concepts).toHaveLength(2); expect(result.taxes).toHaveLength(1);
   });
+  it("admite CFDI con IEPS (003) + IVA (002) sobre subtotal + IEPS (bebidas/alcohol)", () => {
+    const iepsXml = `<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital"
+      Version="4.0" TipoDeComprobante="I" Fecha="2026-11-16T12:00:00" SubTotal="1000.00" Total="1461.60" Moneda="MXN" Sello="synthetic">
+      <cfdi:Emisor Rfc="AAA010101AAA" Nombre="Bebidas MX"/>
+      <cfdi:Receptor Rfc="${rfc}" Nombre="Restaurante"/>
+      <cfdi:Conceptos><cfdi:Concepto ClaveProdServ="50202200" Cantidad="1" ClaveUnidad="H87" Descripcion="Licor" ValorUnitario="1000.00" Importe="1000.00" ObjetoImp="02">
+        <cfdi:Impuestos><cfdi:Traslados>
+          <cfdi:Traslado Base="1000.00" Impuesto="003" TipoFactor="Tasa" TasaOCuota="0.260000" Importe="260.00"/>
+          <cfdi:Traslado Base="1260.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="201.60"/>
+        </cfdi:Traslados></cfdi:Impuestos>
+      </cfdi:Concepto></cfdi:Conceptos>
+      <cfdi:Impuestos TotalImpuestosTrasladados="461.60"><cfdi:Traslados>
+        <cfdi:Traslado Base="1000.00" Impuesto="003" TipoFactor="Tasa" TasaOCuota="0.260000" Importe="260.00"/>
+        <cfdi:Traslado Base="1260.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="201.60"/>
+      </cfdi:Traslados></cfdi:Impuestos>
+      <cfdi:Complemento><tfd:TimbreFiscalDigital Version="1.1" UUID="00000000-0000-4000-8000-000000000002"
+        FechaTimbrado="2026-11-16T12:01:00" RfcProvCertif="AAA010101AAA" NoCertificadoSAT="00000000000000000001" SelloCFD="synthetic" SelloSAT="synthetic"/></cfdi:Complemento>
+    </cfdi:Comprobante>`;
+    expect(parse(iepsXml)).toMatchObject({
+      subtotalCents: 100000,
+      iepsCents: 26000,
+      taxCents: 46160,
+      withheldTaxCents: 0,
+      totalCents: 146160,
+    });
+  });
+  it("admite CFDI con retenciones de ISR (001) e IVA (002) (rentas PF / honorarios)", () => {
+    const retXml = `<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital"
+      Version="4.0" TipoDeComprobante="I" Fecha="2026-11-16T12:00:00" SubTotal="10000.00" Total="9533.33" Moneda="MXN" Sello="synthetic">
+      <cfdi:Emisor Rfc="PEPJ8001019Q8" Nombre="Arrendador PF"/>
+      <cfdi:Receptor Rfc="${rfc}" Nombre="Restaurante"/>
+      <cfdi:Conceptos><cfdi:Concepto ClaveProdServ="80131502" Cantidad="1" ClaveUnidad="E48" Descripcion="Renta local" ValorUnitario="10000.00" Importe="10000.00" ObjetoImp="02">
+        <cfdi:Impuestos>
+          <cfdi:Traslados><cfdi:Traslado Base="10000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="1600.00"/></cfdi:Traslados>
+          <cfdi:Retenciones>
+            <cfdi:Retencion Base="10000.00" Impuesto="001" TipoFactor="Tasa" TasaOCuota="0.100000" Importe="1000.00"/>
+            <cfdi:Retencion Base="10000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.106667" Importe="1066.67"/>
+          </cfdi:Retenciones>
+        </cfdi:Impuestos>
+      </cfdi:Concepto></cfdi:Conceptos>
+      <cfdi:Impuestos TotalImpuestosTrasladados="1600.00" TotalImpuestosRetenidos="2066.67">
+        <cfdi:Retenciones>
+          <cfdi:Retencion Impuesto="001" Importe="1000.00"/>
+          <cfdi:Retencion Impuesto="002" Importe="1066.67"/>
+        </cfdi:Retenciones>
+        <cfdi:Traslados><cfdi:Traslado Base="10000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="1600.00"/></cfdi:Traslados>
+      </cfdi:Impuestos>
+      <cfdi:Complemento><tfd:TimbreFiscalDigital Version="1.1" UUID="00000000-0000-4000-8000-000000000003"
+        FechaTimbrado="2026-11-16T12:01:00" RfcProvCertif="AAA010101AAA" NoCertificadoSAT="00000000000000000001" SelloCFD="synthetic" SelloSAT="synthetic"/></cfdi:Complemento>
+    </cfdi:Comprobante>`;
+    expect(parse(retXml)).toMatchObject({
+      subtotalCents: 1000000,
+      taxCents: 160000,
+      withheldTaxCents: 206667,
+      totalCents: 953333,
+    });
+  });
   it.each([
-    ["retenciones", (s: string) => s.replace('Total="1160.01"', 'Total="1060.01"').replace('TotalImpuestosTrasladados="160.00"', 'TotalImpuestosTrasladados="160.00" TotalImpuestosRetenidos="100.00"')],
-    ["IEPS", (s: string) => s.replaceAll('Impuesto="002"', 'Impuesto="003"')],
     ["descuento", (s: string) => s.replace('SubTotal="1000.01"', 'SubTotal="1000.01" Descuento="0.01"')],
     ["complemento monetario", (s: string) => s.replace("<cfdi:Complemento>", '<cfdi:Complemento><local:ImpuestosLocales xmlns:local="http://www.sat.gob.mx/implocal"/>')],
     ["USD", (s: string) => s.replace('Moneda="MXN"', 'Moneda="USD"')],

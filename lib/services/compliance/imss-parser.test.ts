@@ -65,6 +65,35 @@ describe('calculateSDI', () => {
     it('un salario de 0 produce 0 (señal para que el generador excluya al empleado)', () => {
         expect(calculateSDI(0, 0)).toBe(0);
     });
+
+    it('aplica tope legal de 25 UMAs diarias (Art. 28 LSS) y soporta componente variable', () => {
+        // 25 * 113.14 = 2828.50
+        expect(calculateSDI(5000, 1)).toBe(2828.5);
+        // Salario mixto: 350 * 1.049315 + 100 variable = 467.26
+        expect(calculateSDI(350, 0, { variableDailyComponent: 100 })).toBe(467.26);
+    });
+});
+
+describe('IDSE DISPMAG oficial de 168 bytes (Task 24)', () => {
+    it('genera exactamente 168 caracteres por línea sin pipes y con orden correcto de apellidos', async () => {
+        const naturalMovement: ImssFileMovement = {
+            ...movement,
+            name: 'Ana María López Pérez',
+            movementType: 'ALTA',
+        };
+        const result = await buildIdseFile([naturalMovement], options);
+        expect(result.layoutVersion).toBe('IDSE_DISPMAG_168');
+        expect(result.content).not.toContain('|');
+        expect(result.content.length).toBe(168);
+        // Posiciones 23-49 (index 22..49): Apellido paterno = LOPEZ
+        expect(result.content.slice(22, 49).trim()).toBe('LOPEZ');
+        // Posiciones 50-76 (index 49..76): Apellido materno = PEREZ
+        expect(result.content.slice(49, 76).trim()).toBe('PEREZ');
+        // Posiciones 77-103 (index 76..103): Nombre = ANA MARIA
+        expect(result.content.slice(76, 103).trim()).toBe('ANA MARIA');
+        // Identificador final pos 168 = '9'
+        expect(result.content[167]).toBe('9');
+    });
 });
 
 describe('validadores de identidad', () => {

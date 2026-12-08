@@ -67,8 +67,53 @@ export function computeSettlementVarianceCents(input: {
   posSalesCents: number;
   commissionCents: number;
   netDepositedCents: number;
+  /** Promociones co-fondeadas por el restaurante (descontadas por la plataforma). */
+  coFundedPromosCents?: number;
+  /** Contracargos / reembolsos por cancelación o incidencias de entrega. */
+  chargebacksCents?: number;
+  /** Retención ISR Art. 113-A LISR practicada por la plataforma digital. */
+  withheldIsrCents?: number;
+  /** Retención IVA Art. 18-J LIVA practicada por la plataforma digital. */
+  withheldIvaCents?: number;
 }): number {
-  return input.netDepositedCents + input.commissionCents - input.posSalesCents;
+  const promos = input.coFundedPromosCents ?? 0;
+  const chargebacks = input.chargebacksCents ?? 0;
+  const withheldIsr = input.withheldIsrCents ?? 0;
+  const withheldIva = input.withheldIvaCents ?? 0;
+  return (
+    input.netDepositedCents +
+    input.commissionCents +
+    promos +
+    chargebacks +
+    withheldIsr +
+    withheldIva -
+    input.posSalesCents
+  );
+}
+
+/**
+ * Estima retenciones de plataformas tecnológicas en México (Art. 113-A LISR / Art. 18-J LIVA):
+ * - Persona moral: 0% retención (enteran directamente).
+ * - Persona física con RFC registrado: 1% ISR (enajenación de bienes / alimentos preparados) + 8% IVA (50% del 16%).
+ * - Sin RFC registrado: 20% ISR + 16% IVA.
+ */
+export function computeAggregatorArt113AWithholdings(input: {
+  subtotalSalesCents: number;
+  entityType: "PERSONA_MORAL" | "PERSONA_FISICA";
+  hasRfcOnFile: boolean;
+}): { withheldIsrCents: number; withheldIvaCents: number; totalWithheldCents: number } {
+  if (input.entityType === "PERSONA_MORAL") {
+    return { withheldIsrCents: 0, withheldIvaCents: 0, totalWithheldCents: 0 };
+  }
+  const isrRate = input.hasRfcOnFile ? 0.01 : 0.2;
+  const ivaRate = input.hasRfcOnFile ? 0.08 : 0.16;
+  const withheldIsrCents = Math.round(input.subtotalSalesCents * isrRate);
+  const withheldIvaCents = Math.round(input.subtotalSalesCents * ivaRate);
+  return {
+    withheldIsrCents,
+    withheldIvaCents,
+    totalWithheldCents: withheldIsrCents + withheldIvaCents,
+  };
 }
 
 /** Tolerancia de la conciliación: ±$1.00 por redondeos de la plataforma. */

@@ -2,7 +2,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { db } from '@/lib/db';
 import { eq, and, gte, lte, sql, desc } from 'drizzle-orm';
-import { workflowInstances, workflowInstanceSteps, workflowTemplates, branches, users, psychosocialSurveys } from '@/lib/db/schema';
+import { workflowInstances, workflowInstanceSteps, workflowTemplates, branches, users, psychosocialSurveys, temperatureLogs } from '@/lib/db/schema';
 
 export type ComplianceReportType = 'NOM-251' | 'NOM-035' | 'LABOR_LAW';
 
@@ -28,6 +28,18 @@ export interface NOM251ReportData {
         completedInspections: number;
         complianceRate: number;
         byCategory: Record<string, { total: number; completed: number; rate: number }>;
+    };
+    temperatureSummary?: {
+        totalReadings: number;
+        compliantReadings: number;
+        violationsCount: number;
+        complianceRate: number;
+        recentViolations: Array<{
+            location: string | null;
+            readingValue: number;
+            unit: string | null;
+            timestamp: Date;
+        }>;
     };
     inspections: Array<{
         id: string;
@@ -163,9 +175,13 @@ export class ComplianceReportService {
     async generateNOM251Report(filters: ReportFilters): Promise<NOM251ReportData> {
         const { branchId, startDate, endDate, companyId } = filters;
 
-        // Fetch branch info
+        if (!companyId) {
+            throw new Error('Branch not found');
+        }
+
+        // Fetch branch info scoped strictly to companyId
         const branch = await db.query.branches.findFirst({
-            where: eq(branches.id, branchId)
+            where: and(eq(branches.id, branchId), eq(branches.companyId, companyId))
         });
 
         if (!branch) {
@@ -255,13 +271,51 @@ export class ComplianceReportService {
                 : 0;
         });
 
+        // Fetch real cold-chain temperature_logs for NOM-251 telemetry
+        let tempRows: Array<{
+            location: string | null;
+            readingValue: string | number;
+            unit: string | null;
+            isCompliant: boolean | null;
+            timestamp: Date;
+        }> = [];
+        try {
+            tempRows = await db
+                .select({
+                    location: temperatureLogs.location,
+                    readingValue: temperatureLogs.readingValue,
+                    unit: temperatureLogs.unit,
+                    isCompliant: temperatureLogs.isCompliant,
+                    timestamp: temperatureLogs.timestamp,
+                })
+                .from(temperatureLogs)
+                .where(
+                    and(
+                        eq(temperatureLogs.branchId, branchId),
+                        gte(temperatureLogs.timestamp, startDate),
+                        lte(temperatureLogs.timestamp, endDate)
+                    )
+                )
+                .orderBy(desc(temperatureLogs.timestamp))
+                .limit(500);
+        } catch {
+            tempRows = [];
+        }
+
+        const totalReadings = tempRows.length;
+        const compliantReadings = tempRows.filter((r) => r.isCompliant === true).length;
+        const violations = tempRows.filter((r) => r.isCompliant === false);
+        const tempComplianceRate =
+            totalReadings > 0 ? Math.round((compliantReadings / totalReadings) * 100) : 0;
+
         // Generate digital signature
         const digitalFingerprint = this.generateDigitalFingerprint({
             branchId,
             startDate,
             endDate,
             totalInspections,
-            complianceRate
+            complianceRate,
+            totalReadings,
         });
 
         return {
@@ -274,12 +328,24 @@ export class ComplianceReportService {
                 startDate,
                 endDate
             },
-      summary: {
-        totalInspections,
-        completedInspections,
-        complianceRate,
-        byCategory
-      },
+            summary: {
+                totalInspections,
+                completedInspections,
+                complianceRate,
+                byCategory
+            },
+            temperatureSummary: {
+                totalReadings,
+                compliantReadings,
+                violationsCount: violations.length,
+                complianceRate: tempComplianceRate,
+                recentViolations: violations.slice(0, 10).map((v) => ({
+                    location: v.location,
+                    readingValue: Number(v.readingValue),
+                    unit: v.unit,
+                    timestamp: v.timestamp,
+                })),
+            },
             inspections: inspectionsWithSteps,
             digitalSignatures: {
                 generatedBy: 'Sistema Pulso HORECA',
@@ -558,29 +624,36 @@ export class ComplianceReportService {
     async generateNOM035Report(filters: ReportFilters): Promise<NOM035ReportData> {
         const { branchId, startDate, endDate, companyId } = filters;
 
-        // Fetch branch info
+        if (!companyId) {
+            throw new Error('Branch not found');
+        }
+
+        // Fetch branch info scoped strictly to companyId
         const branch = await db.query.branches.findFirst({
-            where: eq(branches.id, branchId)
+            where: and(eq(branches.id, branchId), eq(branches.companyId, companyId))
         });
 
         if (!branch) {
             throw new Error('Branch not found');
         }
 
-        // Fetch all users in the branch
+        // Fetch all users in the branch within the same company
         const employees = await db.query.users.findMany({
             where: and(
+                eq(users.companyId, companyId),
                 eq(users.branchId, branchId),
                 eq(users.role, 'EMPLEADO')
             )
         });
 
-        // Generate mock survey data for each employee
-        // In production, this would come from a psychosocial_surveys table
-        const employeeEvaluations = await Promise.all(
+        // Only include employees with real completed psychosocial_surveys — never fabricate scores
+        const rawEvaluations = await Promise.all(
             employees.map(async (employee) => {
                 return this.generateEmployeeEvaluation(employee, startDate, endDate);
             })
+        );
+        const employeeEvaluations = rawEvaluations.filter(
+            (evaluation): evaluation is NOM035ReportData['employeeEvaluations'][0] => evaluation !== null
         );
 
         // Calculate summary statistics
@@ -648,8 +721,12 @@ export class ComplianceReportService {
             .sort((a, b) => b.averageScore - a.averageScore)
             .slice(0, 3); // Top 3 critical factors
 
-        // Generate recommendations
-        const recommendations = this.generateNOM035Recommendations(employeeEvaluations, riskDistribution);
+        // Generate recommendations (explicit SIN_DATOS notice when no surveys exist)
+        const recommendations = employeeEvaluations.length === 0
+            ? [
+                'SIN_DATOS: No se encontraron encuestas NOM-035 completadas en el periodo seleccionado para esta sucursal. Aplique las guías oficiales antes de emitir un dictamen.'
+            ]
+            : this.generateNOM035Recommendations(employeeEvaluations, riskDistribution);
 
         // Generate digital signature
         const digitalFingerprint = this.generateDigitalFingerprint({
@@ -691,15 +768,15 @@ export class ComplianceReportService {
     }
 
     /**
-     * Generates evaluation data for a single employee.
-     * Uses real psychosocial_surveys data when available, falls back to estimated data.
+     * Generates evaluation data for a single employee from real psychosocial_surveys only.
+     * Returns null when no completed surveys exist (never fabricates random scores).
      */
     private async generateEmployeeEvaluation(
         employee: typeof users.$inferSelect,
         startDate: Date,
         endDate: Date
-    ): Promise<NOM035ReportData['employeeEvaluations'][0]> {
-        // Try to fetch real survey data first
+    ): Promise<NOM035ReportData['employeeEvaluations'][0] | null> {
+        // Fetch real survey data only
         let surveys: any[] = [];
         try {
             surveys = await db.query.psychosocialSurveys.findMany({
@@ -712,67 +789,34 @@ export class ComplianceReportService {
                 orderBy: [desc(psychosocialSurveys.completedAt)]
             });
         } catch {
-            // Table might not exist yet; use fallback
+            return null;
         }
 
-        let factors: NOM035ReportData['employeeEvaluations'][0]['factors'];
-        let overallScore: number;
-
-        if (surveys.length > 0) {
-            // Use the most recent completed survey
-            const latest = surveys[0];
-            factors = {
-                entornoOrganizacional: latest.entornoOrganizacional,
-                cargasTrabajo: latest.cargasTrabajo,
-                liderazgo: latest.liderazgo,
-                comunicacion: latest.comunicacion,
-                desarrolloProfesional: latest.desarrolloProfesional,
-                climaLaboral: latest.climaLaboral,
-            };
-            overallScore = latest.overallScore;
-        } else {
-            // Fallback: generate estimated data based on employee characteristics
-            const baseScore = Math.floor(Math.random() * 40) + 30;
-            factors = {
-                entornoOrganizacional: Math.min(100, baseScore + Math.floor(Math.random() * 20) - 10),
-                cargasTrabajo: Math.min(100, baseScore + Math.floor(Math.random() * 30) - 15),
-                liderazgo: Math.min(100, baseScore + Math.floor(Math.random() * 20) - 10),
-                comunicacion: Math.min(100, baseScore + Math.floor(Math.random() * 25) - 12),
-                desarrolloProfesional: Math.min(100, baseScore + Math.floor(Math.random() * 20) - 10),
-                climaLaboral: Math.min(100, baseScore + Math.floor(Math.random() * 15) - 8),
-            };
-            overallScore = Math.round(
-                Object.values(factors).reduce((sum, v) => sum + v, 0) / Object.values(factors).length
-            );
+        if (surveys.length === 0) {
+            return null;
         }
+
+        // Use the most recent completed survey
+        const latest = surveys[0];
+        const factors: NOM035ReportData['employeeEvaluations'][0]['factors'] = {
+            entornoOrganizacional: latest.entornoOrganizacional,
+            cargasTrabajo: latest.cargasTrabajo,
+            liderazgo: latest.liderazgo,
+            comunicacion: latest.comunicacion,
+            desarrolloProfesional: latest.desarrolloProfesional,
+            climaLaboral: latest.climaLaboral,
+        };
+        const overallScore: number = latest.overallScore;
 
         const riskLevel = this.calculateRiskLevel(overallScore);
         const recommendations = this.generateEmployeeRecommendations(factors, riskLevel);
 
-        // Build evaluation history from all surveys in the period
-        const evaluationHistory = surveys.length > 0
-            ? surveys.slice(0, 5).reverse().map(s => ({
-                date: s.completedAt || new Date(),
-                score: s.overallScore,
-                riskLevel: this.calculateRiskLevel(s.overallScore)
-            }))
-            : [
-                {
-                    date: new Date(startDate.getTime() + (endDate.getTime() - startDate.getTime()) / 3),
-                    score: Math.max(0, overallScore - 10),
-                    riskLevel: this.calculateRiskLevel(Math.max(0, overallScore - 10))
-                },
-                {
-                    date: new Date(startDate.getTime() + (2 * (endDate.getTime() - startDate.getTime())) / 3),
-                    score: Math.max(0, overallScore - 5),
-                    riskLevel: this.calculateRiskLevel(Math.max(0, overallScore - 5))
-                },
-                {
-                    date: endDate,
-                    score: overallScore,
-                    riskLevel
-                }
-            ];
+        // Build evaluation history strictly from real completed surveys in the period
+        const evaluationHistory = surveys.slice(0, 5).reverse().map(s => ({
+            date: s.completedAt || new Date(),
+            score: s.overallScore,
+            riskLevel: this.calculateRiskLevel(s.overallScore)
+        }));
 
         return {
             employeeId: employee.id,

@@ -412,22 +412,62 @@ function nssDeterminista(rfc: string): string {
   return nss;
 }
 
+import type { TenantFiscalIdentity } from "@/lib/fiscal/csd-vault";
+
 /**
  * Arma el payload `Invoice` de nómina para `POST /api/v4/invoices`.
  *
- * El emisor es la empresa representada por la persona moral de prueba del SAT
- * (EKU9003173C9) con su CSD —en sandbox el SAT rechaza certificados cruzados—,
- * más los datos patronales que el complemento exige. El receptor es el
- * empleado: si su RFC corresponde a una persona física de prueba emite hacia
- * ésa; si no, entra la de respaldo (el RFC real queda anotado en el concepto).
+ * - En producción (`FISCALAPI_ENV === "production"` / `"live"`): exige `tenantFiscalIdentity`
+ *   real con RFC y CSD propios de la empresa (nunca cae silenciosamente a datos de sandbox).
+ * - En sandbox (`test`): usa `tenantFiscalIdentity` si se provee, o `DEFAULT_TEST_ISSUER`.
  */
-export function construirPayloadNomina(input: NominaTimbradoInput): {
+export function construirPayloadNomina(
+  input: NominaTimbradoInput & { tenantFiscalIdentity?: TenantFiscalIdentity | null }
+): {
   payload: Record<string, unknown>;
   expectedTotal: number;
 } {
-  const emisor = DEFAULT_TEST_ISSUER;
+  const isProdFiscal =
+    process.env.FISCALAPI_ENV === "production" || process.env.FISCALAPI_ENV === "live";
+
+  if (isProdFiscal && !input.tenantFiscalIdentity) {
+    throw new Error(
+      "Falta configurar el RFC y los certificados CSD (.cer/.key) de la empresa para timbrar nómina en producción."
+    );
+  }
+
+  const emisor = input.tenantFiscalIdentity
+    ? {
+        tin: input.tenantFiscalIdentity.tin,
+        legalName: input.tenantFiscalIdentity.legalName,
+        taxRegimeCode: input.tenantFiscalIdentity.taxRegimeCode,
+        zipCode: input.tenantFiscalIdentity.zipCode,
+      }
+    : DEFAULT_TEST_ISSUER;
+
+  const issuerCredentials = input.tenantFiscalIdentity
+    ? [
+        {
+          base64File: input.tenantFiscalIdentity.csd.cerBase64,
+          fileType: 0,
+          password: input.tenantFiscalIdentity.csd.password,
+        },
+        {
+          base64File: input.tenantFiscalIdentity.csd.keyBase64,
+          fileType: 1,
+          password: input.tenantFiscalIdentity.csd.password,
+        },
+      ]
+    : loadCsdForTin(emisor.tin);
+
   const empleadoReal = resolveTestPerson(input.empleadoRfc);
-  const receptor = empleadoReal ?? DEFAULT_TEST_EMPLOYEE;
+  const receptor = isProdFiscal
+    ? {
+        tin: input.empleadoRfc,
+        legalName: input.empleadoNombre,
+        zipCode: emisor.zipCode,
+      }
+    : (empleadoReal ?? DEFAULT_TEST_EMPLOYEE);
 
   // Con desglose real, los totales salen del propio desglose (el total del
   // CFDI tiene que cuadrar línea por línea); sin él, los agregados de siempre.
@@ -481,8 +521,12 @@ export function construirPayloadNomina(input: NominaTimbradoInput): {
       tin: emisor.tin,
       legalName: emisor.legalName,
       taxRegimeCode: emisor.taxRegimeCode,
-      employerData: { employerRegistration: registroPatronal(input.registroPatronal) },
-      taxCredentials: loadCsdForTin(emisor.tin),
+      employerData: {
+        employerRegistration: registroPatronal(
+          input.tenantFiscalIdentity?.employerRegistration ?? input.registroPatronal
+        ),
+      },
+      taxCredentials: issuerCredentials,
     },
     recipient: {
       tin: receptor.tin,

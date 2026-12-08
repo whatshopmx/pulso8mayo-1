@@ -6,19 +6,42 @@
  * IDSE = IMSS Desde Su Empresa (Employee movements: alta, baja, modificación)
  */
 
+/** UMA diaria vigente 2026 en MXN (tope legal Art. 28 LSS = 25 UMAs). */
+export const UMA_DIARIA_2026_MXN = 113.14;
+export const IMSS_MAX_SDI_UMAS = 25;
+
+export interface CalculateSDIOptions {
+  /** Componente variable diario promedio del bimestre anterior (salario mixto/variable). */
+  variableDailyComponent?: number;
+  /** UMA diaria vigente en MXN (default 2026: $113.14). */
+  umaDaily?: number;
+}
+
 /**
- * Calculate SDI (Salario Diario Integrado)
- * SDI = Salario Diario × Factor de Integración
- * Factor primer año ≈ 1.0493 (aguinaldo 15 días + prima vacacional 25% de 12 días).
+ * Calculate SDI (Salario Diario Integrado) conforme a Arts. 27, 28 y 30 LSS.
+ * - Factor primer año ≈ 1.0493 (aguinaldo 15 días + prima vacacional 25% de 12 días).
+ * - Soporta salario mixto/variable (`variableDailyComponent`).
+ * - Aplica tope máximo legal de 25 UMAs diarias (Art. 28 LSS).
  */
-export function calculateSDI(dailySalary: number, yearsOfService: number = 0): number {
+export function calculateSDI(
+  dailySalary: number,
+  yearsOfService: number = 0,
+  options?: CalculateSDIOptions
+): number {
+  const variableDaily = Math.max(0, options?.variableDailyComponent ?? 0);
+  if (dailySalary <= 0 && variableDaily <= 0) return 0;
+
   // Vacation days per Mexican LFT
   const vacationDays = getVacationDays(yearsOfService);
   const vacationPremium = vacationDays * 0.25; // 25% prima vacacional
   const aguinaldo = 15; // Minimum 15 days per year
 
   const integrationFactor = 1 + (aguinaldo + vacationPremium) / 365;
-  return Math.round(dailySalary * integrationFactor * 100) / 100;
+  const rawSdi = dailySalary * integrationFactor + variableDaily;
+  const umaDaily = options?.umaDaily ?? UMA_DIARIA_2026_MXN;
+  const maxSdi = Math.round(IMSS_MAX_SDI_UMAS * umaDaily * 100) / 100;
+  const capped = Math.min(rawSdi, maxSdi);
+  return Math.round(capped * 100) / 100;
 }
 
 function getVacationDays(yearsOfService: number): number {
@@ -63,6 +86,12 @@ export interface ImssFileMovement {
   curp: string;
   rfc: string;
   name: string;
+  /** Campos explícitos recomendados para evitar ambigüedad en apellidos compuestos. */
+  firstName?: string;
+  paternalLastName?: string;
+  maternalLastName?: string;
+  /** Tipo de salario IMSS: '0' fijo (default), '1' variable, '2' mixto. */
+  salaryType?: '0' | '1' | '2';
   hireDate: string;
   effectiveDate: string;
   baseSalaryCents: number;
@@ -92,9 +121,84 @@ function validateMovements(movements: ImssFileMovement[], options: BuildOptions)
   }
 }
 
+function normalizeImssText(value: string): string {
+  return (value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function employeeName(row: ImssFileMovement) {
   const parts = row.name.trim().toUpperCase().split(/\s+/);
   return [parts[0] || '', parts[1] || '', parts.slice(2).join(' ') || parts[0] || ''];
+}
+
+/**
+ * Resuelve [apellidoPaterno, apellidoMaterno, nombre] para DISPMAG oficial.
+ * Si el registro trae campos explícitos, los usa; si solo viene `users.name` en
+ * orden natural mexicano ("Juan Carlos Perez Lopez"), extrae los dos últimos
+ * tokens como apellidos y el resto como nombre(s).
+ */
+export function splitMexicanNameForDispmag(row: ImssFileMovement): [string, string, string] {
+  if (row.paternalLastName || row.firstName) {
+    return [
+      normalizeImssText(row.paternalLastName || ''),
+      normalizeImssText(row.maternalLastName || ''),
+      normalizeImssText(row.firstName || ''),
+    ];
+  }
+  const parts = normalizeImssText(row.name).split(' ').filter(Boolean);
+  if (parts.length === 0) return ['', '', ''];
+  if (parts.length === 1) return [parts[0], '', parts[0]];
+  if (parts.length === 2) return [parts[1], '', parts[0]];
+  const maternal = parts[parts.length - 1];
+  const paternal = parts[parts.length - 2];
+  const first = parts.slice(0, -2).join(' ');
+  return [paternal, maternal, first];
+}
+
+/**
+ * Renderiza el layout oficial IMSS IDSE DISPMAG de ancho fijo (exactamente 168 caracteres por línea, sin pipes).
+ */
+export function renderIdseDispmag168(movements: ImssFileMovement[], options: BuildOptions): string {
+  validateMovements(movements, options);
+  const lines: string[] = [];
+
+  for (const row of movements) {
+    const [paternal, maternal, first] = splitMexicanNameForDispmag(row);
+    const sbc6 = String(Math.min(row.sdiCents, 999999)).padStart(6, '0');
+    const salaryType = row.salaryType ?? '0';
+    const causeOfBaja = row.movementType === 'BAJA' ? '1' : ' ';
+
+    const line = [
+      padRight(options.registroPatronal.toUpperCase(), 11), // 1-11 (11)
+      padRight(row.nss, 11),                                // 12-22 (11)
+      padRight(paternal, 27),                               // 23-49 (27)
+      padRight(maternal, 27),                               // 50-76 (27)
+      padRight(first, 27),                                  // 77-103 (27)
+      sbc6,                                                 // 104-109 (6)
+      '      ',                                             // 110-115 (6) filler
+      '1',                                                  // 116 (1) tipo trabajador permanente
+      salaryType,                                           // 117 (1) tipo salario (0 fijo, 1 var, 2 mixto)
+      '0',                                                  // 118 (1) jornada normal
+      formatDateIMSS(row.effectiveDate),                    // 119-126 (8) DDMMAAAA
+      '000',                                                // 127-129 (3) UMF
+      '  ',                                                 // 130-131 (2) filler
+      MOVEMENT_CODES[row.movementType],                     // 132-133 (2) 08/02/07
+      '00000',                                              // 134-138 (5) guía
+      '          ',                                         // 139-148 (10) clave trabajador
+      causeOfBaja,                                          // 149 (1) causa baja
+      padRight(row.curp.toUpperCase(), 18),                 // 150-167 (18) CURP
+      '9',                                                  // 168 (1) identificador formato
+    ].join('');
+
+    lines.push(line);
+  }
+
+  return lines.join('\r\n');
 }
 
 function renderIdse(movements: ImssFileMovement[], options: BuildOptions) {
@@ -124,10 +228,20 @@ async function fileResult(content: string, lineCount: number, layoutVersion: str
   return { content, sha256, lineCount, layoutVersion };
 }
 
-/** Archivos de trabajo: layout todavía no validado contra el portal IMSS. */
+/**
+ * Genera archivo IDSE.
+ * - Default: `IDSE_DISPMAG_168` (layout oficial DISPMAG de 168 bytes sin pipes).
+ * - Compatibilidad legacy: `IDSE_2025_v1`.
+ */
 export async function buildIdseFile(movements: ImssFileMovement[], options: BuildOptions) {
-  if (options.layoutVersion && options.layoutVersion !== 'IDSE_2025_v1') throw new Error('La versión IDSE no está soportada');
-  return fileResult(renderIdse(movements, options), movements.length, 'IDSE_2025_v1');
+  const version = options.layoutVersion ?? 'IDSE_DISPMAG_168';
+  if (version === 'IDSE_DISPMAG_168') {
+    return fileResult(renderIdseDispmag168(movements, options), movements.length, 'IDSE_DISPMAG_168');
+  }
+  if (version === 'IDSE_2025_v1') {
+    return fileResult(renderIdse(movements, options), movements.length, 'IDSE_2025_v1');
+  }
+  throw new Error('La versión IDSE no está soportada');
 }
 
 export async function buildSuaFile(movements: ImssFileMovement[], options: BuildOptions) {
