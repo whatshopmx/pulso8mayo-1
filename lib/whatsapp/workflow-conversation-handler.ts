@@ -138,12 +138,19 @@ Por favor responde con el nombre exacto del workflow que deseas iniciar.`,
       };
     }
 
-    // Create conversation state
-    const state = await this.stateManager.createState(message.from, userId, matchedWorkflow.id);
-    
+    // Create conversation state initialized on step 1 (WAITING_EVIDENCE so photo uploads work immediately)
     const matchedTemplate = matchedWorkflow.template as WorkflowTemplateWithSteps | undefined;
     const steps = matchedTemplate?.steps;
     const stepsLength = steps?.length || 0;
+    const firstInstanceStep = await db.query.workflowInstanceSteps.findFirst({
+      where: eq(workflowInstanceSteps.instanceId, matchedWorkflow.id),
+    });
+
+    await this.stateManager.createState(message.from, userId, matchedWorkflow.id, {
+      currentStepId: firstInstanceStep?.id ?? steps?.[0]?.id ?? null,
+      stepIndex: 0,
+      initialStatus: 'WAITING_EVIDENCE',
+    });
 
     return {
       success: true,

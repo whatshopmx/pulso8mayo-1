@@ -55,6 +55,10 @@ export const SHIFT_RULES = {
   MAX_SHIFT_MINUTES: 12 * 60,
   /** Jornada diaria máxima. Bloqueante desde la confirmación del negocio. */
   MAX_DAILY_MINUTES: 8 * 60,
+  /** Jornada mixta máxima (Art. 61 LFT: <3.5h nocturnas). Bloqueante. */
+  MAX_MIXTA_MINUTES: 7.5 * 60,
+  /** Jornada nocturna máxima (Art. 61 LFT: 20:00–06:00 o >=3.5h nocturnas). Bloqueante. */
+  MAX_NOCTURNA_MINUTES: 7 * 60,
   /** Semana máxima. Bloqueante. */
   MAX_WEEKLY_MINUTES: 48 * 60,
   /** Descanso mínimo entre jornadas. Advertencia. */
@@ -136,6 +140,35 @@ function cruzaMedianoche(startTime: string, endTime: string): boolean {
   return minutos(endTime) < minutos(startTime);
 }
 
+export type TipoJornadaLFT = "DIURNA" | "MIXTA" | "NOCTURNA";
+
+export function clasificarJornadaLFT(
+  startTime: string,
+  endTime: string
+): { tipo: TipoJornadaLFT; maxDailyMinutes: number; nightMinutes: number } {
+  const start = minutos(startTime);
+  const rawEnd = minutos(endTime);
+  const end = rawEnd >= start ? rawEnd : rawEnd + 24 * 60;
+  let nightMinutes = 0;
+  for (let m = start; m < end; m++) {
+    const minuteOfDay = m % (24 * 60);
+    if (minuteOfDay >= 20 * 60 || minuteOfDay < 6 * 60) nightMinutes += 1;
+  }
+  const totalMinutes = end - start;
+  if (nightMinutes === 0) return { tipo: "DIURNA", maxDailyMinutes: SHIFT_RULES.MAX_DAILY_MINUTES, nightMinutes };
+  if (nightMinutes === totalMinutes || nightMinutes >= 210) return { tipo: "NOCTURNA", maxDailyMinutes: SHIFT_RULES.MAX_NOCTURNA_MINUTES, nightMinutes };
+  return { tipo: "MIXTA", maxDailyMinutes: SHIFT_RULES.MAX_MIXTA_MINUTES, nightMinutes };
+}
+
+function intervaloAbsolutoMinutos(turno: TurnoAValidar): [number, number] {
+  const baseDayMs = Date.parse(`${turno.shiftDate}T00:00:00Z`);
+  const baseMin = Math.floor(baseDayMs / 60000);
+  const start = minutos(turno.startTime);
+  const rawEnd = minutos(turno.endTime);
+  const end = rawEnd >= start ? rawEnd : rawEnd + 24 * 60;
+  return [baseMin + start, baseMin + end];
+}
+
 /** `HH:mm` bien formado. Antes la API comparaba `parseInt("07:00")`, que es 7. */
 function formatoHoraValido(time: unknown): time is string {
   return typeof time === "string" && /^\d{2}:\d{2}$/.test(time);
@@ -203,7 +236,8 @@ export function evaluarTurno(
 
   // Jornada diaria — bloqueante desde que el negocio la confirmó (10-10-2026).
   // Antes era advertencia; su salida es una excepción auditada, no un silencio.
-  if (duracion > SHIFT_RULES.MAX_DAILY_MINUTES) {
+  const jornadaLft = clasificarJornadaLFT(candidato.startTime, candidato.endTime);
+  if (duracion > jornadaLft.maxDailyMinutes) {
     errores.push({
       tipo: "DAILY_HOURS",
       regla: "MAX_DAILY_HOURS",
@@ -225,12 +259,11 @@ export function evaluarTurno(
   );
 
   // Solapamiento en el mismo día.
-  const solapado = mismos.some(
-    (otro) =>
-      otro.shiftDate === candidato.shiftDate &&
-      minutos(candidato.startTime) < minutos(otro.endTime) &&
-      minutos(candidato.endTime) > minutos(otro.startTime)
-  );
+  const [candStart, candEnd] = intervaloAbsolutoMinutos(candidato);
+  const solapado = mismos.some((otro) => {
+    const [otroStart, otroEnd] = intervaloAbsolutoMinutos(otro);
+    return candStart < otroEnd && candEnd > otroStart;
+  });
   if (solapado) {
     errores.push({
       tipo: "SHIFT_OVERLAP",

@@ -39,6 +39,12 @@ export async function POST(req: Request) {
         const body = await req.json();
         const { templateId, branchId, sessionId, categoryValue, purchaseId } = startExecutionSchema.parse(body);
 
+        // Ensure Receiving v3 template exists BEFORE verifying templateId in workflow_templates
+        // (avoids 404 on first launch of Receiving v3 for a company).
+        if (purchaseId) {
+            await ensureReceivingV3Template(actor.companyId);
+        }
+
         // La plantilla, la sucursal y el responsable se acotan contra la sesión
         // antes de crear nada. `workflow_instances` cuelga de la sucursal y no
         // guarda empresa: sin esta puerta, un id de plantilla y un id de
@@ -92,10 +98,6 @@ export async function POST(req: Request) {
             }
 
             dynamicCtx = { purchaseId };
-
-            // The template v3 must exist in workflow_templates for this
-            // company (createExecution reads from the DB, not from the static library).
-            await ensureReceivingV3Template(actor.companyId);
         }
 
     const execution = await WorkflowExecutionService.createExecution(

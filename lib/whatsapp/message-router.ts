@@ -11,6 +11,7 @@ import { commandParser } from './command-parser';
 import { laborHandler, GeolocationData } from './handlers/labor-handler';
 import { registerHandler } from './handlers/register-handler';
 import { workflowConversationHandler } from './workflow-conversation-handler';
+import { conversationStateManager } from './workflow-state-manager';
 import { whatsappClient } from './client-factory';
 import { sessionManager } from './session-manager';
 
@@ -31,6 +32,7 @@ export interface IncomingMessage {
 export interface MessageResponse {
     success: boolean;
     reply?: string;
+    replySent?: boolean;
     error?: string;
 }
 
@@ -114,14 +116,17 @@ Por favor contacta a tu gerente para que te agregue al sistema Pulso.`,
                 };
             }
 
-            // Check if this message is part of an active workflow conversation
-            const workflowResult = await workflowConversationHandler.handleMessage(message, user.id);
-            if (workflowResult.reply && workflowResult.reply.includes('Workflow')) {
-                // Message was handled by workflow conversation handler
-                return {
-                    success: workflowResult.success,
-                    reply: workflowResult.reply,
-                };
+            // Check if this message is part of an ALREADY-ACTIVE workflow conversation
+            const activeWorkflowState = await conversationStateManager.getState(message.from);
+            if (activeWorkflowState?.workflowInstanceId) {
+                const workflowResult = await workflowConversationHandler.handleMessage(message, user.id);
+                if (workflowResult.reply) {
+                    return {
+                        success: workflowResult.success,
+                        reply: workflowResult.reply,
+                        replySent: false,
+                    };
+                }
             }
 
             // Parse command
@@ -175,10 +180,15 @@ Por favor contacta a tu gerente para que te agregue al sistema Pulso.`,
                     result = await this.handleTasksCommand(user.id, message.sessionId, message.from);
                     break;
 
-                case 'WORKFLOW':
+                case 'WORKFLOW': {
                     // Handle workflow initiation
-                    result = await workflowConversationHandler.handleMessage(message, user.id);
+                    const wfRes = await workflowConversationHandler.handleMessage(message, user.id);
+                    result = {
+                        success: wfRes.success,
+                        message: wfRes.reply,
+                    };
                     break;
+                }
 
                 case 'HELP':
                     return {
@@ -206,6 +216,7 @@ Por favor contacta a tu gerente para que te agregue al sistema Pulso.`,
             return {
                 success: result.success,
                 reply: result.message,
+                replySent: Boolean(result.message),
             };
         } catch (error) {
             console.error('[MessageRouter] Error routing message:', error);

@@ -182,33 +182,24 @@ export class ProductionService {
             const totalSold = salesData[0]?.totalSold ?? 0;
             const avgDailySales = Math.round(totalSold / 7);
 
-            // Get recipe items to check stock of ingredients
-            const recipeIngs = await db.select({
-                itemId: recipeItems.itemId,
-                quantity: recipeItems.quantity,
-            })
-                .from(recipeItems)
-                .where(eq(recipeItems.recipeId, recipe.id));
-
-            // Find minimum stock coverage among ingredients
-            let minStockRatio = Infinity;
-            for (const ri of recipeIngs) {
+            // Check AVAILABLE stock of the prepared output item (NOT raw ingredients!)
+            // Raw ingredient availability should never suppress production suggestions when prepared stock on line is 0.
+            let preparedStock = 0;
+            const outputItemId = (recipe as { outputItemId?: string | null }).outputItemId ?? null;
+            if (outputItemId) {
                 const stockSum = await db.select({
                     total: sql<number>`COALESCE(SUM(${inventoryBatches.currentQuantity}), 0)`,
                 })
                     .from(inventoryBatches)
                     .where(and(
-                        eq(inventoryBatches.itemId, ri.itemId),
+                        eq(inventoryBatches.itemId, outputItemId),
                         eq(inventoryBatches.branchId, branchId),
+                        eq(inventoryBatches.status, 'AVAILABLE'),
                     ));
-
-                const currentStock = stockSum[0]?.total ?? 0;
-                const neededPerBatch = Number(ri.quantity);
-                const ratio = neededPerBatch > 0 ? currentStock / neededPerBatch : Infinity;
-                if (ratio < minStockRatio) minStockRatio = ratio;
+                preparedStock = Math.floor(Number(stockSum[0]?.total ?? 0));
             }
 
-            const currentStock = minStockRatio === Infinity ? 999 : Math.floor(minStockRatio);
+            const currentStock = preparedStock;
 
             suggestions.push({
                 recipeId: recipe.id,

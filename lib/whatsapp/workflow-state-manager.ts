@@ -5,8 +5,10 @@
  */
 
 import { db } from '@/lib/db';
-import { eq, and, gt, isNull } from 'drizzle-orm';
+import { eq, and, gt, lt, inArray } from 'drizzle-orm';
 import { whatsappConversationStates } from '@/lib/db/schema';
+
+const ACTIVE_STATUSES = ['ACTIVE', 'WAITING_EVIDENCE'] as const;
 
 export interface ConversationState {
   id: string;
@@ -32,6 +34,7 @@ export class ConversationStateManager {
       const state = await db.query.whatsappConversationStates.findFirst({
         where: and(
           eq(whatsappConversationStates.userPhone, userPhone),
+          inArray(whatsappConversationStates.status, [...ACTIVE_STATUSES]),
           gt(whatsappConversationStates.expiresAt, new Date())
         ),
         orderBy: (states, { desc }) => [desc(states.createdAt)],
@@ -54,10 +57,15 @@ export class ConversationStateManager {
   async createState(
     userPhone: string,
     userId: string,
-    workflowInstanceId: string
+    workflowInstanceId: string,
+    options?: {
+      currentStepId?: string | null;
+      stepIndex?: number;
+      initialStatus?: 'ACTIVE' | 'WAITING_EVIDENCE';
+    }
   ): Promise<ConversationState> {
     try {
-      // Expire any existing active states
+      // Expire any existing active states (both ACTIVE and WAITING_EVIDENCE)
       await db
         .update(whatsappConversationStates)
         .set({
@@ -67,11 +75,11 @@ export class ConversationStateManager {
         .where(
           and(
             eq(whatsappConversationStates.userPhone, userPhone),
-            eq(whatsappConversationStates.status, 'ACTIVE')
+            inArray(whatsappConversationStates.status, [...ACTIVE_STATUSES])
           )
         );
 
-      // Create new state with 2-hour expiration
+      // Create new state with 2-hour expiration; default to WAITING_EVIDENCE so step 1 accepts photos
       const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000); // 2 hours
 
       const [state] = await db
@@ -80,7 +88,9 @@ export class ConversationStateManager {
           userPhone,
           userId,
           workflowInstanceId,
-          status: 'ACTIVE',
+          currentStepId: options?.currentStepId ?? null,
+          stepIndex: options?.stepIndex ?? 0,
+          status: options?.initialStatus ?? 'WAITING_EVIDENCE',
           expiresAt,
           lastMessageAt: new Date(),
         })
@@ -94,15 +104,21 @@ export class ConversationStateManager {
   }
 
   /**
-   * Update conversation state
+   * Update ONLY the active conversation state (scoped by row id, never all rows for phone)
    */
   async updateState(
     userPhone: string,
     updates: Partial<ConversationState>
   ): Promise<void> {
     try {
+      const targetId = updates.id ?? (await this.getState(userPhone))?.id;
+      if (!targetId) {
+        return;
+      }
+
+      const { id: _ignoredId, ...restUpdates } = updates;
       const updateData: any = {
-        ...updates,
+        ...restUpdates,
         updatedAt: new Date(),
         // Refresh expiration time
         expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
@@ -111,7 +127,7 @@ export class ConversationStateManager {
       await db
         .update(whatsappConversationStates)
         .set(updateData)
-        .where(eq(whatsappConversationStates.userPhone, userPhone));
+        .where(eq(whatsappConversationStates.id, targetId));
     } catch (error) {
       console.error('[ConversationStateManager] Error updating state:', error);
       throw error;
@@ -119,7 +135,7 @@ export class ConversationStateManager {
   }
 
   /**
-   * Mark state as completed
+   * Mark active state as completed
    */
   async completeState(userPhone: string): Promise<void> {
     try {
@@ -129,7 +145,12 @@ export class ConversationStateManager {
           status: 'COMPLETED',
           updatedAt: new Date(),
         })
-        .where(eq(whatsappConversationStates.userPhone, userPhone));
+        .where(
+          and(
+            eq(whatsappConversationStates.userPhone, userPhone),
+            inArray(whatsappConversationStates.status, [...ACTIVE_STATUSES])
+          )
+        );
     } catch (error) {
       console.error('[ConversationStateManager] Error completing state:', error);
       throw error;
@@ -137,7 +158,7 @@ export class ConversationStateManager {
   }
 
   /**
-   * Mark state as cancelled
+   * Mark active state as cancelled
    */
   async cancelState(userPhone: string): Promise<void> {
     try {
@@ -147,7 +168,12 @@ export class ConversationStateManager {
           status: 'CANCELLED',
           updatedAt: new Date(),
         })
-        .where(eq(whatsappConversationStates.userPhone, userPhone));
+        .where(
+          and(
+            eq(whatsappConversationStates.userPhone, userPhone),
+            inArray(whatsappConversationStates.status, [...ACTIVE_STATUSES])
+          )
+        );
     } catch (error) {
       console.error('[ConversationStateManager] Error cancelling state:', error);
       throw error;
@@ -155,7 +181,7 @@ export class ConversationStateManager {
   }
 
   /**
-   * Expire state (timeout)
+   * Expire active state (timeout)
    */
   async expireState(userPhone: string): Promise<void> {
     try {
@@ -165,7 +191,12 @@ export class ConversationStateManager {
           status: 'TIMEOUT',
           updatedAt: new Date(),
         })
-        .where(eq(whatsappConversationStates.userPhone, userPhone));
+        .where(
+          and(
+            eq(whatsappConversationStates.userPhone, userPhone),
+            inArray(whatsappConversationStates.status, [...ACTIVE_STATUSES])
+          )
+        );
     } catch (error) {
       console.error('[ConversationStateManager] Error expiring state:', error);
       throw error;
@@ -173,7 +204,7 @@ export class ConversationStateManager {
   }
 
   /**
-   * Clean up expired states
+   * Clean up expired states (expiresAt < now)
    */
   async cleanupExpiredStates(): Promise<number> {
     try {
@@ -185,8 +216,8 @@ export class ConversationStateManager {
         })
         .where(
           and(
-            eq(whatsappConversationStates.status, 'ACTIVE'),
-            gt(whatsappConversationStates.expiresAt, new Date())
+            inArray(whatsappConversationStates.status, [...ACTIVE_STATUSES]),
+            lt(whatsappConversationStates.expiresAt, new Date())
           )
         );
 

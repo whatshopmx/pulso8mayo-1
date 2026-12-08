@@ -11,7 +11,7 @@
 
 import { db } from '@/lib/db';
 import { workflowAssignments, workflowTemplates, workflowInstances } from '@/lib/db/schema';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { NotificationQueue } from '@/lib/notifications/notification-queue';
 
 interface ReminderSent {
@@ -140,7 +140,7 @@ export async function sendWorkflowReminders() {
       .from(workflowAssignments)
       .where(
         and(
-          eq(workflowAssignments.status, 'PENDING'),
+          inArray(workflowAssignments.status, ['PENDING', 'IN_PROGRESS']),
           sql`${workflowAssignments.dueDate} IS NOT NULL`,
           sql`${workflowAssignments.dueDate} > ${now}`,
           sql`${workflowAssignments.dueDate} <= ${maxLookahead}`

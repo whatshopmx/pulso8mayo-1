@@ -4,7 +4,7 @@ import { sendWorkflowReminders } from "@/lib/cron/workflow-reminders";
 export const cronWorkflowReminders = inngest.createFunction(
   {
     id: "cron-workflow-reminders",
-    triggers: [{ cron: "0 * * * *" }],
+    triggers: [{ cron: "*/5 * * * *" }],
     retries: 2,
   },
   async ({ step }) => {

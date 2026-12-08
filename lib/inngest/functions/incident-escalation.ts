@@ -1,7 +1,7 @@
 import { inngest } from "@/lib/inngest/client";
 import { db } from "@/lib/db";
 import { incidents, users, branches, whatsappSessions } from "@/lib/db/schema";
-import { eq, and, or } from "drizzle-orm";
+import { eq, and, or, inArray } from "drizzle-orm";
 import { EscalationService } from "@/lib/services/escalation-service";
 import { getWhatsAppClient } from "@/lib/whatsapp/client-factory";
 
@@ -100,18 +100,34 @@ export const handleIncidentWorkflowFn = inngest.createFunction(
         .where(eq(incidents.id, incidentId));
     });
 
-    if (supervisor && supervisor.companyId) {
-      const manager = await step.run("find-manager", async () => {
+    // Escalate to OWNER / ADMIN even when the branch has no supervisor assigned, using readable branch name
+    const branchInfo = await step.run("load-branch-info", async () => {
+      if (!incident.branchId) return null;
+      return await db.query.branches.findFirst({
+        where: eq(branches.id, incident.branchId),
+        columns: { id: true, name: true, companyId: true },
+      });
+    });
+
+    const targetCompanyId = branchInfo?.companyId ?? supervisor?.companyId ?? null;
+    const branchDisplayName = branchInfo?.name || incident.branchId || "Sucursal";
+
+    if (targetCompanyId) {
+      const escalationTarget = await step.run("find-owner-or-admin", async () => {
+        const owner = await db.query.users.findFirst({
+          where: and(eq(users.companyId, targetCompanyId), eq(users.role, "OWNER")),
+        });
+        if (owner) return owner;
         return await db.query.users.findFirst({
-          where: and(eq(users.companyId, supervisor.companyId), eq(users.role, "ADMIN")),
+          where: and(eq(users.companyId, targetCompanyId), inArray(users.role, ["ADMIN", "SUPER_ADMIN"])),
         });
       });
 
-      if (manager) {
+      if (escalationTarget) {
         await step.run("notify-manager", async () => {
           await sendWhatsAppNotification(
-            manager.id,
-            `🔥 INCIDENTE ESCALADO (No Resuelto en 30m)\n\n${incident.title}\nSucursal: ${incident.branchId}\n\nRequiere atención inmediata.`
+            escalationTarget.id,
+            `🔥 INCIDENTE ESCALADO (No Resuelto en 30m)\n\n${incident.title}\nSucursal: ${branchDisplayName}\n\nRequiere atención inmediata.`
           );
         });
       }

@@ -209,9 +209,7 @@ export class WorkflowExecutionService {
                                 itemId: (step as any).itemId,
                                 inputValue: 'value' in step ? (step as any).value ?? null : null,
                             })
-                            : step.metadata
-                                ? JSON.stringify(step.metadata)
-                                : null;
+                            : null;
                         return {
                             instanceId: instance.id,
                             stepId: step.id,
@@ -838,7 +836,7 @@ export class WorkflowExecutionService {
             // mientras esperábamos el lock.
             const instancia = await tx.query.workflowInstances.findFirst({
                 where: eq(workflowInstances.id, instanceId),
-                columns: { id: true, status: true, branchId: true, assigneeId: true, data: true, workflowTemplateId: true },
+                columns: { id: true, status: true, startedAt: true, branchId: true, assigneeId: true, data: true, workflowTemplateId: true },
             });
 
             if (!instancia) {
@@ -854,7 +852,9 @@ export class WorkflowExecutionService {
                 where: eq(workflowInstanceSteps.instanceId, instanceId),
             });
 
-            const allCompleted = allSteps.every(s => s.status === 'COMPLETED' || s.status === 'SKIPPED');
+            const allCompleted = allSteps.every(
+                s => s.status === 'COMPLETED' || s.status === 'SKIPPED' || s.status === 'FAILED'
+            );
             const totalCount = allSteps.length;
 
             // Puntuación de cumplimiento: pasos COMPLETED sin fallo de verificación IA.
@@ -868,7 +868,11 @@ export class WorkflowExecutionService {
 
             if (!allCompleted) {
                 await tx.update(workflowInstances)
-                    .set({ status: 'IN_PROGRESS', startedAt: new Date(), score: complianceScore })
+                    .set({
+                        status: 'IN_PROGRESS',
+                        startedAt: instancia.startedAt ?? new Date(),
+                        score: complianceScore,
+                    })
                     .where(eq(workflowInstances.id, instanceId));
 
                 return { completed: false, alreadyCompleted: false, blocked: false, notFound: false, score: complianceScore };

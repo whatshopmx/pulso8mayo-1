@@ -1,10 +1,11 @@
 import { NextRequest } from "next/server";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
-import { requireTenant } from "@/lib/tenant-context";
+import { requireTenant, requireAuth } from "@/lib/tenant-context";
+import { enforceBranchScope } from "@/lib/branch-scope";
 import { db } from "@/lib/db";
 import { breakLogs, shiftSessions } from "@/lib/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { z } from "zod";
 import { differenceInMinutes } from "date-fns";
 
@@ -33,6 +34,26 @@ export async function GET(req: NextRequest) {
             return ApiHandler.error(ApiError.badRequest("Session ID es requerido"));
         }
 
+        const { user: authUser } = await requireAuth();
+        const shiftSession = await db.query.shiftSessions.findFirst({
+            where: and(
+                eq(shiftSessions.id, sessionId),
+                eq(shiftSessions.companyId, tenant.id)
+            ),
+        });
+
+        if (!shiftSession) {
+            return ApiHandler.error(ApiError.notFound("Sesión no encontrada"));
+        }
+
+        if (authUser.role === "EMPLEADO" && shiftSession.userId !== authUser.id) {
+            return ApiHandler.error(ApiError.forbidden("No puedes consultar descansos de otro empleado"));
+        }
+        const effectiveBranchId = enforceBranchScope(authUser.role, authUser.branchId, shiftSession.branchId);
+        if (effectiveBranchId && shiftSession.branchId && effectiveBranchId !== shiftSession.branchId) {
+            return ApiHandler.error(ApiError.forbidden("No tienes acceso a esta sucursal"));
+        }
+
         const breaks = await db.query.breakLogs.findMany({
             where: eq(breakLogs.sessionId, sessionId),
             orderBy: (breaks, { asc }) => asc(breaks.startTime),
@@ -53,15 +74,27 @@ export async function POST(req: NextRequest) {
             return ApiHandler.error(ApiError.forbidden("Company not assigned to user"));
         }
 
+        const { user: authUser } = await requireAuth();
         const body = await req.json();
         const data = createBreakLogSchema.parse(body);
 
         const session = await db.query.shiftSessions.findFirst({
-            where: eq(shiftSessions.id, data.sessionId),
+            where: and(
+                eq(shiftSessions.id, data.sessionId),
+                eq(shiftSessions.companyId, tenant.id)
+            ),
         });
 
         if (!session) {
             return ApiHandler.error(ApiError.notFound("Sesión no encontrada"));
+        }
+
+        if (authUser.role === "EMPLEADO" && session.userId !== authUser.id) {
+            return ApiHandler.error(ApiError.forbidden("No puedes registrar descansos en la sesión de otro empleado"));
+        }
+        const effectiveBranchId = enforceBranchScope(authUser.role, authUser.branchId, session.branchId);
+        if (effectiveBranchId && session.branchId && effectiveBranchId !== session.branchId) {
+            return ApiHandler.error(ApiError.forbidden("No tienes acceso a esta sucursal"));
         }
 
         if (session.status !== "ACTIVE") {
@@ -92,6 +125,7 @@ export async function PUT(req: NextRequest) {
             return ApiHandler.error(ApiError.forbidden("Company not assigned to user"));
         }
 
+        const { user: authUser } = await requireAuth();
         const body = await req.json();
         const data = updateBreakLogSchema.parse(body);
 
@@ -101,6 +135,25 @@ export async function PUT(req: NextRequest) {
 
         if (!existing) {
             return ApiHandler.error(ApiError.notFound("Break no encontrado"));
+        }
+
+        const parentSession = await db.query.shiftSessions.findFirst({
+            where: and(
+                eq(shiftSessions.id, existing.sessionId),
+                eq(shiftSessions.companyId, tenant.id)
+            ),
+        });
+
+        if (!parentSession) {
+            return ApiHandler.error(ApiError.notFound("Break no encontrado"));
+        }
+
+        if (authUser.role === "EMPLEADO" && parentSession.userId !== authUser.id) {
+            return ApiHandler.error(ApiError.forbidden("No puedes finalizar el descanso de otro empleado"));
+        }
+        const effectiveBranchId = enforceBranchScope(authUser.role, authUser.branchId, parentSession.branchId);
+        if (effectiveBranchId && parentSession.branchId && effectiveBranchId !== parentSession.branchId) {
+            return ApiHandler.error(ApiError.forbidden("No tienes acceso a esta sucursal"));
         }
 
         if (existing.endTime) {
@@ -119,15 +172,38 @@ export async function PUT(req: NextRequest) {
         
         const isCompliant = durationMinutes >= (minDurationMap[existing.type] || 15);
 
-        const [updated] = await db.update(breakLogs)
-            .set({
-                endTime,
-                durationMinutes,
-                isCompliant,
-                complianceNotes: isCompliant ? null : `Duración mínima requerida: ${minDurationMap[existing.type]} min`,
-            })
-            .where(eq(breakLogs.id, data.id))
-            .returning();
+        const updated = await db.transaction(async (tx) => {
+            const [row] = await tx.update(breakLogs)
+                .set({
+                    endTime,
+                    durationMinutes,
+                    isCompliant,
+                    complianceNotes: isCompliant ? null : `Duración mínima requerida: ${minDurationMap[existing.type]} min`,
+                })
+                .where(eq(breakLogs.id, data.id))
+                .returning();
+
+            // Synchronize totalBreakMinutes on parent shiftSessions atomically
+            const [agg] = await tx
+                .select({
+                    totalMinutes: sql<number>`coalesce(sum(${breakLogs.durationMinutes}), 0)`,
+                })
+                .from(breakLogs)
+                .where(eq(breakLogs.sessionId, existing.sessionId));
+
+            await tx.update(shiftSessions)
+                .set({
+                    totalBreakMinutes: Number(agg?.totalMinutes || 0),
+                })
+                .where(
+                    and(
+                        eq(shiftSessions.id, existing.sessionId),
+                        eq(shiftSessions.companyId, tenant.id)
+                    )
+                );
+
+            return row;
+        });
 
         return ApiHandler.success(updated);
     } catch (error) {

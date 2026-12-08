@@ -7,7 +7,7 @@
 
 import { db } from "@/lib/db";
 import { plannedShifts, users } from "@/lib/db/schema";
-import { eq, and, between, sql, desc } from "drizzle-orm";
+import { eq, and, between, sql, desc, inArray } from "drizzle-orm";
 import { assertBranchOfCompany } from "@/lib/branch-scope";
 import { ApiError } from "@/lib/api/error";
 import {
@@ -106,9 +106,7 @@ export class PlannedShiftServiceImpl implements PlannedShiftService {
     }
 
     if (filters.status && filters.status.length > 0) {
-      // Use IN clause for status array
-      const statusPlaceholders = filters.status.map((_, i) => `$${i + 1}`).join(',');
-      conditions.push(sql`${plannedShifts.status} IN (${sql.raw(statusPlaceholders)})`);
+      conditions.push(inArray(plannedShifts.status, filters.status));
     }
 
     const shifts = await db.query.plannedShifts.findMany({

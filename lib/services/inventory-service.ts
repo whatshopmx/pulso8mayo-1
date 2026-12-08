@@ -1094,19 +1094,8 @@ export class InventoryService {
                 recordedBy: receivedBy,
                 notes: `Merma de transporte en transferencia ${transfer.transferNumber}${entrada.lotNumber ? `, lote ${entrada.lotNumber}` : ''}. Encontrado en recepción.`,
               });
-
-              await tx.insert(inventoryMovements).values({
-                branchId: transfer.toBranchId,
-                itemId: item.itemId,
-                // INV-REM-09: el lote de origen pertenece a fromBranchId; dejar batchId null en destino
-                // para cumplir la política RLS de inventory_movements (batch.branch_id = movement.branch_id).
-                batchId: null,
-                type: 'WASTE',
-                quantityChange: String(-merma),
-                reason: `Merma de transporte en transferencia ${transfer.transferNumber}`,
-                performedBy: receivedBy,
-                referenceId: transferId,
-              });
+              // Nota: NO insertar movimiento `-merma` en el kardex de destino porque destino solo recibió
+              // `+recibida` (la merma ocurrió en tránsito tras la salida de origen; restarla otra vez en destino duplicaba el descuento).
             }
           }
 

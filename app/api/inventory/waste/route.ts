@@ -3,6 +3,7 @@ import { withCompanyContext } from "@/lib/db/tenant-context";
 import {
   eq,
   and,
+  asc,
   desc,
   gte,
   lte,
@@ -595,18 +596,61 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
       }
 
       let updatedStock: number | null = null;
-      if (batch && approvalStatus === "AUTO") {
-        const newQuantity = Number(batch.currentQuantity) - qty;
-        const roundedNew = Number(newQuantity.toFixed(4));
-        await tx
-          .update(inventoryBatches)
-          .set({
-            currentQuantity: String(newQuantity),
-            status: roundedNew === 0 ? "DEPLETED" : batch.status,
-            updatedAt: new Date(),
-          })
-          .where(eq(inventoryBatches.id, batch.id));
-        updatedStock = roundedNew;
+      const fefoDeductions: Array<{ batchId: string; deducted: number }> = [];
+
+      if (approvalStatus === "AUTO") {
+        if (batch) {
+          const newQuantity = Number(batch.currentQuantity) - qty;
+          const roundedNew = Number(newQuantity.toFixed(4));
+          await tx
+            .update(inventoryBatches)
+            .set({
+              currentQuantity: String(newQuantity),
+              status: roundedNew === 0 ? "DEPLETED" : batch.status,
+              updatedAt: new Date(),
+            })
+            .where(eq(inventoryBatches.id, batch.id));
+          updatedStock = roundedNew;
+          fefoDeductions.push({ batchId: batch.id, deducted: qty });
+        } else {
+          // FEFO deduction across AVAILABLE batches with FOR UPDATE lock so kardex and live batch stock stay aligned
+          const candidateBatches = await tx
+            .select()
+            .from(inventoryBatches)
+            .where(
+              and(
+                eq(inventoryBatches.branchId, effectiveBranchId),
+                eq(inventoryBatches.itemId, itemId),
+                eq(inventoryBatches.status, "AVAILABLE"),
+                sql`${inventoryBatches.currentQuantity}::numeric > 0`
+              )
+            )
+            .orderBy(
+              sql`${inventoryBatches.expirationDate} ASC NULLS LAST`,
+              asc(inventoryBatches.createdAt)
+            )
+            .for("update");
+
+          let remaining = qty;
+          for (const cand of candidateBatches) {
+            if (remaining <= 0) break;
+            const avail = Number(cand.currentQuantity);
+            if (avail <= 0) continue;
+            const take = Math.min(avail, remaining);
+            const nextQty = Math.max(0, Number((avail - take).toFixed(4)));
+            await tx
+              .update(inventoryBatches)
+              .set({
+                currentQuantity: String(nextQty),
+                status: nextQty === 0 ? "DEPLETED" : cand.status,
+                updatedAt: new Date(),
+              })
+              .where(eq(inventoryBatches.id, cand.id));
+            fefoDeductions.push({ batchId: cand.id, deducted: take });
+            remaining = Math.max(0, Number((remaining - take).toFixed(4)));
+          }
+          updatedStock = remaining === 0 ? 0 : -remaining;
+        }
       }
 
       const [created] = await tx
@@ -634,22 +678,54 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
 
       const consumoInterno = reason === "STAFF" || reason === "COURTESY";
       if (approvalStatus === "AUTO") {
-        await tx
-          .insert(inventoryMovements)
-          .values({
-            branchId: effectiveBranchId,
-            itemId,
-            batchId: batch?.id ?? null,
-            type: consumoInterno ? "USAGE" : "WASTE",
-            quantityChange: String(-qty),
-            reason: consumoInterno
-              ? reason === "STAFF"
-                ? "Consumo de Personal"
-                : "Cortesía a Cliente"
-              : `WASTE: ${reason}`,
-            performedBy: auth.user.id,
-            timestamp: new Date(),
-          });
+        const movementReason = consumoInterno
+          ? reason === "STAFF"
+            ? "Consumo de Personal"
+            : "Cortesía a Cliente"
+          : `WASTE: ${reason}`;
+        const movementType = consumoInterno ? "USAGE" : "WASTE";
+
+        if (fefoDeductions.length > 0) {
+          for (const d of fefoDeductions) {
+            await tx.insert(inventoryMovements).values({
+              branchId: effectiveBranchId,
+              itemId,
+              batchId: d.batchId,
+              type: movementType,
+              quantityChange: String(-d.deducted),
+              reason: movementReason,
+              performedBy: auth.user.id,
+              timestamp: new Date(),
+            });
+          }
+          const deductedTotal = fefoDeductions.reduce((acc, d) => acc + d.deducted, 0);
+          const unallocated = Number((qty - deductedTotal).toFixed(4));
+          if (unallocated > 0) {
+            await tx.insert(inventoryMovements).values({
+              branchId: effectiveBranchId,
+              itemId,
+              batchId: null,
+              type: movementType,
+              quantityChange: String(-unallocated),
+              reason: movementReason,
+              performedBy: auth.user.id,
+              timestamp: new Date(),
+            });
+          }
+        } else {
+          await tx
+            .insert(inventoryMovements)
+            .values({
+              branchId: effectiveBranchId,
+              itemId,
+              batchId: batch?.id ?? null,
+              type: movementType,
+              quantityChange: String(-qty),
+              reason: movementReason,
+              performedBy: auth.user.id,
+              timestamp: new Date(),
+            });
+        }
       }
 
       return { waste: created, batch, updatedStock };

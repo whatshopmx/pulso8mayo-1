@@ -151,7 +151,18 @@ export default function AIVerificationsPage() {
     const handleAprobarManualmente = async (v: VerificationData) => {
         setActionProcessing(v.id);
         try {
-            // Actualización optimista de estado local
+            const response = await fetch("/api/dashboard/ai-verifications", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    stepId: v.stepId,
+                    action: "APPROVE",
+                }),
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data?.error || "No se pudo registrar la aprobación manual");
+            }
             setVerifications((prev) =>
                 prev.map((item) =>
                     item.id === v.id
@@ -164,7 +175,7 @@ export default function AIVerificationsPage() {
                     prev ? { ...prev, status: 'success', requiresManualReview: false, escalated: false } : null
                 );
             }
-            toast.success(`Evidencia aprobada manualmente por supervisor`);
+            toast.success("Evidencia aprobada manualmente y guardada en base de datos");
         } catch (err: any) {
             toast.error(err?.message || "Error al registrar aprobación manual");
         } finally {
@@ -173,7 +184,38 @@ export default function AIVerificationsPage() {
     };
 
     const handleSolicitarNuevaFoto = async (v: VerificationData) => {
-        toast.info(`Se notificará al responsable (${v.assignee || 'del turno'}) para recapturar evidencia`);
+        setActionProcessing(v.id);
+        try {
+            const response = await fetch("/api/dashboard/ai-verifications", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    stepId: v.stepId,
+                    action: "REQUEST_NEW_PHOTO",
+                }),
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data?.error || "No se pudo solicitar la nueva foto");
+            }
+            setVerifications((prev) =>
+                prev.map((item) =>
+                    item.id === v.id
+                        ? { ...item, status: 'pending', requiresManualReview: true }
+                        : item
+                )
+            );
+            if (selectedVerification?.id === v.id) {
+                setSelectedVerification((prev) =>
+                    prev ? { ...prev, status: 'pending', requiresManualReview: true } : null
+                );
+            }
+            toast.success(`Solicitud enviada a ${v.assignee || 'el responsable del turno'} para recapturar evidencia`);
+        } catch (err: any) {
+            toast.error(err?.message || "Error al solicitar nueva foto");
+        } finally {
+            setActionProcessing(null);
+        }
     };
 
     const handleExport = () => {

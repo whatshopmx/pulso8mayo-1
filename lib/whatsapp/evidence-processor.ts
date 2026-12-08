@@ -14,10 +14,9 @@ import {
   isR2ObjectKey,
 } from '@/lib/storage/scoped-evidence';
 import { generatePresignedUrl } from '@/lib/storage/r2-client';
-
-function isWhatsAppConfigured(): boolean {
-  return !!process.env.WHAPI_API_TOKEN;
-}
+import { VerificationEngine } from '@/lib/services/verification-engine';
+import { VerificationType, type VerificationRule } from '@/lib/types/ai-verification';
+import { WorkflowExecutionService } from '@/lib/services/workflow-execution-service';
 import { r2Client } from '@/lib/r2-client';
 
 export interface EvidenceProcessingResult {
@@ -73,7 +72,7 @@ export class EvidenceProcessor {
         ? await generatePresignedUrl(evidenceKey)
         : evidenceKey;
 
-      // Run AI verification on the evidence
+      // Run AI verification server-side via VerificationEngine (never loopback HTTP without auth)
       const aiResult = await this.runAIVerification(
         aiFetchableUrl,
         state.currentStepId,
@@ -103,6 +102,12 @@ export class EvidenceProcessor {
             eq(workflowInstanceSteps.stepId, state.currentStepId)
           )
         );
+
+      // Route completion through WorkflowExecutionService so COMPLETED status, IncidentEngine, and Outbox fire identically to Web
+      await WorkflowExecutionService.checkProgress(
+        state.workflowInstanceId,
+        state.userId ?? undefined
+      );
 
       // Format verification message
       const verificationMessage = this.formatVerificationMessage(aiResult);
@@ -207,7 +212,8 @@ export class EvidenceProcessor {
   }
 
   /**
-   * Run AI verification on evidence
+   * Run AI verification on evidence directly server-side via VerificationEngine.
+   * Never auto-approves on error: failures keep the step PENDING for supervisor review.
    */
   private async runAIVerification(
     imageUrl: string,
@@ -221,47 +227,34 @@ export class EvidenceProcessor {
     id?: string;
   } | null> {
     try {
-      // Get step configuration to determine what to verify
       const stepConfig = await this.getStepConfiguration(stepId, instanceId);
-      const prompt = stepConfig?.expectedEvidence || 'Verify if this image contains the required evidence';
+      const expectedObjects = stepConfig?.expectedEvidence
+        ? [stepConfig.expectedEvidence]
+        : ['evidencia operativa'];
 
-      // Call the AI verification API
-      const response = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/ai/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          photoUrl: imageUrl,
-          prompt,
-          useFallback: true,
-        }),
-      });
+      const rule: VerificationRule = {
+        type: VerificationType.CLASIFICACION,
+        verificationType: VerificationType.CLASIFICACION,
+        expectedObjects,
+        requiredElements: expectedObjects,
+        minConfidence: 0.85,
+      };
 
-      if (!response.ok) {
-        console.error(`[EvidenceProcessor] AI verification failed: ${response.statusText}`);
-        // Return a default result instead of null to avoid blocking the workflow
-        return {
-          passed: true,
-          confidence: 0.7,
-          reason: 'Verificación automática completada. La evidencia será revisada manualmente.',
-          detectedObjects: [],
-        };
-      }
-
-      const result = await response.json();
+      const result = await VerificationEngine.evaluate(imageUrl, rule);
 
       return {
-        passed: result.passed ?? true,
-        confidence: result.details?.confidence ?? 0.8,
-        reason: result.reason || 'Verificación completada exitosamente.',
+        passed: Boolean(result.passed),
+        confidence: result.details?.confidence ?? 0,
+        reason: result.reason || (result.passed ? 'Verificación completada exitosamente.' : 'Requiere revisión manual.'),
         detectedObjects: result.details?.detectedObjects || [],
       };
     } catch (error) {
       console.error('[EvidenceProcessor] Error running AI verification:', error);
-      // Return a default result to avoid blocking the workflow
+      // Fail-closed: never auto-approve on AI error; route to manual review
       return {
-        passed: true,
-        confidence: 0.7,
-        reason: 'Verificación automática completada. La evidencia será revisada manualmente.',
+        passed: false,
+        confidence: 0,
+        reason: 'No se pudo verificar automáticamente. La evidencia quedó pendiente de revisión manual.',
         detectedObjects: [],
       };
     }

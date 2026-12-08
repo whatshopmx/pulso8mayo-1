@@ -1,11 +1,14 @@
 
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
 import { SmartLinkService } from "@/lib/services/smart-link-service";
 import { WorkflowExecutionService } from "@/lib/services/workflow-execution-service";
 import { db } from "@/lib/db";
 import { users, workflowAssignments } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
+
+const ELEVATED_ROLES = new Set(["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE"]);
 
 export async function GET(
   req: NextRequest,
@@ -24,24 +27,28 @@ export async function GET(
       return new NextResponse("Invalid or expired token", { status: 404 });
     }
 
-    // Role-based access validation
+    // Role-based access validation: resolve user from BetterAuth session OR signed smart link assignee
     const { decoded } = linkData;
-
-    // Get current user from session (if authenticated)
     const headersList = await headers();
-    const sessionToken = headersList.get("authorization")?.replace("Bearer ", "");
-    const currentUser = null;
+    const session = await auth.api.getSession({ headers: headersList }).catch(() => null);
 
-    if (sessionToken) {
-      // In a real implementation, verify the session token
-      // For now, we'll check if there's a user session
-      // This would typically use your auth library
+    let resolvedUser: { id: string; role: string | null } | null = session?.user
+      ? { id: session.user.id, role: (session.user as { role?: string }).role ?? null }
+      : null;
+
+    if (!resolvedUser && decoded.assignedTo) {
+      const assignedUser = await db.query.users.findFirst({
+        where: eq(users.id, decoded.assignedTo),
+        columns: { id: true, role: true },
+      });
+      if (assignedUser) {
+        resolvedUser = { id: assignedUser.id, role: assignedUser.role };
+      }
     }
 
     // Check if workflow requires specific role
     if (decoded.requiredRole) {
-      // If user is not authenticated or doesn't have required role
-      if (!currentUser) {
+      if (!resolvedUser) {
         return new NextResponse(
           JSON.stringify({
             error: "Authentication required",
@@ -55,11 +62,20 @@ export async function GET(
         );
       }
 
-      // Check user role (would need actual user data)
-      // const hasRequiredRole = await checkUserRole(currentUser.id, decoded.requiredRole);
-      // if (!hasRequiredRole) {
-      //   return new NextResponse("Forbidden: Insufficient permissions", { status: 403 });
-      // }
+      const userRole = (resolvedUser.role || "EMPLEADO").toUpperCase();
+      const requiredRole = String(decoded.requiredRole).toUpperCase();
+      if (userRole !== requiredRole && !ELEVATED_ROLES.has(userRole)) {
+        return new NextResponse(
+          JSON.stringify({
+            error: "Forbidden: Insufficient permissions",
+            requiredRole: decoded.requiredRole,
+          }),
+          {
+            status: 403,
+            headers: { "Content-Type": "application/json" },
+          }
+        );
+      }
     }
 
     // Check if workflow is assigned to specific user

@@ -1,7 +1,7 @@
 import { inngest } from "@/lib/inngest/client";
 import { db } from "@/lib/db";
-import { whatsappMessages, users, notificationPreferences } from "@/lib/db/schema";
-import { eq, and } from "drizzle-orm";
+import { whatsappMessages, whatsappSessions, users, notificationPreferences } from "@/lib/db/schema";
+import { eq, and, desc } from "drizzle-orm";
 import { messageRouter } from "@/lib/whatsapp/message-router";
 import { tryHandleInventoryWhatsAppCommand } from "@/lib/whatsapp/inventory-approval-handler";
 import { sessionManager } from "@/lib/whatsapp/session-manager";
@@ -27,6 +27,8 @@ interface WhapiMessage {
   chat_id: string;
   timestamp: number;
   source?: string;
+  channel_id?: string;
+  session_id?: string;
   text?: { body: string };
   caption?: string;
   from?: string;
@@ -52,12 +54,13 @@ interface NormalizedPayload {
   };
 }
 
-function normalizePayload(msg: WhapiMessage): NormalizedPayload {
+function normalizePayload(msg: WhapiMessage, explicitSessionId?: string): NormalizedPayload {
   const from = (msg.from || msg.chat_id || '').replace(/@.*$/, '');
+  const sessionId = explicitSessionId || msg.session_id || msg.channel_id || '';
 
   return {
     event: 'message',
-    sessionId: 'default',
+    sessionId,
     from,
     to: undefined,
     message: msg.text?.body || msg.caption || '',
@@ -86,12 +89,37 @@ export const processWhatsAppMessageFn = inngest.createFunction(
     concurrency: 5,
   },
   async ({ event, step }) => {
-    const { message } = event.data as { message: WhapiMessage };
-    const normalized = normalizePayload(message);
+    const { message, sessionId: eventSessionId } = event.data as {
+      message: WhapiMessage;
+      sessionId?: string;
+    };
+    const normalized = normalizePayload(message, eventSessionId);
 
     // Outbound messages are mirrored by WHAPI but never processed.
     if (normalized.fromMe) {
       return { skipped: true, reason: 'outbound' };
+    }
+
+    // Multi-tenant session resolution: prefer explicit sessionId, else resolve via sender's company
+    if (!normalized.sessionId) {
+      normalized.sessionId = await step.run("resolve-tenant-session", async () => {
+        const sender = await db.query.users.findFirst({
+          where: eq(users.phone, normalized.from),
+          columns: { companyId: true },
+        });
+        if (sender?.companyId) {
+          const [tenantSession] = await db
+            .select({ sessionId: whatsappSessions.sessionId })
+            .from(whatsappSessions)
+            .where(eq(whatsappSessions.companyId, sender.companyId))
+            .orderBy(desc(whatsappSessions.updatedAt))
+            .limit(1);
+          if (tenantSession?.sessionId) {
+            return tenantSession.sessionId;
+          }
+        }
+        return 'default';
+      });
     }
 
     // Idempotency guard: if this inbound message was already recorded, treat
@@ -233,6 +261,16 @@ export const processWhatsAppMessageFn = inngest.createFunction(
         location: normalized.location,
       });
     });
+
+    if (result.reply && !result.replySent) {
+      await step.run("send-router-reply", async () => {
+        await whatsappClient.sendMessage({
+          sessionId: normalized.sessionId,
+          to: normalized.from,
+          message: result.reply!,
+        });
+      });
+    }
 
     if (!result.success) {
       console.error('[WhatsApp] Message routing failed:', result.error);

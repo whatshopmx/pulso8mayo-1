@@ -169,8 +169,14 @@ export class ShiftService {
                 };
             }
 
-            // Check for scheduled shift and calculate lateness
-            const today = new Date().toISOString().split('T')[0];
+            // Check for scheduled shift and calculate lateness using branch local timezone (never raw UTC)
+            const branchTz = branch.timezone || "America/Mexico_City";
+            const today = new Intl.DateTimeFormat("en-CA", {
+                timeZone: branchTz,
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+            }).format(new Date());
             const scheduledShift = await db.query.plannedShifts.findFirst({
                 where: and(
                     eq(plannedShifts.userId, userId),
@@ -183,7 +189,7 @@ export class ShiftService {
             let message = `Check-in exitoso. Distancia: ${Math.round(distance)}m`;
 
             if (scheduledShift) {
-                const scheduledTime = new Date(`${today}T${scheduledShift.startTime}`);
+                const scheduledTime = new Date(`${today}T${scheduledShift.startTime}:00-06:00`);
                 const actualTime = new Date();
                 const diffMs = actualTime.getTime() - scheduledTime.getTime();
                 lateMinutes = Math.max(0, Math.floor(diffMs / 60000));
@@ -267,10 +273,20 @@ export class ShiftService {
         const dailyLimit = DAILY_WORK_LIMIT_MINUTES;
         const overtime = workMinutes > dailyLimit ? workMinutes - dailyLimit : 0;
 
-        // Check for early departure
+        // Check for early departure using Mexico local date and overnight shift rollover
         let earlyDepartureMinutes = 0;
         if (session.scheduledEndTime) {
-            const scheduledEnd = new Date(`${session.startedAt.toISOString().split('T')[0]}T${session.scheduledEndTime}`);
+            const sessionLocalDate = new Intl.DateTimeFormat("en-CA", {
+                timeZone: "America/Mexico_City",
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+            }).format(startTime);
+            const scheduledEnd = new Date(`${sessionLocalDate}T${session.scheduledEndTime}:00-06:00`);
+            // Overnight shift (e.g. 22:00 → 05:00): if scheduledEnd <= startTime, roll forward 1 day
+            if (scheduledEnd.getTime() <= startTime.getTime()) {
+                scheduledEnd.setDate(scheduledEnd.getDate() + 1);
+            }
             const diffMs = scheduledEnd.getTime() - endTime.getTime();
             earlyDepartureMinutes = Math.max(0, Math.floor(diffMs / 60000));
         }

@@ -108,22 +108,49 @@ export class StockAlertService {
         let failed = 0;
 
         try {
-            // Get users with manager/admin roles in the company
+            // Get users with manager/admin/owner roles in the company
             const managers = await db.query.users.findMany({
                 where: and(
                     eq(users.companyId, companyId),
-                    sql`${users.role} IN ('ADMIN', 'GERENTE', 'SUPERVISOR')`
+                    sql`${users.role} IN ('OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR')`
                 )
             });
 
+            const cooldownSince = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
             for (const alert of alerts) {
-                // Persist alert to database
+                const alertType = alert.currentStock === 0 ? 'OUT_OF_STOCK' : 'LOW_STOCK';
+
+                // Deduplicate: skip re-notifying if an ACTIVE alert already exists for (branchId, itemId) within 24h
+                const existingActive = await db.query.inventoryAlerts.findFirst({
+                    where: and(
+                        eq(inventoryAlerts.companyId, companyId),
+                        eq(inventoryAlerts.branchId, alert.branchId),
+                        eq(inventoryAlerts.itemId, alert.itemId),
+                        eq(inventoryAlerts.status, 'ACTIVE')
+                    ),
+                });
+
+                if (existingActive && existingActive.createdAt && new Date(existingActive.createdAt) >= cooldownSince) {
+                    // Refresh currentStock/severity in place without spamming managers again
+                    await db
+                        .update(inventoryAlerts)
+                        .set({
+                            type: alertType,
+                            severity: alert.severity,
+                            currentStock: alert.currentStock,
+                        })
+                        .where(eq(inventoryAlerts.id, existingActive.id));
+                    continue;
+                }
+
+                // Persist new alert to database
                 try {
                     await db.insert(inventoryAlerts).values({
                         companyId,
                         branchId: alert.branchId,
                         itemId: alert.itemId,
-                        type: alert.currentStock === 0 ? 'OUT_OF_STOCK' : 'LOW_STOCK',
+                        type: alertType,
                         severity: alert.severity,
                         currentStock: alert.currentStock,
                         minLevel: alert.minLevel,
@@ -133,8 +160,13 @@ export class StockAlertService {
                     console.error(`[StockAlert] Failed to persist alert:`, error);
                 }
 
-                // Send notifications to each manager
-                for (const manager of managers) {
+                // Scope recipients by branch: OWNER/ADMIN get all branches; GERENTE/SUPERVISOR only their own branch
+                const targetManagers = managers.filter(
+                    (m) => m.role === 'OWNER' || m.role === 'ADMIN' || m.branchId === alert.branchId
+                );
+
+                // Send notifications to scoped managers
+                for (const manager of targetManagers) {
                     try {
                         // Use notification dispatcher for better routing
                         await NotificationDispatcher.sendInventoryAlert({

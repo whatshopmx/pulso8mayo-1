@@ -319,21 +319,24 @@ export async function processReceiving(
                     throw new Error(`Item not found: ${itemId}`);
                 }
 
-                // Unit conversion: if received unit differs from item base unit, convert
+                // Unit conversion: if received unit differs from item base unit, convert (fail explicitly if missing)
                 if (unit && item.unit && unit !== item.unit) {
                     const convertedQty = await UnitConversionService.convert(quantity, unit, item.unit, companyId);
-                    if (convertedQty !== null) {
-                        // H07: el costo debe dividirse por el factor para que el valor
-                        // total recibido se conserve.
-                        const factor = quantity > 0 ? convertedQty / quantity : 1;
-                        const converted = convertReceivedAmount({
-                            quantity,
-                            unitCostCents,
-                            factor,
-                        });
-                        quantity = converted.quantity;
-                        unitCostCents = converted.unitCostCents;
+                    if (convertedQty === null) {
+                        throw new Error(
+                            `Falta conversión de unidad de "${unit}" a "${item.unit}" para el insumo "${item.name}". Configura la conversión antes de recibir.`
+                        );
                     }
+                    // H07: el costo debe dividirse por el factor para que el valor
+                    // total recibido se conserve.
+                    const factor = quantity > 0 ? convertedQty / quantity : 1;
+                    const converted = convertReceivedAmount({
+                        quantity,
+                        unitCostCents,
+                        factor,
+                    });
+                    quantity = converted.quantity;
+                    unitCostCents = converted.unitCostCents;
                 }
 
                 // Check for PO discrepancy
@@ -420,35 +423,38 @@ export async function processReceiving(
                     notes: validatedData.notes || null,
                 });
 
-                // If purchase order exists, record the received quantity
-                if (validatedData.purchaseOrderId) {
-                    await PurchaseOrderService.recordReceivedQuantity(
-                        validatedData.purchaseOrderId,
-                        itemId,
-                        quantity,
-                        actor.user.id,
-                        tx
-                    );
-                }
+                // Only count non-quarantined goods against the PO and item lastCost (NOM-251)
+                if (!temperatureCheck.quarantined) {
+                    // If purchase order exists, record the received quantity
+                    if (validatedData.purchaseOrderId) {
+                        await PurchaseOrderService.recordReceivedQuantity(
+                            validatedData.purchaseOrderId,
+                            itemId,
+                            quantity,
+                            actor.user.id,
+                            tx
+                        );
+                    }
 
-                // Update lastCost of item (in-tx) y encolar la alerta de precio,
-                // que es derivada y se ejecuta después del commit.
-                if (finalUnitCostCents) {
-                    await InventoryService.updateItem(itemId, {
-                        lastCost: finalUnitCostCents,
-                        supplierId: validatedData.supplierId || item.supplierId || undefined
-                    }, actor.user.id, tx);
+                    // Update lastCost of item (in-tx) y encolar la alerta de precio,
+                    // que es derivada y se ejecuta después del commit.
+                    if (finalUnitCostCents) {
+                        await InventoryService.updateItem(itemId, {
+                            lastCost: finalUnitCostCents,
+                            supplierId: validatedData.supplierId || item.supplierId || undefined
+                        }, actor.user.id, tx);
 
-                    const costCents = finalUnitCostCents;
-                    const alertSupplierId = validatedData.supplierId || item.supplierId || null;
-                    derivedEffects.push(() => StockAlertService.checkPriceIncrease(
-                        itemId,
-                        costCents,
-                        alertSupplierId,
-                        companyId,
-                        branchId,
-                        actor.user.id
-                    ));
+                        const costCents = finalUnitCostCents;
+                        const alertSupplierId = validatedData.supplierId || item.supplierId || null;
+                        derivedEffects.push(() => StockAlertService.checkPriceIncrease(
+                            itemId,
+                            costCents,
+                            alertSupplierId,
+                            companyId,
+                            branchId,
+                            actor.user.id
+                        ));
+                    }
                 }
 
                 // Registrar lectura térmica en temperature_logs (NOM-251) post-commit
@@ -582,19 +588,23 @@ export async function processReceiving(
                     .where(eq(invoices.id, validatedData.invoiceId));
 
                 const invLines = await tx.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, validatedData.invoiceId));
+                const matchedLineIds = new Set<string>();
                 for (const itemData of validatedData.items) {
                     const line = invLines.find(l =>
+                        !matchedLineIds.has(l.id) &&
                         (!l.itemId || l.itemId === itemData.itemId) &&
                         Math.abs(parseFloat(l.cantidad) - itemData.quantity) < 0.0001 &&
                         l.valorUnitario === Math.round((itemData.unitCost || 0) * 100)
                     );
                     if (line) {
+                        matchedLineIds.add(line.id);
                         await tx.update(invoiceLines)
                             .set({ itemId: itemData.itemId })
                             .where(eq(invoiceLines.id, line.id));
                     } else {
-                        const fallbackLine = invLines.find(l => !l.itemId);
+                        const fallbackLine = invLines.find(l => !l.itemId && !matchedLineIds.has(l.id));
                         if (fallbackLine) {
+                            matchedLineIds.add(fallbackLine.id);
                             await tx.update(invoiceLines)
                                 .set({ itemId: itemData.itemId })
                                 .where(eq(invoiceLines.id, fallbackLine.id));
