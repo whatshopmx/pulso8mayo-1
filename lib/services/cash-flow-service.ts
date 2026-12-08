@@ -19,7 +19,7 @@ import {
   type ReconciledBankAccountBalance,
 } from "./cash-flow-balance-rules";
 import { dailySalesCuts, operatingExpenses, invoices, purchaseOrders, suppliers, employeeContracts, users, branches, cashFlowAssumptions, payees, channelCommissionRates, serviceOrders, serviceProviders, payrollTreasuryObligations } from "@/lib/db/schema";
-import { eq, and, gte, lte, sql, inArray, asc, desc, isNull } from "drizzle-orm";
+import { eq, ne, and, gte, lte, sql, inArray, asc, desc, isNull } from "drizzle-orm";
 import { addCalendarDays, localDateString } from "@/lib/workflows/today";
 import { projectRecurringContracts } from "@/lib/services/recurring-contract-projection";
 import { getLaborBurden } from "@/lib/services/labor-burden";
@@ -833,7 +833,7 @@ export async function getCashFlowProjection(
           eq(invoices.companyId, companyId),
           inArray(invoices.purchaseOrderId, poIds),
           sql`COALESCE(${invoices.satStatus}, '') <> 'CANCELADO'`,
-          sql`COALESCE(${invoices.paymentStatus}, '') <> 'CANCELLED'`
+          ne(invoices.paymentStatus, "CANCELLED")
         )
       )
       .groupBy(invoices.purchaseOrderId);
@@ -977,7 +977,7 @@ export async function getCashFlowProjection(
           eq(invoices.companyId, companyId),
           inArray(invoices.serviceOrderId, soCommittedIds),
           sql`COALESCE(${invoices.satStatus}, '') <> 'CANCELADO'`,
-          sql`COALESCE(${invoices.paymentStatus}, '') <> 'CANCELLED'`
+          ne(invoices.paymentStatus, "CANCELLED")
         )
       )
       .groupBy(invoices.serviceOrderId);
