@@ -7,6 +7,8 @@ interface DataTableSkeletonProps {
   className?: string
 }
 
+const SKELETON_COL_WIDTHS = [72, 64, 84, 68, 78]
+
 export function DataTableSkeleton({ columns = 5, rows = 8, className }: DataTableSkeletonProps) {
   return (
     <div className={cn("bg-card border rounded-xl overflow-hidden", className)}>
@@ -29,7 +31,11 @@ export function DataTableSkeleton({ columns = 5, rows = 8, className }: DataTabl
             style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
           >
             {Array.from({ length: columns }).map((_, c) => (
-              <Skeleton key={`c-${r}-${c}`} className="h-4" style={{ width: `${60 + Math.random() * 30}%` }} />
+              <Skeleton
+                key={`c-${r}-${c}`}
+                className="h-4"
+                style={{ width: `${SKELETON_COL_WIDTHS[(r + c) % SKELETON_COL_WIDTHS.length]}%` }}
+              />
             ))}
           </div>
         ))}
