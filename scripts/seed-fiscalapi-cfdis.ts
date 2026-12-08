@@ -79,13 +79,18 @@ export async function seedFiscalApiCfdis(companyId: string) {
 
   // ── 1. Órdenes de Compra (OC) ──────────────────────────────────────────────
   const existingPoInvoices = await db
-    .select({ id: invoices.id, purchaseOrderId: invoices.purchaseOrderId, satStatus: invoices.satStatus })
+    .select({
+      id: invoices.id,
+      uuid: invoices.uuid,
+      purchaseOrderId: invoices.purchaseOrderId,
+      satStatus: invoices.satStatus,
+    })
     .from(invoices)
     .where(and(eq(invoices.companyId, companyId), isNotNull(invoices.purchaseOrderId)));
   const stampedPoIds = new Set(
     existingPoInvoices.filter((i) => i.satStatus === "VIGENTE").map((i) => i.purchaseOrderId!),
   );
-  const existingInvByPoId = new Map(existingPoInvoices.map((i) => [i.purchaseOrderId!, i.id]));
+  const existingInvByPoId = new Map(existingPoInvoices.map((i) => [i.purchaseOrderId!, i]));
 
   const pos = await db
     .select()
@@ -116,12 +121,13 @@ export async function seedFiscalApiCfdis(companyId: string) {
       (stamped.issuerTin ? payeeByTin.get(stamped.issuerTin.toUpperCase()) : undefined);
 
     const totalCents = centsFromPesos(stamped.stampedTotal ?? stamped.expectedTotal);
-    const subtotalCents = Math.round(totalCents / 1.16);
+    const hasTax = (po.taxAmount ?? 0) > 0;
+    const subtotalCents = hasTax ? Math.round(totalCents / 1.16) : totalCents;
     const taxCents = totalCents - subtotalCents;
     const nowIso = new Date().toISOString();
 
-    const existingId = existingInvByPoId.get(po.id);
-    if (existingId) {
+    const existingInv = existingInvByPoId.get(po.id);
+    if (existingInv) {
       await db
         .update(invoices)
         .set({
@@ -134,6 +140,12 @@ export async function seedFiscalApiCfdis(companyId: string) {
           classificationReason: `CFDI timbrado en FiscalAPI vinculado a OC ${po.poNumber}`,
           classificationSource: "CAPTURE",
           payeeId: matchedPayee?.id ?? null,
+          subtotal: subtotalCents,
+          taxAmount: taxCents,
+          total: totalCents,
+          matchStatus: "MATCHED",
+          hasPriceDiscrepancy: false,
+          hasQtyDiscrepancy: false,
           rfcEmisor: stamped.issuerTin ?? supplier?.taxId ?? "",
           nombreEmisor: issuerPerson?.legalName ?? supplier?.name ?? null,
           rfcReceptor: recipient.tin,
@@ -141,7 +153,18 @@ export async function seedFiscalApiCfdis(companyId: string) {
           satStatus: "VIGENTE",
           satCheckedAt: new Date(),
         })
-        .where(eq(invoices.id, existingId));
+        .where(eq(invoices.id, existingInv.id));
+
+      if (existingInv.uuid && existingInv.uuid !== stamped.uuid) {
+        await db
+          .delete(cfdiRecibidos)
+          .where(
+            and(
+              eq(cfdiRecibidos.companyId, companyId),
+              eq(cfdiRecibidos.invoiceUuid, existingInv.uuid),
+            ),
+          );
+      }
     } else {
       await db.insert(invoices).values({
         companyId,
@@ -243,15 +266,11 @@ export async function seedFiscalApiCfdis(companyId: string) {
       supplierId: os.supplierId ?? null,
       payeeId: matchedPayee?.id ?? null,
       serviceOrderId: os.id,
-      destination: matchedPayee?.id ? "OPERATING_EXPENSE" : "UNCLASSIFIED",
-      ...(matchedPayee?.id
-        ? {
-            classifiedAt: new Date(),
-            classifiedBy: classifierUserId,
-            classificationReason: `CFDI timbrado en FiscalAPI vinculado a OS ${os.folio}`,
-            classificationSource: "CAPTURE" as const,
-          }
-        : {}),
+      destination: "SERVICE_ORDER",
+      classifiedAt: new Date(),
+      classifiedBy: classifierUserId,
+      classificationReason: `CFDI timbrado en FiscalAPI vinculado a OS ${os.folio}`,
+      classificationSource: "CAPTURE" as const,
       uuid: stamped.uuid,
       serie: "OS",
       folio: os.folio,
@@ -268,7 +287,7 @@ export async function seedFiscalApiCfdis(companyId: string) {
       matchStatus: "MATCHED",
       satStatus: "VIGENTE",
       satCheckedAt: new Date(),
-      paymentStatus: os.status === "CLOSED" ? "PAID" : "PENDING",
+      paymentStatus: "PENDING",
     });
 
     await db
