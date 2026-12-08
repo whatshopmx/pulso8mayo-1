@@ -30,6 +30,7 @@ export function SupplierItemDialog({ supplierId, open, onOpenChange, onSuccess }
 
     // Form states
     const [selectedItemId, setSelectedItemId] = useState("");
+    const [itemError, setItemError] = useState<string | null>(null);
     const [supplierSku, setSupplierSku] = useState("");
     const [price, setPrice] = useState("");
     const [presentation, setPresentation] = useState("");
@@ -38,10 +39,11 @@ export function SupplierItemDialog({ supplierId, open, onOpenChange, onSuccess }
     useEffect(() => {
         if (!open) return;
 
+        const controller = new AbortController();
         const fetchProducts = async () => {
             setLoadingProducts(true);
             try {
-                const res = await fetch("/api/inventory/products");
+                const res = await fetch("/api/inventory/products", { signal: controller.signal });
                 if (res.ok) {
                     const data = await res.json();
                     setProducts(data || []);
@@ -49,10 +51,14 @@ export function SupplierItemDialog({ supplierId, open, onOpenChange, onSuccess }
                     toast.error("Error al cargar productos");
                 }
             } catch (err) {
-                console.error("Fetch products error:", err);
-                toast.error("Error de red al cargar productos");
+                if ((err as Error).name !== "AbortError") {
+                    console.error("Fetch products error:", err);
+                    toast.error("Error de red al cargar productos");
+                }
             } finally {
-                setLoadingProducts(false);
+                if (!controller.signal.aborted) {
+                    setLoadingProducts(false);
+                }
             }
         };
 
@@ -60,19 +66,23 @@ export function SupplierItemDialog({ supplierId, open, onOpenChange, onSuccess }
 
         // Reset form
         setSelectedItemId("");
+        setItemError(null);
         setSupplierSku("");
         setPrice("");
         setPresentation("");
         setLeadTimeDays("3");
+
+        return () => controller.abort();
     }, [open]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
         if (!selectedItemId) {
-            toast.error("Debes seleccionar un insumo");
+            setItemError("Selecciona un insumo del inventario maestro.");
             return;
         }
+        setItemError(null);
 
         setSubmitting(true);
         try {
@@ -82,9 +92,9 @@ export function SupplierItemDialog({ supplierId, open, onOpenChange, onSuccess }
                 body: JSON.stringify({
                     itemId: selectedItemId,
                     supplierSku: supplierSku || undefined,
-                    price: price ? Number(price) : undefined,
+                    price: price !== "" ? Number(price) : undefined,
                     presentation: presentation || undefined,
-                    leadTimeDays: Number(leadTimeDays),
+                    leadTimeDays: Number(leadTimeDays || 0),
                 }),
             });
 
@@ -116,11 +126,22 @@ export function SupplierItemDialog({ supplierId, open, onOpenChange, onSuccess }
                 <form onSubmit={handleSubmit} className="space-y-4 pt-2">
                     <div className="space-y-2">
                         <Label htmlFor="item-select">Insumo del Inventario *</Label>
-                        <Select value={selectedItemId} onValueChange={setSelectedItemId}>
-                            <SelectTrigger className="w-full">
+                        <Select
+                            value={selectedItemId}
+                            onValueChange={(val) => {
+                                setSelectedItemId(val);
+                                if (itemError) setItemError(null);
+                            }}
+                        >
+                            <SelectTrigger
+                                id="item-select"
+                                aria-invalid={Boolean(itemError)}
+                                aria-describedby={itemError ? "item-select-error" : undefined}
+                                className="w-full min-h-11 sm:min-h-9"
+                            >
                                 <SelectValue placeholder={loadingProducts ? "Cargando..." : "Selecciona un insumo..."} />
                             </SelectTrigger>
-                            <SelectContent className="max-h-[200px]">
+                            <SelectContent className="max-h-[240px]">
                                 {products.map((p) => (
                                     <SelectItem key={p.id} value={p.id}>
                                         {p.name} ({p.unit})
@@ -128,9 +149,14 @@ export function SupplierItemDialog({ supplierId, open, onOpenChange, onSuccess }
                                 ))}
                             </SelectContent>
                         </Select>
+                        {itemError && (
+                            <p id="item-select-error" className="text-sm text-destructive">
+                                {itemError}
+                            </p>
+                        )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-2">
                             <Label htmlFor="supplierSku">SKU del Proveedor</Label>
                             <Input
@@ -154,7 +180,7 @@ export function SupplierItemDialog({ supplierId, open, onOpenChange, onSuccess }
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-2">
                             <Label htmlFor="presentation">Presentación de Compra</Label>
                             <Input
@@ -165,7 +191,7 @@ export function SupplierItemDialog({ supplierId, open, onOpenChange, onSuccess }
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="leadTimeDays">Lead Time (Días)</Label>
+                            <Label htmlFor="leadTimeDays">Tiempo de entrega (días)</Label>
                             <Input
                                 id="leadTimeDays"
                                 type="number"
