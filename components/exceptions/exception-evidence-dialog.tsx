@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useId } from "react";
 import {
   ExternalLink,
   FileText,
@@ -66,11 +66,14 @@ export function ExceptionEvidenceDialog({
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadId = useId();
 
   const loadEvidence = useCallback(async () => {
     if (!exceptionId) return;
     setLoading(true);
+    setLoadError(false);
     try {
       const res = await fetch(`/api/exceptions/${exceptionId}/evidence`);
       const json = await res.json();
@@ -81,6 +84,7 @@ export function ExceptionEvidenceDialog({
         json?.items ?? json?.data?.items ?? [];
       setItems(loadedItems);
     } catch (err) {
+      setLoadError(true);
       toast.error(
         err instanceof Error ? err.message : "Error al consultar evidencias."
       );
@@ -94,10 +98,12 @@ export function ExceptionEvidenceDialog({
       loadEvidence();
     } else {
       setItems([]);
+      setLoadError(false);
     }
   }, [open, loadEvidence]);
 
   async function handleUpload(file: File) {
+    if (submitting) return;
     if (file.size > MAX_FILE_SIZE) {
       toast.error("El archivo excede el tamaño máximo permitido de 10MB.");
       return;
@@ -195,7 +201,7 @@ export function ExceptionEvidenceDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[550px]">
+      <DialogContent className="sm:max-w-[550px] [&>[data-slot=dialog-close]]:size-11">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <Paperclip className="w-4 h-4" />
@@ -217,7 +223,7 @@ export function ExceptionEvidenceDialog({
             e.preventDefault();
             setDragOver(false);
             const file = e.dataTransfer.files?.[0];
-            if (file) handleUpload(file);
+            if (file && !submitting) handleUpload(file);
           }}
           className={`border-2 border-dashed rounded-lg p-4 text-center transition-colors ${
             dragOver
@@ -228,9 +234,10 @@ export function ExceptionEvidenceDialog({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*,.pdf,.doc,.docx,.txt"
+            accept={ALLOWED_MIME_TYPES.join(",")}
             className="hidden"
-            id="exception-file-upload"
+            id={uploadId}
+            aria-label="Archivo de evidencia"
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) handleUpload(file);
@@ -239,27 +246,36 @@ export function ExceptionEvidenceDialog({
           />
           <div className="flex flex-col items-center justify-center gap-1.5">
             <Upload className="w-6 h-6 text-muted-foreground" />
-            <div className="text-xs text-muted-foreground">
-              Arrastra un archivo aquí o{" "}
-              <label
-                htmlFor="exception-file-upload"
-                className="text-primary font-medium cursor-pointer hover:underline"
+            <p className="text-sm text-muted-foreground">Arrastra un archivo aquí o</p>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={submitting}
+                aria-describedby={`${uploadId}-help`}
               >
-                selecciona uno
-              </label>
-            </div>
-            <p className="text-[10px] text-muted-foreground">
-              Imágenes (PNG, JPG, WEBP) o documentos (PDF, Word) hasta 10MB.
+                {submitting ? "Procesando archivo…" : "Seleccionar archivo"}
+              </Button>
+            <p id={`${uploadId}-help`} className="text-xs text-muted-foreground">
+              Imágenes (PNG, JPG, WEBP, GIF) o documentos (PDF, Word, texto) hasta 10MB.
             </p>
           </div>
         </div>
 
         {/* Lista de evidencias */}
-        <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+        <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1" aria-busy={loading}>
           {loading ? (
-            <div className="flex items-center justify-center py-6 text-muted-foreground text-xs gap-2">
+            <div role="status" className="flex items-center justify-center py-6 text-muted-foreground text-xs gap-2">
               <Loader2 className="w-4 h-4 animate-spin" />
               Cargando evidencias…
+            </div>
+          ) : loadError ? (
+            <div role="alert" className="space-y-3 rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm">
+              <p>No se pudieron cargar las evidencias. Reintenta para consultar los archivos adjuntos.</p>
+              <Button variant="outline" className="min-h-11" onClick={loadEvidence} disabled={submitting}>
+                Reintentar
+              </Button>
             </div>
           ) : items.length === 0 ? (
             <div className="py-6 text-center text-xs text-muted-foreground">
@@ -269,15 +285,15 @@ export function ExceptionEvidenceDialog({
             items.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between p-2.5 rounded-md border border-border bg-card hover:bg-muted/40 transition-colors text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-md border border-border bg-card hover:bg-muted/40 transition-colors text-xs"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   {getFileIcon(item.mimeType)}
                   <div className="min-w-0 flex flex-col">
-                    <span className="font-medium truncate max-w-[240px]">
+                    <span className="font-medium break-all">
                       {getDisplayName(item)}
                     </span>
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       {formatDistanceToNow(new Date(item.createdAt), {
                         addSuffix: true,
                         locale: es,
@@ -290,7 +306,7 @@ export function ExceptionEvidenceDialog({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-7 w-7 p-0"
+                    className="h-11 w-11 p-0"
                     asChild
                   >
                     <a
@@ -298,6 +314,7 @@ export function ExceptionEvidenceDialog({
                       target="_blank"
                       rel="noopener noreferrer"
                       title="Ver o descargar evidencia"
+                      aria-label={`Ver o descargar ${getDisplayName(item)}`}
                     >
                       <ExternalLink className="w-3.5 h-3.5 text-muted-foreground" />
                     </a>
@@ -305,10 +322,11 @@ export function ExceptionEvidenceDialog({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-7 w-7 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                    className="h-11 w-11 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
                     onClick={() => handleDelete(item.id)}
                     disabled={submitting}
                     title="Retirar evidencia"
+                    aria-label={`Retirar ${getDisplayName(item)}`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </Button>
@@ -322,6 +340,7 @@ export function ExceptionEvidenceDialog({
           <Button
             variant="outline"
             size="sm"
+            className="min-h-11"
             onClick={() => onOpenChange(false)}
             disabled={submitting}
           >

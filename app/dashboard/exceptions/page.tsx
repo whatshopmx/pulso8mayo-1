@@ -12,7 +12,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
-import { PageContainer, PageHeader, EmptyState, ErrorState, DataTableSkeleton } from "@/components/shared";
+import { PageContainer } from "@/components/shared/page-container";
+import { PageHeader } from "@/components/shared/page-header";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { DataTableSkeleton } from "@/components/shared/skeletons";
 import {
   ArrowRight,
   RefreshCw,
@@ -38,6 +42,8 @@ import {
 } from "@/lib/services/exception-ui-capabilities";
 import { useSession } from "@/hooks/use-session";
 import { ExceptionLifecycleActions } from "@/components/exceptions/exception-lifecycle-actions";
+import type { ExceptionAssignee } from "@/lib/types/exception-assignee";
+import { Label } from "@/components/ui/label";
 
 const QSR_CATEGORIES: {
   id: QsrRiskCategory | "ALL";
@@ -61,18 +67,11 @@ const SEVERITY_LABELS: Record<ExceptionSeverity, string> = {
 };
 
 const SEVERITY_STYLES: Record<ExceptionSeverity, string> = {
-  fatal: "bg-destructive/15 text-destructive border-destructive/30",
-  critical: "bg-destructive/15 text-destructive border-destructive/30",
+  fatal: "bg-destructive/15 text-destructive dark:text-foreground border-destructive/30",
+  critical: "bg-destructive/15 text-destructive dark:text-foreground border-destructive/30",
   high: "bg-warning/15 text-warning-text border-warning/30",
   warning: "bg-info/10 text-info border-info/20",
   info: "bg-muted text-muted-foreground border-muted-foreground/20",
-};
-
-const CATEGORY_STYLES: Record<QsrRiskCategory, { badge: string; text: string }> = {
-  DINERO: { badge: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30", text: "text-emerald-700 dark:text-emerald-400" },
-  INOCUIDAD: { badge: "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30", text: "text-rose-700 dark:text-rose-400" },
-  ABASTO: { badge: "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/30", text: "text-purple-700 dark:text-purple-400" },
-  PERSONAL: { badge: "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30", text: "text-blue-700 dark:text-blue-400" },
 };
 
 export default function ExceptionsPage() {
@@ -86,6 +85,31 @@ export default function ExceptionsPage() {
   const [activeCategory, setActiveCategory] = useState<QsrRiskCategory | "ALL">("ALL");
   const [branchFilter, setBranchFilter] = useState<string>("all");
   const [severityFilter, setSeverityFilter] = useState<string>("all");
+  const [assignees, setAssignees] = useState<ExceptionAssignee[]>([]);
+  const [assigneesLoading, setAssigneesLoading] = useState(true);
+  const [assigneesError, setAssigneesError] = useState(false);
+  const hasFilters = activeCategory !== "ALL" || branchFilter !== "all" || severityFilter !== "all";
+
+  function clearFilters() {
+    setActiveCategory("ALL");
+    setBranchFilter("all");
+    setSeverityFilter("all");
+  }
+
+  const fetchAssignees = useCallback(async () => {
+    setAssigneesLoading(true);
+    setAssigneesError(false);
+    try {
+      const res = await fetch("/api/exceptions/assignees");
+      const json = await res.json();
+      if (!res.ok || !Array.isArray(json.data)) throw new Error("No se pudieron cargar los responsables.");
+      setAssignees(json.data);
+    } catch {
+      setAssigneesError(true);
+    } finally {
+      setAssigneesLoading(false);
+    }
+  }, []);
 
   const fetchExceptions = useCallback(async () => {
     try {
@@ -105,7 +129,8 @@ export default function ExceptionsPage() {
 
   useEffect(() => {
     fetchExceptions();
-  }, [fetchExceptions]);
+    fetchAssignees();
+  }, [fetchExceptions, fetchAssignees]);
 
   // Lista única de sucursales para el filtro
   const branchList = useMemo(() => {
@@ -162,7 +187,7 @@ export default function ExceptionsPage() {
         title="Centro de Excepciones & Riesgos"
         description="Prioriza y resuelve desviaciones de caja, cadena de frío, desabastos y personal en tus sucursales."
         actions={
-          <Button variant="outline" size="sm" onClick={fetchExceptions} disabled={loading}>
+          <Button variant="outline" size="sm" className="min-h-11" onClick={fetchExceptions} disabled={loading}>
             <RefreshCw className={`w-4 h-4 mr-2 ${loading ? "animate-spin" : ""}`} />
             Actualizar
           </Button>
@@ -170,7 +195,7 @@ export default function ExceptionsPage() {
       />
 
       {/* Pestañas de categorías QSR con contadores */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div role="group" aria-label="Filtrar por categoría de riesgo" className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {QSR_CATEGORIES.map((cat) => {
           const Icon = cat.icon;
           const count = categoryCounts[cat.id] ?? 0;
@@ -179,16 +204,18 @@ export default function ExceptionsPage() {
           return (
             <button
               key={cat.id}
+              type="button"
+              aria-pressed={isSelected}
               onClick={() => setActiveCategory(cat.id)}
-              className={`flex flex-col text-left p-3.5 rounded-xl border transition-all ${
+              className={`min-w-0 flex flex-col text-left p-3.5 rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
                 isSelected
-                  ? "bg-card border-primary ring-2 ring-primary/20 shadow-sm"
+                  ? "bg-accent border-primary"
                   : "bg-muted/30 hover:bg-muted/60 border-border/70 text-muted-foreground"
               }`}
             >
-              <div className="flex items-center justify-between w-full">
-                <div className="flex items-center gap-2">
-                  <Icon className={`w-4 h-4 ${isSelected ? "text-primary" : "text-muted-foreground"}`} />
+              <div className="flex items-start justify-between gap-2 w-full">
+                <div className="flex items-start gap-2 min-w-0">
+                  <Icon aria-hidden="true" className={`w-4 h-4 shrink-0 ${isSelected ? "text-primary" : "text-muted-foreground"}`} />
                   <span className={`text-xs font-semibold ${isSelected ? "text-foreground" : ""}`}>
                     {cat.label}
                   </span>
@@ -200,7 +227,7 @@ export default function ExceptionsPage() {
                   {count}
                 </Badge>
               </div>
-              <p className="text-xs text-muted-foreground mt-1.5 line-clamp-1">
+              <p className="text-xs text-muted-foreground mt-1.5">
                 {cat.description}
               </p>
             </button>
@@ -210,34 +237,44 @@ export default function ExceptionsPage() {
 
       {/* Filtros secundarios: Sucursal y Severidad */}
       <div className="flex flex-wrap items-center gap-3">
+        <div className="space-y-1.5 w-full sm:w-auto">
+        <Label htmlFor="exceptions-branch">Sucursal</Label>
         <Select value={branchFilter} onValueChange={setBranchFilter}>
-          <SelectTrigger className="w-[200px]">
+          <SelectTrigger id="exceptions-branch" aria-label="Sucursal" className="w-full sm:w-[200px] data-[size=default]:h-11 shadow-none">
             <SelectValue placeholder="Todas las sucursales" />
           </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas las sucursales</SelectItem>
+          <SelectContent className="shadow-none">
+            <SelectItem className="min-h-11" value="all">Todas las sucursales</SelectItem>
             {branchList.map((b) => (
-              <SelectItem key={b.id} value={b.id}>
+              <SelectItem className="min-h-11" key={b.id} value={b.id}>
                 {b.name}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
+        </div>
 
+        <div className="space-y-1.5 w-full sm:w-auto">
+        <Label htmlFor="exceptions-severity">Severidad</Label>
         <Select value={severityFilter} onValueChange={setSeverityFilter}>
-          <SelectTrigger className="w-[180px]">
+          <SelectTrigger id="exceptions-severity" aria-label="Severidad" className="w-full sm:w-[200px] data-[size=default]:h-11 shadow-none">
             <SelectValue placeholder="Severidad" />
           </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas las severidades</SelectItem>
-            <SelectItem value="critical_fatal">Críticas y Fatales</SelectItem>
-            <SelectItem value="high">Altas</SelectItem>
+          <SelectContent className="shadow-none">
+            <SelectItem className="min-h-11" value="all">Todas las severidades</SelectItem>
+            <SelectItem className="min-h-11" value="critical_fatal">Críticas y Fatales</SelectItem>
+            <SelectItem className="min-h-11" value="high">Altas</SelectItem>
           </SelectContent>
         </Select>
+        </div>
+        {hasFilters && (
+          <Button variant="ghost" className="min-h-11 self-end" onClick={clearFilters}>Limpiar filtros</Button>
+        )}
 
         {!loading && !error && (
-          <span className="text-xs text-muted-foreground ml-auto">
+          <span role="status" aria-live="polite" aria-atomic="true" className="text-xs text-muted-foreground sm:ml-auto">
             Mostrando {filtered.length} de {exceptions.length} excepciones activas
+            <span className="block">Los contadores por categoría muestran toda la red disponible.</span>
           </span>
         )}
       </div>
@@ -247,19 +284,23 @@ export default function ExceptionsPage() {
         <DataTableSkeleton />
       ) : error ? (
         <ErrorState
+          className="[&_button]:min-h-11"
           message="No se pudieron cargar las excepciones de la red."
           onRetry={fetchExceptions}
         />
       ) : filtered.length === 0 ? (
         <EmptyState
+          className="[&_button]:min-h-11"
           icon={Store}
-          title="Sin excepciones activas"
-          description="Excelente: no se detectan desvíos en caja, frío, insumos ni plantilla con los filtros seleccionados."
+          title={exceptions.length > 0 ? "No hay coincidencias con estos filtros" : "Sin excepciones activas"}
+          description={exceptions.length > 0
+            ? "Hay excepciones activas fuera de esta selección. Limpia los filtros para volver a verlas."
+            : "No se detectan desvíos en caja, frío, insumos ni plantilla en la red disponible."}
+          action={hasFilters ? { label: "Limpiar filtros", onClick: clearFilters } : undefined}
         />
       ) : (
         <div className="space-y-3">
           {filtered.map((item) => {
-            const catStyle = CATEGORY_STYLES[item.qsrCategory] || CATEGORY_STYLES.INOCUIDAD;
             const action = item.action;
 
             return (
@@ -267,14 +308,14 @@ export default function ExceptionsPage() {
                 key={`${item.sourceTable}-${item.id}`}
                 className="hover:border-primary/40 transition-colors"
               >
-                <CardContent className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <CardContent className="p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                   <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <Badge variant="outline" className={SEVERITY_STYLES[item.severity]}>
                         {SEVERITY_LABELS[item.severity]}
                       </Badge>
-                      <Badge variant="outline" className={catStyle.badge}>
-                        {item.qsrCategory}
+                      <Badge variant="outline" className="bg-muted text-muted-foreground">
+                        {QSR_CATEGORIES.find(category => category.id === item.qsrCategory)?.label ?? item.qsrCategory}
                       </Badge>
                       {item.branchName && (
                         <span className="text-xs font-semibold text-foreground flex items-center gap-1">
@@ -289,12 +330,12 @@ export default function ExceptionsPage() {
                       )}
                     </div>
 
-                    <p className="text-sm font-semibold text-foreground">
+                    <p className="text-sm font-semibold text-foreground break-words">
                       {item.title}
                     </p>
 
                     {item.description && (
-                      <p className="text-xs text-muted-foreground line-clamp-1">
+                      <p className="text-sm text-muted-foreground whitespace-pre-line break-words max-w-prose">
                         {item.description}
                       </p>
                     )}
@@ -308,7 +349,7 @@ export default function ExceptionsPage() {
                   </div>
 
                   {/* Acciones resolutivas: lifecycle canónico o enlace honesto al módulo */}
-                  <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
+                  <div className="flex items-center gap-2 min-w-0 w-full xl:w-auto xl:max-w-md xl:self-center">
                     {(() => {
                       const canonicalTarget = resolveCanonicalTarget(item);
                       if (canonicalTarget) {
@@ -318,34 +359,37 @@ export default function ExceptionsPage() {
                             lifecycle={canonicalTarget.lifecycle}
                             canMutate={canMutate}
                             currentUserId={currentUserId}
+                            branchId={item.branchId}
+                            assignees={assignees}
+                            assigneesLoading={assigneesLoading}
+                            assigneesError={assigneesError}
+                            onRetryAssignees={fetchAssignees}
                             onDone={fetchExceptions}
                           />
                         );
                       }
                       return (
-                        <div className="flex flex-col items-end gap-1.5">
-                          <Badge variant="outline" className="text-[11px] text-muted-foreground">
-                            Solo enlace (sin acción canónica)
-                          </Badge>
-                          <div className="flex items-center gap-2">
+                        <div className="flex flex-col items-start xl:items-end gap-1.5 min-w-0">
+                          <p className="text-xs text-muted-foreground">Se atiende en el módulo de origen</p>
+                          <div className="flex items-center gap-2 flex-wrap">
                             {action && action.whatsappSuggestedMessage && (
                               <Button
                                 variant="outline"
                                 size="sm"
-                                className="text-xs h-8 border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                                className="text-xs min-h-11 h-auto max-w-full whitespace-normal border-success/30 text-success-text hover:bg-success/10"
                                 onClick={() => {
                                   const url = `https://wa.me/?text=${encodeURIComponent(action.whatsappSuggestedMessage!)}`;
-                                  window.open(url, "_blank");
+                                  window.open(url, "_blank", "noopener,noreferrer");
                                 }}
                               >
                                 <MessageCircle className="w-3.5 h-3.5 mr-1" />
-                                Avisar Gerente
+                                <span className="min-w-0">Preparar aviso en WhatsApp</span>
                               </Button>
                             )}
 
-                            <Button asChild variant="outline" size="sm" className="text-xs h-8">
+                            <Button asChild variant="outline" size="sm" className="text-xs min-h-11 h-auto max-w-full whitespace-normal">
                               <Link href={action?.url || item.deepLinkUrl}>
-                                {resolveLegacyFeedLinkLabel(action?.label)}
+                                <span className="min-w-0">{resolveLegacyFeedLinkLabel(action?.label)}</span>
                                 <ArrowRight className="w-3.5 h-3.5 ml-1" />
                               </Link>
                             </Button>
