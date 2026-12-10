@@ -1,844 +1,582 @@
-# Implementation Plan: Remediación de Auditoría ICP — Pulso HORECA
+# Plan de reconciliación y cierre verificable del consolidado
 
-## Overview
+Fecha: 2026-12-09. Fuente: [investigación solicitada](../docs/2026-12-09-investigacion-plan-consolidado.md). HEAD inspeccionado: `ffaa05e5308f02fd62c8b745775bbc6c2a188a29` más cambios locales ajenos. Estado: **plan preparado para revisión; ejecución pendiente**.
 
-Este plan descompone en tareas pequeñas, verificables y ordenadas por dependencias la remediación completa de los hallazgos detectados en la auditoría de alineación ICP (`auditoria-icp-modulos.md`). El objetivo es llevar Pulso HORECA de su madurez actual (5.3/10) a un estado apto para pilotos controlados (al cerrar **Ola 1 — P0**) y operación comercial completa para grupos restauranteros mexicanos de 3–15 sucursales (al cerrar **Ola 2 — Operación de Campo** y **Ola 3 — Brechas Comerciales MX**).
+## Objetivo
 
-## Architecture Decisions
+Resolver equivalencias entre octubre, noviembre y el contrato CF; reutilizar implementación y evidencia suficiente; completar aceptación por fila y las puertas operativas. No reiniciar tareas porque su casilla histórica esté vacía. Los 214 registros aceptados incluyen padres/hijos y no representan porcentaje funcional. Los 0/239 operativos son el estado declarado por el tracker de diciembre, no una nueva auditoría operativa.
 
-- **Seguridad multi-tenant primero (Fail-Fast):** Ninguna mejora funcional entra antes de cerrar las fugas cross-tenant, restaurar el acceso del rol `OWNER` y sellar el aislamiento por sucursal (`branchId`).
-- **Una sola fuente de verdad (One Platform, One Truth):** WhatsApp debe invocar los mismos motores server-side que Web (`VerificationEngine`, `WorkflowExecutionService`, `IncidentEngine` y Outbox), eliminando llamadas HTTP loopback sin sesión y lógicas duplicadas.
-- **Integridad monetaria y legal estricta:** Todo dinero se mantiene en centavos enteros (`* 100`), se prohíbe fabricar datos (`Math.random()`) en documentos legales y toda exportación/tesorería de nómina consume el snapshot aprobado de `payroll-snapshot-service`.
-- **Zona horaria operativa explícita:** Turnos, cortes de caja y Smart Links evalúan fechas con la zona horaria de la sucursal (`America/Mexico_City` por defecto), nunca en UTC crudo.
-- **Ingesta POS por Resend Inbound (CC/BCC):** Subdominio dedicado `@cortes.pulso.mx` con formato `<slugEmpresa>+<branchCode>@cortes.pulso.mx` (y fallback `<slugEmpresa>@cortes.pulso.mx` deduciendo sucursal del remitente dentro de la misma empresa), leyendo el destinatario desde el *envelope* para soportar CC y CCO (BCC).
-- **CSD/FIEL multi-tenant:** Almacenamiento cifrado con AES-256-GCM en Postgres (Neon) usando llave maestra en `.env`, sin depender del fallback local de R2.
-- **Alcance de nómina en Ola 3:** Nómina por sucursal/periodicidad (`WEEKLY`/`BIWEEKLY`) e ISN estatal por sucursal; el complemento en efectivo fuera de timbrado IMSS se pospone fuera de Ola 3.
-- **Gestor de paquetes y verificación:** Todos los comandos usan `pnpm` (`pnpm test:unit`, `pnpm test:integration`, `pnpm run build`, `pnpm run lint`).
+El plan ICP anterior se conserva íntegro en [plan previo](plan-auditoria-icp-previo-2026-12-09.md) y [checklist previo](todo-auditoria-icp-previo-2026-12-09.md). Sus resultados no se recalifican con este documento.
 
-## Dependency Graph
+## Fuentes y hechos que cambian la secuencia
+
+- [Contrato CF-02](evidencia/2026-12-01/CIERRE-FALTANTES/contrato.md) e [inventario de 239 filas](evidencia/2026-12-01/CIERRE-FALTANTES/inventario-239.csv): identidad y aceptación individual.
+- [Plan original](../plans/2026-plan-consolidado-trabajo-faltante.md), [checklist original](todo-consolidado-faltante.md), [plan posterior](../plans/2026-11-11-plan-implementacion-faltantes.md), [tracker posterior](todo-implementacion-faltantes.md) y [mapa](mapa-implementacion-faltantes.json): conservar IDs, criterios y evidencia.
+- [CF-03 runtime](evidencia/2026-12-01/CIERRE-FALTANTES/runtime.md) ya existe: diagnóstico y seis casos aislados; encontró dueño/BYPASSRLS en conexión local al endpoint operativo. No inspeccionó el proceso desplegado. Su brecha operativa pasa a CF-40, no a repetir CF-03 entero.
+- [CF-04 arnés](evidencia/2026-12-01/CIERRE-FALTANTES/harness.md) ya acredita integración aislada; baseline 0158 no prueba las migraciones posteriores de todos los módulos.
+- [Perfiles corporativos](evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-corporativos.md), [sucursal](evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-sucursal.md), [autoservicio](evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-autoservicio.md) y [cobertura](evidencia/2026-12-01/CIERRE-FALTANTES/perfiles-cobertura.md) documentan avances posteriores CF-05/06/07; revisar diferencias, sin reconstruir permisos por inferencia.
+- [M01](evidencia/2026-12-01/CIERRE-FALTANTES/M01.md), [M03](evidencia/2026-12-01/CIERRE-FALTANTES/M03.md) y [M04](evidencia/2026-12-01/CIERRE-FALTANTES/M04.md) declaran aceptación técnica aislada. M04 está sin seguimiento Git al revisar. No acreditan piloto.
+- CodeGraph ubica el contrato actual en `lib/rbac/functional-profiles.ts`, `lib/permissions.ts`, `lib/rbac/abac.ts` y guards `lib/rbac/require-role.ts`; se reutiliza la autorización existente.
+
+Los 94 tests y la validación documental del documento fuente son evidencia histórica de esa investigación. En esta planificación se leyeron documentos y estructura; no se ejecutaron tests, build, proveedores ni conexiones DB.
+
+## Decisiones de ejecución
+
+1. RC identifica trabajo nuevo de reconciliación; AF identifica revisión por filas. No reemplazan ni renumeran CF ni tareas del mapa. Cada resultado enlaza su responsable CF original.
+2. Reutilizar solo evidencia que cubra criterio, versión y entorno. Si sigue vigente, el incremento puede cerrarse documentalmente; repetir únicamente la parte afectada o no demostrada.
+3. Una fila tiene tres dimensiones separadas: implementación, aceptación técnica aislada y aceptación operativa. SQL como fixture/oráculo no reemplaza servicios reales. Una prueba pura puede bastar para un cálculo puro.
+4. Una corrección requiere brecha reproducida y un hijo S/M con máximo cinco archivos incluidos tests. No ejecutar padres amplios. Si una fila/lote excede una sesión, dividir por criterio antes de modificar aplicación.
+5. Datos económicos durables, aislamiento empresa/sucursal/propiedad, segregación, auditoría, concurrencia e idempotencia según requisito. No usar ADMIN compartido para finanzas/compras/RH.
+6. No modificar código durante este encargo de planificación. Migraciones, mensajes, timbrado y cambios operativos quedan para ejecución con autorización aplicable; preparar primero el resultado revisable.
+7. No inventar vigencia normativa: si una corrección modifica reglas fiscales/laborales, contrastar fuentes oficiales vigentes al implementarla. Este plan no hace una revisión legal nueva.
+
+## Dependencias y orden
 
 ```text
-[Ola 1A: RBAC OWNER + Tenant/Branch Scope (T1–T8)]
-        │
-        ├──► [Ola 1B: 3-Way Match, Caja Chica, Propinas, Payroll Snapshot (T9–T12)]
-        │           │
-        │           └──► CHECKPOINT 2: Piloto Controlado Web
-        │
-        ├──► [Ola 2A: WhatsApp E2E, AI Verifications UI, Workflows/Cron (T13–T17)]
-        │           │
-        │           └──► [Ola 2B: Turnos MX/LFT, Breaks/OT, Inventario FEFO/Merma (T18–T21)]
-        │                       │
-        │                       └──► CHECKPOINT 4: Operación Diaria en Piso
-        │
-        └──► [Ola 3: Fiscal/CFDI MX, IDSE DISPMAG, Finiquito, POS→Sales, Bancos/Agregadores, Dossier (T22–T29)]
-                    │
-                    └──► CHECKPOINT 5: Listo para Venta Comercial ICP
+RC-01 → RC-02 + RC-03 → RC-04 → RC-05 → RC-06
+RC-06 → RC-07 + RC-08 → RC-09 → AF (tabla ordenada)
+RC-07 + RC-08 → RC-12 → RC-13
+RC-08 → RC-14 → RC-16 (también RC-12/13)
+AF aplicables + RC-14 → RC-15
+Nómina → RC-10; Finanzas/Fuentes/Ventas → RC-11
+RC-12/13/15/16 → RC-17 → autorización aplicable → RC-18
+AF + RC-10/11/15/16/18 → RC-19 → RC-20
 ```
 
----
+CF-09/M02 depende de CF-12/M05: la tabla AF respeta M05 antes de M02. El orden conservador serial de AF evita aceptar consumidores sin revisar antecedentes. Casos, fuentes, preguntas y perfiles conservan su responsable CF original. RC-10/11/12/14 pueden adelantarse al estar satisfechas sus dependencias; no esperan a completar toda la tabla.
 
-## Detailed Task Breakdown
+## Verificación común
 
-### Phase 1: Ola 1A — Seguridad Multi-Tenant, RBAC y Desbloqueo de `OWNER` (P0)
+| Código | Comprobación y límite |
+|---|---|
+| VDOC | `pnpm.cmd exec tsx scripts/validate-faltantes.ts`; `pnpm.cmd run test:unit tests/unit/faltantes-traceability.test.ts --maxWorkers=1 --pool=threads`; `git diff --check`. El validador cubre los artefactos históricos de noviembre; complementar con unicidad/cobertura de inventario CF y equivalencias RC. No acredita operación. |
+| VUNIT | `pnpm.cmd run test:unit <archivos seleccionados> --maxWorkers=1 --pool=threads`. Registrar archivo y comando concretos antes de ejecutar, sin separador adicional `--`. |
+| VDB | `pnpm.cmd run test:integration <archivo seleccionado> --maxWorkers=1 --pool=threads` contra PostgreSQL aislado identificado; TLS válido. En el entorno que lo requiera, usar el comando Node con `--use-system-ca` documentado por CF-03, nunca desactivar TLS. |
+| VE2E | `pnpm.cmd exec playwright test --config playwright.faltantes.config.ts --project chromium <spec seleccionado>`; Next producción, sesión y API internas reales; proveedores de prueba explícitos. Respuestas simuladas acreditan solo UI. |
+| VAPP | Si cambia aplicación: tests focales, `pnpm.cmd exec tsc --noEmit --incremental false`, `pnpm.cmd exec eslint <archivos>` y build de fase/candidato con `pnpm.cmd run build`. No repetir build por Markdown. |
 
-## Task 1: Desbloquear rol `OWNER`, `functionalProfile` y candado de sucursal base
+Cada evidencia nueva: ID/criterio, HEAD y diff relevante, fecha, entorno saneado, comando exacto, exit, fixtures/IDs, antes/después, resultado y limpieza. No sumar corridas solapadas como casos diferentes. Una comprobación no aplicable requiere motivo por fila. La referencia opcional `references/definition-of-done.md` no existe en la skill local; esta barra y CF-02 fijan el terminado.
 
-**Description:** Restaurar el acceso del usuario principal del ICP (`OWNER`) en los guards de gestión e IMSS, exponer `functionalProfile` en la sesión de `better-auth` para que SSR/proxy respeten perfiles (`FINANZAS`/`COMPRAS`/`RH`), y asegurar que `READONLY` y `EMPLEADO` no evadan el filtro de sucursal en `lib/tenant-context.ts`.
+## Tareas de preparación
 
-**Acceptance criteria:**
-- [ ] `'OWNER'` está incluido en `MANAGEMENT_ROLES` (`lib/rbac/require-role.ts`) y en `canConfigureImss`, `imssAccess` e `imssConfigAccess` (`lib/services/compliance/imss-http.ts`).
-- [ ] `lib/auth.ts` expone `functionalProfile` dentro de `additionalFields` de usuario en sesión.
-- [ ] `lib/tenant-context.ts` aplica restricción de sucursal para roles `READONLY` y `EMPLEADO` además de `GERENTE`/`SUPERVISOR`.
+### RC-01 — Fijar la versión revisada
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit lib/rbac/__tests__/owner-api-coverage.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Iniciar sesión como `OWNER` y verificar acceso sin 403/redirect a `/dashboard/operations`, `/dashboard/labor` y `/api/imss/*`.
+**Descripción:** Registrar HEAD, árbol local y vigencia de los artefactos; distinguir versión local, build aislado y despliegue.
 
-**Dependencies:** None
+**Criterios de aceptación:**
+- [ ] HEAD y cambios ajenos inventariados sin incorporarlos.
+- [ ] Registro separa evidencia histórica, nueva y entorno sin exponer secretos.
+- [ ] Se identifican matriz de 239 filas y fuentes canónicas.
 
-**Files likely touched:**
-- `lib/rbac/require-role.ts`
-- `lib/services/compliance/imss-http.ts`
-- `lib/auth.ts`
-- `lib/tenant-context.ts`
-- `lib/rbac/__tests__/owner-api-coverage.test.ts`
+**Verificación:** git rev-parse HEAD; git status --short; cotejo de fuentes.
 
-**Estimated scope:** Medium (5 files)
+**Dependencias:** Ninguna.
 
----
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/baseline.md`.
 
-## Task 2: Cerrar fugas cross-tenant en endpoints de Analytics
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
-**Description:** Filtrar por `companyId`/`tenantId` las consultas de empleados en `/api/analytics/employees`, eliminar las métricas mock hardcodeadas (L187–193), y validar pertenencia de `?branchId=` al tenant autenticado en `branch-performance` y `temperature-monitoring` para todos los roles (incluidos `OWNER`/`ADMIN`).
+### RC-02 — Reconciliar fiscal, aguinaldo y días
 
-**Acceptance criteria:**
-- [ ] `/api/analytics/employees` filtra `employeeProfiles` y `employeeOffboarding` por `auth.tenantId` y calcula o devuelve `null`/cero honesto en lugar de constantes mock.
-- [ ] `/api/analytics/branch-performance` y `/api/analytics/temperature-monitoring` rechazan con `403`/`404` cualquier `branchId` perteneciente a otra empresa.
+**Descripción:** Comparar cada criterio de FIS-01/02/03, AGU-01/02/03/04, DIA-01/02 y OPS-02.nómina con su evidencia posterior; atender límites F.1/F.2/AGU-03C.3.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/analytics`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Consultar los 3 endpoints con `branchId` de otro tenant y confirmar rechazo `403`/`404`.
+**Criterios de aceptación:**
+- [ ] Cada ID y criterio tiene implementación, evidencia/versión, alcance y brecha o cierre justificado.
+- [ ] Preview, HTTP/job, días, acumulados y dispersión se contrastan individualmente; padre no cierra por un test hijo.
+- [ ] Faltantes se vinculan a filas CF o a correcciones S/M; no se reimplementan por casilla antigua.
 
-**Dependencies:** Task 1
+**Verificación:** lectura por criterio de ambos planes/checklists y evidencia F.1; VDOC.
 
-**Files likely touched:**
-- `app/api/analytics/employees/route.ts`
-- `app/api/analytics/branch-performance/route.ts`
-- `app/api/analytics/temperature-monitoring/route.ts`
-- `tests/unit/analytics/tenant-isolation.test.ts`
+**Dependencias:** RC-01.
 
-**Estimated scope:** Medium (4 files)
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md`.
 
----
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
-## Task 3: Cerrar fugas en Expediente y Reportes NOM-251/NOM-035 y eliminar `Math.random()`
+### RC-03 — Reconciliar legal y reformas
 
-**Description:** Añadir RBAC y aislamiento por empresa/sucursal en `/api/expediente`, propagar y filtrar `companyId` en `ComplianceReportService` para evitar descargas PDF cross-tenant en `nom-251` y `nom-035`, y eliminar por completo la generación aleatoria de puntajes (`Math.random()`) en el PDF oficial de NOM-035 reemplazándola por un estado honesto `SIN_DATOS`.
+**Descripción:** Resolver equivalencias LEG-01/02/03, REF-01–06, IMSS-LINK y cada hijo P2 contra noviembre y CF.
 
-**Acceptance criteria:**
-- [ ] `/api/expediente` filtra sucursales y empleados por `companyId` + branch scope, y bloquea con `403` que `EMPLEADO` vea RFC/CURP/NSS de terceros.
-- [ ] `ComplianceReportService` valida `companyId` en todas sus queries; `/api/reports/nom-251` y `/api/reports/nom-035` rechazan `branchId` ajeno.
-- [ ] `ComplianceReportService` no contiene `Math.random()`; cuando no hay encuestas NOM-035, el PDF declara explícitamente `SIN_DATOS` y no emite puntajes inventados.
+**Criterios de aceptación:**
+- [ ] Cada ID, familia P2 e IMSS conserva requisito original y destino posterior explícito.
+- [ ] La evidencia distingue ley vigente, política y simulación; cambios fiscales nuevos exigen fuentes oficiales al ejecutarse.
+- [ ] Toda equivalencia parcial o ausente queda pendiente con responsable y criterio verificable.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/compliance`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Descargar PDF NOM-035 en una sucursal sin encuestas y verificar que muestre `SIN_DATOS`.
+**Verificación:** revisión cruzada de planes de origen y noviembre; VDOC.
 
-**Dependencies:** Task 1
+**Dependencias:** RC-01.
 
-**Files likely touched:**
-- `app/api/expediente/route.ts`
-- `lib/services/ComplianceReportService.ts`
-- `app/api/reports/nom-251/route.ts`
-- `app/api/reports/nom-035/route.ts`
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md`.
 
-**Estimated scope:** Medium (4 files)
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
----
+#### Checkpoint CP-1
 
-## Task 4: Corregir IDOR, bug SQL y PDF corrupto en `/api/sat/certificates`
+- [ ] RC-01–03 verificadas y evidencia revisada; dependencias y límites conservados.
+- [ ] VDOC sin errores nuevos; VAPP si cambió aplicación; sistema utilizable tras el incremento.
 
-**Description:** Asegurar `/api/sat/certificates` con verificación de rol/tenant (`companyId`), corregir la consulta SQL que referencia `users.companyId` sobre la tabla `companies`, y reparar la generación del PDF para incluir montos reales y codificación UTF-8 limpia sin caracteres corruptos.
+### RC-04 — Reconciliar operación y finanzas
 
-**Acceptance criteria:**
-- [ ] `/api/sat/certificates` exige RBAC adecuado y verifica que `userId` pertenezca al `companyId` de la sesión.
-- [ ] La consulta a `companies` usa la columna correcta (`companies.id`) y no falla en tiempo de ejecución.
-- [ ] El PDF generado incluye los montos del certificado y no contiene caracteres corruptos.
+**Descripción:** Completar la equivalencia de OPS, NOM, REC, INV, PROD, EXC, BAN, FIN y VAL originales.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/finance/sat-certificates.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Generar constancia para un empleado del mismo tenant (200 con montos legibles) y para un empleado de otro tenant (403/404).
+**Criterios de aceptación:**
+- [ ] No queda ID original sin relación explícita o brecha justificada.
+- [ ] Se separan ensayo de ajuste, conteo físico, archivo bancario y pago real.
+- [ ] Se registran los 217 requisitos históricos frente a las 239 identidades posteriores sin borrar ni fusionar IDs.
 
-**Dependencies:** Task 1
+**Verificación:** comparación por criterio y revisión de links; VDOC.
 
-**Files likely touched:**
-- `app/api/sat/certificates/route.ts`
-- `tests/unit/finance/sat-certificates.test.ts`
+**Dependencias:** RC-02, RC-03.
 
-**Estimated scope:** Small (2 files)
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/equivalencias-operacion.md`.
 
----
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
-## Task 5: Resolver colisión cross-tenant en ingesta de email POS (`pos-ingest`) con Resend Inbound CC/BCC
+### RC-05 — Incorporar avances CF posteriores
 
-**Description:** Restringir la resolución de sucursales en `/api/integrations/email/pos-ingest` para identificar primero la empresa desde el destinatario *envelope* de Resend Inbound (`<slugEmpresa>+<branchCode>@cortes.pulso.mx` o `<slugEmpresa>@cortes.pulso.mx`, compatible con Para/CC/BCC) y luego buscar la sucursal filtrando estrictamente por `companyId` + `branchCode`, evitando que dos cadenas con `SUC01` mezclen ventas e inventario.
+**Descripción:** Revisar CF-03/04, CF-05.a–g/corporativos, CF-06/07 y CF-08/10/11; corregir el desfase del resumen de diciembre sin ampliar su alcance.
 
-**Acceptance criteria:**
-- [ ] Extrae `companySlug` y `branchCode` desde `envelopeTo` / `to` (soportando CC y BCC) y resuelve `companyId` antes de consultar `branches`.
-- [ ] La búsqueda de sucursal filtra siempre por `and(eq(branches.companyId, companyId), ilike(branches.code, branchCode))` (o deduce sucursal única del remitente dentro de `companyId` cuando no hay `+branchCode`).
-- [ ] Si un correo entrante no puede asociarse inequívocamente a un tenant único, el endpoint rechaza con error controlado (`400`/`404`) sin escribir datos.
+**Criterios de aceptación:**
+- [ ] Se enlazan runtime.md, harness.md, perfiles y M01/M03/M04 con HEAD, fecha y límites.
+- [ ] Los estados contradictorios de documentos parciales se resuelven cronológicamente por evidencia suficiente, no por última frase encontrada.
+- [ ] El M04 local sin seguimiento Git se identifica como evidencia pendiente de revisión; ninguna fila obtiene aceptación operativa por esta reconciliación.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/integrations/pos-ingest-tenant.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Simular dos empresas con sucursal `SUC01` y comprobar que el correo aterriza exclusivamente en la empresa correspondiente.
+**Verificación:** revisión de fichas y diff; VDOC.
 
-**Dependencies:** None
+**Dependencias:** RC-04.
 
-**Files likely touched:**
-- `app/api/integrations/email/pos-ingest/route.ts`
-- `tests/unit/integrations/pos-ingest-tenant.test.ts`
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/estado-cf.md`, `docs/2026-12-09-investigacion-plan-consolidado.md`.
 
-**Estimated scope:** Small (2 files)
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
----
+### RC-06 — Actualizar el inventario de pendientes
 
-## Task 6: Cerrar IDORs multi-tenant en endpoints de RH (`shifts`, `breaks`, `overtime`)
+**Descripción:** Enlazar equivalencias y evidencia CF a las 239 filas manteniendo su identidad y columnas históricas.
 
-**Description:** Validar que `branchId`, `sessionId` y `userId` en `/api/shifts`, `/api/breaks` y `/api/overtime/requests` pertenezcan al `companyId` (y sucursales permitidas) del usuario autenticado antes de leer o mutar registros.
+**Criterios de aceptación:**
+- [ ] 239 IDs únicos, sin pérdidas, con responsable, evidencia y brecha individual.
+- [ ] Aceptación técnica aislada y aceptación operativa se registran por separado; conteos se recalculan, no se copian.
+- [ ] Cada brecha reproducida tiene hijo de corrección de máximo cinco archivos; los padres CF conservan sus IDs.
 
-**Acceptance criteria:**
-- [ ] `/api/shifts`, `/api/breaks` y `/api/overtime/requests` rechazan con `403`/`404` cualquier operación sobre `branchId`, `sessionId` o `userId` de otra empresa.
-- [ ] Los roles restringidos por sucursal (`GERENTE`/`SUPERVISOR`) solo pueden operar sobre sus sucursales asignadas.
+**Verificación:** VDOC; recuento Import-Csv por ID y estados; comparación de conjuntos con la matriz.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/labor/hr-idor.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Intentar aprobar un overtime o cerrar un break de otro tenant y confirmar respuesta `403`/`404`.
+**Dependencias:** RC-05.
 
-**Dependencies:** Task 1
+**Archivos previstos:** `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/inventario-239.csv`, `tasks/evidencia/2026-12-09/RECONCILIACION/estado-cf.md`, `tasks/todo-implementacion-faltantes.md`.
 
-**Files likely touched:**
-- `app/api/shifts/route.ts`
-- `app/api/breaks/route.ts`
-- `app/api/overtime/requests/route.ts`
-- `tests/unit/labor/hr-idor.test.ts`
+**Tamaño:** M (3–5 archivos); si aparecen más, subdividir antes de ejecutar.
 
-**Estimated scope:** Medium (4 files)
+#### Checkpoint CP-2
 
----
+- [ ] RC-04–06 verificadas y evidencia revisada; dependencias y límites conservados.
+- [ ] VDOC sin errores nuevos; VAPP si cambió aplicación; sistema utilizable tras el incremento.
 
-## Task 7: Aplicar branch scope y RBAC en Protección Civil `[id]` y NOM-035/Action Plans
+### RC-07 — Actualizar el diagnóstico de runtime
 
-**Description:** Cerrar el acceso sin filtro de sucursal en las rutas de detalle `[id]` de Protección Civil (`drills`, `exits`, `extinguishers`), en `compliance/nom-035/action-plan` y en `compliance/action-plans/[id]/lifecycle`.
+**Descripción:** Revisar el diagnóstico CF-03 existente y obtener una lectura actual del destino efectivo identificado, incluido despliegue cuando sea accesible.
 
-**Acceptance criteria:**
-- [ ] Las rutas `[id]` de `drills`, `exits` y `extinguishers` verifican pertenencia a `companyId` y al conjunto de sucursales visibles del usuario.
-- [ ] `nom-035/action-plan` y `action-plans/[id]/lifecycle` aplican RBAC y branch scope consistentes con `lib/tenant-context.ts`.
+**Criterios de aceptación:**
+- [ ] Se informa rol efectivo, bypass, propiedad, membresías, grants y journal con fecha/entorno saneados.
+- [ ] Se conserva como histórico el hallazgo dueño/BYPASSRLS de diciembre; configuración local no acredita el proceso desplegado.
+- [ ] Sin acceso al despliegue, la brecha queda abierta y no impide ensayos aislados.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit lib/rbac/__tests__/resource-scope.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Como `GERENTE` de Sucursal A, intentar editar un extintor o plan de acción de Sucursal B y confirmar `403`/`404`.
+**Verificación:** VDB de tests/integration/cierre-runtime-db.test.ts en aislado; catálogo destino mediante transacción READ ONLY y ROLLBACK.
 
-**Dependencies:** Task 1
+**Dependencias:** RC-06.
 
-**Files likely touched:**
-- `app/api/civil-protection/drills/[id]/route.ts`
-- `app/api/civil-protection/exits/[id]/route.ts`
-- `app/api/civil-protection/extinguishers/[id]/route.ts`
-- `app/api/compliance/nom-035/action-plan/route.ts`
-- `app/api/compliance/action-plans/[id]/lifecycle/route.ts`
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/runtime-actual.md`, `tests/integration/cierre-runtime-db.test.ts`.
 
-**Estimated scope:** Medium (5 files)
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
----
+### RC-08 — Preparar el arnés vigente
 
-## Task 8: Aplicar branch scope y RBAC en lectura operativa y analítica restante
+**Descripción:** Reutilizar CF-04 con build de la versión elegida, sesiones independientes y base aislada; extender esquema solo según recorridos seleccionados.
 
-**Description:** Asegurar que los endpoints de consulta de historial de workflows, estado corporativo de cumplimiento, analítica de cumplimiento/predicciones y estadísticas de equipos respeten el alcance de sucursales del usuario autenticado.
+**Criterios de aceptación:**
+- [ ] Next + Better Auth + API interna + PostgreSQL reales y dos empresas; nunca URL operativa para fixtures.
+- [ ] Baseline 0158 no se presenta como esquema actual completo; migraciones requeridas se revisan en copia desechable.
+- [ ] Seed repetible, logout y limpieza comprobados; proveedores externos apagados salvo prueba habilitada.
 
-**Acceptance criteria:**
-- [ ] Los 5 endpoints aplican `getAllowedBranchIds` / `lib/tenant-context.ts` y nunca devuelven registros de sucursales no autorizadas.
-- [ ] Un `GERENTE` que pasa `?branchId=<otra-sucursal>` recibe `403` o resultado vacío acotado a su sucursal.
+**Verificación:** pnpm.cmd run build; VE2E tests/e2e/faltantes-smoke.spec.ts.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit lib/rbac/__tests__/request-branch-scope.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Probar los 5 endpoints como `GERENTE` vs `OWNER` y verificar el filtrado correcto.
+**Dependencias:** RC-06.
 
-**Dependencies:** Task 1
+**Archivos previstos:** `playwright.faltantes.config.ts`, `tests/support/faltantes-auth.ts`, `tests/support/faltantes-fixtures.ts`, `tests/e2e/faltantes-smoke.spec.ts`.
 
-**Files likely touched:**
-- `app/api/workflows/history/route.ts`
-- `app/api/compliance/corporate-status/route.ts`
-- `app/api/analytics/compliance/route.ts`
-- `app/api/analytics/predictions/route.ts`
-- `app/api/equipment/stats/route.ts`
+**Tamaño:** M (3–5 archivos); si aparecen más, subdividir antes de ejecutar.
 
-**Estimated scope:** Medium (5 files)
+### RC-09 — Revalidar permisos funcionales
 
----
+**Descripción:** Reutilizar matriz, enforcement, navegación y cobertura CF-05; verificar diferencias posteriores con sesiones de FINANZAS/COMPRAS/RH.
+
+**Criterios de aceptación:**
+- [ ] Cada perfil tiene permiso positivo y denegación en acciones exclusivas ajenas, vía API y URL directa.
+- [ ] Identidad persistida, perfil inválido/ausente, segregación y redacción mantienen su contrato sin degradación a ADMIN.
+- [ ] Cobertura se recalcula desde rutas actuales; 127 es una fotografía histórica, no un umbral fijo.
+
+**Verificación:** VUNIT tests/unit/security/functional-profiles-policy.test.ts y tests/unit/security/functional-route-coverage.test.ts; VE2E tests/e2e/faltantes-corporativos.spec.ts.
+
+**Dependencias:** RC-07, RC-08.
+
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/permisos.md`, `tests/unit/security/functional-route-coverage.test.ts`, `tests/e2e/faltantes-corporativos.spec.ts`.
+
+**Tamaño:** M (3–5 archivos); si aparecen más, subdividir antes de ejecutar.
+
+#### Checkpoint CP-3
+
+- [ ] RC-07–09 verificadas y evidencia revisada; dependencias y límites conservados.
+- [ ] VDOC sin errores nuevos; VAPP si cambió aplicación; sistema utilizable tras el incremento.
+
+## Aceptación por filas: tareas AF
+
+Cada entrada siguiente es una tarea concreta; su descripción es revisar los requisitos exactos de las filas enumeradas, reutilizar evidencia válida y cubrir únicamente la brecha pendiente. El texto normativo de cada requisito se toma de `Requisito` en el inventario CF-02. Todos los campos comunes siguientes forman parte de **cada** tarea AF; no son una autorización para ejecutar un módulo entero.
+
+**Tres criterios de aceptación por tarea:**
+
+- [ ] Cada ID asignado tiene ficha individual: requisito, responsable CF, evidencia vigente y decisión técnica; cualquier parte sin demostrar queda pendiente.
+- [ ] Normal/vacío/error-recuperación y permisos positivos/negativos, empresa/sucursal/propiedad probados donde apliquen; resultado durable y auditoría/idempotencia/concurrencia según requisito, o justificación expresa de no aplicabilidad.
+- [ ] Versiones, comandos/exit y limpieza registrados; no subir aceptación operativa. Un defecto abre hijo S/M independiente, cuyo cierre precede al cierre técnico del lote.
+
+**Verificación por tarea:** revisar primero `Evidencia_tareas` y el `execution` del mapa para los comandos existentes; registrar selección concreta antes de correr. VUNIT para cálculo puro; VDB/VE2E para integración aplicable; VDOC al actualizar tracker. Una muestra no acepta el resto de IDs.
+
+**Archivos previstos por tarea:** una ficha nueva `tasks/evidencia/2026-12-09/RECONCILIACION/<AF-ID>.md`, hasta dos pruebas focales del módulo identificado en `Evidencia_base`, inventario CF-02 y tracker de noviembre (máximo cinco). Archivo fuente solo en hijo correctivo separado. **Tamaño M, 3–5 archivos**; dividir si tres filas no caben en una sesión. Las tareas de fuentes/casos externos pueden terminar su ensayo aislado y mantener abierta la parte real hasta RC-10/11/19.
+
+| Tarea | Módulo | Filas exactas | Responsable CF original | Dependencia |
+|---|---|---|---|---|
+| AF-01 | Vistas y permisos por persona | 19.1, 19.2, 19.3 | CF-05; CF-06 | RC-09 |
+| AF-02 | Vistas y permisos por persona | 19.4, 19.5, 19.6 | CF-06; CF-05 | AF-01 |
+| AF-03 | Vistas y permisos por persona | 19.7, 19.8 | CF-05; CF-07 | AF-02 |
+| AF-04 | Organización y configuración del grupo | 01.01, 01.02, 01.03 | CF-08 | AF-03 |
+| AF-05 | Organización y configuración del grupo | 01.04, 01.05, 01.06 | CF-08 | AF-04 |
+| AF-06 | Workflows y ejecución operativa | 03.01, 03.02, 03.03 | CF-10 | AF-05 |
+| AF-07 | Workflows y ejecución operativa | 03.04, 03.05, 03.06 | CF-10 | AF-06 |
+| AF-08 | Workflows y ejecución operativa | 03.07 | CF-10 | AF-07 |
+| AF-09 | Evidencia y verificación | 04.01, 04.02, 04.03 | CF-11 | AF-08 |
+| AF-10 | Evidencia y verificación | 04.04, 04.05, 04.06 | CF-11 | AF-09 |
+| AF-11 | Evidencia y verificación | 04.07, 04.08 | CF-11 | AF-10 |
+| AF-12 | Excepciones, incidentes y acciones correctivas | 05.01, 05.02, 05.03 | CF-12 | AF-11 |
+| AF-13 | Excepciones, incidentes y acciones correctivas | 05.04, 05.05, 05.06 | CF-12 | AF-12 |
+| AF-14 | Excepciones, incidentes y acciones correctivas | 05.07, 05.08, 05.09 | CF-12 | AF-13 |
+| AF-15 | Casos transversales de excepción | 05.C1, 05.C2, 05.C3 | CF-12;CF-25; CF-12;CF-26; CF-12;CF-27 | AF-14 |
+| AF-16 | Casos transversales de excepción | 05.C4, 05.C5, 05.C6 | CF-12;CF-28; CF-12;CF-29; CF-12;CF-30 | AF-15 |
+| AF-17 | Casos transversales de excepción | 05.C7 | CF-12;CF-31 | AF-16 |
+| AF-18 | Centro de Control del Grupo | 02.01, 02.02, 02.03 | CF-09 | AF-17 |
+| AF-19 | Centro de Control del Grupo | 02.04, 02.05, 02.06 | CF-09 | AF-18 |
+| AF-20 | Operación diaria de sucursal | 06.01, 06.02, 06.03 | CF-13 | AF-19 |
+| AF-21 | Operación diaria de sucursal | 06.04, 06.05, 06.06 | CF-13 | AF-20 |
+| AF-22 | Operación diaria de sucursal | 06.07, 06.08, 06.09 | CF-13 | AF-21 |
+| AF-23 | Operación diaria de sucursal | 06.10, 06.11, 06.12 | CF-13 | AF-22 |
+| AF-24 | Food Safety, calidad y cumplimiento | 07.01, 07.02, 07.03 | CF-14 | AF-23 |
+| AF-25 | Food Safety, calidad y cumplimiento | 07.04, 07.05, 07.06 | CF-14 | AF-24 |
+| AF-26 | Food Safety, calidad y cumplimiento | 07.07, 07.08, 07.09 | CF-14 | AF-25 |
+| AF-27 | Food Safety, calidad y cumplimiento | 07.10, 07.11 | CF-14 | AF-26 |
+| AF-28 | Equipos y mantenimiento | 08.01, 08.02, 08.03 | CF-15 | AF-27 |
+| AF-29 | Equipos y mantenimiento | 08.04, 08.05, 08.06 | CF-15 | AF-28 |
+| AF-30 | Equipos y mantenimiento | 08.07, 08.08, 08.09 | CF-15 | AF-29 |
+| AF-31 | Equipos y mantenimiento | 08.10, 08.11 | CF-15 | AF-30 |
+| AF-32 | Preguntas de mantenimiento | 08.C1, 08.C2, 08.C3 | CF-15 | AF-31 |
+| AF-33 | Preguntas de mantenimiento | 08.C4 | CF-15 | AF-32 |
+| AF-34 | People / Workforce | 09.01, 09.02, 09.03 | CF-16 | AF-33 |
+| AF-35 | People / Workforce | 09.04, 09.05, 09.06 | CF-16 | AF-34 |
+| AF-36 | People / Workforce | 09.07, 09.08, 09.09 | CF-16 | AF-35 |
+| AF-37 | People / Workforce | 09.10, 09.11, 09.12 | CF-16 | AF-36 |
+| AF-38 | People / Workforce | 09.13, 09.14, 09.15 | CF-16 | AF-37 |
+| AF-39 | People / Workforce | 09.16 | CF-16 | AF-38 |
+| AF-40 | Nómina | 10.01, 10.02, 10.03 | CF-17 | AF-39 |
+| AF-41 | Nómina | 10.04, 10.05, 10.06 | CF-17 | AF-40 |
+| AF-42 | Nómina | 10.07, 10.08, 10.09 | CF-17 | AF-41 |
+| AF-43 | Nómina | 10.10, 10.11, 10.12 | CF-17 | AF-42 |
+| AF-44 | Nómina | 10.13, 10.14 | CF-17 | AF-43 |
+| AF-45 | Compras y proveedores | 14.01, 14.02, 14.03 | CF-21 | AF-44 |
+| AF-46 | Compras y proveedores | 14.04, 14.05, 14.06 | CF-21 | AF-45 |
+| AF-47 | Compras y proveedores | 14.07, 14.08, 14.09 | CF-21 | AF-46 |
+| AF-48 | Compras y proveedores | 14.10, 14.11, 14.12 | CF-21 | AF-47 |
+| AF-49 | Compras y proveedores | 14.13 | CF-21 | AF-48 |
+| AF-50 | Recepción de mercancía | 15.01, 15.02, 15.03 | CF-22 | AF-49 |
+| AF-51 | Recepción de mercancía | 15.04, 15.05, 15.06 | CF-22 | AF-50 |
+| AF-52 | Recepción de mercancía | 15.07, 15.08, 15.09 | CF-22 | AF-51 |
+| AF-53 | Recepción de mercancía | 15.10, 15.11 | CF-22 | AF-52 |
+| AF-54 | Catálogo, recetas y food cost | 11.01, 11.02, 11.03 | CF-18 | AF-53 |
+| AF-55 | Catálogo, recetas y food cost | 11.04, 11.05, 11.06 | CF-18 | AF-54 |
+| AF-56 | Catálogo, recetas y food cost | 11.07, 11.08, 11.09 | CF-18 | AF-55 |
+| AF-57 | Catálogo, recetas y food cost | 11.10, 11.11, 11.12 | CF-18 | AF-56 |
+| AF-58 | Catálogo, recetas y food cost | 11.13, 11.14 | CF-18 | AF-57 |
+| AF-59 | Producción de alimentos | 12.01, 12.02, 12.03 | CF-19 | AF-58 |
+| AF-60 | Producción de alimentos | 12.04, 12.05, 12.06 | CF-19 | AF-59 |
+| AF-61 | Producción de alimentos | 12.07, 12.08, 12.09 | CF-19 | AF-60 |
+| AF-62 | Producción de alimentos | 12.10, 12.11, 12.12 | CF-19 | AF-61 |
+| AF-63 | Inventarios | 13.01, 13.02, 13.03 | CF-20 | AF-62 |
+| AF-64 | Inventarios | 13.04, 13.05, 13.06 | CF-20 | AF-63 |
+| AF-65 | Inventarios | 13.07, 13.08, 13.09 | CF-20 | AF-64 |
+| AF-66 | Inventarios | 13.10, 13.11, 13.12 | CF-20 | AF-65 |
+| AF-67 | Inventarios | 13.13, 13.14, 13.15 | CF-20 | AF-66 |
+| AF-68 | Administración y cuentas por pagar | 16.01, 16.02, 16.03 | CF-23 | AF-67 |
+| AF-69 | Administración y cuentas por pagar | 16.04, 16.05, 16.06 | CF-23 | AF-68 |
+| AF-70 | Administración y cuentas por pagar | 16.07, 16.08, 16.09 | CF-23 | AF-69 |
+| AF-71 | Administración y cuentas por pagar | 16.10, 16.11, 16.12 | CF-23 | AF-70 |
+| AF-72 | Administración y cuentas por pagar | 16.13, 16.14, 16.15 | CF-23 | AF-71 |
+| AF-73 | Administración y cuentas por pagar | 16.16, 16.17, 16.18 | CF-23 | AF-72 |
+| AF-74 | Fuentes de ventas | 18.F1, 18.F2, 18.F3 | CF-34 | AF-73 |
+| AF-75 | Fuentes de ventas | 18.F4, 18.F5 | CF-34 | AF-74 |
+| AF-76 | Ventas y canales | 18.R1, 18.R2, 18.R3 | CF-34 | AF-75 |
+| AF-77 | Ventas y canales | 18.R4, 18.R5, 18.R6 | CF-34 | AF-76 |
+| AF-78 | Ventas y canales | 18.R7, 18.R8 | CF-34 | AF-77 |
+| AF-79 | Finanzas, tesorería y control económico | 17.01, 17.02, 17.03 | CF-24 | AF-78 |
+| AF-80 | Finanzas, tesorería y control económico | 17.04, 17.05, 17.06 | CF-24 | AF-79 |
+| AF-81 | Finanzas, tesorería y control económico | 17.07, 17.08, 17.09 | CF-24 | AF-80 |
+| AF-82 | Finanzas, tesorería y control económico | 17.10, 17.11, 17.12 | CF-24 | AF-81 |
+| AF-83 | Finanzas, tesorería y control económico | 17.13, 17.14, 17.15 | CF-24 | AF-82 |
+| AF-84 | Finanzas, tesorería y control económico | 17.16, 17.17, 17.18 | CF-24 | AF-83 |
+| AF-85 | Finanzas, tesorería y control económico | 17.19, 17.20, 17.21 | CF-24 | AF-84 |
+| AF-86 | Finanzas, tesorería y control económico | 17.22 | CF-24 | AF-85 |
 
-### Checkpoint 1: Seguridad Multi-Tenant y Desbloqueo `OWNER` (After Tasks 1–8)
-- [ ] `pnpm test:unit` pasa al 100%
-- [ ] `pnpm run build` compila sin errores
-- [ ] `OWNER` accede a IMSS y a todas las vistas de gestión sin 403/redirects
-- [ ] Cero fugas cross-tenant y branch scope verificado entre Sucursal A y Sucursal B
-- [ ] Revisión humana antes de pasar a Phase 2
+**Checkpoints AF:** después de cada tres tareas AF realmente terminadas, y al terminar el último lote: revisar las tres fichas, correspondencia individual y VDOC; ejecutar regresión del recorrido y VAPP si hubo cambios de aplicación. No marcar por proximidad otras filas del módulo. Al cambiar de módulo, comprobar sus dependencias originales del mapa antes de aceptar; una dependencia incompleta abre pendiente explícito y permite continuar documentación independiente.
 
----
+## Puertas externas y runtime operativo
 
-### Phase 2: Ola 1B — Integridad Financiera, Propinas y Pipeline de Nómina (P0)
+Las tareas RC siguientes se ejecutan por dependencias, no por numeración. Proponer objetivos y preparar paquetes no depende de una respuesta externa; afirmar aceptación bancaria, fiscal, de carga o piloto sí depende de sus insumos específicos.
 
-## Task 9: Corregir `perform3WayMatch` para validar contra `receivedQty`
+### RC-10 — Acreditar FiscalAPI remoto
 
-**Description:** Modificar `perform3WayMatch` en `lib/services/invoice-matching-service.ts` para que compare `invoicedQty` contra `receivedQty` (además de detectar desviaciones frente a `orderedQty`), evitando marcar *perfect match* cuando el proveedor entrega menos mercancía de la facturada.
+**Descripción:** Ejecutar el recorrido fiscal faltante en sandbox remoto con el snapshot aprobado y correlación de respuesta.
 
-**Acceptance criteria:**
-- [ ] Si `orderedQty = 100`, `receivedQty = 60` e `invoicedQty = 100`, el resultado es discrepancia de cantidad (`QUANTITY_MISMATCH` o equivalente) y nunca *perfect match*.
-- [ ] Si `receivedQty === invoicedQty` dentro de la tolerancia configurada, el match aprueba correctamente.
+**Criterios de aceptación:**
+- [ ] Solicitud, respuesta y estado remoto se vinculan al snapshot sin datos sensibles en logs.
+- [ ] Error, recuperación y reintento no duplican emisión; simulación local no sustituye sandbox.
+- [ ] Si faltan credenciales, queda pendiente y continúa el trabajo independiente.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/inventory/invoice-matching.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Ejecutar caso 100 pedido / 60 recibido / 100 facturado y verificar bloqueo de pago.
+**Verificación:** VDB/VE2E fiscal dirigido; registrar comando real tras seleccionar arnés y cuenta sandbox.
 
-**Dependencies:** None
+**Dependencias:** Último lote de Nómina, RC-09.
 
-**Files likely touched:**
-- `lib/services/invoice-matching-service.ts`
-- `tests/unit/inventory/invoice-matching.test.ts`
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/fiscalapi-remoto.md`, `tests/integration/treasury-payment-runs-fiscalapi-db.test.ts`.
 
-**Estimated scope:** Small (2 files)
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
----
+### RC-11 — Acreditar una muestra bancaria real
 
-## Task 10: Endurecer política y API de Caja Chica
+**Descripción:** Validar layout y conciliación con muestra saneada del banco/canal identificado sin confundir exportación con pago.
 
-**Description:** Exigir `evidenceUrl` (foto de ticket) en retiros/gastos de caja chica según política, impedir auto-aprobación (`registeredBy === approvedBy`) y bloquear movimientos en periodos contables cerrados (`isPeriodClosed`).
+**Criterios de aceptación:**
+- [ ] Muestra identifica banco, layout, moneda, fechas y procedencia verificable.
+- [ ] Cuadre origen/settlement/depósito y discrepancias quedan trazados por IDs.
+- [ ] Archivo aceptado, pago y conciliación tienen estados y evidencia distintos.
 
-**Acceptance criteria:**
-- [ ] Retiros sin `evidenceUrl` válido son rechazados con `400`.
-- [ ] El usuario que registra un retiro no puede aprobarlo (`403` SoD).
-- [ ] Movimientos con fecha en un periodo cerrado son rechazados con `409`.
+**Verificación:** recorrido real importación/exportación sobre copia aislada; oráculo por sumas y referencias.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/finance/petty-cash-policy.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Intentar registrar retiro sin foto y auto-aprobar en `/api/petty-cash`; confirmar rechazos.
+**Dependencias:** Últimos lotes de Finanzas y Fuentes/Ventas.
 
-**Dependencies:** Task 1
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/banco-real.md`.
 
-**Files likely touched:**
-- `lib/finance/petty-cash-policy.ts`
-- `app/api/petty-cash/route.ts`
-- `tests/unit/finance/petty-cash-policy.test.ts`
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
-**Estimated scope:** Small (3 files)
+### RC-12 — Probar acceso inicial con runtime mínimo
 
----
+**Descripción:** Preparar contrato CF-40 para auth, sesiones y lecturas previas al contexto tenant en réplica aislada.
 
-## Task 11: Corregir reparto de propinas (`propinas-service`)
+**Criterios de aceptación:**
+- [ ] Acceso inicial de Better Auth funciona sin conceder DML global.
+- [ ] LOGIN mínimo sin propiedad/bypass y rechazo de configuración elevada donde corresponde.
+- [ ] Dos empresas autenticadas y logout verifican permisos y aislamiento.
 
-**Description:** Invertir el filtro de roles en `lib/services/propinas-service.ts` para incluir al personal operativo (`EMPLEADO`) en lugar de solo mandos, calcular horas reales trabajadas desde `shiftSessions` y distribuir determinísticamente los centavos residuales para que la suma repartida sea exactamente igual al pool total.
+**Verificación:** VDB y VE2E smoke bajo runtime restringido; consultas de catálogo.
 
-**Acceptance criteria:**
-- [ ] El reparto incluye usuarios con rol `EMPLEADO` (meseros/cocina/barra) elegibles en la sucursal y periodo.
-- [ ] Las horas trabajadas provienen de `shiftSessions` reales del periodo.
-- [ ] La suma de centavos asignados a todos los empleados es estrictamente igual al total del pool (cero centavos evaporados).
+**Dependencias:** RC-07, RC-08.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/labor/propinas-service.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Repartir $1,000.00 MXN (100,000 centavos) entre 3 empleados y verificar que la suma de asignaciones sea exactamente 100,000 centavos.
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/runtime-auth.md`, `tests/integration/cierre-runtime-db.test.ts`, `tests/support/faltantes-fixtures.ts`.
 
-**Dependencies:** Task 6
+**Tamaño:** M (3–5 archivos); si aparecen más, subdividir antes de ejecutar.
 
-**Files likely touched:**
-- `lib/services/propinas-service.ts`
-- `tests/unit/labor/propinas-service.test.ts`
+#### Checkpoint de puertas 3
 
-**Estimated scope:** Small (2 files)
+- [ ] Resultados de las últimas 2–3 tareas terminadas revisados contra objetivos previos; pendientes externos visibles.
+- [ ] VDOC y comprobaciones de aplicación afectada pasan; no se atribuye un build antiguo a la versión actual.
 
----
+### RC-13 — Probar contexto de peticiones y jobs
 
-## Task 12: Conectar `POST /api/payroll/run` con `payroll-snapshot-service`
+**Descripción:** Completar contrato CF-40 con transacciones de pool y trabajos durables en copia aislada.
 
-**Description:** Integrar la persistencia del `ordinarySnapshot` (borrador y aprobación) dentro del flujo de `POST /api/payroll/run` y `payroll-service.ts` para que `/api/payroll/export` y la sincronización con Tesorería lean el snapshot sin lanzar `409 Conflict`.
+**Criterios de aceptación:**
+- [ ] Contexto no se filtra entre empresas tras commit/rollback y reutilización de conexión.
+- [ ] Jobs obtienen empresa/sucursal y permisos explícitos; reintentos conservan idempotencia.
+- [ ] Grants efectivos se inventarían por dominio; IF EXISTS histórico no demuestra concesión aplicada.
 
-**Acceptance criteria:**
-- [ ] Al ejecutar `POST /api/payroll/run` se genera y persiste el `ordinarySnapshot` mediante `payroll-snapshot-service`.
-- [ ] Al aprobar la corrida, `GET /api/payroll/export` y `payroll-treasury-service` retornan `200` con los totales consistentes (no `409`).
-- [ ] Los tests de integración existentes de snapshot de nómina continúan pasando.
+**Verificación:** VDB runtime; ensayo Inngest de prueba y oráculo durable sin notificaciones reales.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:integration tests/integration/payroll-nom03-snapshot-db.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Correr nómina, aprobar y exportar CSV/Tesorería extremo a extremo sin 409.
+**Dependencias:** RC-12.
 
-**Dependencies:** Task 1
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/runtime-jobs.md`, `tests/integration/cierre-runtime-db.test.ts`, `tests/integration/cierre-runtime-jobs.test.ts (nuevo si hace falta)`.
 
-**Files likely touched:**
-- `app/api/payroll/run/route.ts`
-- `lib/services/payroll-service.ts`
-- `lib/services/payroll-snapshot-service.ts`
+**Tamaño:** M (3–5 archivos); si aparecen más, subdividir antes de ejecutar.
 
-**Estimated scope:** Medium (3 files)
+### RC-14 — Fijar objetivos de recuperación y carga
 
----
+**Descripción:** Preparar protocolo CF-37 con objetivos de servicio, RPO/RTO y escenarios acordados antes de medir.
 
-### Checkpoint 2: Hotfixes P0 Completos — Apto para Piloto Controlado Web (After Tasks 9–12)
-- [ ] `pnpm test:unit` y `pnpm test:integration` pasan en todos los suites modificados
-- [ ] `pnpm run build` y `pnpm run lint` limpios
-- [ ] Flujo financiero crítico verificado: 3-Way Match, Caja Chica, Propinas y Nómina → Exportación/Tesorería
-- [ ] Revisión humana para autorizar pilotos controlados por web y pasar a Ola 2
+**Criterios de aceptación:**
+- [ ] Carga concurrente 3/8/15, mezcla de operaciones y métricas de error/latencia definidos.
+- [ ] RPO/RTO y umbrales tienen responsable y aprobación registrada; no se inventan valores.
+- [ ] Rama/origen de restauración, destino aislado, limpieza y oráculos de integridad quedan identificados.
 
----
+**Verificación:** revisión del protocolo y confirmación de objetivos con responsable operativo.
 
-### Phase 3: Ola 2A — Operación de Campo: WhatsApp, Verificaciones IA y Workflows (P1)
+**Dependencias:** RC-08.
 
-## Task 13: Reparar máquina de estados y envío de respuestas en WhatsApp Router
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/protocolo-val02.md`.
 
-**Description:** Corregir los 4 defectos críticos de `workflow-state-manager.ts` (estado inicial `WAITING_EVIDENCE` cuando el paso 1 pide foto, filtro por `status` en `getState`, `updateState` por `id` en lugar de todo el teléfono, y operador `lt` en `cleanupExpiredStates`), enviar efectivamente `result.reply` al empleado desde `whatsapp-router`, y reemplazar el `sessionId: 'default'` hardcodeado por resolución multi-tenant de sesión WHAPI.
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
-**Acceptance criteria:**
-- [ ] `whatsapp-router` envía `result.reply` por WhatsApp cuando un workflow o evidencia genera respuesta.
-- [ ] `getState` filtra estados activos, `updateState` solo muta el registro por `id` y `cleanupExpiredStates` expira únicamente sesiones con `expiresAt < now`.
-- [ ] La sesión WHAPI se resuelve por `companyId`/`branchId` sin hardcodear `'default'`.
+### RC-15 — Medir carga concurrente
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/whatsapp/workflow-state-manager.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Simular webhook de inicio de checklist y envío de foto en paso 1; verificar que el usuario recibe respuesta de confirmación.
+**Descripción:** Ejecutar CF-38 sobre recorridos integrados ya acreditados.
 
-**Dependencies:** Task 1
+**Criterios de aceptación:**
+- [ ] 3/8/15 usuarios concurrentes medidos con mezcla y duración del protocolo.
+- [ ] Resultados se comparan con umbrales sin cambiarlos después de medir.
+- [ ] Se comprueban duplicados, integridad monetaria y aislamiento; fallos abren corrección pequeña.
 
-**Files likely touched:**
-- `lib/whatsapp/workflow-state-manager.ts`
-- `lib/whatsapp/message-router.ts`
-- `lib/inngest/functions/whatsapp-router.ts`
-- `tests/unit/whatsapp/workflow-state-manager.test.ts`
+**Verificación:** runner de carga seleccionado en RC-14, métricas crudas y oráculos DB; no sustituir con SELECT acotado.
 
-**Estimated scope:** Medium (4 files)
+**Dependencias:** RC-14, todos los lotes funcionales aplicables.
 
----
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/carga.md`, `scripts/cierre-carga.ts (nuevo si hace falta)`.
 
-## Task 14: Reemplazar auto-aprobación 401 en `evidence-processor` y conectar cierre a `WorkflowExecutionService`
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
-**Description:** Eliminar la llamada HTTP sin sesión a `/api/ai/verify` en `lib/whatsapp/evidence-processor.ts` (que provocaba 401 y auto-aprobación con `confidence: 0.7`) invocando directamente `VerificationEngine` server-side, y enrutar el cierre del último paso a través de `WorkflowExecutionService` para marcar `COMPLETED`, ejecutar `IncidentEngine` y disparar eventos Outbox.
+#### Checkpoint de puertas 6
 
-**Acceptance criteria:**
-- [ ] `evidence-processor` invoca `VerificationEngine.evaluate` server-side con la configuración del tenant; ante error real de IA marca para revisión manual (nunca auto-aprueba).
-- [ ] Al completar el último paso por WhatsApp, la instancia pasa a `COMPLETED`, corre `IncidentEngine` y emite eventos al Outbox igual que en Web.
+- [ ] Resultados de las últimas 2–3 tareas terminadas revisados contra objetivos previos; pendientes externos visibles.
+- [ ] VDOC y comprobaciones de aplicación afectada pasan; no se atribuye un build antiguo a la versión actual.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/whatsapp/evidence-processor.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Completar un workflow con falla de evidencia por WhatsApp y verificar creación de incidente en dashboard.
+### RC-16 — Restaurar una rama real
 
-**Dependencies:** Task 13
+**Descripción:** Ejecutar CF-39 en destino aislado con restauración efectiva y comprobación funcional.
 
-**Files likely touched:**
-- `lib/whatsapp/evidence-processor.ts`
-- `lib/services/workflow-execution-service.ts`
-- `tests/unit/whatsapp/evidence-processor.test.ts`
+**Criterios de aceptación:**
+- [ ] Restauración real desde fuente identificada con tiempos y punto recuperado.
+- [ ] RPO/RTO medidos contra objetivos; conteos, saldos, snapshots y login verificados.
+- [ ] Limpieza confirmada; SAVEPOINT/rollback no cuenta como restauración.
 
-**Estimated scope:** Medium (3 files)
+**Verificación:** operación de restore de proveedor en rama desechable; smoke y cuadre antes/después.
 
----
+**Dependencias:** RC-14, RC-12, RC-13.
 
-## Task 15: Reparar Smart Links públicos y de Corte de Caja
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/restore.md`.
 
-**Description:** Corregir `/api/workflows/public/[token]` para resolver identidad/rol del ejecutor desde el token firmado en lugar de `const currentUser = null`, y reparar `/api/workflows/smart-links/corte-caja` para operar sin login web, clasificar el turno usando la zona horaria de la sucursal (`America/Mexico_City`) y convertir pesos a centavos (`* 100`).
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
-**Acceptance criteria:**
-- [ ] `/api/workflows/public/[token]` permite ejecutar workflows con `requiredRole` cuando el token firmado autoriza ese rol.
-- [ ] `/api/workflows/smart-links/corte-caja` funciona con token sin sesión web, usa timezone de sucursal y guarda montos en centavos enteros (`pesos * 100`).
+### RC-17 — Preparar el paquete operativo
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/workflows/smart-links.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Enviar un corte de caja de $1,250.50 MXN a las 21:00 hora CDMX vía Smart Link y verificar `125050` centavos y turno nocturno/vespertino correcto.
+**Descripción:** Entregar CF-40 concreto con configuración, grants diferenciales, smoke y reversión probados.
 
-**Dependencies:** Task 1
+**Criterios de aceptación:**
+- [ ] Destino y versión exactos, diferencias mínimas por dominio y secuencia de ejecución.
+- [ ] No se reaplican migraciones 0156–0187 por lectura de checklist antiguo ni se usa db:push.
+- [ ] Paquete ensayado en réplica y listo para aprobación concreta si no existe autorización aplicable.
 
-**Files likely touched:**
-- `app/api/workflows/public/[token]/route.ts`
-- `app/api/workflows/smart-links/corte-caja/route.ts`
-- `tests/unit/workflows/smart-links.test.ts`
+**Verificación:** revisión de SQL/configuración y ensayo reversible en réplica; build de la versión candidata.
 
-**Estimated scope:** Small (3 files)
+**Dependencias:** RC-12, RC-13, RC-15, RC-16.
 
----
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/paquete-operativo.md`, `tasks/evidencia/2026-12-09/RECONCILIACION/grants-diff.sql`.
 
-## Task 16: Conectar acciones reales en `/dashboard/ai-verifications`
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
-**Description:** Reemplazar el `useState` local mock y `toast.info` en `/dashboard/ai-verifications/page.tsx` por mutaciones reales persistidas en base de datos (aprobar manualmente y solicitar nueva foto notificando por WhatsApp), aplicando branch scope en el listado y en la mutación.
+### RC-18 — Comprobar el runtime operativo
 
-**Acceptance criteria:**
-- [ ] "Aprobar manualmente" persiste la aprobación en DB con auditoría (`reviewedBy`, `reviewedAt`) y sobrevive a recarga de página.
-- [ ] "Solicitar nueva foto" marca el paso como rechazado/pendiente de evidencia y dispara notificación real al empleado.
-- [ ] La bandeja y el endpoint filtran por `companyId` y sucursales permitidas del usuario.
+**Descripción:** Aplicar el paquete aprobado cuando exista autorización aplicable y verificar el proceso real.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/workflows/ai-verifications-api.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Aprobar una evidencia en `/dashboard/ai-verifications`, recargar la página y verificar que el estado persiste.
+**Criterios de aceptación:**
+- [ ] Cambio de privilegios/configuración y smoke corresponden a la versión aprobada.
+- [ ] Rol efectivo, auth, tenant/sucursal y jobs se verifican en proceso publicado.
+- [ ] Desviación activa el rollback probado; secretos no quedan en evidencia.
 
-**Dependencies:** Task 1, Task 13
+**Verificación:** catálogo del destino y smoke con cuentas controladas; registrar resultado y reversión si aplica.
 
-**Files likely touched:**
-- `app/dashboard/ai-verifications/page.tsx`
-- `app/api/ai/verify/route.ts`
-- `tests/unit/workflows/ai-verifications-api.test.ts`
+**Dependencias:** RC-17, autorización concreta aplicable al destino.
 
-**Estimated scope:** Medium (3 files)
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/operacion.md`.
 
----
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
-## Task 17: Corregir bugs de motor de workflows, recordatorios y escalación de incidentes
+#### Checkpoint de puertas 9
 
-**Description:** Corregir en `workflow-execution-service.ts` el sobrescrito de `startedAt`, el atascamiento cuando el último paso es `SKIPPED`/`FAILED` y la pre-siembra de `step.metadata` en `value`; resolver el 404 en el primer lanzamiento de Recepción v3 en `execute/route.ts`; ajustar `cron-workflow-reminders` a ventana/frecuencia de 5 minutos incluyendo `IN_PROGRESS`; y en `incident-escalation.ts` escalar a `OWNER` si no hay supervisor y mostrar el nombre de sucursal en vez del UUID.
+- [ ] Resultados de las últimas 2–3 tareas terminadas revisados contra objetivos previos; pendientes externos visibles.
+- [ ] VDOC y comprobaciones de aplicación afectada pasan; no se atribuye un build antiguo a la versión actual.
 
-**Acceptance criteria:**
-- [ ] `startedAt` se fija una sola vez; instancias cuyo último paso es `SKIPPED` o `FAILED` cierran correctamente; `value` inicia vacío sin contaminarse con `metadata`.
-- [ ] Primer lanzamiento de Recepción v3 responde `200`/`201` (no `404`).
-- [ ] `cron-workflow-reminders` corre cada 5 minutos (`*/5 * * * *`) y cubre estados `PENDING` e `IN_PROGRESS`.
-- [ ] `incident-escalation` escala a `OWNER` cuando no existe supervisor en la sucursal e incluye `branch.name` legible en el mensaje.
+### RC-19 — Ejecutar el piloto humano
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/workflows/execution-and-escalation.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Disparar escalación en sucursal sin supervisor y confirmar envío al `OWNER` con nombre de sucursal.
+**Descripción:** Completar CF-41 con unidades y personas reales identificadas, después de satisfacer las puertas aplicables.
 
-**Dependencies:** Task 1
+**Criterios de aceptación:**
+- [ ] Personas, funciones y unidades reales del alcance están identificadas; cobertura de las ocho unidades o límite explícito.
+- [ ] Día completo: operación, excepciones, cierre, recuperación y revisión por responsables.
+- [ ] Cada fila se acepta operativamente solo con evidencia propia; parciales conservan brecha.
 
-**Files likely touched:**
-- `lib/services/workflow-execution-service.ts`
-- `app/api/workflows/execute/route.ts`
-- `lib/cron/workflow-reminders.ts`
-- `lib/inngest/functions/incident-escalation.ts`
+**Verificación:** recorridos reales acompañados y acta por fila; verificar específicamente 20.1 y 20.2.
 
-**Estimated scope:** Medium (4 files)
+**Dependencias:** RC-10, RC-11, RC-15, RC-16, RC-18, todos los lotes funcionales.
 
----
+**Archivos previstos:** `tasks/evidencia/2026-12-09/RECONCILIACION/piloto.md`, `tasks/evidencia/2026-12-01/CIERRE-FALTANTES/inventario-239.csv`.
 
-### Checkpoint 3: Operación de Campo WhatsApp + Workflows E2E (After Tasks 13–17)
-- [ ] `pnpm test:unit` pasa al 100%
-- [ ] `pnpm run build` compila sin errores
-- [ ] Flujo completo WhatsApp → Foto → `VerificationEngine` → Cierre → Incidente → Bandeja `/dashboard/ai-verifications` funciona extremo a extremo
-- [ ] Smart Links funcionan sin login web
+**Tamaño:** S (1–2 archivos); si aparecen más, subdividir antes de ejecutar.
 
----
+### RC-20 — Cerrar trazabilidad y puerta final
 
-### Phase 4: Ola 2B — Turnos MX, Asistencia e Integridad de Inventario (P1)
+**Descripción:** Completar CF-42 reconciliando estados sin convertir pruebas/documentos en aceptación operativa.
 
-## Task 18: Corregir turnos nocturnos/UTC, jornadas LFT y query SQL en `shift-service-extended`
+**Criterios de aceptación:**
+- [ ] 239 filas con decisión individual; pendientes impiden declarar cierre total.
+- [ ] Checklists de octubre/noviembre y resumen actual enlazan evidencia con alcance correcto.
+- [ ] Build, regresión y límites externos de la versión final documentados; aprobación humana de cierre registrada.
 
-**Description:** Reemplazar cálculos de fecha UTC en `shift-service.ts` por la zona horaria de la sucursal (`America/Mexico_City`), actualizar `shift-rules.ts` para aplicar jornadas diurna (8h), mixta (7.5h) y nocturna (7h) del Art. 61 LFT con detección correcta de solapamiento tras medianoche, y corregir la query `sql.raw` con `$1,$2` en `shift-service-extended.ts`.
+**Verificación:** VDOC, unitarias/regresiones aplicables, tipos/lint afectados y pnpm.cmd run build de la versión final.
 
-**Acceptance criteria:**
-- [ ] Turnos después de las 18:00h hora CDMX se registran en el día operativo correcto de la sucursal.
-- [ ] `shift-rules.ts` valida límites 8h/7.5h/7h según tipo de jornada LFT y detecta solapamientos que cruzan las 00:00.
-- [ ] `shift-service-extended.ts` ejecuta consultas parametrizadas Drizzle sin error SQL.
+**Dependencias:** RC-19.
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/labor/shift-rules-mx.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Crear turno 22:00–05:00 y comprobar clasificación nocturna (7h) y sin desfase de fecha.
+**Archivos previstos:** `tasks/todo-consolidado-faltante.md`, `tasks/todo-implementacion-faltantes.md`, `docs/2026-12-09-investigacion-plan-consolidado.md`, `tasks/evidencia/2026-12-09/RECONCILIACION/cierre.md`.
 
-**Dependencies:** Task 6
+**Tamaño:** M (3–5 archivos); si aparecen más, subdividir antes de ejecutar.
 
-**Files likely touched:**
-- `lib/services/shift-service.ts`
-- `lib/services/shift-rules.ts`
-- `lib/services/shift-service-extended.ts`
-- `tests/unit/labor/shift-rules-mx.test.ts`
+#### Checkpoint de puertas 11
 
-**Estimated scope:** Medium (4 files)
+- [ ] Resultados de las últimas 2–3 tareas terminadas revisados contra objetivos previos; pendientes externos visibles.
+- [ ] VDOC y comprobaciones de aplicación afectada pasan; no se atribuye un build antiguo a la versión actual.
 
----
+## Cobertura y cierre
 
-## Task 19: Sincronizar `breaks` y `overtime` hacia `shiftSessions`
+Los 86 lotes AF cubren exactamente 237 filas; RC-19 cubre explícitamente las filas restantes `20.1` y `20.2` (grupo/validación). RC-14/15/16/19 desarrollan CF-37/38/39/41 sin sustituir restauración o piloto con pruebas documentales.
 
-**Description:** Actualizar `PUT /api/breaks` para recalcular y persistir `shiftSessions.totalBreakMinutes`, y actualizar la aprobación en `/api/overtime/requests` para reflejar los minutos aprobados en `shiftSessions.overtimeMinutes`, cerrando la desconexión entre asistencia y nómina.
+No hay tareas nuevas marcadas completas: los resultados existentes se citan como antecedentes. La ejecución comienza por RC-01 y reconciliación; **CF-12/M05** es el siguiente recorrido de módulo recomendado por las fichas CF anteriores, sujeto a RC-05/06.
 
-**Acceptance criteria:**
-- [ ] Cerrar un break en `PUT /api/breaks` actualiza `shiftSessions.totalBreakMinutes` en la misma transacción.
-- [ ] Aprobar una solicitud en `/api/overtime/requests` actualiza `shiftSessions.overtimeMinutes`.
+## Riesgos y mitigaciones
 
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/labor/attendance-sync.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Registrar y cerrar un descanso de 30 min y aprobar 1h extra; verificar campos en `shiftSessions`.
+| Riesgo | Impacto | Mitigación |
+|---|---|---|
+| Rehacer implementación por checklist viejo | Alto | Equivalencia por criterio antes de código. |
+| Resumen de diciembre omite avances CF | Alto | RC-05: estados fechados y alcance técnico/operativo separado. |
+| Runtime dueño con bypass / grants omitidos | Alto | Diagnóstico vigente, auth inicial y jobs aislados, paquete diferencial antes del cambio. |
+| Baseline 0158 incompleto para algunos recorridos | Alto | Esquema por recorrido y migraciones revisadas en copia; no ejecutar sobre operativo. |
+| Evidencia técnica demasiado amplia para una fila | Alto | Ficha individual; un test agregado no acepta requisitos ajenos. |
+| Trabajo compartido y artefactos sin Git | Medio | Conservar diff inicial; M04 y tests locales se revisan explícitamente sin adjudicarse su autoría. |
+| Lote supera cinco archivos o una sesión | Medio | Dividir antes de implementar; no bajar criterios para cerrar. |
+| Insumos externos faltantes | Alto | Mantener puerta concreta abierta y continuar tareas independientes. |
 
-**Dependencies:** Task 6, Task 18
+## Decisiones pendientes para ejecución
 
-**Files likely touched:**
-- `app/api/breaks/route.ts`
-- `app/api/overtime/requests/route.ts`
-- `tests/unit/labor/attendance-sync.test.ts`
+- Acceso al proceso desplegado, versión objetivo y autorización aplicable a cambios operativos.
+- Muestra bancaria saneada con origen y layout; cuenta sandbox FiscalAPI y alcance de prueba.
+- Responsables que aprueben métricas de carga, RPO/RTO y duración/mezcla del ensayo.
+- Personas y unidades del piloto; aceptación de límites si el piloto no cubre las ocho unidades.
+- No se requiere resolver estos puntos para completar la planificación o reconciliación documental.
 
-**Estimated scope:** Small (3 files)
+## Paralelización posible
 
----
+RC-02 y RC-03 pueden revisarse independientemente tras RC-01; RC-07/08 tras RC-06. La aceptación AF usa por defecto el orden conservador de la tabla; solo separar módulos tras verificar dependencias originales y evitar edición simultánea del inventario/tracker. Restore, grants y cambios operativos requieren coordinación secuencial. No se han delegado tareas en esta planificación.
 
-## Task 20: Corregir merma FEFO sin `batchId`, doble descuento en tránsito y recepción en cuarentena
+## Revisión antes de implementar
 
-**Description:** Hacer que `/api/inventory/waste` consuma lotes vía FEFO (`FOR UPDATE`) cuando `batchId` no se envía, eliminar el doble descuento en destino para merma en tránsito en `inventory-service.ts`, y corregir `receiving-service.ts` para que recepciones en cuarentena no sumen a la OC ni actualicen `lastCost`, no sobrescriban `invoice_lines`, y fallen explícitamente si falta conversión de unidades.
-
-**Acceptance criteria:**
-- [ ] Merma sin `batchId` descuenta `inventory_batches` en orden FEFO manteniendo kardex y stock vivo 100% cuadrados.
-- [ ] Merma en tránsito registra el impacto neto una sola vez en destino.
-- [ ] Recepción en cuarentena no incrementa cantidad recibida de OC ni altera `lastCost`; falta de conversión de unidad lanza error explícito.
-
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/inventory/waste-and-receiving.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Registrar merma sin `batchId` y verificar decremento en `inventory_batches`.
-
-**Dependencies:** Task 9
-
-**Files likely touched:**
-- `app/api/inventory/waste/route.ts`
-- `lib/services/inventory-service.ts`
-- `lib/services/receiving-service.ts`
-- `tests/unit/inventory/waste-and-receiving.test.ts`
-
-**Estimated scope:** Medium (4 files)
-
----
-
-## Task 21: Deduplicar alertas de stock bajo y corregir sugerencias de producción
-
-**Description:** Añadir deduplicación por `(branchId, itemId)` y filtrado de destinatarios por sucursal en `stock-alert-service.ts` para detener el spam cada 6h, y corregir `production-service.ts` para que reste el stock disponible del platillo/subreceta preparado (no de ingredientes crudos) al calcular la cantidad sugerida a producir.
-
-**Acceptance criteria:**
-- [ ] `stock-alert-service` no reenvía alertas idénticas dentro de la ventana de cooldown y solo notifica a gerentes de la sucursal afectada.
-- [ ] `production-service` sugiere producción positiva cuando hay pronóstico y 0 unidades preparadas en línea, independientemente del stock de materia prima.
-
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/inventory/stock-alerts-production.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Ejecutar alerta de stock dos veces seguidas y confirmar que la segunda es deduplicada.
-
-**Dependencies:** None
-
-**Files likely touched:**
-- `lib/services/stock-alert-service.ts`
-- `lib/services/production-service.ts`
-- `tests/unit/inventory/stock-alerts-production.test.ts`
-
-**Estimated scope:** Small (3 files)
-
----
-
-### Checkpoint 4: Operación Diaria de Turnos e Inventario Verificada (After Tasks 18–21)
-- [ ] `pnpm test:unit` pasa al 100%
-- [ ] `pnpm run build` y `pnpm run lint` limpios
-- [ ] Turnos nocturnos MX, breaks/overtime sincronizados, merma FEFO y producción verificados
-- [ ] Revisión humana antes de iniciar Ola 3 (Brechas Comerciales MX)
-
----
-
-### Phase 5: Ola 3 — Cierre de Brechas Comerciales ICP México (P2)
-
-## Task 22: Soportar IEPS y retenciones ISR/IVA en `operating-cfdi-parser`
-
-**Description:** Extender `lib/services/operating-cfdi-parser.ts` para parsear y validar correctamente CFDIs 4.0 con IEPS (bebidas alcohólicas, refrescos) y retenciones de ISR/IVA (rentas persona física, honorarios, fletes) sin rechazarlos por descuadre de totales.
-
-**Acceptance criteria:**
-- [ ] CFDIs reales con IEPS trasladado pasan validación y exponen desglose `iepsCents`.
-- [ ] CFDIs con retenciones de ISR e IVA concilian `subtotal + traslados - retenciones = total`.
-
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/finance/operating-cfdi-parser.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Subir XML CFDI 4.0 con IEPS y XML con retenciones en vista de gastos y verificar vista previa exacta.
-
-**Dependencies:** None
-
-**Files likely touched:**
-- `lib/services/operating-cfdi-parser.ts`
-- `tests/unit/finance/operating-cfdi-parser.test.ts`
-
-**Estimated scope:** Small (2 files)
-
----
-
-## Task 23: Gestión multi-tenant de CSD/FIEL y habilitación controlada de Buzón SAT
-
-**Description:** Eliminar el cableado a RFC/CSD de prueba en `lib/services/fiscal-service.ts` para cargar credenciales fiscales por `companyId` desde configuración segura del tenant, y reemplazar el bloqueo duro de entorno en `lib/fiscal/buzon-access.ts` por feature flag / validación de credenciales configuradas por empresa.
-
-**Acceptance criteria:**
-- [ ] `fiscal-service` usa RFC y CSD configurados para el `companyId` (falla con error accionable si faltan, sin caer silenciosamente a datos de sandbox en producción).
-- [ ] `buzon-access.ts` permite acceso en producción cuando la empresa tiene credenciales válidas y permiso RBAC.
-
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/finance/fiscal-service-tenant.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Verificar que una empresa sin CSD configurado recibe error claro en lugar de timbrar con RFC de prueba.
-
-**Dependencies:** Task 1
-
-**Files likely touched:**
-- `lib/services/fiscal-service.ts`
-- `lib/fiscal/buzon-access.ts`
-- `tests/unit/finance/fiscal-service-tenant.test.ts`
-
-**Estimated scope:** Small (3 files)
-
----
-
-## Task 24: Implementar layout oficial IDSE DISPMAG (168 bytes) y tope SDI 25 UMAs
-
-**Description:** Reescribir `renderIdse` en `lib/services/compliance/imss-parser.ts` para emitir el formato oficial DISPMAG de ancho fijo (168 caracteres por línea, sin pipes, respetando orden `apellido paterno / materno / nombre`) y actualizar `calculateSDI` en `imss-rules.ts` para aplicar el tope legal de 25 UMAs y soporte de salario mixto/variable.
-
-**Acceptance criteria:**
-- [ ] Cada línea generada por `renderIdse` mide exactamente 168 caracteres según especificación DISPMAG (sin delimitadores `|`).
-- [ ] Los apellidos y nombre se colocan en las posiciones oficiales sin inversión.
-- [ ] `calculateSDI` topa el resultado en `25 * UMA_DIARIA` y soporta componente variable.
-
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit lib/services/compliance/imss-parser.test.ts lib/services/compliance/imss-rules.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Exportar archivo IDSE de prueba y validar longitud de 168 bytes por línea.
-
-**Dependencies:** Task 1
-
-**Files likely touched:**
-- `lib/services/compliance/imss-parser.ts`
-- `lib/services/compliance/imss-rules.ts`
-- `lib/services/compliance/imss-parser.test.ts`
-- `lib/services/compliance/imss-rules.test.ts`
-
-**Estimated scope:** Medium (4 files)
-
----
-
-## Task 25: Completar cálculo legal de finiquito (renuncia voluntaria vs despido)
-
-**Description:** Actualizar `lib/services/ai-severance-calculator.ts` para distinguir explícitamente renuncia voluntaria vs despido injustificado/justificado, usar `unpaidVacationDays` y `proportionalAguinaldoDays`, aplicar la regla de 15 años de antigüedad para prima de antigüedad en renuncia (Art. 162-III LFT) y calcular retención ISR Art. 95 cuando aplique.
-
-**Acceptance criteria:**
-- [ ] Renuncia voluntaria con <15 años no incluye 3 meses de indemnización ni prima de antigüedad; con >=15 años sí incluye prima de antigüedad topada a 2 salarios mínimos.
-- [ ] Incluye días de vacaciones no pagadas, prima vacacional y aguinaldo proporcional reales.
-- [ ] Calcula ISR de separación conforme al Art. 95 LISR.
-
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/labor/severance-calculator.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Comparar escenario de renuncia (3 años) vs despido injustificado (3 años) y validar desglose.
-
-**Dependencies:** None
-
-**Files likely touched:**
-- `lib/services/ai-severance-calculator.ts`
-- `tests/unit/labor/severance-calculator.test.ts`
-
-**Estimated scope:** Small (2 files)
-
----
-
-## Task 26: Conectar cortes POS (`daily_sales_cuts`) con `sales_entries` y arqueo vía `PATCH`
-
-**Description:** Crear el puente de sincronización entre `daily_sales_cuts` (subida de archivo POS) y `sales_entries` para que el P&L y Food Cost usen ventas reales sin doble captura, añadir un endpoint `PATCH` para capturar `cashCountedCents` (arqueo) en cortes subidos por archivo, y aplicar validación de periodo cerrado incluso si el módulo contable completo está apagado.
-
-**Acceptance criteria:**
-- [ ] Subir un corte POS en `/api/sales/cuts/upload` alimenta o vincula `sales_entries` sin duplicar ventas.
-- [ ] Existe `PATCH` para registrar `cashCountedCents` y recalcular diferencia de caja.
-- [ ] Cortes en periodos cerrados son rechazados independientemente del flag de contabilidad.
-
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/finance/sales-cut-bridge.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Subir corte POS, capturar arqueo vía `PATCH` y verificar que el P&L refleja ventas reales.
-
-**Dependencies:** Task 10
-
-**Files likely touched:**
-- `app/api/sales/cuts/upload/route.ts`
-- `lib/services/accounting/sales-cut-capture.ts`
-- `app/api/sales/cuts/[id]/route.ts`
-- `tests/unit/finance/sales-cut-bridge.test.ts`
-
-**Estimated scope:** Medium (4 files)
-
----
-
-## Task 27: Parser bancario MX (`Cargo`/`Abono`) y conciliación de agregadores Art. 113-A
-
-**Description:** Extender el parser de estados de cuenta bancarios para soportar columnas separadas `Cargo`/`Abono` y encabezados previos típicos de BBVA, Banorte y Santander, y ampliar el modelo de conciliación de agregadores (Rappi/Uber/DiDi) para contemplar promociones co-fondeadas, contracargos y retenciones fiscales Art. 113-A / 18-J.
-
-**Acceptance criteria:**
-- [ ] El parser bancario ingesta CSV/XLSX con columnas `Cargo` y `Abono` y omite filas de encabezado institucional.
-- [ ] La conciliación de agregadores desglosa comisión, promociones co-fondeadas, contracargos y retenciones ISR/IVA Art. 113-A/18-J en centavos enteros.
-
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/finance/bank-and-aggregators-mx.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Importar un estado de cuenta formato BBVA/Banorte y verificar signos de cargo/abono correctos.
-
-**Dependencies:** None
-
-**Files likely touched:**
-- `lib/services/bank-reconciliation-service.ts`
-- `lib/services/aggregator-reconciliation-service.ts`
-- `tests/unit/finance/bank-and-aggregators-mx.test.ts`
-
-**Estimated scope:** Medium (3 files)
-
----
-
-## Task 28: Nómina por sucursal/periodicidad e ISN estatal por sucursal
-
-**Description:** Permitir que `executePayrollRun` filtre empleados por `branchId` y periodicidad (`WEEKLY` piso vs `BIWEEKLY` corporativo), y leer la tasa de ISN desde la configuración/estado de cada sucursal en lugar de una sola tasa global por empresa.
-
-**Acceptance criteria:**
-- [ ] `POST /api/payroll/run` acepta `branchId` (opcional) y `payFrequency` (`WEEKLY`/`BIWEEKLY`) generando corridas independientes sin colisión.
-- [ ] El cálculo de ISN aplica la tasa correspondiente al estado de cada sucursal (ej. CDMX 4%, NL 3%, Jalisco 2%).
-
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/labor/payroll-branch-isn.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Ejecutar nómina semanal para Sucursal CDMX y quincenal para Corporativo NL verificando tasas ISN distintas.
-
-**Dependencies:** Task 12
-
-**Files likely touched:**
-- `lib/services/payroll-service.ts`
-- `app/api/payroll/run/route.ts`
-- `tests/unit/labor/payroll-branch-isn.test.ts`
-
-**Estimated scope:** Small (3 files)
-
----
-
-## Task 29: Dossier de Auditoría 1-clic por sucursal e integración de `temperature_logs` en NOM-251
-
-**Description:** Integrar los registros de `temperature_logs` y calibración de equipos en el reporte NOM-251 de `ComplianceReportService`, y crear un endpoint de Dossier de Auditoría 1-clic por sucursal que empaquete evidencias de NOM-251, Protección Civil, NOM-035 e IMSS en un solo descargable con acceso restringido por tenant/sucursal.
-
-**Acceptance criteria:**
-- [ ] El reporte NOM-251 incluye lecturas y desviaciones reales de `temperature_logs` junto con checklists completados.
-- [ ] `GET /api/compliance/audit-dossier?branchId=...` genera un paquete consolidado (PDF/ZIP) con las 4 secciones normativas y respeta RBAC/branch scope.
-- [ ] Se añade acción de descarga 1-clic en la vista de cumplimiento por sucursal.
-
-**Verification:**
-- [ ] Tests pass: `pnpm test:unit tests/unit/compliance/audit-dossier.test.ts`
-- [ ] Build succeeds: `pnpm run build`
-- [ ] Manual check: Descargar Dossier 1-clic para una sucursal y verificar que incluye `temperature_logs`, Protección Civil, NOM-035 e IMSS.
-
-**Dependencies:** Task 3, Task 7, Task 24
-
-**Files likely touched:**
-- `lib/services/ComplianceReportService.ts`
-- `app/api/compliance/audit-dossier/route.ts`
-- `app/dashboard/compliance/page.tsx`
-- `tests/unit/compliance/audit-dossier.test.ts`
-
-**Estimated scope:** Medium (4 files)
-
----
-
-### Checkpoint 5: Madurez Comercial ICP Completa (After Tasks 22–29)
-- [ ] `pnpm test:unit` y `pnpm test:integration` pasan al 100%
-- [ ] `pnpm run build` y `pnpm run lint` limpios
-- [ ] Todos los hallazgos P0, P1 y P2 de la auditoría cerrados y verificados
-- [ ] Listo para revisión final y lanzamiento comercial ICP
-
----
-
-## Parallelization Opportunities
-
-- **Seguro paralelizar (después de Task 1):**
-  - Ola 1A: Tasks 2, 3, 4, 5, 6, 7 y 8 tocan rutas de API independientes y pueden ejecutarse en paralelo.
-  - Ola 1B: Tasks 9, 10, 11 y 12 pertenecen a subsistemas distintos (Compras, Caja Chica, Propinas, Nómina).
-  - Ola 2: Stream WhatsApp/Workflows (Tasks 13→14, 15, 16, 17) en paralelo con Stream Turnos (Tasks 18→19) y Stream Inventario (Tasks 20, 21).
-  - Ola 3: Tasks 22, 23, 24, 25, 26, 27 y 28 son independientes entre sí (solo Task 29 depende de 3, 7 y 24).
-- **Debe ser secuencial:**
-  - `Task 1` antes de las demás tareas de seguridad/RBAC.
-  - `Task 13` antes de `Task 14` (estado de WhatsApp antes del procesador de evidencia).
-  - `Task 18` antes de `Task 19` (turnos MX antes de sincronización de breaks/overtime).
-  - `Task 12` antes de `Task 28` (snapshot de nómina antes de segmentación por sucursal).
-
-## Risks and Mitigations
-
-| Risk | Impact | Mitigation |
-|------|--------|------------|
-| Endurecer branch scope o RBAC rompe flujos existentes de `GERENTE`/`OWNER` | High | Ejecutar `lib/rbac/__tests__/*` y verificar manualmente cada rol en Checkpoint 1 antes de avanzar. |
-| Cambio de timezone UTC → `America/Mexico_City` altera registros históricos de turnos | High | Aplicar conversión solo en cálculos/nuevos registros y cubrir casos borde (18:00–06:00) con tests unitarios en Task 18. |
-| `drizzle-kit push` destructivo si alguna tarea de Ola 3 requiere columna nueva (ej. ISN estatal por sucursal) | High | Usar únicamente migraciones incrementales (`pnpm db:generate` + `pnpm db:migrate`), nunca `pnpm db:push`. |
-| Credenciales reales de FiscalAPI/SAT no disponibles en CI | Med | Mantener mocks deterministas en unit tests y validar flujo de error accionable cuando faltan CSD en Task 23. |
-| `strict: false` en TypeScript oculta errores de tipo en refactors | Med | Escribir unit tests con Vitest para cada tarea y correr `pnpm run build` en cada checkpoint. |
-
-## Decisions Locked (Resolved Open Questions)
-
-1. **Ingesta de email POS (Task 5):** Resend Inbound en subdominio `@cortes.pulso.mx` con formato `<slugEmpresa>+<branchCode>@cortes.pulso.mx` (y fallback `<slugEmpresa>@cortes.pulso.mx` por remitente del tenant), leyendo destinatario *envelope* para soportar CC y CCO (BCC).
-2. **Nómina mixta (Task 28):** Pospuesta fuera de Ola 3; Ola 3 cubre nómina por sucursal/periodicidad e ISN estatal por sucursal.
-3. **CSD/FIEL multi-tenant (Task 23):** Cifrado AES-256-GCM en Postgres (Neon) con llave maestra en `.env`.
-4. **Orden de ejecución:** Ola 1 completa (Phase 1 Tasks 1–8 → Checkpoint 1 → Phase 2 Tasks 9–12 → Checkpoint 2) antes de Ola 2.
+- [x] Tareas con criterios, verificación, dependencias y tamaño; checkpoints cada 2–3 terminadas.
+- [x] 239 identidades asignadas y evidencia histórica separada de operación.
+- [x] Plan ICP previo conservado.
+- [ ] Revisión y aprobación humana de este plan antes de iniciar implementación, según la skill invocada.

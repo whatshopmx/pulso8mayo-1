@@ -1,67 +1,164 @@
-# Task Checklist: Remediación de Auditoría ICP — Pulso HORECA
+# Checklist — Reconciliación del consolidado (2026-12-09)
 
-Plan detallado en [tasks/plan.md](./plan.md).
+Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigacion-plan-consolidado.md). Todos los criterios y verificaciones del plan se heredan por tarea. Antecedentes aceptados CF se revisan para reutilizar; ninguna casilla de este checklist acredita aceptación operativa por sí sola.
 
-## Phase 1: Ola 1A — Seguridad Multi-Tenant, RBAC y Desbloqueo de `OWNER` (P0)
-- [x] **Task 1 (M):** Desbloquear rol `OWNER`, `functionalProfile` y candado de sucursal base (`require-role.ts`, `imss-http.ts`, `auth.ts`, `tenant-context.ts`)
-- [x] **Task 2 (M):** Cerrar fugas cross-tenant en Analytics (`employees`, `branch-performance`, `temperature-monitoring`)
-- [x] **Task 3 (M):** Cerrar fugas en Expediente y Reportes NOM-251/NOM-035 y eliminar `Math.random()` (`expediente`, `ComplianceReportService`, `nom-251`, `nom-035`)
-- [x] **Task 4 (S):** Corregir IDOR, bug SQL y PDF corrupto en `/api/sat/certificates`
-- [x] **Task 5 (S):** Resolver colisión cross-tenant en ingesta de email POS (`pos-ingest`)
-- [x] **Task 6 (M):** Cerrar IDORs multi-tenant en endpoints de RH (`shifts`, `breaks`, `overtime/requests`)
-- [x] **Task 7 (M):** Aplicar branch scope y RBAC en Protección Civil `[id]` y NOM-035/Action Plans
-- [x] **Task 8 (M):** Aplicar branch scope y RBAC en lectura operativa y analítica (`workflows/history`, `corporate-status`, `analytics/compliance`, `predictions`, `equipment/stats`)
+## Preparación
 
-### Checkpoint 1: Seguridad Multi-Tenant y Desbloqueo `OWNER`
-- [x] `pnpm test:unit` pasa al 100% (194 passed, 0 failed)
-- [x] ESLint en los 26 archivos modificados: 0 errores (`pnpm run build` pendiente para Checkpoint 2 o verificación manual fuera de sandbox)
-- [x] `OWNER` accede a IMSS y vistas de gestión; cero fugas cross-tenant/branch
+- [ ] Revisión humana del plan antes de implementación.
+- [ ] **RC-01:** Fijar la versión revisada (depende: Ninguna).
+- [ ] **RC-02:** Reconciliar fiscal, aguinaldo y días (depende: RC-01).
+- [ ] **RC-03:** Reconciliar legal y reformas (depende: RC-01).
+- [ ] **CP-1:** revisar últimas tres tareas, VDOC y VAPP aplicable.
+- [ ] **RC-04:** Reconciliar operación y finanzas (depende: RC-02, RC-03).
+- [ ] **RC-05:** Incorporar avances CF posteriores (depende: RC-04).
+- [ ] **RC-06:** Actualizar el inventario de pendientes (depende: RC-05).
+- [ ] **CP-2:** revisar últimas tres tareas, VDOC y VAPP aplicable.
+- [ ] **RC-07:** Actualizar el diagnóstico de runtime (depende: RC-06).
+- [ ] **RC-08:** Preparar el arnés vigente (depende: RC-06).
+- [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
+- [ ] **CP-3:** revisar últimas tres tareas, VDOC y VAPP aplicable.
 
-## Phase 2: Ola 1B — Integridad Financiera, Propinas y Pipeline de Nómina (P0)
-- [x] **Task 9 (S):** Corregir `perform3WayMatch` para validar contra `receivedQty` (`invoice-matching-service.ts`)
-- [x] **Task 10 (S):** Endurecer Caja Chica con evidencia obligatoria, SoD y bloqueo de periodo cerrado (`petty-cash-policy.ts`, `api/petty-cash`)
-- [x] **Task 11 (S):** Corregir filtro de roles (`EMPLEADO`), horas desde `shiftSessions` y centavos residuales en `propinas-service.ts`
-- [x] **Task 12 (M):** Conectar `POST /api/payroll/run` con `payroll-snapshot-service` para desbloquear exportación y Tesorería
+## Aceptación individual por lotes
 
-### Checkpoint 2: Hotfixes P0 Completos (Apto para Piloto Controlado Web)
-- [x] `pnpm test:unit` pasa en todos los suites de Ola 1 (Phase 1 + Phase 2)
-- [x] ESLint en todos los archivos modificados de Phase 1 y Phase 2: 0 errores
-- [ ] Revisión humana antes de iniciar Ola 2
+- [ ] **AF-01:** Vistas y permisos por persona — 19.1, 19.2, 19.3 (depende: RC-09).
+- [ ] **AF-02:** Vistas y permisos por persona — 19.4, 19.5, 19.6 (depende: AF-01).
+- [ ] **AF-03:** Vistas y permisos por persona — 19.7, 19.8 (depende: AF-02).
+- [ ] **CP-AF-03:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-04:** Organización y configuración del grupo — 01.01, 01.02, 01.03 (depende: AF-03).
+- [ ] **AF-05:** Organización y configuración del grupo — 01.04, 01.05, 01.06 (depende: AF-04).
+- [ ] **AF-06:** Workflows y ejecución operativa — 03.01, 03.02, 03.03 (depende: AF-05).
+- [ ] **CP-AF-06:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-07:** Workflows y ejecución operativa — 03.04, 03.05, 03.06 (depende: AF-06).
+- [ ] **AF-08:** Workflows y ejecución operativa — 03.07 (depende: AF-07).
+- [ ] **AF-09:** Evidencia y verificación — 04.01, 04.02, 04.03 (depende: AF-08).
+- [ ] **CP-AF-09:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-10:** Evidencia y verificación — 04.04, 04.05, 04.06 (depende: AF-09).
+- [ ] **AF-11:** Evidencia y verificación — 04.07, 04.08 (depende: AF-10).
+- [ ] **AF-12:** Excepciones, incidentes y acciones correctivas — 05.01, 05.02, 05.03 (depende: AF-11).
+- [ ] **CP-AF-12:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-13:** Excepciones, incidentes y acciones correctivas — 05.04, 05.05, 05.06 (depende: AF-12).
+- [ ] **AF-14:** Excepciones, incidentes y acciones correctivas — 05.07, 05.08, 05.09 (depende: AF-13).
+- [ ] **AF-15:** Casos transversales de excepción — 05.C1, 05.C2, 05.C3 (depende: AF-14).
+- [ ] **CP-AF-15:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-16:** Casos transversales de excepción — 05.C4, 05.C5, 05.C6 (depende: AF-15).
+- [ ] **AF-17:** Casos transversales de excepción — 05.C7 (depende: AF-16).
+- [ ] **AF-18:** Centro de Control del Grupo — 02.01, 02.02, 02.03 (depende: AF-17).
+- [ ] **CP-AF-18:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-19:** Centro de Control del Grupo — 02.04, 02.05, 02.06 (depende: AF-18).
+- [ ] **AF-20:** Operación diaria de sucursal — 06.01, 06.02, 06.03 (depende: AF-19).
+- [ ] **AF-21:** Operación diaria de sucursal — 06.04, 06.05, 06.06 (depende: AF-20).
+- [ ] **CP-AF-21:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-22:** Operación diaria de sucursal — 06.07, 06.08, 06.09 (depende: AF-21).
+- [ ] **AF-23:** Operación diaria de sucursal — 06.10, 06.11, 06.12 (depende: AF-22).
+- [ ] **AF-24:** Food Safety, calidad y cumplimiento — 07.01, 07.02, 07.03 (depende: AF-23).
+- [ ] **CP-AF-24:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-25:** Food Safety, calidad y cumplimiento — 07.04, 07.05, 07.06 (depende: AF-24).
+- [ ] **AF-26:** Food Safety, calidad y cumplimiento — 07.07, 07.08, 07.09 (depende: AF-25).
+- [ ] **AF-27:** Food Safety, calidad y cumplimiento — 07.10, 07.11 (depende: AF-26).
+- [ ] **CP-AF-27:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-28:** Equipos y mantenimiento — 08.01, 08.02, 08.03 (depende: AF-27).
+- [ ] **AF-29:** Equipos y mantenimiento — 08.04, 08.05, 08.06 (depende: AF-28).
+- [ ] **AF-30:** Equipos y mantenimiento — 08.07, 08.08, 08.09 (depende: AF-29).
+- [ ] **CP-AF-30:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-31:** Equipos y mantenimiento — 08.10, 08.11 (depende: AF-30).
+- [ ] **AF-32:** Preguntas de mantenimiento — 08.C1, 08.C2, 08.C3 (depende: AF-31).
+- [ ] **AF-33:** Preguntas de mantenimiento — 08.C4 (depende: AF-32).
+- [ ] **CP-AF-33:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-34:** People / Workforce — 09.01, 09.02, 09.03 (depende: AF-33).
+- [ ] **AF-35:** People / Workforce — 09.04, 09.05, 09.06 (depende: AF-34).
+- [ ] **AF-36:** People / Workforce — 09.07, 09.08, 09.09 (depende: AF-35).
+- [ ] **CP-AF-36:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-37:** People / Workforce — 09.10, 09.11, 09.12 (depende: AF-36).
+- [ ] **AF-38:** People / Workforce — 09.13, 09.14, 09.15 (depende: AF-37).
+- [ ] **AF-39:** People / Workforce — 09.16 (depende: AF-38).
+- [ ] **CP-AF-39:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-40:** Nómina — 10.01, 10.02, 10.03 (depende: AF-39).
+- [ ] **AF-41:** Nómina — 10.04, 10.05, 10.06 (depende: AF-40).
+- [ ] **AF-42:** Nómina — 10.07, 10.08, 10.09 (depende: AF-41).
+- [ ] **CP-AF-42:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-43:** Nómina — 10.10, 10.11, 10.12 (depende: AF-42).
+- [ ] **AF-44:** Nómina — 10.13, 10.14 (depende: AF-43).
+- [ ] **AF-45:** Compras y proveedores — 14.01, 14.02, 14.03 (depende: AF-44).
+- [ ] **CP-AF-45:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-46:** Compras y proveedores — 14.04, 14.05, 14.06 (depende: AF-45).
+- [ ] **AF-47:** Compras y proveedores — 14.07, 14.08, 14.09 (depende: AF-46).
+- [ ] **AF-48:** Compras y proveedores — 14.10, 14.11, 14.12 (depende: AF-47).
+- [ ] **CP-AF-48:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-49:** Compras y proveedores — 14.13 (depende: AF-48).
+- [ ] **AF-50:** Recepción de mercancía — 15.01, 15.02, 15.03 (depende: AF-49).
+- [ ] **AF-51:** Recepción de mercancía — 15.04, 15.05, 15.06 (depende: AF-50).
+- [ ] **CP-AF-51:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-52:** Recepción de mercancía — 15.07, 15.08, 15.09 (depende: AF-51).
+- [ ] **AF-53:** Recepción de mercancía — 15.10, 15.11 (depende: AF-52).
+- [ ] **AF-54:** Catálogo, recetas y food cost — 11.01, 11.02, 11.03 (depende: AF-53).
+- [ ] **CP-AF-54:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-55:** Catálogo, recetas y food cost — 11.04, 11.05, 11.06 (depende: AF-54).
+- [ ] **AF-56:** Catálogo, recetas y food cost — 11.07, 11.08, 11.09 (depende: AF-55).
+- [ ] **AF-57:** Catálogo, recetas y food cost — 11.10, 11.11, 11.12 (depende: AF-56).
+- [ ] **CP-AF-57:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-58:** Catálogo, recetas y food cost — 11.13, 11.14 (depende: AF-57).
+- [ ] **AF-59:** Producción de alimentos — 12.01, 12.02, 12.03 (depende: AF-58).
+- [ ] **AF-60:** Producción de alimentos — 12.04, 12.05, 12.06 (depende: AF-59).
+- [ ] **CP-AF-60:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-61:** Producción de alimentos — 12.07, 12.08, 12.09 (depende: AF-60).
+- [ ] **AF-62:** Producción de alimentos — 12.10, 12.11, 12.12 (depende: AF-61).
+- [ ] **AF-63:** Inventarios — 13.01, 13.02, 13.03 (depende: AF-62).
+- [ ] **CP-AF-63:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-64:** Inventarios — 13.04, 13.05, 13.06 (depende: AF-63).
+- [ ] **AF-65:** Inventarios — 13.07, 13.08, 13.09 (depende: AF-64).
+- [ ] **AF-66:** Inventarios — 13.10, 13.11, 13.12 (depende: AF-65).
+- [ ] **CP-AF-66:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-67:** Inventarios — 13.13, 13.14, 13.15 (depende: AF-66).
+- [ ] **AF-68:** Administración y cuentas por pagar — 16.01, 16.02, 16.03 (depende: AF-67).
+- [ ] **AF-69:** Administración y cuentas por pagar — 16.04, 16.05, 16.06 (depende: AF-68).
+- [ ] **CP-AF-69:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-70:** Administración y cuentas por pagar — 16.07, 16.08, 16.09 (depende: AF-69).
+- [ ] **AF-71:** Administración y cuentas por pagar — 16.10, 16.11, 16.12 (depende: AF-70).
+- [ ] **AF-72:** Administración y cuentas por pagar — 16.13, 16.14, 16.15 (depende: AF-71).
+- [ ] **CP-AF-72:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-73:** Administración y cuentas por pagar — 16.16, 16.17, 16.18 (depende: AF-72).
+- [ ] **AF-74:** Fuentes de ventas — 18.F1, 18.F2, 18.F3 (depende: AF-73).
+- [ ] **AF-75:** Fuentes de ventas — 18.F4, 18.F5 (depende: AF-74).
+- [ ] **CP-AF-75:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-76:** Ventas y canales — 18.R1, 18.R2, 18.R3 (depende: AF-75).
+- [ ] **AF-77:** Ventas y canales — 18.R4, 18.R5, 18.R6 (depende: AF-76).
+- [ ] **AF-78:** Ventas y canales — 18.R7, 18.R8 (depende: AF-77).
+- [ ] **CP-AF-78:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-79:** Finanzas, tesorería y control económico — 17.01, 17.02, 17.03 (depende: AF-78).
+- [ ] **AF-80:** Finanzas, tesorería y control económico — 17.04, 17.05, 17.06 (depende: AF-79).
+- [ ] **AF-81:** Finanzas, tesorería y control económico — 17.07, 17.08, 17.09 (depende: AF-80).
+- [ ] **CP-AF-81:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-82:** Finanzas, tesorería y control económico — 17.10, 17.11, 17.12 (depende: AF-81).
+- [ ] **AF-83:** Finanzas, tesorería y control económico — 17.13, 17.14, 17.15 (depende: AF-82).
+- [ ] **AF-84:** Finanzas, tesorería y control económico — 17.16, 17.17, 17.18 (depende: AF-83).
+- [ ] **CP-AF-84:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-85:** Finanzas, tesorería y control económico — 17.19, 17.20, 17.21 (depende: AF-84).
+- [ ] **AF-86:** Finanzas, tesorería y control económico — 17.22 (depende: AF-85).
+- [ ] **CP-AF-86:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
 
-## Phase 3: Ola 2A — Operación de Campo: WhatsApp, Verificaciones IA y Workflows (P1)
-- [x] **Task 13 (M):** Reparar máquina de estados (`WAITING_EVIDENCE`, `status`, `id`, `lt`), envío de `result.reply` y sesiones multi-tenant en WhatsApp Router
-- [x] **Task 14 (M):** Eliminar auto-aprobación 401 en `evidence-processor` (usar `VerificationEngine` server-side) y enrutar cierre a `WorkflowExecutionService`
-- [x] **Task 15 (S):** Reparar Smart Links públicos (`requiredRole`) y de Corte de Caja (sin login web, timezone MX, centavos ×100)
-- [x] **Task 16 (M):** Conectar acciones reales de aprobación/rechazo con branch scope en `/dashboard/ai-verifications`
-- [x] **Task 17 (M):** Corregir motor de workflows (`startedAt`, cierre `SKIPPED`/`FAILED`, `metadata`, Recepción v3 404), recordatorios cada 5 min y escalación al `OWNER`
+## Puertas externas y cierre
 
-### Checkpoint 3: Operación de Campo WhatsApp + Workflows E2E
-- [x] `pnpm test:unit` pasa al 100% (5 suites Phase 3, 14 passed)
-- [x] ESLint en todos los archivos modificados de Phase 3: 0 errores
-- [x] Flujo WhatsApp → Evidencia IA → Cierre → Incidente → Bandeja UI conectado de punta a punta
+- [ ] **RC-10:** Acreditar FiscalAPI remoto (depende: Último lote de Nómina, RC-09).
+- [ ] **RC-11:** Acreditar una muestra bancaria real (depende: Últimos lotes de Finanzas y Fuentes/Ventas).
+- [ ] **RC-12:** Probar acceso inicial con runtime mínimo (depende: RC-07, RC-08).
+- [ ] **CP-puertas-3:** revisar últimas 2–3 tareas terminadas y límites.
+- [ ] **RC-13:** Probar contexto de peticiones y jobs (depende: RC-12).
+- [ ] **RC-14:** Fijar objetivos de recuperación y carga (depende: RC-08).
+- [ ] **RC-15:** Medir carga concurrente (depende: RC-14, todos los lotes funcionales aplicables).
+- [ ] **CP-puertas-6:** revisar últimas 2–3 tareas terminadas y límites.
+- [ ] **RC-16:** Restaurar una rama real (depende: RC-14, RC-12, RC-13).
+- [ ] **RC-17:** Preparar el paquete operativo (depende: RC-12, RC-13, RC-15, RC-16).
+- [ ] **RC-18:** Comprobar el runtime operativo (depende: RC-17, autorización concreta aplicable al destino).
+- [ ] **CP-puertas-9:** revisar últimas 2–3 tareas terminadas y límites.
+- [ ] **RC-19:** Ejecutar el piloto humano (depende: RC-10, RC-11, RC-15, RC-16, RC-18, todos los lotes funcionales).
+- [ ] **RC-20:** Cerrar trazabilidad y puerta final (depende: RC-19).
+- [ ] **CP-puertas-11:** revisar últimas 2–3 tareas terminadas y límites.
 
-## Phase 4: Ola 2B — Turnos MX, Asistencia e Integridad de Inventario (P1)
-- [x] **Task 18 (M):** Corregir turnos nocturnos/UTC (`America/Mexico_City`), jornadas LFT (8h/7.5h/7h) y query SQL en `shift-service-extended.ts`
-- [x] **Task 19 (S):** Sincronizar `PUT /api/breaks` y `/api/overtime/requests` hacia `shiftSessions`
-- [x] **Task 20 (M):** Corregir merma sin `batchId` (FEFO), doble descuento en tránsito y cuarentena/unidades en `receiving-service.ts`
-- [x] **Task 21 (S):** Deduplicar alertas de stock bajo por sucursal y corregir sugerencias de producción (`production-service.ts`)
+## Reglas de estado
 
-### Checkpoint 4: Operación Diaria de Turnos e Inventario Verificada
-- [x] `pnpm test:unit` pasa al 100% (4 suites Phase 4, 11 passed)
-- [x] ESLint en los 10 archivos modificados de Phase 4: verificado
-- [ ] Revisión humana antes de iniciar Ola 3
+- [ ] Cada brecha reproducida se divide antes de implementar si supera cinco archivos o una sesión.
+- [ ] No se cierran padres CF con hijos/criterios pendientes.
+- [ ] RC-19 comprueba 20.1/20.2 y cada aceptación operativa aplicable con responsables reales.
+- [ ] No declarar 239/239 operativas sin evidencia individual y cierre de puertas aplicables.
 
-## Phase 5: Ola 3 — Cierre de Brechas Comerciales ICP México (P2)
-- [x] **Task 22 (S):** Soportar IEPS y retenciones ISR/IVA en `operating-cfdi-parser.ts`
-- [x] **Task 23 (S):** Habilitar gestión multi-tenant de CSD/FIEL y desbloquear Buzón SAT en producción
-- [x] **Task 24 (M):** Implementar layout oficial IDSE DISPMAG (168 bytes) y tope SDI 25 UMAs (`imss-parser.ts`, `imss-rules.ts`)
-- [x] **Task 25 (S):** Completar cálculo legal de finiquito por renuncia voluntaria vs despido (`ai-severance-calculator.ts`)
-- [x] **Task 26 (M):** Conectar `daily_sales_cuts` con `sales_entries`, agregar `PATCH` para arqueo y validar periodo cerrado
-- [x] **Task 27 (M):** Adaptar parser bancario MX (`Cargo`/`Abono`) y conciliación de agregadores (promos, contracargos, Art. 113-A)
-- [x] **Task 28 (S):** Habilitar nómina por sucursal/periodicidad e ISN estatal por sucursal
-- [x] **Task 29 (M):** Construir Dossier de Auditoría 1-clic por sucursal integrando `temperature_logs` en NOM-251
-
-### Checkpoint 5: Madurez Comercial ICP Completa
-- [x] `pnpm test:unit` pasa al 100% en las 5 fases (29/29 tareas completadas)
-- [x] ESLint en todos los archivos modificados de las 5 fases: verificado sin errores
-- [x] Listo para revisión final y salida comercial ICP
+Plan y checklist ICP anteriores: [plan preservado](plan-auditoria-icp-previo-2026-12-09.md), [todo preservado](todo-auditoria-icp-previo-2026-12-09.md).
