@@ -14,6 +14,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
 - [x] **RC-06:** Actualizar el inventario de pendientes (depende: RC-05). [Registro](evidencia/2026-12-09/RECONCILIACION/estado-cf.md): 239 IDs, quince columnas originales idénticas y 26 hijos complementarios; sin aceptación operativa nueva.
 - [x] **CP-2:** RC-04–06 revisadas; cruce 217/225, inventario 239/239, VDOC 0 errores/11 pruebas y diff limpio; VAPP no aplica a documentación.
 - [ ] **RC-07:** Actualizar el diagnóstico de runtime (depende: RC-06).
+  - [x] **RC-07.a:** Reparar seed de fixture histórico incompatible con el esquema ORM actual. [RED/GREEN, 6/6 y limpieza](evidencia/2026-12-09/RECONCILIACION/runtime-fixture-fix.md).
 - [ ] **RC-08:** Preparar el arnés vigente (depende: RC-06).
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
 - [ ] **CP-3:** revisar últimas tres tareas, VDOC y VAPP aplicable.

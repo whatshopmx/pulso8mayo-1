@@ -23,11 +23,12 @@ beforeAll(async () => {
       if (statement.trim()) await tx.execute(sql.raw(statement.replaceAll("pulso_app", fixture!.roleName)));
     }
     await tx.insert(schema.companies).values([{ id: companyA, name: "CF03 A" }, { id: companyB, name: "CF03 B" }]);
-    await tx.insert(schema.branches).values([
-      { id: branchA1, companyId: companyA, name: "CF03 A1" },
-      { id: branchA2, companyId: companyA, name: "CF03 A2" },
-      { id: branchB, companyId: companyB, name: "CF03 B" },
-    ]);
+    // Seed the historical 0158 contract explicitly: the current ORM insert
+    // also emits columns added by later migrations (for example branch_type).
+    await tx.execute(sql`INSERT INTO branches (id, company_id, name) VALUES
+      (${branchA1}::uuid, ${companyA}::uuid, 'CF03 A1'),
+      (${branchA2}::uuid, ${companyA}::uuid, 'CF03 A2'),
+      (${branchB}::uuid, ${companyB}::uuid, 'CF03 B')`);
     await tx.execute(sql`INSERT INTO storage_locations (id, company_id, branch_id, name) VALUES
       (${locationA1}::uuid, ${companyA}::uuid, ${branchA1}::uuid, 'CF03 A1'),
       (${locationA2}::uuid, ${companyA}::uuid, ${branchA2}::uuid, 'CF03 A2'),
