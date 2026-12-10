@@ -1,0 +1,4734 @@
+{
+  "date": "2026-12-10T14:27:16.061Z",
+  "scope": "Local configuration; deployed process not inspected; BEGIN READ ONLY then ROLLBACK",
+  "targets": [
+    {
+      "source": "localProductionConfiguration",
+      "host": "ep-twilight-shadow-behp01su-pooler.c-9.us-east-2.aws.neon.tech",
+      "database": "neondb",
+      "identity": {
+        "current_user": "neondb_owner",
+        "session_user": "neondb_owner",
+        "rolbypassrls": true,
+        "rolsuper": false,
+        "rolcreaterole": true,
+        "rolcreatedb": true
+      },
+      "memberships": [
+        "neon_superuser"
+      ],
+      "publicTables": 235,
+      "rlsTables": 184,
+      "ownedTables": 235,
+      "runtimeRole": null,
+      "latestMigration": {
+        "hash": "776be3900a85338053af310a903d66541352a162e8ce4ce7be00a2e2b4010385",
+        "created_at": "1795881416953"
+      },
+      "tablePrivileges": [
+        {
+          "table_name": "account",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_accounts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_company_settings",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_events",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_gateway_links",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_inventory_valuations",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_journal_lines",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_journals",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_opening_documents",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_openings",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_payroll_facts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_period_closes",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_petty_cash_facts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_purchase_facts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_rule_entries",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_rules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_sales_documents",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_source_links",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "aggregator_settlements",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "approval_matrix_rules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "approval_requests",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "arco_requests",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "bank_transactions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "branch_budgets",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "branch_compliance_services",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "branch_equipments",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "branch_inventory_par_configs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "branch_terminals",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "branches",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "break_compliance_rules",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "break_logs",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "break_reminder_logs",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "cash_flow_assumptions",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "cfdi_nomina_timbrados",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "cfdi_recibidos",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "channel_commission_rates",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "channel_import_batches",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "channel_import_rows",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "channel_packaging_rules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "channel_sku_mappings",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "civil_protection_drills",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "communication_read_receipts",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "companies",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "company_bank_accounts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "company_subscriptions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "compliance_alerts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "compliance_service_history",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "config_change_logs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "corporate_twins",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "corrective_plan_events",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "cost_centers",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "cost_records",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "credit_notes",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "daily_sales_cuts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "data_access_logs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "data_consents",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "delivery_channel_availability",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "document_approvals",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "domain_events",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "electronic_registry_readiness",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_audit_logs",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_benefits",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_communications",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_contracts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_documents",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_offboarding",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_onboarding",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_profiles",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_training",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_training_records",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "equipment_alerts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "equipment_catalog",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "equipment_maintenance_history",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "equipment_maintenance_schedules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "equipment_warranties",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "event_triggers",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "evidence",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "exceptions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "executive_decisions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "exit_checklist_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "expense_authorization_rules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "expense_payments",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "extinguisher_inspections",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "financial_period_close_versions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "financial_periods",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "folio_counters",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "forecast_results",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "fryer_oil_measurements",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "gateway_transactions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "holidays",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "imss_files",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "imss_movements",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "incidents",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_alerts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_audit_log",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_batches",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_consumption_shortfalls",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_expiration_alerts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_knowledge_graph",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_movements",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_period_snapshots",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_periods",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_price_history",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_snapshots",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_transfer_allocations",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_transfer_items",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_transfers",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_waste",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "invoice_lines",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "invoices",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "kpi_alerts",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "kpi_definitions",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "kpi_history",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "kpi_snapshot_logs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "labor_law_calendar_rules",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "leave_balances",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "leave_requests",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "leave_types",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "ley_silla_assessments",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "magic_links",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "message_templates",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "morning_briefs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "nom035_action_plans",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "notification_preferences",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "notifications",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "off_hours_events",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "onboarding_steps",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "operating_expenses",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "operational_twins",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payee_bank_accounts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payees",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payment_approvals",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payment_requests",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payment_run_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payment_runs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_adjustments",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_aguinaldo_dispersiones",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_loan_installments",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_loans",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_payslips",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_runs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_treasury_allocations",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_treasury_obligations",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "performance_goals",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "performance_review_criteria",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "performance_review_responses",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "performance_reviews",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "petty_cash_funds",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "petty_cash_transactions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "planned_shifts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "playbook_publications",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "playbook_versions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "pnl_snapshots",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "policy_overrides",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "pos_csv_mapping_profiles",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "pos_mapping_templates",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "privacy_notices",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "production_batches",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "production_ingredients",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "production_orders",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "production_plan_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "production_plans",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "production_results",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "propina_asignaciones",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "propinas",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "psychosocial_surveys",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "purchase_delegation_rules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "purchase_order_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "purchase_orders",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "receiving_report_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "receiving_reports",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recipe_consumption_policies",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recipe_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recipe_modifiers",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recipe_versions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recipes",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recurring_contracts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recurring_payables",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "remediation_actions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "report_execution_history",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "report_templates",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "requisition_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "requisitions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "salary_history",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sale_recovery_attestations",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sale_recovery_decisions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sale_recovery_proposals",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sales_consumption_identities",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sales_consumption_revisions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sales_cut_cashiers",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sales_entries",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "saved_searches",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "schedule_configs",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "service_order_evidence",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "service_order_quotes",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "service_orders",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "service_providers",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "session",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sessions",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "severance_simulations",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_approvals",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_assignments",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_change_requests",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_handoff_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_handoffs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_sessions",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_templates",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "stock_counts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "storage_locations",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "subscription_tiers",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "supplier_bank_accounts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "supplier_claims",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "supplier_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "suppliers",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "temperature_logs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "tenant_keys",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "tenant_operating_config",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "tpv_shift_batches",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "unit_conversions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "users",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "vacation_accruals",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "vacation_history_events",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "vacation_history_streams",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "vacation_requests",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "verifications",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "whatsapp_conversation_states",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "whatsapp_messages",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "whatsapp_sessions",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "workflow_assignments",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "workflow_completion_outbox",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "workflow_instance_steps",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "workflow_instances",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "workflow_schedules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "workflow_templates",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        }
+      ]
+    },
+    {
+      "source": "isolatedTestConfiguration",
+      "host": "ep-cold-morning-bewqoz3o.c-9.us-east-2.aws.neon.tech",
+      "database": "neondb",
+      "identity": {
+        "current_user": "neondb_owner",
+        "session_user": "neondb_owner",
+        "rolbypassrls": true,
+        "rolsuper": false,
+        "rolcreaterole": true,
+        "rolcreatedb": true
+      },
+      "memberships": [
+        "fc15ledger_d68e149fb3024df0958b5924f43b7994_app",
+        "fc15ledger_d68e149fb3024df0958b5924f43b7994_app",
+        "fc18cashflow_0216622331b2487f9c2831f57cf4f9ec_app",
+        "fc18cashflow_0216622331b2487f9c2831f57cf4f9ec_app",
+        "fc20pilot_0cc82a80dfcb4d7dafe69ebb95ff76fa_app",
+        "fc20pilot_0cc82a80dfcb4d7dafe69ebb95ff76fa_app",
+        "inv_sales_role_4aaea79a87954a43bf3359040f85174b",
+        "neon_superuser",
+        "pulso_app",
+        "pulso_app"
+      ],
+      "publicTables": 231,
+      "rlsTables": 180,
+      "ownedTables": 231,
+      "runtimeRole": {
+        "rolname": "pulso_app",
+        "rolcanlogin": true,
+        "rolbypassrls": false,
+        "rolsuper": false,
+        "rolcreaterole": false,
+        "rolcreatedb": false
+      },
+      "latestMigration": {
+        "hash": "adcd6dda1408584323d4444b9c82d606e00ddd94940b5a7124549f44311ab7f2",
+        "created_at": "1794488694351"
+      },
+      "tablePrivileges": [
+        {
+          "table_name": "account",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_accounts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_company_settings",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_events",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_gateway_links",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_journal_lines",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_journals",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_opening_documents",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_openings",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_payroll_facts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_period_closes",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_petty_cash_facts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_rule_entries",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_rules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_sales_documents",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "accounting_source_links",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "aggregator_settlements",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "approval_matrix_rules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "approval_requests",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "arco_requests",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "bank_transactions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "branch_budgets",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "branch_compliance_services",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "branch_equipments",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "branch_inventory_par_configs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "branch_terminals",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "branches",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "break_compliance_rules",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "break_logs",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "break_reminder_logs",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "cash_flow_assumptions",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "cfdi_nomina_timbrados",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "cfdi_recibidos",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "channel_commission_rates",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "channel_import_batches",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "channel_import_rows",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "channel_packaging_rules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "channel_sku_mappings",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "civil_protection_drills",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "communication_read_receipts",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "companies",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "company_bank_accounts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "company_subscriptions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "compliance_alerts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "compliance_service_history",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "config_change_logs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "corporate_twins",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "corrective_plan_events",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "cost_centers",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "cost_records",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "credit_notes",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "daily_sales_cuts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "data_access_logs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "data_consents",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "delivery_channel_availability",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "document_approvals",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "domain_events",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "electronic_registry_readiness",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_audit_logs",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_benefits",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_communications",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_contracts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_documents",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_offboarding",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_onboarding",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_profiles",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_training",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "employee_training_records",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "equipment_alerts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "equipment_catalog",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "equipment_maintenance_history",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "equipment_maintenance_schedules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "equipment_warranties",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "event_triggers",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "evidence",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "exceptions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "executive_decisions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "exit_checklist_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "expense_authorization_rules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "expense_payments",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "extinguisher_inspections",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "financial_period_close_versions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "financial_periods",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "folio_counters",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "forecast_results",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "fryer_oil_measurements",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "gateway_transactions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "holidays",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "imss_files",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "imss_movements",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "incidents",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_alerts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_audit_log",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_batches",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_consumption_shortfalls",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_expiration_alerts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_knowledge_graph",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_movements",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_period_snapshots",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_periods",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_price_history",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_snapshots",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_transfer_allocations",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_transfer_items",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_transfers",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "inventory_waste",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "invoice_lines",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "invoices",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "kpi_alerts",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "kpi_definitions",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "kpi_history",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "kpi_snapshot_logs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "labor_law_calendar_rules",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "leave_balances",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "leave_requests",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "leave_types",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "ley_silla_assessments",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "magic_links",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "message_templates",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "morning_briefs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "nom035_action_plans",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "notification_preferences",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "notifications",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "off_hours_events",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "onboarding_steps",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "operating_expenses",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "operational_twins",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payee_bank_accounts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payees",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payment_approvals",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payment_requests",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payment_run_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payment_runs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_adjustments",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_aguinaldo_dispersiones",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_loan_installments",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_loans",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_payslips",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_runs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_treasury_allocations",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "payroll_treasury_obligations",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "performance_goals",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "performance_review_criteria",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "performance_review_responses",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "performance_reviews",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "petty_cash_funds",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "petty_cash_transactions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "planned_shifts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "playbook_publications",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "playbook_versions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "pnl_snapshots",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "policy_overrides",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "pos_csv_mapping_profiles",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "pos_mapping_templates",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "privacy_notices",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "production_batches",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "production_ingredients",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "production_orders",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "production_plan_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "production_plans",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "production_results",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "propina_asignaciones",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "propinas",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "psychosocial_surveys",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "purchase_delegation_rules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "purchase_order_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "purchase_orders",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "receiving_report_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "receiving_reports",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recipe_consumption_policies",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recipe_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recipe_modifiers",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recipe_versions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recipes",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recurring_contracts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "recurring_payables",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "remediation_actions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "report_execution_history",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "report_templates",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "requisition_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "requisitions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "salary_history",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sale_recovery_attestations",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sales_consumption_identities",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sales_consumption_revisions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sales_cut_cashiers",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sales_entries",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "saved_searches",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "schedule_configs",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "service_order_evidence",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "service_order_quotes",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "service_orders",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "service_providers",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "session",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "sessions",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "severance_simulations",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_approvals",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_assignments",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_change_requests",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_handoff_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_handoffs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_sessions",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "shift_templates",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "stock_counts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "storage_locations",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "subscription_tiers",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "supplier_bank_accounts",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "supplier_claims",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "supplier_items",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "suppliers",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "temperature_logs",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "tenant_keys",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "tenant_operating_config",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "tpv_shift_batches",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "unit_conversions",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "users",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "vacation_accruals",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "vacation_history_events",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "vacation_history_streams",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": true,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "vacation_requests",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "verifications",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "whatsapp_conversation_states",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "whatsapp_messages",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "whatsapp_sessions",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "workflow_assignments",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "workflow_completion_outbox",
+          "owner": "neondb_owner",
+          "rls": false,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "workflow_instance_steps",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "workflow_instances",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "workflow_schedules",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        },
+        {
+          "table_name": "workflow_templates",
+          "owner": "neondb_owner",
+          "rls": true,
+          "force_rls": false,
+          "can_select": true,
+          "can_insert": true,
+          "can_update": true,
+          "can_delete": true
+        }
+      ]
+    }
+  ]
+}
