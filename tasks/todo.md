@@ -6,7 +6,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
 
 - [x] Revisión humana del plan: invocación de incremental-implementation tras su entrega (2026-12-10).
 - [x] **RC-01:** Fijar la versión revisada (depende: Ninguna). [Evidencia](evidencia/2026-12-09/RECONCILIACION/baseline.md).
-- [ ] **RC-02:** Reconciliar fiscal, aguinaldo y días (depende: RC-01).
+- [x] **RC-02:** Reconciliar fiscal, aguinaldo y días (depende: RC-01). [Equivalencias y brechas heredadas](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md); 94/94 focalizadas, sin cerrar AGU-03/DIA-02/AGU-04.
 - [ ] **RC-03:** Reconciliar legal y reformas (depende: RC-01).
 - [ ] **CP-1:** revisar últimas tres tareas, VDOC y VAPP aplicable.
 - [ ] **RC-04:** Reconciliar operación y finanzas (depende: RC-02, RC-03).
