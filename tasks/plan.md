@@ -414,7 +414,7 @@ Las tareas RC siguientes se ejecutan por dependencias, no por numeración. Propo
 **Descripción:** Preparar protocolo CF-37 con objetivos de servicio, RPO/RTO y escenarios acordados antes de medir.
 
 **Criterios de aceptación:**
-- [ ] Carga concurrente 3/8/15, mezcla de operaciones y métricas de error/latencia definidos.
+- [ ] Escalas de 3/8/15 sucursales, usuarios/concurrencia y mezcla de operaciones definidos por separado, con métricas de error/latencia.
 - [ ] RPO/RTO y umbrales tienen responsable y aprobación registrada; no se inventan valores.
 - [ ] Rama/origen de restauración, destino aislado, limpieza y oráculos de integridad quedan identificados.
 
@@ -431,7 +431,7 @@ Las tareas RC siguientes se ejecutan por dependencias, no por numeración. Propo
 **Descripción:** Ejecutar CF-38 sobre recorridos integrados ya acreditados.
 
 **Criterios de aceptación:**
-- [ ] 3/8/15 usuarios concurrentes medidos con mezcla y duración del protocolo.
+- [ ] Escalas de 3/8/15 sucursales medidas con usuarios/concurrencia, mezcla y duración del protocolo acordados.
 - [ ] Resultados se comparan con umbrales sin cambiarlos después de medir.
 - [ ] Se comprueban duplicados, integridad monetaria y aislamiento; fallos abren corrección pequeña.
 
