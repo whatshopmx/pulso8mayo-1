@@ -118,7 +118,17 @@ vi.mock("@/lib/db", () => ({
         }),
       }),
     })),
+    // This suite checks functional authorization. Real transaction effects
+    // and overtime minutes are covered by overtime-approval-runtime.test.ts.
+    transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({
+      update: () => ({ set: () => ({ where: () => ({
+        returning: async () => [{ id: "ot-1", status: "APPROVED", overtimeMinutes: 0 }],
+      }) }) }),
+    })),
     query: {
+      shiftApprovals: {
+        findFirst: vi.fn(async () => ({ id: "ot-1", status: "PENDING", branchId: BRANCH_ID })),
+      },
       shiftSessions: {
         findMany: vi.fn(async () => []),
         findFirst: vi.fn(async () => ({ id: "ss-1", userId: OTHER_ID, branchId: BRANCH_ID, totalWorkMinutes: 300 })),

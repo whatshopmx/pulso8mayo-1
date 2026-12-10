@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { assertFunctionalPermission, requireTenantAuth } from '@/lib/api/with-auth';
 import { isApiError } from '@/lib/api/error';
 import { db } from '@/lib/db';
-import { shiftApprovals, shiftSessions } from '@/lib/db/schema';
-import { eq, and, gte, lte, desc, sql } from 'drizzle-orm';
+import { branches, shiftApprovals, shiftSessions } from '@/lib/db/schema';
+import { eq, and, gte, lte, desc, inArray, sql } from 'drizzle-orm';
 import { enforceBranchScope } from '@/lib/branch-scope';
 import type { Role } from '@/lib/permissions';
 
@@ -89,7 +89,7 @@ export async function POST(
                     .from(shiftSessions)
                     .where(
                         and(
-                            eq(shiftSessions.companyId, authCtx.tenantId),
+                            inArray(shiftSessions.branchId, tx.select({ id: branches.id }).from(branches).where(eq(branches.companyId, authCtx.tenantId))),
                             eq(shiftSessions.userId, approved.requestedFor),
                             ...(approved.branchId ? [eq(shiftSessions.branchId, approved.branchId)] : []),
                             gte(shiftSessions.startedAt, windowStart),
