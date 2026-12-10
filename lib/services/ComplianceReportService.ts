@@ -722,10 +722,10 @@ export class ComplianceReportService {
             .slice(0, 3); // Top 3 critical factors
 
         // Generate recommendations (explicit SIN_DATOS notice when no surveys exist)
-        const recommendations = employeeEvaluations.length === 0
-            ? [
+        const recommendations: NOM035ReportData['recommendations'] = employeeEvaluations.length === 0
+            ? { general: [
                 'SIN_DATOS: No se encontraron encuestas NOM-035 completadas en el periodo seleccionado para esta sucursal. Aplique las guías oficiales antes de emitir un dictamen.'
-            ]
+            ], byRiskLevel: { MINIMO: [], BAJO: [], MEDIO: [], ALTO: [], MUY_ALTO: [] }, priorityActions: [] }
             : this.generateNOM035Recommendations(employeeEvaluations, riskDistribution);
 
         // Generate digital signature
