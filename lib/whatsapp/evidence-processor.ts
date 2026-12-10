@@ -91,6 +91,7 @@ export class EvidenceProcessor {
                 confidence: aiResult.confidence,
                 reason: aiResult.reason,
                 detectedObjects: aiResult.detectedObjects,
+                requiresManualReview: aiResult.requiresManualReview,
               }
             : null,
           completedAt: aiResult?.passed ? new Date() : null,
@@ -104,7 +105,7 @@ export class EvidenceProcessor {
         );
 
       // Route completion through WorkflowExecutionService so COMPLETED status, IncidentEngine, and Outbox fire identically to Web
-      await WorkflowExecutionService.checkProgress(
+      await WorkflowExecutionService.recalculateProgress(
         state.workflowInstanceId,
         state.userId ?? undefined
       );
@@ -223,6 +224,7 @@ export class EvidenceProcessor {
     passed: boolean;
     confidence: number;
     reason: string;
+    requiresManualReview: boolean;
     detectedObjects?: string[];
     id?: string;
   } | null> {
@@ -238,15 +240,17 @@ export class EvidenceProcessor {
         expectedObjects,
         requiredElements: expectedObjects,
         minConfidence: 0.85,
+        ...stepConfig?.config?.verificationRule,
       };
 
       const result = await VerificationEngine.evaluate(imageUrl, rule);
 
       return {
-        passed: Boolean(result.passed),
-        confidence: result.details?.confidence ?? 0,
-        reason: result.reason || (result.passed ? 'Verificación completada exitosamente.' : 'Requiere revisión manual.'),
-        detectedObjects: result.details?.detectedObjects || [],
+        passed: result.success && !result.requiresManualReview,
+        confidence: result.aiResult.confidence,
+        reason: result.aiResult.reason || (result.success ? 'Verificación completada exitosamente.' : 'Requiere revisión manual.'),
+        detectedObjects: result.aiResult.detectedObjects || [],
+        requiresManualReview: result.requiresManualReview,
       };
     } catch (error) {
       console.error('[EvidenceProcessor] Error running AI verification:', error);
@@ -256,6 +260,7 @@ export class EvidenceProcessor {
         confidence: 0,
         reason: 'No se pudo verificar automáticamente. La evidencia quedó pendiente de revisión manual.',
         detectedObjects: [],
+        requiresManualReview: true,
       };
     }
   }
@@ -263,7 +268,10 @@ export class EvidenceProcessor {
   /**
    * Get step configuration from workflow template
    */
-  private async getStepConfiguration(stepId: string, instanceId: string): Promise<{ expectedEvidence?: string } | null> {
+  private async getStepConfiguration(stepId: string, instanceId: string): Promise<{
+    expectedEvidence?: string;
+    config?: { verificationRule?: VerificationRule };
+  } | null> {
     try {
       // Get the workflow instance to find the template
       const { workflowInstances, workflowTemplates } = await import('@/lib/db/schema');
@@ -280,7 +288,12 @@ export class EvidenceProcessor {
 
       if (!template?.steps) return null;
 
-      const steps = template.steps as Array<{ id?: string; expectedEvidence?: string; label?: string }>;
+      const steps = template.steps as Array<{
+        id?: string;
+        expectedEvidence?: string;
+        label?: string;
+        config?: { verificationRule?: VerificationRule };
+      }>;
       const step = steps.find(s => s.id === stepId || s.label === stepId);
 
       return step || null;
@@ -297,13 +310,14 @@ export class EvidenceProcessor {
     passed: boolean;
     confidence: number;
     reason: string;
+    requiresManualReview: boolean;
   } | null): string {
     if (!aiResult) {
       return '⚠️ *Verificación Pendiente*\n\nLa evidencia fue recibida pero no pudo ser verificada automáticamente. Será revisada por un supervisor.';
     }
 
     const icon = aiResult.passed ? '✅' : '❌';
-    const status = aiResult.passed ? 'Aprobada' : 'Rechazada';
+    const status = aiResult.passed ? 'Aprobada' : aiResult.requiresManualReview ? 'Pendiente de revisión' : 'Rechazada';
 
     return `${icon} *Verificación AI*\n\nConfianza: ${Math.round(aiResult.confidence * 100)}%\nResultado: ${status}\n${aiResult.reason}`;
   }
