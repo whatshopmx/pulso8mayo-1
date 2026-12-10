@@ -16,6 +16,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
 - [x] **RC-07:** Actualizar el diagnóstico de runtime (depende: RC-06). [Lectura actual READ ONLY y 6/6 aisladas](evidencia/2026-12-09/RECONCILIACION/runtime-actual.md); despliegue no identificado y cambio operativo siguen abiertos en RC-18.
   - [x] **RC-07.a:** Reparar seed de fixture histórico incompatible con el esquema ORM actual. [RED/GREEN, 6/6 y limpieza](evidencia/2026-12-09/RECONCILIACION/runtime-fixture-fix.md).
 - [ ] **RC-08:** Preparar el arnés vigente (depende: RC-06).
+  - [x] **RC-08.a:** Dossier consulta tablas canónicas, con SQL/PDF reales y tres casos focales. [RED/GREEN y límite del build](evidencia/2026-12-09/RECONCILIACION/rc08-dossier-fix.md).
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
   - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
 - [ ] **CP-3:** revisar últimas tres tareas, VDOC y VAPP aplicable.

@@ -9,8 +9,8 @@ import {
   users,
   employeeProfiles,
   civilProtectionDrills,
-  civilProtectionExtinguishers,
-  civilProtectionExits,
+  extinguisherInspections,
+  exitChecklistItems,
 } from "@/lib/db/schema";
 import { withTenantAuth } from "@/lib/api/with-auth";
 import { assertBranchOfCompany, enforceBranchScope } from "@/lib/branch-scope";
@@ -66,9 +66,9 @@ export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
         db.select({ id: branches.id, name: branches.name, address: branches.address }).from(branches).where(and(eq(branches.id, effectiveBranchId), eq(branches.companyId, auth.tenantId))).limit(1),
         complianceReportService.generateNOM251Report({ startDate, endDate, branchId: effectiveBranchId, companyId: auth.tenantId }),
         complianceReportService.generateNOM035Report({ startDate, endDate, branchId: effectiveBranchId, companyId: auth.tenantId }),
-        db.select().from(civilProtectionDrills).where(and(eq(civilProtectionDrills.companyId, auth.tenantId), eq(civilProtectionDrills.branchId, effectiveBranchId))),
-        db.select().from(civilProtectionExtinguishers).where(and(eq(civilProtectionExtinguishers.companyId, auth.tenantId), eq(civilProtectionExtinguishers.branchId, effectiveBranchId))),
-        db.select().from(civilProtectionExits).where(and(eq(civilProtectionExits.companyId, auth.tenantId), eq(civilProtectionExits.branchId, effectiveBranchId))),
+        db.select({ id: civilProtectionDrills.id }).from(civilProtectionDrills).where(and(eq(civilProtectionDrills.companyId, auth.tenantId), eq(civilProtectionDrills.branchId, effectiveBranchId))),
+        db.select({ generalStatus: extinguisherInspections.generalStatus }).from(extinguisherInspections).where(and(eq(extinguisherInspections.companyId, auth.tenantId), eq(extinguisherInspections.branchId, effectiveBranchId))),
+        db.select({ isClear: exitChecklistItems.isClear }).from(exitChecklistItems).where(and(eq(exitChecklistItems.companyId, auth.tenantId), eq(exitChecklistItems.branchId, effectiveBranchId))),
         db
           .select({
             id: users.id,
