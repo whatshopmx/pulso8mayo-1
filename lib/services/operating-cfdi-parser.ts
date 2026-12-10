@@ -22,7 +22,7 @@ export interface OperatingCfdiPreview {
   concepts: { code: string; description: string; quantity: string; unitCode: string; unitValue: string;
     amountCents: number; taxObject: string; taxes: OperatingCfdiTax[]; withholdings: OperatingCfdiWithholding[] }[];
 }
-const reject = (message: string): never => { throw ApiError.badRequest(message); };
+function reject(message: string): never { throw ApiError.badRequest(message); }
 const attr = (node: Element, key: string) => {
   const value = node.attrs[key];
   if (!value?.trim()) reject(`El CFDI requiere el atributo ${key}.`);

@@ -28,7 +28,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
   - [ ] **RC-08.h:** Recordatorios usan estados reales de asignación, sin IN_PROGRESS inexistente.
   - [ ] **RC-08.i:** Buzón usa el entorno FiscalAPI declarado por su tipo/contrato.
   - [ ] **RC-08.j:** Reporte NOM-035 siempre devuelve estructura de recomendaciones del contrato.
-  - [ ] **RC-08.k:** Parser CFDI conserva tipos de impuestos/factores validados sin cast que admita valores desconocidos.
+  - [x] **RC-08.k:** Declaración never permite estrechar códigos/factores sin casts ni cambios fiscales. [71/71 regresiones](evidencia/2026-12-09/RECONCILIACION/rc08-cfdi-types.md); tipos globales pendientes.
   - [ ] **RC-08.l:** Compatibilidad de esquema del arnés integrado y nuevo smoke tras tipos/build limpios.
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
   - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
