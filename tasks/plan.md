@@ -1,6 +1,6 @@
 # Plan de reconciliación y cierre verificable del consolidado
 
-Fecha: 2026-12-09. Fuente: [investigación solicitada](../docs/2026-12-09-investigacion-plan-consolidado.md). HEAD inspeccionado: `ffaa05e5308f02fd62c8b745775bbc6c2a188a29` más cambios locales ajenos. Estado: **plan preparado para revisión; ejecución pendiente**.
+Fecha del plan: 2026-12-09. Ejecución iniciada: 2026-12-10 por invocación de incremental-implementation. Fuente: [investigación solicitada](../docs/2026-12-09-investigacion-plan-consolidado.md). HEAD inspeccionado: `ffaa05e5308f02fd62c8b745775bbc6c2a188a29` más cambios locales ajenos. Estado por incremento en [checklist](todo.md).
 
 ## Objetivo
 
@@ -579,4 +579,4 @@ RC-02 y RC-03 pueden revisarse independientemente tras RC-01; RC-07/08 tras RC-0
 - [x] Tareas con criterios, verificación, dependencias y tamaño; checkpoints cada 2–3 terminadas.
 - [x] 239 identidades asignadas y evidencia histórica separada de operación.
 - [x] Plan ICP previo conservado.
-- [ ] Revisión y aprobación humana de este plan antes de iniciar implementación, según la skill invocada.
+- [x] Revisión y aprobación para iniciar incrementos locales: invocación del usuario de incremental-implementation el 2026-12-10; cambios operativos conservan sus condiciones específicas.

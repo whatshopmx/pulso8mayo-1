@@ -4,8 +4,8 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
 
 ## Preparación
 
-- [ ] Revisión humana del plan antes de implementación.
-- [ ] **RC-01:** Fijar la versión revisada (depende: Ninguna).
+- [x] Revisión humana del plan: invocación de incremental-implementation tras su entrega (2026-12-10).
+- [x] **RC-01:** Fijar la versión revisada (depende: Ninguna). [Evidencia](evidencia/2026-12-09/RECONCILIACION/baseline.md).
 - [ ] **RC-02:** Reconciliar fiscal, aguinaldo y días (depende: RC-01).
 - [ ] **RC-03:** Reconciliar legal y reformas (depende: RC-01).
 - [ ] **CP-1:** revisar últimas tres tareas, VDOC y VAPP aplicable.
