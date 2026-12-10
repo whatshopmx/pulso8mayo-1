@@ -17,6 +17,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
   - [x] **RC-07.a:** Reparar seed de fixture histórico incompatible con el esquema ORM actual. [RED/GREEN, 6/6 y limpieza](evidencia/2026-12-09/RECONCILIACION/runtime-fixture-fix.md).
 - [ ] **RC-08:** Preparar el arnés vigente (depende: RC-06).
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
+  - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
 - [ ] **CP-3:** revisar últimas tres tareas, VDOC y VAPP aplicable.
 
 ## Aceptación individual por lotes
