@@ -60,6 +60,8 @@ vi.mock("@/lib/db", () => {
         workflowInstances: { findFirst: mocks.findInstance },
         workflowTemplates: { findFirst: mocks.findTemplate },
         users: { findMany: mocks.findUsers },
+        // No persisted override: exercise the real Case-A cadence defaults.
+        tenantOperatingConfig: { findFirst: async () => undefined },
       },
     },
   };
