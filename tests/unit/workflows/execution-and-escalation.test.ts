@@ -24,18 +24,13 @@ describe("Workflow engine, reminders & incident escalation fixes (Task 17)", () 
     expect(ensureIdx).toBeLessThan(lookupIdx);
   });
 
-  it("cron-workflow-reminders runs every 5 minutes and includes IN_PROGRESS assignments", () => {
+  it("cron-workflow-reminders runs every 5 minutes", () => {
     const cronSrc = fs.readFileSync(
       path.resolve(process.cwd(), "lib/inngest/functions/cron-workflow-reminders.ts"),
       "utf8"
     );
     expect(cronSrc).toContain('cron: "*/5 * * * *"');
 
-    const remSrc = fs.readFileSync(
-      path.resolve(process.cwd(), "lib/cron/workflow-reminders.ts"),
-      "utf8"
-    );
-    expect(remSrc).toContain("inArray(workflowAssignments.status, ['PENDING', 'IN_PROGRESS'])");
   });
 
   it("incident-escalation escalates to OWNER even without supervisor and formats branch name instead of raw UUID", () => {

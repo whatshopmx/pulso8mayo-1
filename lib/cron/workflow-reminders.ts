@@ -129,7 +129,7 @@ export async function sendWorkflowReminders() {
 
     const now = new Date();
 
-    // Find assignments that are PENDING and have a due date in the future
+    // Find active assignments with a due date in the future
     // but within the next 24 hours + 5 minutes buffer
     const maxLookahead = new Date(now.getTime() + 24 * 60 * 60 * 1000 + 5 * 60 * 1000);
 
@@ -140,7 +140,7 @@ export async function sendWorkflowReminders() {
       .from(workflowAssignments)
       .where(
         and(
-          inArray(workflowAssignments.status, ['PENDING', 'IN_PROGRESS']),
+          inArray(workflowAssignments.status, ['PENDING', 'NOTIFIED', 'STARTED']),
           sql`${workflowAssignments.dueDate} IS NOT NULL`,
           sql`${workflowAssignments.dueDate} > ${now}`,
           sql`${workflowAssignments.dueDate} <= ${maxLookahead}`
