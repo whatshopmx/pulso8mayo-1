@@ -37,7 +37,7 @@ export interface UseWeeklyScheduleReturn {
   goToCurrentWeek: () => void;
   goToWeek: (date: Date) => void;
   getShiftsForDay: (shifts: Shift[], date: Date | string) => Shift[];
-  getShiftsForWeek: (shifts: Shift[]) => Shift[];
+  getShiftsForWeek: (shifts: Shift[], includeCancelled?: boolean) => Shift[];
 }
 
 export function useWeeklySchedule(initialWeek?: Date): UseWeeklyScheduleReturn {
@@ -103,31 +103,50 @@ export function useWeeklySchedule(initialWeek?: Date): UseWeeklyScheduleReturn {
   );
 
   const getShiftsForWeek = useCallback(
-    (shifts: Shift[]): Shift[] => {
+    (shifts: Shift[], includeCancelled = false): Shift[] => {
       const startStr = format(weekStart, "yyyy-MM-dd");
       const endStr = format(weekEnd, "yyyy-MM-dd");
       return shifts.filter(
         (s) =>
           s.shiftDate >= startStr &&
           s.shiftDate <= endStr &&
-          s.status !== "CANCELLED"
+          (includeCancelled || s.status !== "CANCELLED")
       );
     },
     [weekStart, weekEnd]
   );
 
-  return {
-    currentWeek,
-    weekStart,
-    weekEnd,
-    weekDays,
-    weekLabel,
-    isCurrentWeek,
-    goToPreviousWeek,
-    goToNextWeek,
-    goToCurrentWeek,
-    goToWeek,
-    getShiftsForDay,
-    getShiftsForWeek,
-  };
+  // La identidad de este objeto se usa como dependencia de memo en los
+  // consumidores: devolver un literal nuevo en cada render hacía que la matriz
+  // se recalculase y que el efecto de validación se disparara sin parar.
+  return useMemo(
+    () => ({
+      currentWeek,
+      weekStart,
+      weekEnd,
+      weekDays,
+      weekLabel,
+      isCurrentWeek,
+      goToPreviousWeek,
+      goToNextWeek,
+      goToCurrentWeek,
+      goToWeek,
+      getShiftsForDay,
+      getShiftsForWeek,
+    }),
+    [
+      currentWeek,
+      weekStart,
+      weekEnd,
+      weekDays,
+      weekLabel,
+      isCurrentWeek,
+      goToPreviousWeek,
+      goToNextWeek,
+      goToCurrentWeek,
+      goToWeek,
+      getShiftsForDay,
+      getShiftsForWeek,
+    ]
+  );
 }

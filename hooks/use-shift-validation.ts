@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import { Shift, LFTViolation, ValidationResult } from "@/lib/types/shifts";
 import { validateShift as validateShiftAction, validateShifts as validateShiftsAction } from "@/app/actions/shifts";
 
@@ -9,6 +9,9 @@ export interface ValidationState {
   warnings: LFTViolation[];
   isValidating: boolean;
   isValid: boolean;
+  status: "idle" | "validating" | "validated" | "error";
+  error: string | null;
+  scopeKey: string | null;
 }
 
 export interface UseShiftValidationReturn {
@@ -29,49 +32,54 @@ export function useShiftValidation(): UseShiftValidationReturn {
     errors: [],
     warnings: [],
     isValidating: false,
-    isValid: true,
+    isValid: false,
+    status: "idle",
+    error: null,
+    scopeKey: null,
   });
+  const latestRequest = useRef(0);
+  useEffect(() => () => { latestRequest.current++; }, []);
+
+  const runValidation = useCallback(async (
+    scopeKey: string,
+    action: () => Promise<ValidationResult>
+  ): Promise<ValidationResult> => {
+    const request = ++latestRequest.current;
+    setValidationState({ errors: [], warnings: [], isValidating: true, isValid: false, status: "validating", error: null, scopeKey });
+    try {
+      const result = await action();
+      if (request === latestRequest.current) {
+        setValidationState({ ...result, isValidating: false, status: "validated", error: null, scopeKey });
+      }
+      return result;
+    } catch (error) {
+      if (request === latestRequest.current) {
+        setValidationState({ errors: [], warnings: [], isValidating: false, isValid: false, status: "error", error: "No pudimos verificar los conflictos. Reintenta la validación antes de publicar.", scopeKey });
+      }
+      throw error;
+    }
+  }, []);
 
   const validateShift = useCallback(
     async (shift: Shift, existingShifts: Shift[] = []): Promise<ValidationResult> => {
-      setValidationState((prev) => ({ ...prev, isValidating: true }));
-
-      const result = await validateShiftAction(shift, existingShifts);
-
-      setValidationState({
-        errors: result.errors,
-        warnings: result.warnings,
-        isValidating: false,
-        isValid: result.isValid,
-      });
-
-      return result;
+      return runValidation(JSON.stringify([shift, ...existingShifts]), () => validateShiftAction(shift, existingShifts));
     },
-    []
+    [runValidation]
   );
 
   const validateShifts = useCallback(async (shifts: Shift[]): Promise<ValidationResult> => {
-    setValidationState((prev) => ({ ...prev, isValidating: true }));
+    return runValidation(JSON.stringify(shifts), () => validateShiftsAction(shifts));
+  }, [runValidation]);
 
-    const result = await validateShiftsAction(shifts);
-
-    setValidationState({
-      errors: result.errors,
-      warnings: result.warnings,
-      isValidating: false,
-      isValid: result.isValid,
-    });
-
-    return result;
-  }, []);
-
+  // Devolver `prev` cuando ya está limpio es un bailout de React: sin esto, un
+  // efecto que limpia al no haber turnos provoca un render por vuelta.
   const clearValidation = useCallback(() => {
-    setValidationState({
-      errors: [],
-      warnings: [],
-      isValidating: false,
-      isValid: true,
-    });
+    latestRequest.current++;
+    setValidationState((prev) =>
+      prev.status === "idle"
+        ? prev
+        : { errors: [], warnings: [], isValidating: false, isValid: false, status: "idle", error: null, scopeKey: null }
+    );
   }, []);
 
   const conflictSummary = useMemo(() => {

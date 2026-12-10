@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -22,6 +23,7 @@ import { Shift, CreateShiftInput, SHIFT_TYPES, ShiftTypeKey } from "@/lib/types"
 import { mencionaRegla, sinMarcadores } from "@/lib/labor/shift-rules";
 import { concederExcepcionJornada, puedeAutorizarExcepciones } from "@/app/actions/shift-overrides";
 import { format } from "date-fns";
+import { es } from "date-fns/locale";
 
 interface ShiftEditorDialogProps {
   isOpen: boolean;
@@ -32,6 +34,8 @@ interface ShiftEditorDialogProps {
   branches: { id: string; name: string }[];
   roles: string[];
   selectedDate?: Date;
+  /** Valores iniciales para un turno nuevo (p. ej. la fila de la matriz). */
+  defaults?: { userId?: string; branchId?: string; role?: string };
 }
 
 export function ShiftEditorDialog({
@@ -43,14 +47,15 @@ export function ShiftEditorDialog({
   branches,
   roles,
   selectedDate,
+  defaults,
 }: ShiftEditorDialogProps) {
   const [formData, setFormData] = useState<CreateShiftInput>({
     userId: "",
     branchId: "",
     role: "",
     shiftDate: selectedDate ? format(selectedDate, "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd"),
-    startTime: "09:00",
-    endTime: "17:00",
+    startTime: SHIFT_TYPES.MATUTINO.start,
+    endTime: SHIFT_TYPES.MATUTINO.end,
     status: "DRAFT",
   });
   const [shiftType, setShiftType] = useState<ShiftTypeKey | "CUSTOM">("MATUTINO");
@@ -63,7 +68,13 @@ export function ShiftEditorDialog({
   const [autorizando, setAutorizando] = useState(false);
   const [errorAutorizacion, setErrorAutorizacion] = useState<string | null>(null);
 
+  // Al abrir se reinicia todo: antes un turno nuevo heredaba empleado, sucursal,
+  // rol y notas del último turno editado.
+  const defaultUserId = defaults?.userId;
+  const defaultBranchId = defaults?.branchId;
+  const defaultRole = defaults?.role;
   useEffect(() => {
+    if (!isOpen) return;
     if (shift) {
       setFormData({
         userId: shift.userId,
@@ -75,16 +86,24 @@ export function ShiftEditorDialog({
         notes: shift.notes,
         status: (shift.status === "DRAFT" || shift.status === "PUBLISHED") ? shift.status : "DRAFT",
       });
-    } else if (selectedDate) {
-      setFormData((prev) => ({
-        ...prev,
-        shiftDate: format(selectedDate, "yyyy-MM-dd"),
-      }));
+      setShiftType("CUSTOM");
+    } else {
+      setFormData({
+        userId: defaultUserId ?? "",
+        branchId: defaultBranchId ?? "",
+        role: defaultRole ?? "",
+        shiftDate: format(selectedDate ?? new Date(), "yyyy-MM-dd"),
+        startTime: SHIFT_TYPES.MATUTINO.start,
+        endTime: SHIFT_TYPES.MATUTINO.end,
+        notes: undefined,
+        status: "DRAFT",
+      });
+      setShiftType("MATUTINO");
     }
     setSaveError(null);
     setMotivoExcepcion("");
     setErrorAutorizacion(null);
-  }, [shift, selectedDate, isOpen]);
+  }, [shift, selectedDate, isOpen, defaultUserId, defaultBranchId, defaultRole]);
 
   // Se pregunta una sola vez al abrir: el botón de autorización sólo aparece si
   // va a funcionar. Un botón que promete y devuelve 403 no es un control de
@@ -182,9 +201,14 @@ export function ShiftEditorDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="sm:max-w-[500px] [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_input]:min-w-0 [&_input]:max-w-full [&_input]:text-base sm:[&_input]:text-sm">
         <DialogHeader>
           <DialogTitle>{shift ? "Editar Turno" : "Nuevo Turno"}</DialogTitle>
+          <DialogDescription>
+            {shift
+              ? `Ajusta el horario del turno del ${format(new Date(`${shift.shiftDate}T12:00:00`), "d 'de' MMMM", { locale: es })}.`
+              : "Elige al empleado, la sucursal y el horario. Se guarda como borrador hasta que publiques la semana."}
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           {sinOpcionesParaElegir && (
@@ -242,14 +266,14 @@ export function ShiftEditorDialog({
               )}
             </div>
           )}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label>Empleado</Label>
               <Select
                 value={formData.userId}
                 onValueChange={(v) => setFormData({ ...formData, userId: v })}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Empleado">
                   <SelectValue placeholder="Seleccionar" />
                 </SelectTrigger>
                 <SelectContent>
@@ -267,7 +291,7 @@ export function ShiftEditorDialog({
                 value={formData.branchId}
                 onValueChange={(v) => setFormData({ ...formData, branchId: v })}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Sucursal">
                   <SelectValue placeholder="Seleccionar" />
                 </SelectTrigger>
                 <SelectContent>
@@ -284,7 +308,7 @@ export function ShiftEditorDialog({
           <div className="space-y-2">
             <Label>Tipo de Turno</Label>
             <Select value={shiftType} onValueChange={(v) => handleShiftTypeChange(v as ShiftTypeKey | "CUSTOM")}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Tipo de turno">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -298,26 +322,29 @@ export function ShiftEditorDialog({
             </Select>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-2">
-              <Label>Fecha</Label>
+              <Label htmlFor="shift-date">Fecha</Label>
               <Input
+                id="shift-date"
                 type="date"
                 value={formData.shiftDate}
                 onChange={(e) => setFormData({ ...formData, shiftDate: e.target.value })}
               />
             </div>
             <div className="space-y-2">
-              <Label>Inicio</Label>
+              <Label htmlFor="shift-start">Inicio</Label>
               <Input
+                id="shift-start"
                 type="time"
                 value={formData.startTime}
                 onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
               />
             </div>
             <div className="space-y-2">
-              <Label>Fin</Label>
+              <Label htmlFor="shift-end">Fin</Label>
               <Input
+                id="shift-end"
                 type="time"
                 value={formData.endTime}
                 onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
@@ -328,7 +355,7 @@ export function ShiftEditorDialog({
           <div className="space-y-2">
             <Label>Rol</Label>
             <Select value={formData.role} onValueChange={(v) => setFormData({ ...formData, role: v })}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Rol">
                 <SelectValue placeholder="Seleccionar rol" />
               </SelectTrigger>
               <SelectContent>
@@ -342,8 +369,9 @@ export function ShiftEditorDialog({
           </div>
 
           <div className="space-y-2">
-            <Label>Notas</Label>
+            <Label htmlFor="shift-notes">Notas</Label>
             <Input
+              id="shift-notes"
               value={formData.notes || ""}
               onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
               placeholder="Notas opcionales..."

@@ -90,9 +90,9 @@ test("muestra el resultado parcial y repetir el lote no duplica lo guardado", as
   expect(fixture.saved).toHaveLength(1);
   await expect(result).toHaveCount(0);
   await page.getByRole("tab", { name: "Vista Semanal" }).click();
-  await expect(page.getByText("Pedro", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table").getByText("Pedro", { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Pedro", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table").getByText("Pedro", { exact: true })).toBeVisible();
   expect(fixture.errors).toEqual([]);
 });
 

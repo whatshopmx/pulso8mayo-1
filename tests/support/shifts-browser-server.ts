@@ -9,14 +9,17 @@ export async function startShiftsBrowserServer() {
   const { createServer } = await import(pathToFileURL(resolveFromVitest.resolve("vite")).href);
   const root = path.resolve(__dirname, "../..").replace(/\\/g, "/");
   let configStyles: string | undefined;
+  let auditStyles: string | undefined;
   const server = await createServer({
     configFile: false,
     root,
-    cacheDir: path.join(root, ".tmp", `browser-vite-${process.pid}`),
+    esbuild: { jsx: "automatic" },
+    cacheDir: path.join(root, ".tmp", "browser-vite-shifts"),
     // Los estilos se compilan en un proceso sin los hooks ESM de Playwright.
     css: { postcss: { plugins: [] } },
     optimizeDeps: {
       entries: [],
+      noDiscovery: true,
       include: [
         "react", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime",
         "@radix-ui/react-dialog", "@radix-ui/react-dropdown-menu", "@radix-ui/react-label",
@@ -39,6 +42,7 @@ export async function startShiftsBrowserServer() {
       { find: /^@\/hooks$/, replacement: "\0test-hooks" },
       { find: /^@\/hooks\/use-toast$/, replacement: "\0test-toast" },
       { find: "@/app/actions/shifts", replacement: "\0test-actions" },
+      { find: "@/app/actions/shift-overrides", replacement: "\0test-shift-overrides" },
       { find: "@/app/actions/workflow-completion-recovery", replacement: "\0test-completion-recovery" },
       // C17 — la pantalla de transferencias (el abastecimiento entre
       // sucursales) se monta con un contexto de sucursal fijo: la página real,
@@ -60,10 +64,10 @@ export async function startShiftsBrowserServer() {
       enforce: "pre",
       resolveId(id: string) {
         if (id.startsWith("\0test-")) return id;
-        if (id === "./ShiftEditorDialog") return "\0test-editor";
         if (id === "/transfers-test-entry.tsx") return "\0test-transfers-entry";
         if (id === "/treasury-test-entry.tsx") return "\0test-treasury-entry";
         if (id === "/shifts-test-entry.tsx") return "\0test-entry";
+        if (id === "/shifts-audit-entry.tsx") return "\0test-shifts-audit-entry";
         if (id === "/config-test-entry.tsx") return "\0test-config-entry";
         if (id === "/liga-test-entry.tsx") return "\0test-liga-entry";
         if (id === "/workflow-test-entry.tsx") return "\0test-workflow-entry";
@@ -73,8 +77,25 @@ export async function startShiftsBrowserServer() {
         if (id === "/stock-count-test-entry.tsx") return "\0test-stock-count-entry";
         if (id === "/config-test-page.tsx") return "\0test-config-page";
         if (id === "/config-test.css") return "\0test-config.css";
+        if (id === "/shifts-audit.css") return "\0test-shifts-audit.css";
       },
       load(id: string) {
+        if (id === "\0test-shifts-audit.css") {
+          auditStyles ??= execFileSync(process.execPath, ["-e", `
+            const { readFileSync } = require('node:fs');
+            const { createRequire } = require('node:module');
+            const plugin = require('@tailwindcss/postcss');
+            const postcss = createRequire(require.resolve('@tailwindcss/postcss'))('postcss');
+            const source = readFileSync('app/globals.css', 'utf8').replace(
+              '@import "tailwindcss";',
+              '@import "tailwindcss" source(none); @source "../components/labor/shifts"; @source "../components/ui";'
+            );
+            postcss([plugin()]).process(source, { from: 'app/globals.css' })
+              .then(result => process.stdout.write(result.css))
+              .catch(error => { console.error(error); process.exitCode = 1; });
+          `], { cwd: root, encoding: "utf8", maxBuffer: 10 * 1024 * 1024 });
+          return auditStyles;
+        }
         if (id === "\0test-config.css") {
           configStyles ??= execFileSync(process.execPath, ["-e", `
             const { readFileSync } = require('node:fs');
@@ -92,7 +113,7 @@ export async function startShiftsBrowserServer() {
           export { useWeeklySchedule } from '/hooks/use-weekly-schedule.ts';
           export { useShiftExport } from '/hooks/use-shift-export.ts';
           export { useSchedulerCatalog } from '/hooks/use-scheduler-catalog.ts';
-          export const useShiftValidation = () => ({ conflictSummary: { hasConflicts: false, errorCount: 0 } });
+          export { useShiftValidation } from '/hooks/use-shift-validation.ts';
         `;
         if (id === "\0test-toast") return `
           export const useToast = () => {
@@ -108,7 +129,10 @@ export async function startShiftsBrowserServer() {
             };
           };
         `;
-        if (id === "\0test-editor") return "export const ShiftEditorDialog = () => null;";
+        if (id === "\0test-shift-overrides") return `
+          export const puedeAutorizarExcepciones = async () => false;
+          export const concederExcepcionJornada = async () => { throw new Error('Esta prueba no permite excepciones'); };
+        `;
         if (id === "\0test-camera-capture") return "export const CameraCapture = () => null;";
         // C17 — la sucursal activa la fija la prueba, no el contexto real: lo
         // que se comprueba es la pantalla contra las respuestas de la API.
@@ -245,15 +269,35 @@ export async function startShiftsBrowserServer() {
             read(operationUrl('/fixture/template-preview', operation));
           export const applyBulkOperation = (operation) =>
             read(operationUrl('/fixture/template-apply', operation), { method: 'POST' });
+          export const validateShifts = (shifts) => read('/fixture/validate', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shifts }),
+          });
+          export const validateShift = (shift, existingShifts = []) => read('/fixture/validate', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shifts: [shift, ...existingShifts] }),
+          });
+          export const publishShifts = (shiftIds) => read('/fixture/publish', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shiftIds }),
+          });
           const noWrites = () => { throw new Error('Esta prueba no permite escrituras'); };
           export const createShift = noWrites, updateShift = noWrites, deleteShift = noWrites,
-            publishShifts = noWrites, duplicateShifts = noWrites;
+            duplicateShifts = noWrites;
         `;
         if (id === "\0test-entry") return `
+          import '/shifts-audit.css';
           import React from 'react';
           import { createRoot } from 'react-dom/client';
           import { ShiftSchedulerContainer } from '/components/labor/shifts/ShiftSchedulerContainer.tsx';
           createRoot(document.getElementById('root')).render(React.createElement(ShiftSchedulerContainer));
+        `;
+        if (id === "\0test-shifts-audit-entry") return `
+          import '/shifts-audit.css';
+          import React from 'react';
+          import { createRoot } from 'react-dom/client';
+          import { ShiftSchedulerContainer } from '/components/labor/shifts/ShiftSchedulerContainer.tsx';
+          import { Toaster } from 'sonner';
+          createRoot(document.getElementById('root')).render(React.createElement(
+            React.Fragment, null, React.createElement(ShiftSchedulerContainer), React.createElement(Toaster)
+          ));
         `;
         if (id === "\0test-config-page") return `
           export { default } from '/app/dashboard/company/operating-config/page.tsx';
@@ -358,10 +402,16 @@ export async function startShiftsBrowserServer() {
       },
       configureServer(devServer: { middlewares: { use: (handler: unknown) => void } }) {
         devServer.middlewares.use((req: { url: string }, res: { setHeader: (name: string, value: string) => void; end: (body: string) => void }, next: () => void) => {
-          if (req.url === "/" || req.url === "/config" || req.url === "/transfers" || req.url === "/tesoreria" || req.url === "/liga" || req.url === "/workflow" || req.url === "/workflow-settings" || req.url === "/workflow-completion" || req.url === "/notifications" || req.url === "/stock-count") {
+          if (req.url === "/fixture/validate" || req.url.startsWith("/api/vacations?")) {
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify(req.url === "/fixture/validate" ? { isValid: true, errors: [], warnings: [] } : { data: [] }));
+            return;
+          }
+          if (req.url === "/" || req.url === "/shifts-audit" || req.url === "/config" || req.url === "/transfers" || req.url === "/tesoreria" || req.url === "/liga" || req.url === "/workflow" || req.url === "/workflow-settings" || req.url === "/workflow-completion" || req.url === "/notifications" || req.url === "/stock-count") {
             res.setHeader("Content-Type", "text/html");
             const entrada =
-              req.url === "/config" ? "/config-test-entry.tsx"
+              req.url === "/shifts-audit" ? "/shifts-audit-entry.tsx"
+              : req.url === "/config" ? "/config-test-entry.tsx"
               : req.url === "/transfers" ? "/transfers-test-entry.tsx"
               : req.url === "/tesoreria" ? "/treasury-test-entry.tsx"
               : req.url === "/liga" ? "/liga-test-entry.tsx"

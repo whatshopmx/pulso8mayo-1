@@ -36,8 +36,9 @@ export function FilterToolbar({
   conflictCount = 0,
   className,
 }: FilterToolbarProps) {
-  const hasActiveFilters =
-    filters.search || filters.branchId || filters.role || filters.status?.length;
+  const hasActiveFilters = Boolean(
+    filters.search || filters.branchId || filters.role || filters.status?.length
+  );
 
   const clearFilters = () => {
     onFiltersChange({});
@@ -46,16 +47,20 @@ export function FilterToolbar({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-3 p-4 bg-muted/50 rounded-lg",
+        "flex flex-wrap items-center gap-3 p-4 bg-muted/50 rounded-lg border border-border",
         className
       )}
     >
       {/* Search */}
       <div className="relative flex-1 min-w-[200px]">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Search
+          className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+          aria-hidden
+        />
         <Input
+          aria-label="Buscar empleado"
           placeholder="Buscar empleado..."
-          className="pl-9"
+          className="pl-9 min-h-11"
           value={filters.search || ""}
           onChange={(e) =>
             onFiltersChange({ ...filters, search: e.target.value })
@@ -73,8 +78,11 @@ export function FilterToolbar({
           })
         }
       >
-        <SelectTrigger className="w-[180px]">
-          <Filter className="h-4 w-4 mr-2" />
+        <SelectTrigger
+          aria-label="Filtrar por sucursal"
+          className="w-full sm:w-[190px] min-h-11"
+        >
+          <Filter className="h-4 w-4 mr-2 shrink-0" aria-hidden />
           <SelectValue placeholder="Sucursal" />
         </SelectTrigger>
         <SelectContent>
@@ -97,7 +105,10 @@ export function FilterToolbar({
           })
         }
       >
-        <SelectTrigger className="w-[150px]">
+        <SelectTrigger
+          aria-label="Filtrar por rol"
+          className="w-full sm:w-[160px] min-h-11"
+        >
           <SelectValue placeholder="Rol" />
         </SelectTrigger>
         <SelectContent>
@@ -117,15 +128,20 @@ export function FilterToolbar({
           onFiltersChange({
             ...filters,
             status:
-              value === "all" ? undefined : ([value] as ("DRAFT" | "PUBLISHED" | "CANCELLED")[]),
+              value === "all"
+                ? undefined
+                : ([value] as ("DRAFT" | "PUBLISHED" | "CANCELLED")[]),
           })
         }
       >
-        <SelectTrigger className="w-[150px]">
+        <SelectTrigger
+          aria-label="Filtrar por estado"
+          className="w-full sm:w-[150px] min-h-11"
+        >
           <SelectValue placeholder="Estado" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">Todos</SelectItem>
+          <SelectItem value="all">Todos los estados</SelectItem>
           <SelectItem value="DRAFT">Borrador</SelectItem>
           <SelectItem value="PUBLISHED">Publicado</SelectItem>
           <SelectItem value="CANCELLED">Cancelado</SelectItem>
@@ -134,8 +150,13 @@ export function FilterToolbar({
 
       {/* Clear Filters */}
       {hasActiveFilters && (
-        <Button variant="ghost" size="sm" onClick={clearFilters} className="gap-1">
-          <X className="h-4 w-4" />
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={clearFilters}
+          className="gap-1 min-h-11"
+        >
+          <X className="h-4 w-4" aria-hidden />
           Limpiar
         </Button>
       )}
@@ -143,7 +164,7 @@ export function FilterToolbar({
       {/* Conflict Badge */}
       {conflictCount > 0 && (
         <Badge variant="destructive" className="gap-1 ml-auto">
-          <AlertTriangle className="h-3 w-3" />
+          <AlertTriangle className="h-3 w-3" aria-hidden />
           {conflictCount} conflicto{conflictCount !== 1 ? "s" : ""}
         </Badge>
       )}

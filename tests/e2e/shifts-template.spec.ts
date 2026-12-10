@@ -132,9 +132,9 @@ test("confirmar informa lo aplicado y lo rechazado, y la vista semanal lo reflej
   expect(persistidos).toEqual([expect.objectContaining({ userName: "Pedro", shiftDate: "2026-10-05", branchName: "Café Centro" })]);
   await resultado.getByRole("button", { name: "Ver turnos en Vista Semanal" }).click();
   await expect(page.getByRole("tab", { name: "Vista Semanal" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText("Pedro", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table").getByText("Pedro", { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Pedro", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table").getByText("Pedro", { exact: true })).toBeVisible();
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exportar CSV" }).click();
   const csv = await readFile((await (await downloaded).path())!, "utf8");

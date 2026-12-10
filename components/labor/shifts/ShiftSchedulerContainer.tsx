@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { format, parseISO } from "date-fns";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,38 +10,57 @@ import {
   AlertTriangle,
   Calendar,
   Users,
-  Copy,
-  FileSpreadsheet,
   RefreshCw,
   Building2,
 } from "lucide-react";
 import { WeeklyMatrixView } from "./WeeklyMatrixView";
 import { ShiftTemplatePlanner } from "./ShiftTemplatePlanner";
-import { useShiftValidation, useSchedulerCatalog } from "@/hooks";
+import {
+  useShiftValidation,
+  useSchedulerCatalog,
+  useShifts,
+  useWeeklySchedule,
+} from "@/hooks";
+import { useBranch } from "@/lib/branch-context";
+import type { ShiftFilters, LFTViolation } from "@/lib/types";
 
 /**
- * Planificador de turnos.
+ * Planificador unificado de turnos.
  *
- * Las sucursales, los empleados y los roles salen de `useSchedulerCatalog`,
- * que pregunta al servidor por los de la empresa de la sesión. Antes eran tres
- * arrays fijos en este archivo —`MOCK_BRANCHES`, `MOCK_EMPLOYEES`,
- * `MOCK_ROLES`— que se pintaban como conteos reales y terminaban en una
- * escritura contra la base (H03).
- *
- * Tres estados que la pantalla distingue a propósito:
- *
- * - **Cargando**: no hay nada que contar todavía; se dice.
- * - **Error**: no se puede escribir. Las listas vacías dirían "no tienes
- *   personal", y el operador guardaría un turno con el primer id en blanco.
- * - **Sin alcance**: tu rol está acotado a sucursal y no tienes ninguna
- *   asignada. Es un dato pendiente de tu cuenta, no un empresa vacía.
- *
- * La exportación vive en la matriz para compartir semana y filtros. Las
- * plantillas y la asignación masiva se aplican con catálogo real.
+ * Centraliza el catálogo real (`useSchedulerCatalog`), la semana activa
+ * (`useWeeklySchedule`), los turnos (`useShifts`) y la validación LFT
+ * (`useShiftValidation`) en un solo punto de verdad para que los KPIs,
+ * la matriz, los filtros y las acciones masivas nunca discrepen.
  */
 export function ShiftSchedulerContainer() {
   const [activeTab, setActiveTab] = useState("weekly");
-  const { conflictSummary } = useShiftValidation();
+  const { selectedBranchId } = useBranch();
+  const [localFilters, setLocalFilters] = useState<ShiftFilters>({});
+  const [branchOverride, setBranchOverride] = useState<string | null | undefined>(
+    undefined
+  );
+
+  const globalBranchId =
+    selectedBranchId && selectedBranchId !== "all" ? selectedBranchId : undefined;
+
+  const filters = useMemo<ShiftFilters>(
+    () => ({
+      ...localFilters,
+      branchId:
+        branchOverride === undefined
+          ? globalBranchId
+          : branchOverride ?? undefined,
+    }),
+    [localFilters, branchOverride, globalBranchId]
+  );
+
+  const handleFiltersChange = (next: ShiftFilters) => {
+    setLocalFilters(next);
+    if (next.branchId !== filters.branchId) {
+      setBranchOverride(next.branchId ?? null);
+    }
+  };
+
   const {
     branches,
     employees,
@@ -49,28 +69,126 @@ export function ShiftSchedulerContainer() {
     isLoading: isCatalogLoading,
     isError: isCatalogError,
     error: catalogError,
-    refetch,
+    refetch: refetchCatalog,
   } = useSchedulerCatalog();
+
+  const schedule = useWeeklySchedule();
+  // Leer sólo la semana y sucursal activas. Buscar, rol y estado son filtros
+  // locales: no disparan consultas ni recortan el contexto de validación.
+  const queryFilters = useMemo<ShiftFilters>(() => ({
+    branchId: filters.branchId,
+    startDate: format(schedule.weekStart, "yyyy-MM-dd"),
+    endDate: format(schedule.weekEnd, "yyyy-MM-dd"),
+  }), [filters.branchId, schedule.weekStart, schedule.weekEnd]);
+  const shiftsState = useShifts(queryFilters);
+  const {
+    validationState,
+    validateShifts,
+    clearValidation,
+    conflictSummary,
+  } = useShiftValidation();
+
+  // Depende del callback estable y de los turnos, no del objeto `schedule`:
+  // con el objeto completo la lista cambiaba de identidad en cada render y el
+  // efecto de validación entraba en bucle (`Maximum update depth exceeded`).
+  const { getShiftsForWeek } = schedule;
+  const shiftsList = useMemo(() => {
+    // El servicio devuelve IDs como nombres; el catálogo ya contiene las
+    // etiquetas autorizadas. Resolverlas aquí sirve a búsqueda, matriz y CSV
+    // sin añadir consultas ni cambiar los IDs usados para publicar.
+    const employeeNames = new Map(employees.map(employee => [employee.id, employee.name]));
+    const branchNames = new Map(branches.map(branch => [branch.id, branch.name]));
+    return shiftsState.shifts.map(shift => ({
+      ...shift,
+      userName: employeeNames.get(shift.userId) ?? shift.userName,
+      branchName: branchNames.get(shift.branchId) ?? shift.branchName,
+    }));
+  }, [shiftsState.shifts, employees, branches]);
+  const scheduledShifts = useMemo(
+    () => getShiftsForWeek(shiftsList, true),
+    [getShiftsForWeek, shiftsList]
+  );
+  const weekShifts = useMemo(() => {
+    const search = filters.search?.trim().toLocaleLowerCase("es") ?? "";
+    return scheduledShifts.filter(shift =>
+      (!filters.role || shift.role === filters.role) &&
+      (!filters.employeeId || shift.userId === filters.employeeId) &&
+      (!filters.status?.length || filters.status.includes(shift.status)) &&
+      (!search || shift.userName.toLocaleLowerCase("es").includes(search))
+    );
+  }, [scheduledShifts, filters]);
+  const validationShifts = useMemo(
+    () => scheduledShifts.filter(shift => shift.status !== "CANCELLED"),
+    [scheduledShifts]
+  );
+  const validationCurrent = validationState.scopeKey === JSON.stringify(validationShifts);
+  const validationVerified = !shiftsState.isLoading && !shiftsState.isError &&
+    validationCurrent && validationState.status === "validated";
+
+  useEffect(() => {
+    if (shiftsState.isLoading || shiftsState.isError) {
+      clearValidation();
+      return;
+    }
+    void validateShifts(validationShifts).catch(() => { /* El hook conserva el error y permite reintentar. */ });
+  }, [validationShifts, shiftsState.isLoading, shiftsState.isError, validateShifts, clearValidation]);
+
+  const conflictsByShiftId = useMemo(() => {
+    const map = new Map<string, LFTViolation[]>();
+    if (!validationVerified) return map;
+    const all = [...validationState.errors, ...validationState.warnings];
+    for (const violation of all) {
+      const existing = map.get(violation.shiftId);
+      if (existing) {
+        existing.push(violation);
+      } else {
+        map.set(violation.shiftId, [violation]);
+      }
+    }
+    return map;
+  }, [validationState.errors, validationState.warnings, validationVerified]);
+
+  const draftCount = useMemo(
+    () => weekShifts.filter((s) => s.status === "DRAFT").length,
+    [weekShifts]
+  );
+  const publishedCount = useMemo(
+    () => weekShifts.filter((s) => s.status === "PUBLISHED").length,
+    [weekShifts]
+  );
 
   const puedePlanificar =
     !isCatalogLoading && !isCatalogError && !sinAlcance && employees.length > 0;
 
+  const plannerContext = { ...queryFilters, role: filters.role };
+  const handleViewShifts = (applied?: { branchId: string; startDate: string }) => {
+    if (applied) {
+      setLocalFilters({});
+      setBranchOverride(applied.branchId);
+      schedule.goToWeek(parseISO(applied.startDate));
+    }
+    void shiftsState.refetch();
+    setActiveTab("weekly");
+  };
+
   return (
     <div className="container mx-auto py-6 space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Gestión de Turnos</h1>
-          <p className="text-muted-foreground">
-            Administra los horarios de tus empleados de manera eficiente
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+            Gestión de Turnos
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Planificación semanal, descansos obligatorios y cumplimiento LFT en un solo lugar
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {conflictSummary.hasConflicts && (
-            <Alert variant="destructive" className="py-2 px-4">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertDescription>
-                {conflictSummary.errorCount} conflicto(s) detectado(s)
+        <div className="flex flex-wrap items-center gap-2">
+          {validationVerified && conflictSummary.hasConflicts && (
+            <Alert variant="destructive" className="w-auto py-2 px-3">
+              <AlertTriangle className="h-4 w-4" aria-hidden />
+              <AlertDescription className="text-xs sm:text-sm">
+                {conflictSummary.total} conflicto{conflictSummary.total !== 1 ? "s" : ""} LFT detectado{conflictSummary.total !== 1 ? "s" : ""}
               </AlertDescription>
             </Alert>
           )}
@@ -80,13 +198,18 @@ export function ShiftSchedulerContainer() {
       {/* Estado del catálogo: carga, error y falta de alcance */}
       {isCatalogError && (
         <Alert variant="destructive">
-          <AlertTriangle className="h-4 w-4" />
+          <AlertTriangle className="h-4 w-4" aria-hidden />
           <AlertDescription className="flex-1">
             No pudimos cargar las sucursales ni el personal, así que no se puede
             planificar. {catalogError?.message}
           </AlertDescription>
-          <Button variant="outline" size="sm" onClick={() => refetch()}>
-            <RefreshCw className="h-4 w-4 mr-2" />
+          <Button
+            variant="outline"
+            size="sm"
+            className="min-h-11"
+            onClick={() => refetchCatalog()}
+          >
+            <RefreshCw className="h-4 w-4 mr-2" aria-hidden />
             Reintentar
           </Button>
         </Alert>
@@ -94,7 +217,7 @@ export function ShiftSchedulerContainer() {
 
       {!isCatalogError && sinAlcance && (
         <Alert variant="destructive">
-          <AlertTriangle className="h-4 w-4" />
+          <AlertTriangle className="h-4 w-4" aria-hidden />
           <AlertDescription>
             Tu usuario está acotado a una sucursal y no tiene ninguna asignada.
             Pide que te asignen una antes de planificar turnos.
@@ -104,7 +227,7 @@ export function ShiftSchedulerContainer() {
 
       {!isCatalogError && !sinAlcance && !isCatalogLoading && employees.length === 0 && (
         <Alert>
-          <Building2 className="h-4 w-4" />
+          <Building2 className="h-4 w-4" aria-hidden />
           <AlertDescription>
             Todavía no hay personal dado de alta en esta empresa. Los turnos se
             crean cuando existan empleados: sin ellos no hay a quién asignar un
@@ -114,26 +237,30 @@ export function ShiftSchedulerContainer() {
       )}
 
       {/* Stats cards */}
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Turnos</CardTitle>
-            <Calendar className="h-4 w-4 text-muted-foreground" />
+            <Calendar className="h-4 w-4 text-muted-foreground" aria-hidden />
           </CardHeader>
           <CardContent>
-            {/* `--` era un número inventado. El total llega con la semana que
-                carga la matriz, en C10. */}
-            <div className="text-2xl font-bold">—</div>
-            <p className="text-xs text-muted-foreground">Esta semana</p>
+            <div className="text-2xl font-bold tabular-nums">
+              {shiftsState.isLoading ? "—" : weekShifts.length}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {shiftsState.isLoading
+                ? "Cargando semana"
+                : `${publishedCount} publicados · ${draftCount} borradores${weekShifts.some(shift => shift.status === "CANCELLED") ? ` · ${weekShifts.filter(shift => shift.status === "CANCELLED").length} cancelados` : ""}`}
+            </p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Empleados</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
+            <Users className="h-4 w-4 text-muted-foreground" aria-hidden />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">
+            <div className="text-2xl font-bold tabular-nums">
               {isCatalogLoading ? "—" : employees.length}
             </div>
             <p className="text-xs text-muted-foreground">
@@ -144,10 +271,10 @@ export function ShiftSchedulerContainer() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Sucursales</CardTitle>
-            <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
+            <Building2 className="h-4 w-4 text-muted-foreground" aria-hidden />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">
+            <div className="text-2xl font-bold tabular-nums">
               {isCatalogLoading ? "—" : branches.length}
             </div>
             <p className="text-xs text-muted-foreground">
@@ -157,33 +284,84 @@ export function ShiftSchedulerContainer() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Conflictos</CardTitle>
-            <Copy className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-sm font-medium">Conflictos LFT</CardTitle>
+            <AlertTriangle
+              className={`h-4 w-4 ${
+                conflictSummary.errorCount > 0
+                  ? "text-destructive"
+                  : conflictSummary.warningCount > 0
+                    ? "text-warning-text"
+                    : "text-muted-foreground"
+              }`}
+              aria-hidden
+            />
           </CardHeader>
           <CardContent>
-            <div className={`text-2xl font-bold ${conflictSummary.errorCount > 0 ? "text-destructive" : ""}`}>
-              {isCatalogLoading ? "—" : conflictSummary.errorCount}
+            <div
+              className={`text-2xl font-bold tabular-nums ${
+                conflictSummary.errorCount > 0
+                  ? "text-destructive"
+                  : conflictSummary.warningCount > 0
+                    ? "text-warning-text"
+                    : ""
+              }`}
+            >
+              {!validationVerified
+                ? "—"
+                : conflictSummary.total}
             </div>
-            <p className="text-xs text-muted-foreground">Requieren atención</p>
+            <p className="text-xs text-muted-foreground">
+              {shiftsState.isLoading ? "Cargando semana"
+                : shiftsState.isError ? "Sin verificar: no se cargaron los turnos"
+                  : validationCurrent && validationState.status === "error" ? "No pudimos verificar"
+                    : !validationVerified ? "Validando conflictos…"
+                      : validationShifts.length === 0 ? "Sin turnos activos que verificar"
+                        : conflictSummary.total === 0 ? "Sin conflictos en la semana y sucursal"
+                          : `${conflictSummary.errorCount} errores · ${conflictSummary.warningCount} avisos`}
+            </p>
           </CardContent>
         </Card>
       </div>
 
+      {validationCurrent && validationState.status === "error" && !shiftsState.isLoading && !shiftsState.isError && (
+        <Alert variant="destructive">
+          <AlertDescription className="space-y-2">
+            <p>{validationState.error}</p>
+            <Button variant="outline" className="min-h-11" onClick={() => { void validateShifts(validationShifts).catch(() => {}); }}>
+              Reintentar validación
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Main content */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="weekly">Vista Semanal</TabsTrigger>
-          <TabsTrigger value="templates" disabled={!puedePlanificar}>
+        <TabsList className="flex flex-wrap h-auto gap-1">
+          <TabsTrigger value="weekly" className="min-h-11">
+            Vista Semanal
+          </TabsTrigger>
+          <TabsTrigger value="templates" disabled={!puedePlanificar} className="min-h-11">
             Plantillas
           </TabsTrigger>
-          <TabsTrigger value="bulk" disabled={!puedePlanificar}>
+          <TabsTrigger value="bulk" disabled={!puedePlanificar} className="min-h-11">
             Asignación Masiva
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="weekly" className="mt-6">
           {puedePlanificar ? (
-            <WeeklyMatrixView branches={branches} roles={roles} employees={employees} />
+            <WeeklyMatrixView
+              branches={branches}
+              roles={roles}
+              employees={employees}
+              filters={filters}
+              onFiltersChange={handleFiltersChange}
+              shiftsState={shiftsState}
+              schedule={schedule}
+              weekShifts={weekShifts}
+              conflictsByShiftId={conflictsByShiftId}
+              conflictCount={validationVerified ? conflictSummary.total : 0}
+            />
           ) : (
             <Card>
               <CardContent className="py-10 text-center text-muted-foreground">
@@ -200,11 +378,28 @@ export function ShiftSchedulerContainer() {
         </TabsContent>
 
         <TabsContent value="templates" className="mt-6">
-          {puedePlanificar && <ShiftTemplatePlanner branches={branches} roles={roles} employees={employees} onViewShifts={() => setActiveTab("weekly")} />}
+          {puedePlanificar && (
+            <ShiftTemplatePlanner
+              branches={branches}
+              roles={roles}
+              employees={employees}
+              context={plannerContext}
+              onViewShifts={handleViewShifts}
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="bulk" className="mt-6">
-          {puedePlanificar && <ShiftTemplatePlanner mode="bulk" branches={branches} roles={roles} employees={employees} onViewShifts={() => setActiveTab("weekly")} />}
+          {puedePlanificar && (
+            <ShiftTemplatePlanner
+              mode="bulk"
+              branches={branches}
+              roles={roles}
+              employees={employees}
+              context={plannerContext}
+              onViewShifts={handleViewShifts}
+            />
+          )}
         </TabsContent>
       </Tabs>
     </div>
