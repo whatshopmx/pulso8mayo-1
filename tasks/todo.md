@@ -20,7 +20,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
   - [x] **RC-08.b:** Constancia SAT suma recibos canónicos y distingue consulta vacía/error. [RED/GREEN, 7 casos conjuntos](evidencia/2026-12-09/RECONCILIACION/rc08-sat-fix.md).
   - [x] **RC-08.c:** Breaks con tenant de sucursal y propiedad, SQL real y total transaccional. [4 escenarios nuevos, 8/8 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-breaks-fix.md).
   - [x] **RC-08.d:** Aprobación overtime con sucursal de empresa, efecto único y rollback. [3 casos SQL + regresión de permisos, 5/5](evidencia/2026-12-09/RECONCILIACION/rc08-overtime-fix.md).
-  - [ ] **RC-08.e:** Propinas desde sesiones y tenant real; regresión de importes/horas y aislamiento.
+  - [x] **RC-08.e:** Propinas desde sesiones/sucursal de empresa; horas y centavos durables. [2 casos SQL nuevos, 5/5 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-propinas-fix.md).
   - [ ] **RC-08.f:** Consumidores de evidencia/AI usan contrato público real de workflow/verificación y evento de notificación válido.
   - [ ] **RC-08.g:** Upload POS usa filas/mapping/resultado del importador actuales, con regresión de efectos.
   - [ ] **RC-08.h:** Recordatorios usan estados reales de asignación, sin IN_PROGRESS inexistente.

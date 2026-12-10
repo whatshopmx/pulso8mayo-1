@@ -3,7 +3,7 @@
 
 import { db } from "@/lib/db";
 import { propinas, propinaAsignaciones, users, branches, shiftSessions } from "@/lib/db/schema";
-import { eq, and, desc, gte, lte, isNull } from "drizzle-orm";
+import { eq, and, desc, gte, inArray, lte, isNull } from "drizzle-orm";
 import { distributeWeightedCents } from "./propinas-distribution";
 
 export interface CalculatePropinasInput {
@@ -71,7 +71,7 @@ export async function calculatePropinasDistribution(input: CalculatePropinasInpu
     .from(shiftSessions)
     .where(
       and(
-        eq(shiftSessions.companyId, input.companyId),
+        inArray(shiftSessions.branchId, db.select({ id: branches.id }).from(branches).where(eq(branches.companyId, input.companyId))),
         eq(shiftSessions.branchId, input.branchId),
         gte(shiftSessions.startedAt, dayStart),
         lte(shiftSessions.startedAt, dayEnd)
