@@ -11,8 +11,8 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
 - [x] **CP-1:** RC-01–03 revisadas; VDOC 0 errores y 11/11; 94/94 focales adicionales; VAPP no aplica a documentación.
 - [x] **RC-04:** Reconciliar operación y finanzas (depende: RC-02, RC-03). [Equivalencias y cruce 217→239](evidencia/2026-12-09/RECONCILIACION/equivalencias-operacion.md); corregida escala de carga a sucursales.
 - [x] **RC-05:** Incorporar avances CF posteriores (depende: RC-04). [Estado CF por versión y límites M04](evidencia/2026-12-09/RECONCILIACION/estado-cf.md); investigación actualizada sin aceptación nueva.
-- [ ] **RC-06:** Actualizar el inventario de pendientes (depende: RC-05).
-- [ ] **CP-2:** revisar últimas tres tareas, VDOC y VAPP aplicable.
+- [x] **RC-06:** Actualizar el inventario de pendientes (depende: RC-05). [Registro](evidencia/2026-12-09/RECONCILIACION/estado-cf.md): 239 IDs, quince columnas originales idénticas y 26 hijos complementarios; sin aceptación operativa nueva.
+- [x] **CP-2:** RC-04–06 revisadas; cruce 217/225, inventario 239/239, VDOC 0 errores/11 pruebas y diff limpio; VAPP no aplica a documentación.
 - [ ] **RC-07:** Actualizar el diagnóstico de runtime (depende: RC-06).
 - [ ] **RC-08:** Preparar el arnés vigente (depende: RC-06).
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
@@ -135,6 +135,37 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
 - [ ] **AF-85:** Finanzas, tesorería y control económico — 17.19, 17.20, 17.21 (depende: AF-84).
 - [ ] **AF-86:** Finanzas, tesorería y control económico — 17.22 (depende: AF-85).
 - [ ] **CP-AF-86:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+
+## Requisitos originales complementarios (RC-02/03/04)
+
+Son brechas de aceptación/contrato conservadas; no fallos productivos nuevos demostrados. Cada hijo hereda criterios, dependencias y verificación de su tabla de equivalencias y se divide antes de cualquier corrección que exceda cinco archivos. No inventar filas de matriz ni cerrar un padre por una aceptación de otro módulo.
+
+- [ ] **G-AGU-01.a:** Contrato de acumulados de subsidio/ISR. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md).
+- [ ] **G-AGU-01.b:** Consumidor del ajuste mensual validado. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md).
+- [ ] **G-AGU-02:** HTTP completo aguinaldo/tesorería con sesión y runtime. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md).
+- [ ] **G-AGU-03:** Job completo de recordatorio con canal de prueba. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md).
+- [ ] **G-DIA-01:** Noches/solapamientos y preview→run integrados. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md).
+- [ ] **G-AGU-04:** Pago de excedente verificable e idempotente. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md).
+- [ ] **G-LEG-01:** Overrides laborales consumidos. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-LEG-02:** Readiness por sucursal. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-LEG-03:** Regresiones y ley/política/iniciativa. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REF-01:** Ley Silla persistida y autorizada. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REF-02:** Evento y selección de descanso como política. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REF-03:** Salud mental con saldo concurrente y privacidad. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REF-04:** Simulación/autorización de finiquito. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REF-05:** Baja real vinculada a snapshot autorizado. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REF-06:** Recordatorios de política recuperables. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-COM.compra:** Compra→obligación con diferencia. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-COM.servicio:** OS→obligación con conformidad. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-AUT.outbox:** Workflow→outbox→efecto durable. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-AUT.holdtime:** Job de hold-time recuperable. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-AUT.snapshots:** Job de snapshots recuperable. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-CTL.dashboard:** KPI→detalle con cobertura. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-CTL.comparacion:** Comparación con mismas fuentes/fecha. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-CTL.brief:** Brief persistido e idempotente. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-INT.terminal:** Fuente terminal hasta banco. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REC-TEMP:** Temperatura y excepción de recepción. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-operacion.md).
+- [ ] **G-REC-VAL:** Valor conservado al convertir recepción. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-operacion.md).
 
 ## Puertas externas y cierre
 

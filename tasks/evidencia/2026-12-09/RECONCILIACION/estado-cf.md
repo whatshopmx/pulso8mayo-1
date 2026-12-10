@@ -55,3 +55,15 @@ En el tracker de noviembre, el estado de 01-dic y su texto «CF-03 comprobará»
 - git status --short de carpeta CF y prueba M04: ambos M04.md/faltantes-m04.spec.ts continúan sin seguimiento; no se incluyen en este incremento.
 - git rev-parse HEAD: 8f1f1312711c1dd432da96ffe295aeea6fb5c756. No se ejecutó prueba Next/DB nueva ni build por RC-05.
 - VDOC y muestras de RC-01/02 mantienen su resultado y alcance; no acreditan estos recorridos por mera asociación.
+
+## RC-06 — Inventario individual actualizado el 2026-12-10
+
+Se añaden cinco columnas al inventario CF-02, sin cambiar las quince originales: Tarea_revision, Estado_tecnico_revision, Evidencia_CF_revisada, Brecha_revision y Registro_reconciliacion. Tarea_revision relaciona 237 filas con los 86 lotes AF y 20.1/20.2 con RC-19. Los responsables CF originales siguen intactos.
+
+Clasificación documental nueva: 6 filas con antecedente CF-08, 7 con CF-10, 8 con CF-05/06/07, 8 con ficha/prueba M04 locales pendientes de revisión y 210 pendientes de revisión técnica individual. Las 29 referencias CF no son 29 aceptaciones nuevas. Todas las 239 mantienen su Estado_operativo original pendiente; no se promueve ninguna fila.
+
+Cada Brecha_revision conserva la brecha original y añade el límite concreto cuando hay antecedente CF. En las otras filas, Evidencia_tareas y Registro_HEAD_entorno_comandos siguen apuntando a la evidencia histórica; su falta de revisión vigente queda expresada y la tarea AF identifica quién la revisará. No se inventan resultados ni cambios de negocio.
+
+Los requisitos de los [aguinaldos/días](equivalencias-agu-dias.md), [legal/reformas/P2](equivalencias-legal-p2.md) y [recepción](equivalencias-operacion.md) sin sucesor exacto se conservan como **26 hijos complementarios** G en tasks/todo.md. Sus tablas definen criterio, dependencia y verificación; los hijos de aceptación tocan ficha/pruebas/tracker (máximo cuatro), y las correcciones se abren por separado al reproducir una falla. No hay defecto nuevo de negocio reproducido en estos incrementos documentales.
+
+Verificación RC-06: `git show HEAD:tasks/evidencia/2026-12-01/CIERRE-FALTANTES/inventario-239.csv` + `ConvertFrom-Csv` frente a `Import-Csv` nuevo: **239 filas/239 IDs únicos, quince columnas originales idénticas por ID, veinte columnas finales, dos filas RC-19 y cero errores**. Referencias CF existentes y tarea AF/RC-19 comprobada en checklist para cada ID. `pnpm.cmd exec tsx scripts/validate-faltantes.ts`: exit 0, 239 filas/214 registros aceptados/0 errores documentales. `pnpm.cmd run test:unit tests/unit/faltantes-traceability.test.ts --maxWorkers=1 --pool=threads`: exit 0, **11/11**, 528 ms. `git diff --check` dirigido: exit 0. No se ejecuta build por cambios de documentación. CP-2 revisa RC-04/05/06 y conserva la puerta operativa abierta.
