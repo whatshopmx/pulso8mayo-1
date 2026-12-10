@@ -2,6 +2,8 @@
 
 Fecha: 2026-12-09. HEAD observado: `ffaa05e5`, más árbol compartido con cambios locales preexistentes. Alcance: revisión de plan, trackers, historial, estructura de código y evidencia registrada; no certificación operativa ni revisión fiscal normativa nueva.
 
+**Actualización documental 2026-12-10 (RC-05):** la [reconciliación CF](../tasks/evidencia/2026-12-09/RECONCILIACION/estado-cf.md) localizó evidencia de CF-03/04, permisos distintos por función CF-05–07 y recorridos M01/M03 que este resumen no incorporaba. CF-03 ya documentó diagnóstico local y reproducción aislada; el proceso desplegado y su remediación CF-40 siguen abiertos. Las fichas de permisos declaran cierre técnico integrado aislado, sin acreditar su habilitación operativa. M04 y su prueba siguen locales sin seguimiento; su título de aceptación no basta para documentos/tickets/binarios/AI: se detallan brechas por fila. Los resultados y pendientes del texto original se conservan abajo como fotografía de la investigación, no como orden de reimplementar ni como estado actualizado único. No se aceptan filas operativas por esta actualización.
+
 ## Resultado
 
 `plans/2026-plan-consolidado-trabajo-faltante.md` ya no describe por sí solo el estado de implementación. Su checklist conserva una fotografía de octubre, mientras `plans/2026-11-11-plan-implementacion-faltantes.md` y `tasks/todo-implementacion-faltantes.md` registran implementación y aceptación posterior. No debe retomarse cada casilla vacía como trabajo nuevo.

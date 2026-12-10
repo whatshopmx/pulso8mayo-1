@@ -10,7 +10,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
 - [x] **RC-03:** Reconciliar legal y reformas (depende: RC-01). [Equivalencias y pendientes propios](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
 - [x] **CP-1:** RC-01–03 revisadas; VDOC 0 errores y 11/11; 94/94 focales adicionales; VAPP no aplica a documentación.
 - [x] **RC-04:** Reconciliar operación y finanzas (depende: RC-02, RC-03). [Equivalencias y cruce 217→239](evidencia/2026-12-09/RECONCILIACION/equivalencias-operacion.md); corregida escala de carga a sucursales.
-- [ ] **RC-05:** Incorporar avances CF posteriores (depende: RC-04).
+- [x] **RC-05:** Incorporar avances CF posteriores (depende: RC-04). [Estado CF por versión y límites M04](evidencia/2026-12-09/RECONCILIACION/estado-cf.md); investigación actualizada sin aceptación nueva.
 - [ ] **RC-06:** Actualizar el inventario de pendientes (depende: RC-05).
 - [ ] **CP-2:** revisar últimas tres tareas, VDOC y VAPP aplicable.
 - [ ] **RC-07:** Actualizar el diagnóstico de runtime (depende: RC-06).
