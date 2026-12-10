@@ -15,10 +15,7 @@ import {
   type SalesCutShift,
 } from "@/lib/services/sales-ingestion-service";
 import { parsePosSpreadsheetBuffer } from "@/lib/services/pos-spreadsheet-parser";
-import { SalesIngestService, guessMapping } from "@/lib/services/sales-ingest-service";
-import { db } from "@/lib/db";
-import { recipes } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { SalesIngestService, guessMapping, type SalesRowError } from "@/lib/services/sales-ingest-service";
 
 /** Mismos roles que la captura y la lectura del módulo de ventas. */
 const ROLES_VENTAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
@@ -132,37 +129,42 @@ export const POST = withRoleAuth([...ROLES_VENTAS], async (req, { auth }) => {
     // Bridge product-level POS rows into sales_entries when the uploaded file includes a product mix
     let salesEntriesSynced = false;
     let syncedItemCount = 0;
+    const salesSyncErrors: SalesRowError[] = [];
     try {
       const parsedSheet = await parsePosSpreadsheetBuffer(buffer, file.name);
-      if (parsedSheet.rows.length > 0 && parsedSheet.headers.length > 0) {
+      if (parsedSheet.rowCount > 0 && parsedSheet.headers.length > 0) {
         const guessed = guessMapping(parsedSheet.headers);
-        if (guessed.product && guessed.quantity) {
-          const companyRecipes = await db
-            .select({ id: recipes.id, name: recipes.name })
-            .from(recipes)
-            .where(eq(recipes.companyId, companyId));
-          if (companyRecipes.length > 0) {
+        if (guessed) {
+          const normalized = SalesIngestService.buildRows(parsedSheet.csvText, guessed, {
+            defaultDay: preview.businessDate || businessDateStr,
+            delimiter: parsedSheet.delimiter,
+          });
+          salesSyncErrors.push(...normalized.errors);
+          if (normalized.errors.length === 0 && normalized.rows.length > 0) {
             const ingestRes = await SalesIngestService.ingest({
               companyId,
               branchId,
-              actorId: user.id,
-              rows: parsedSheet.rows,
-              mapping: guessed,
-              defaultDate: preview.businessDate || businessDateStr || new Date().toISOString().slice(0, 10),
+              userId: user.id,
+              rows: normalized.rows,
             });
-            salesEntriesSynced = (ingestRes?.created ?? 0) > 0;
-            syncedItemCount = ingestRes?.created ?? 0;
+            salesSyncErrors.push(...ingestRes.errors);
+            syncedItemCount = ingestRes.inserted + ingestRes.updated;
+            salesEntriesSynced = ingestRes.errors.length === 0
+              && (syncedItemCount + ingestRes.skipped) > 0;
           }
         }
       }
     } catch {
-      // Summary-only POS cuts (without item-level product mix) continue cleanly
+      // The summary cut is already durable. Report the partial outcome without
+      // leaking infrastructure errors or pretending that product rows synced.
+      salesSyncErrors.push({ rowNumber: 0, message: "El corte quedó registrado, pero no se pudo sincronizar el mix de productos." });
     }
 
     return ApiHandler.success({
       ...result,
       salesEntriesSynced,
       syncedItemCount,
+      salesSyncErrors,
     });
   } catch (error) {
     if (error instanceof SalesIngestionError) {

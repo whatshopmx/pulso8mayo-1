@@ -24,7 +24,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
   - [x] **RC-08.f:** Consumidores de evidencia/AI usan contrato público real de workflow/verificación y evento válido, comprobados focalmente en f1/f2; integración RC-08 sigue pendiente.
     - [x] **RC-08.f1:** WhatsApp usa veredicto normalizado, configuración del paso y revisión manual; cierre público. [4 casos nuevos, 28/28 con política](evidencia/2026-12-09/RECONCILIACION/rc08-whatsapp-verdict-fix.md).
     - [x] **RC-08.f2:** Dashboard usa recálculo público y evento válido, con SQL real y recaptura. [3 casos nuevos, 31/31 conjuntos](evidencia/2026-12-09/RECONCILIACION/rc08-ai-dashboard-fix.md).
-  - [ ] **RC-08.g:** Upload POS usa filas/mapping/resultado del importador actuales, con regresión de efectos.
+  - [x] **RC-08.g:** Puente POS consume CSV/filas/resultado actuales y hace visibles fallos parciales. [4 casos nuevos, 17/17 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-pos-bridge-fix.md).
   - [ ] **RC-08.h:** Recordatorios usan estados reales de asignación, sin IN_PROGRESS inexistente.
   - [ ] **RC-08.i:** Buzón usa el entorno FiscalAPI declarado por su tipo/contrato.
   - [ ] **RC-08.j:** Reporte NOM-035 siempre devuelve estructura de recomendaciones del contrato.

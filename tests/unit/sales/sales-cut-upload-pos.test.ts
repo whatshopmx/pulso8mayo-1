@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => {
     uploadToR2: vi.fn(async (_buffer: Buffer, key: string) => key),
     previewSalesCut: vi.fn(),
     ingestSalesCut: vi.fn(),
+    ingestSalesRows: vi.fn(),
   };
 });
 
@@ -73,6 +74,11 @@ vi.mock("@/lib/services/sales-ingestion-service", () => ({
   previewSalesCut: mocks.previewSalesCut,
   ingestSalesCut: mocks.ingestSalesCut,
 }));
+
+vi.mock("@/lib/services/sales-ingest-service", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/services/sales-ingest-service")>("@/lib/services/sales-ingest-service");
+  return { ...actual, SalesIngestService: { buildRows: actual.SalesIngestService.buildRows, ingest: mocks.ingestSalesRows } };
+});
 
 import { POST } from "@/app/api/sales/cuts/upload/route";
 
@@ -136,6 +142,7 @@ beforeEach(() => {
     fileName: params.fileName,
     rows: [],
   }));
+  mocks.ingestSalesRows.mockResolvedValue({ inserted: 1, updated: 0, skipped: 0, errors: [], revenueCoverage: [], revenueComplete: true });
 });
 
 describe("productor POS del corte de ventas", () => {
@@ -258,5 +265,44 @@ describe("productor POS del corte de ventas", () => {
 
     expect(res.status).toBe(500);
     expect(mocks.ingestSalesCut).not.toHaveBeenCalled();
+  });
+
+  it("normaliza el mix real CSV y usa fecha efectiva, actor y contrato del writer", async () => {
+    const res = await POST(request({ businessDate: "2026-11-10", file: new File([
+      "Producto,Cantidad,Importe\nTaco,2,100.00\n",
+    ], "mix.csv", { type: "text/csv" }) }));
+    expect(res.status).toBe(200);
+    expect(mocks.ingestSalesRows).toHaveBeenCalledWith(expect.objectContaining({
+      companyId, branchId, userId: mocks.auth.user.id,
+      rows: [expect.objectContaining({ recipeRef: "Taco", quantitySold: 2, saleDay: "2026-11-12", totalRevenueCents: 10000 })],
+    }));
+    expect((await res.json()).data).toMatchObject({ salesEntriesSynced: true, syncedItemCount: 1, salesSyncErrors: [] });
+  });
+
+  it("reconoce actualización y reintento ya sincronizado sin inventar filas creadas", async () => {
+    const mix = () => request({ file: new File(["Producto,Cantidad\nTaco,2\n"], "mix.csv", { type: "text/csv" }) });
+    mocks.ingestSalesRows.mockResolvedValueOnce({ inserted: 0, updated: 1, skipped: 0, errors: [] });
+    expect((await (await POST(mix())).json()).data).toMatchObject({ salesEntriesSynced: true, syncedItemCount: 1 });
+    mocks.ingestSalesRows.mockResolvedValueOnce({ inserted: 0, updated: 0, skipped: 1, errors: [] });
+    expect((await (await POST(mix())).json()).data).toMatchObject({ salesEntriesSynced: true, syncedItemCount: 0 });
+  });
+
+  it("hace visible el error del mix conservando el corte y sin filtrar error interno", async () => {
+    mocks.ingestSalesRows.mockRejectedValue(new Error("Internal writer connection details"));
+    const response = await POST(request({ file: new File(["Producto,Cantidad\nTaco,2\n"], "mix.csv", { type: "text/csv" }) }));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.data.salesEntriesSynced).toBe(false);
+    expect(body.data.salesSyncErrors).toHaveLength(1);
+    expect(JSON.stringify(body)).not.toContain("Internal writer connection details");
+  });
+
+  it("no aplica parcialmente un mix con cantidad inválida y devuelve el error de fila", async () => {
+    const response = await POST(request({ file: new File(["Producto,Cantidad\nTaco,no-numero\n"], "mix.csv", { type: "text/csv" }) }));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.data.salesEntriesSynced).toBe(false);
+    expect(body.data.salesSyncErrors).toEqual([expect.objectContaining({ rowNumber: 2, message: expect.any(String) })]);
+    expect(mocks.ingestSalesRows).not.toHaveBeenCalled();
   });
 });
