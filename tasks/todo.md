@@ -17,6 +17,17 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
   - [x] **RC-07.a:** Reparar seed de fixture histórico incompatible con el esquema ORM actual. [RED/GREEN, 6/6 y limpieza](evidencia/2026-12-09/RECONCILIACION/runtime-fixture-fix.md).
 - [ ] **RC-08:** Preparar el arnés vigente (depende: RC-06).
   - [x] **RC-08.a:** Dossier consulta tablas canónicas, con SQL/PDF reales y tres casos focales. [RED/GREEN y límite del build](evidencia/2026-12-09/RECONCILIACION/rc08-dossier-fix.md).
+  - [x] **RC-08.b:** Constancia SAT suma recibos canónicos y distingue consulta vacía/error. [RED/GREEN, 7 casos conjuntos](evidencia/2026-12-09/RECONCILIACION/rc08-sat-fix.md).
+  - [ ] **RC-08.c:** Consultas de breaks con tenant del empleado/sucursal real; reproducir y corregir referencias inexistentes shiftSessions.companyId.
+  - [ ] **RC-08.d:** Aprobación de overtime con alcance tenant de las sesiones reales; sin columna inventada.
+  - [ ] **RC-08.e:** Propinas desde sesiones y tenant real; regresión de importes/horas y aislamiento.
+  - [ ] **RC-08.f:** Consumidores de evidencia/AI usan contrato público real de workflow/verificación y evento de notificación válido.
+  - [ ] **RC-08.g:** Upload POS usa filas/mapping/resultado del importador actuales, con regresión de efectos.
+  - [ ] **RC-08.h:** Recordatorios usan estados reales de asignación, sin IN_PROGRESS inexistente.
+  - [ ] **RC-08.i:** Buzón usa el entorno FiscalAPI declarado por su tipo/contrato.
+  - [ ] **RC-08.j:** Reporte NOM-035 siempre devuelve estructura de recomendaciones del contrato.
+  - [ ] **RC-08.k:** Parser CFDI conserva tipos de impuestos/factores validados sin cast que admita valores desconocidos.
+  - [ ] **RC-08.l:** Compatibilidad de esquema del arnés integrado y nuevo smoke tras tipos/build limpios.
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
   - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
 - [ ] **CP-3:** revisar últimas tres tareas, VDOC y VAPP aplicable.

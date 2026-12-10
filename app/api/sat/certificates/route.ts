@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { requireTenant } from "@/lib/tenant-context";
 import { db } from "@/lib/db";
-import { users, employeeProfiles, companies, payrollItems, payrollRuns } from "@/lib/db/schema";
+import { users, employeeProfiles, companies, payrollPayslips, payrollRuns } from "@/lib/db/schema";
 import { eq, and, isNull, gte, lte, sql } from "drizzle-orm";
 import { jsPDF } from "jspdf";
 import { enforceBranchScope } from "@/lib/branch-scope";
@@ -188,34 +188,27 @@ export async function POST(req: NextRequest) {
         });
 
         // Aggregate real annual payroll amounts for this employee in this company
-        const yearStart = new Date(Date.UTC(year, 0, 1, 0, 0, 0));
-        const yearEnd = new Date(Date.UTC(year, 11, 31, 23, 59, 59));
-        let totalIncomeCents = 0;
-        let totalIsrWithheldCents = 0;
-        let totalNetPayCents = 0;
-        try {
-            const [totals] = await db
+        const yearStart = `${year}-01-01`;
+        const yearEnd = `${year}-12-31`;
+        const [totals] = await db
                 .select({
-                    totalGross: sql<number>`coalesce(sum(${payrollItems.grossPay}), 0)`,
-                    totalIsr: sql<number>`coalesce(sum(${payrollItems.isrTax}), 0)`,
-                    totalNet: sql<number>`coalesce(sum(${payrollItems.netPay}), 0)`,
+                    totalGross: sql<number>`coalesce(sum(${payrollPayslips.totalPercepcionesCents}), 0)`,
+                    totalIsr: sql<number>`coalesce(sum(${payrollPayslips.isrRetenidoCents}), 0)`,
+                    totalNet: sql<number>`coalesce(sum(${payrollPayslips.netPayCents}), 0)`,
                 })
-                .from(payrollItems)
-                .innerJoin(payrollRuns, eq(payrollItems.payrollRunId, payrollRuns.id))
+                .from(payrollPayslips)
+                .innerJoin(payrollRuns, eq(payrollPayslips.runId, payrollRuns.id))
                 .where(
                     and(
                         eq(payrollRuns.companyId, tenant.id),
-                        eq(payrollItems.userId, userId),
+                        eq(payrollPayslips.userId, userId),
                         gte(payrollRuns.periodStart, yearStart),
                         lte(payrollRuns.periodEnd, yearEnd)
                     )
                 );
-            totalIncomeCents = Number(totals?.totalGross || 0);
-            totalIsrWithheldCents = Number(totals?.totalIsr || 0);
-            totalNetPayCents = Number(totals?.totalNet || 0);
-        } catch {
-            // Leave at 0 if no payroll records exist for the selected year
-        }
+        const totalIncomeCents = Number(totals?.totalGross || 0);
+        const totalIsrWithheldCents = Number(totals?.totalIsr || 0);
+        const totalNetPayCents = Number(totals?.totalNet || 0);
 
         // Generate PDF
         const doc = new jsPDF();
