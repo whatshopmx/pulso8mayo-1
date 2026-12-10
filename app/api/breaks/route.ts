@@ -4,8 +4,8 @@ import { ApiError } from "@/lib/api/error";
 import { requireTenant, requireAuth } from "@/lib/tenant-context";
 import { enforceBranchScope } from "@/lib/branch-scope";
 import { db } from "@/lib/db";
-import { breakLogs, shiftSessions } from "@/lib/db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { branches, breakLogs, shiftSessions } from "@/lib/db/schema";
+import { eq, and, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { differenceInMinutes } from "date-fns";
 
@@ -36,9 +36,10 @@ export async function GET(req: NextRequest) {
 
         const { user: authUser } = await requireAuth();
         const shiftSession = await db.query.shiftSessions.findFirst({
+            columns: { id: true, userId: true, branchId: true, status: true },
             where: and(
                 eq(shiftSessions.id, sessionId),
-                eq(shiftSessions.companyId, tenant.id)
+                inArray(shiftSessions.branchId, db.select({ id: branches.id }).from(branches).where(eq(branches.companyId, tenant.id)))
             ),
         });
 
@@ -79,9 +80,10 @@ export async function POST(req: NextRequest) {
         const data = createBreakLogSchema.parse(body);
 
         const session = await db.query.shiftSessions.findFirst({
+            columns: { id: true, userId: true, branchId: true, status: true },
             where: and(
                 eq(shiftSessions.id, data.sessionId),
-                eq(shiftSessions.companyId, tenant.id)
+                inArray(shiftSessions.branchId, db.select({ id: branches.id }).from(branches).where(eq(branches.companyId, tenant.id)))
             ),
         });
 
@@ -138,9 +140,10 @@ export async function PUT(req: NextRequest) {
         }
 
         const parentSession = await db.query.shiftSessions.findFirst({
+            columns: { id: true, userId: true, branchId: true, status: true },
             where: and(
                 eq(shiftSessions.id, existing.sessionId),
-                eq(shiftSessions.companyId, tenant.id)
+                inArray(shiftSessions.branchId, db.select({ id: branches.id }).from(branches).where(eq(branches.companyId, tenant.id)))
             ),
         });
 
@@ -198,7 +201,7 @@ export async function PUT(req: NextRequest) {
                 .where(
                     and(
                         eq(shiftSessions.id, existing.sessionId),
-                        eq(shiftSessions.companyId, tenant.id)
+                        inArray(shiftSessions.branchId, tx.select({ id: branches.id }).from(branches).where(eq(branches.companyId, tenant.id)))
                     )
                 );
 
