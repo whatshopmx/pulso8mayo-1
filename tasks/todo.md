@@ -26,7 +26,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
     - [x] **RC-08.f2:** Dashboard usa recálculo público y evento válido, con SQL real y recaptura. [3 casos nuevos, 31/31 conjuntos](evidencia/2026-12-09/RECONCILIACION/rc08-ai-dashboard-fix.md).
   - [x] **RC-08.g:** Puente POS consume CSV/filas/resultado actuales y hace visibles fallos parciales. [4 casos nuevos, 17/17 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-pos-bridge-fix.md).
   - [ ] **RC-08.h:** Recordatorios usan estados reales de asignación, sin IN_PROGRESS inexistente.
-  - [ ] **RC-08.i:** Buzón usa el entorno FiscalAPI declarado por su tipo/contrato.
+  - [x] **RC-08.i:** Buzón reconoce production del contrato, conservando sus guardas. [4 casos nuevos, 8/8 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-buzon-env-fix.md).
   - [ ] **RC-08.j:** Reporte NOM-035 siempre devuelve estructura de recomendaciones del contrato.
   - [x] **RC-08.k:** Declaración never permite estrechar códigos/factores sin casts ni cambios fiscales. [71/71 regresiones](evidencia/2026-12-09/RECONCILIACION/rc08-cfdi-types.md); tipos globales pendientes.
   - [ ] **RC-08.l:** Compatibilidad de esquema del arnés integrado y nuevo smoke tras tipos/build limpios.

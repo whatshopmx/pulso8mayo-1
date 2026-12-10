@@ -20,7 +20,7 @@ export function assertFiscalBuzonAvailable(
   const isProductionApi =
     process.env.FISCALAPI_ENV === "production" ||
     process.env.FISCALAPI_ENV === "live" ||
-    config?.env === "live";
+    config?.env === "production";
 
   if (isProductionApi) {
     const enabledList = (process.env.FISCAL_BUZON_ENABLED_COMPANIES || "")
