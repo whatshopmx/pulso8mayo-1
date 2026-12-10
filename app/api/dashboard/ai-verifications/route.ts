@@ -226,7 +226,7 @@ export const PATCH = withTenantAuth(async (req: NextRequest, { auth }) => {
                 })
                 .where(eq(workflowInstanceSteps.id, row.stepId));
 
-            await WorkflowExecutionService.checkProgress(row.instanceId, auth.user.id);
+            await WorkflowExecutionService.recalculateProgress(row.instanceId, auth.user.id);
 
             return NextResponse.json({
                 success: true,
@@ -261,7 +261,7 @@ export const PATCH = withTenantAuth(async (req: NextRequest, { auth }) => {
                     title: "Nueva foto requerida",
                     message: `Tu supervisor solicitó una nueva foto de evidencia para "${row.workflowName}".`,
                     type: "warning",
-                    eventType: "workflow_assigned",
+                    eventType: "workflow_assignment",
                     actionUrl: `/dashboard/workflows/${row.instanceId}`,
                     actionLabel: "Subir evidencia",
                 });

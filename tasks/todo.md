@@ -21,9 +21,9 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
   - [x] **RC-08.c:** Breaks con tenant de sucursal y propiedad, SQL real y total transaccional. [4 escenarios nuevos, 8/8 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-breaks-fix.md).
   - [x] **RC-08.d:** Aprobación overtime con sucursal de empresa, efecto único y rollback. [3 casos SQL + regresión de permisos, 5/5](evidencia/2026-12-09/RECONCILIACION/rc08-overtime-fix.md).
   - [x] **RC-08.e:** Propinas desde sesiones/sucursal de empresa; horas y centavos durables. [2 casos SQL nuevos, 5/5 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-propinas-fix.md).
-  - [ ] **RC-08.f:** Consumidores de evidencia/AI usan contrato público real de workflow/verificación y evento de notificación válido.
+  - [x] **RC-08.f:** Consumidores de evidencia/AI usan contrato público real de workflow/verificación y evento válido, comprobados focalmente en f1/f2; integración RC-08 sigue pendiente.
     - [x] **RC-08.f1:** WhatsApp usa veredicto normalizado, configuración del paso y revisión manual; cierre público. [4 casos nuevos, 28/28 con política](evidencia/2026-12-09/RECONCILIACION/rc08-whatsapp-verdict-fix.md).
-    - [ ] **RC-08.f2:** Dashboard usa recálculo público y evento válido, con prueba de persistencia/recaptura.
+    - [x] **RC-08.f2:** Dashboard usa recálculo público y evento válido, con SQL real y recaptura. [3 casos nuevos, 31/31 conjuntos](evidencia/2026-12-09/RECONCILIACION/rc08-ai-dashboard-fix.md).
   - [ ] **RC-08.g:** Upload POS usa filas/mapping/resultado del importador actuales, con regresión de efectos.
   - [ ] **RC-08.h:** Recordatorios usan estados reales de asignación, sin IN_PROGRESS inexistente.
   - [ ] **RC-08.i:** Buzón usa el entorno FiscalAPI declarado por su tipo/contrato.
