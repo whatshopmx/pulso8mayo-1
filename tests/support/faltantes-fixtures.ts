@@ -30,6 +30,9 @@ export const test = base.extend<object, { environment: Environment }>({
     const database = await createSalesRuntimeDatabase({ baseline: "0158", grants: "none" });
     let server: Awaited<ReturnType<typeof startSalesRuntimeNextServer>> | undefined;
     try {
+      // This Next smoke needs the current branches projection. Extend only its
+      // disposable 0158 fixture; leave the historical baseline tests unchanged.
+      await database.owner.execute(sql.raw(readFileSync("drizzle/0200_qsr_inv09_branch_type_cedis.sql", "utf8")));
       const actors: Actor[] = [2, 1].map(count => {
         const id = randomUUID();
         return { id, accountId: randomUUID(), companyId: randomUUID(), branchIds: Array.from({ length: count }, () => randomUUID()),

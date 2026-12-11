@@ -1,0 +1,5 @@
+﻿{
+    "Command":  "pnpm.cmd run build",
+    "Exit":  1,
+    "NodeOptions":  "--max-old-space-size=6144 --use-system-ca"
+}
