@@ -38,18 +38,18 @@ beforeEach(() => {
 describe("QSR-05: el receptor global de prueba no puede sincronizar un buzón productivo", () => {
   it.each([
     ["NODE_ENV", "production"],
-    ["FISCALAPI_ENV", "production"],
+    ["FISCALAPI_ENV", "production", "FISCAL_BUZON_CREDENTIALS_REQUIRED"],
     ["FISCALAPI_ENV", ""],
     ["FISCALAPI_API_URL", "https://live.fiscalapi.com"],
     ["FISCALAPI_API_URL", "https://test.fiscalapi.com.attacker.invalid"],
     ["FISCAL_BUZON_TEST_COMPANY_ID", ""],
     ["FISCAL_BUZON_TEST_COMPANY_ID", "bbbbbbbb-0000-4000-8000-000000000001"],
     ["FISCALAPI_API_KEY", ""],
-  ])("rechaza configuración no aislada: %s=%s sin contactar proveedor ni escribir", async (key, value) => {
+  ])("rechaza configuración no aislada: %s=%s sin contactar proveedor ni escribir", async (key, value, code = "FISCAL_BUZON_NOT_AVAILABLE") => {
     vi.stubEnv(key, value);
     const response = await POST(request());
     expect(response.status).toBe(409);
-    expect((await response.json()).error.details.code).toBe("FISCAL_BUZON_NOT_AVAILABLE");
+    expect((await response.json()).error.details.code).toBe(code);
     expect(state.provider).not.toHaveBeenCalled();
     expect(state.persist).not.toHaveBeenCalled();
   });

@@ -38,6 +38,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
       - [x] **RC-08.m3b:** Firma opcional de ubicación en expectativas de conteo. [2 fallos resueltos, 6/6](evidencia/2026-12-09/RECONCILIACION/rc08-count-signature-fix.md).
       - [x] **RC-08.m3c:** Dobles de transacción/consultas de permisos de Compras. [3 fallos resueltos, 6/6](evidencia/2026-12-09/RECONCILIACION/rc08-purchasing-profile-fixtures.md).
       - [x] **RC-08.m3d:** Datos obligatorios de vencimiento/comprobante en casos financieros positivos. [11 fallos resueltos, 70/70](evidencia/2026-12-09/RECONCILIACION/rc08-finance-required-inputs.md).
+      - [x] **RC-08.m3e:** Expectativa del código productivo de Buzón, manteniendo sus guardas. [1 fallo resuelto, 15/15](evidencia/2026-12-09/RECONCILIACION/rc08-buzon-response-contract.md).
     - [ ] **RC-08.m4:** Investigar reglas de turnos, seed y contención; resolver según contrato y ejecutar regresión global tras los cambios.
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
   - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
