@@ -7,17 +7,19 @@ vi.mock("@/lib/api/with-auth", () => ({
   requireTenantAuth: (...args: unknown[]) => requireTenantAuthMock(...args),
 }));
 
-vi.mock("@/lib/db", () => ({
-  db: {
+vi.mock("@/lib/db", () => {
+  const db = {
+    execute: vi.fn(async () => []),
+    transaction: async (work: (tx: unknown) => Promise<unknown>) => work(db),
     select: vi.fn(() => ({
       from: () => ({
         leftJoin: () => ({
           where: () => ({ orderBy: async () => [] }),
         }),
         innerJoin: () => ({
-          where: async () => [],
+          where: () => ({ groupBy: async () => [], then: (resolve: (rows: unknown[]) => unknown) => resolve([]) }),
         }),
-        where: () => ({ orderBy: async () => [] }),
+        where: () => ({ orderBy: async () => [], limit: async () => [{ id: "44444444-4444-4444-8444-444444444444" }] }),
       }),
     })),
     query: {
@@ -25,8 +27,9 @@ vi.mock("@/lib/db", () => ({
         findFirst: vi.fn(async () => ({ id: "sup-1", companyId: "11111111-1111-4111-8111-111111111111", name: "Prov A" })),
       },
     },
-  },
-}));
+  };
+  return { db };
+});
 
 vi.mock("@/lib/services/supplier-scorecard-service", () => ({
   SupplierScorecardService: {

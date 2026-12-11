@@ -24,8 +24,10 @@ vi.mock("@/lib/services/invoice-matching-service", () => ({
   },
 }));
 
-vi.mock("@/lib/db", () => ({
-  db: {
+vi.mock("@/lib/db", () => {
+  const db = {
+    execute: vi.fn(async () => []),
+    transaction: async (work: (tx: unknown) => Promise<unknown>) => work(db),
     select: vi.fn(() => ({
       from: () => ({
         leftJoin: () => ({
@@ -39,8 +41,9 @@ vi.mock("@/lib/db", () => ({
         }),
       }),
     })),
-  },
-}));
+  };
+  return { db };
+});
 
 import { GET as listReceiving, POST as createReceiving } from "@/app/api/inventory/receiving/route";
 import { GET as listInvoices } from "@/app/api/inventory/invoices/route";

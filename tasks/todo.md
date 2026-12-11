@@ -36,6 +36,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
     - [ ] **RC-08.m3:** Revisar dobles de rutas/consultas y contratos de respuesta vigentes de los archivos restantes.
       - [x] **RC-08.m3a:** Fixtures de listado/captura de CFDI con auth.api y transacción vigentes. [14/14, SQL real](evidencia/2026-12-09/RECONCILIACION/rc08-inventory-auth-fixtures.md).
       - [x] **RC-08.m3b:** Firma opcional de ubicación en expectativas de conteo. [2 fallos resueltos, 6/6](evidencia/2026-12-09/RECONCILIACION/rc08-count-signature-fix.md).
+      - [x] **RC-08.m3c:** Dobles de transacción/consultas de permisos de Compras. [3 fallos resueltos, 6/6](evidencia/2026-12-09/RECONCILIACION/rc08-purchasing-profile-fixtures.md).
     - [ ] **RC-08.m4:** Investigar reglas de turnos, seed y contención; resolver según contrato y ejecutar regresión global tras los cambios.
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
   - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
