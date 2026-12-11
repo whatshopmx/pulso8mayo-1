@@ -7,7 +7,11 @@ import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { GET } from "@/app/api/inventory/invoices/route";
 
-vi.mock("@/lib/auth", () => ({ getSession: vi.fn() }));
+vi.mock("@/lib/auth", () => {
+  const getSession = vi.fn();
+  return { getSession, auth: { api: { getSession } } };
+});
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/db", () => ({ db: { select: vi.fn(), insert: vi.fn(), update: vi.fn(), delete: vi.fn(), transaction: vi.fn() } }));
 vi.mock("@/lib/services/invoice-matching-service", () => ({ InvoiceMatchingService: { getInvoiceDetail: vi.fn() } }));
 
@@ -34,6 +38,7 @@ beforeAll(async () => {
   }
   await pg.exec("alter table invoices alter column destination set default 'UNCLASSIFIED'");
   vi.mocked(db.select).mockImplementation(connection.select.bind(connection) as typeof db.select);
+  vi.mocked(db.transaction).mockImplementation(connection.transaction.bind(connection) as typeof db.transaction);
 }, 30000);
 afterAll(async () => { await pg?.close(); });
 beforeEach(async () => {

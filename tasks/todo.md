@@ -34,6 +34,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
     - [x] **RC-08.m1:** Comparar 26 archivos con ffaa05e5: mismos 254 pasan/85 fallan, cero diferencias de casos. [Evidencia](evidencia/2026-12-09/RECONCILIACION/rc08-regression-baseline.md).
     - [x] **RC-08.m2:** Completar fixtures SQL de contraparte, tesorería y lote terminado. [24 fallos resueltos; 109/109](evidencia/2026-12-09/RECONCILIACION/rc08-sql-fixtures-fix.md).
     - [ ] **RC-08.m3:** Revisar dobles de rutas/consultas y contratos de respuesta vigentes de los archivos restantes.
+      - [x] **RC-08.m3a:** Fixtures de listado/captura de CFDI con auth.api y transacción vigentes. [14/14, SQL real](evidencia/2026-12-09/RECONCILIACION/rc08-inventory-auth-fixtures.md).
     - [ ] **RC-08.m4:** Investigar reglas de turnos, seed y contención; resolver según contrato y ejecutar regresión global tras los cambios.
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
   - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.

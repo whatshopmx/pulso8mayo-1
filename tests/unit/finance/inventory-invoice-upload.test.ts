@@ -8,7 +8,11 @@ import { getSession } from "@/lib/auth";
 import { POST } from "@/app/api/inventory/invoices/upload/route";
 
 const associateCalls = vi.hoisted(() => [] as Array<{ invoiceId: string; receivingReportId: string; purchaseOrderId: string | null }>);
-vi.mock("@/lib/auth", () => ({ getSession: vi.fn() }));
+vi.mock("@/lib/auth", () => {
+  const getSession = vi.fn();
+  return { getSession, auth: { api: { getSession } } };
+});
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/db", () => ({ db: { select: vi.fn(), insert: vi.fn(), update: vi.fn(), delete: vi.fn(), transaction: vi.fn() } }));
 vi.mock("@/lib/services/invoice-matching-service", () => ({
   InvoiceMatchingService: {
