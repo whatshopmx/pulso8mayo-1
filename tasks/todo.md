@@ -30,7 +30,11 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
   - [x] **RC-08.j:** Reporte NOM-035 devuelve estructura de recomendaciones sin encuestas. [5/5 y PDF real](evidencia/2026-12-09/RECONCILIACION/rc08-nom035-fix.md).
   - [x] **RC-08.k:** Declaración never permite estrechar códigos/factores sin casts ni cambios fiscales. [71/71 regresiones](evidencia/2026-12-09/RECONCILIACION/rc08-cfdi-types.md); tipos globales pendientes.
   - [x] **RC-08.l:** Fixture 0158 + 0200, tipos/build limpios y smoke integrado 2/2 con limpieza fuera del sandbox. [Versión, logs y límites](evidencia/2026-12-09/RECONCILIACION/rc08-build-smoke.md).
-  - [ ] **RC-08.m:** Clasificar y resolver la regresión global: 85 fallos/26 archivos; comparación de la base ffaa05e5 en curso. RC-08 permanece abierta.
+  - [ ] **RC-08.m:** Resolver fallos globales heredados y verificar la suite completa. RC-08 permanece abierta.
+    - [x] **RC-08.m1:** Comparar 26 archivos con ffaa05e5: mismos 254 pasan/85 fallan, cero diferencias de casos. [Evidencia](evidencia/2026-12-09/RECONCILIACION/rc08-regression-baseline.md).
+    - [ ] **RC-08.m2:** Completar fixtures SQL de contraparte, fuente de tesorería y lote terminado; 24 fallos reproducidos.
+    - [ ] **RC-08.m3:** Revisar dobles de rutas/consultas y contratos de respuesta vigentes de los archivos restantes.
+    - [ ] **RC-08.m4:** Investigar reglas de turnos, seed y contención; resolver según contrato y ejecutar regresión global tras los cambios.
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
   - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
 - [ ] **CP-3:** revisar últimas tres tareas, VDOC y VAPP aplicable.

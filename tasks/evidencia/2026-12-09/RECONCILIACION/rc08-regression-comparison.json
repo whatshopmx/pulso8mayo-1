@@ -1,0 +1,228 @@
+﻿{
+    "baselineCommit":  "ffaa05e5308f02fd62c8b745775bbc6c2a188a29",
+    "scope":  "26 archivos fallidos, mismos tests y dependencias instaladas; baseline sin cambios locales compartidos",
+    "baselinePassed":  254,
+    "baselineFailed":  85,
+    "currentPassed":  254,
+    "currentFailed":  85,
+    "differences":  [
+
+                    ],
+    "files":  [
+                  {
+                      "file":  "tests/unit/seed-integration.test.ts",
+                      "failures":  [
+                                       "seed sobre el esquema actual en Postgres aislado completa todas las fases y permite reiniciar sin duplicados"
+                                   ]
+                  },
+                  {
+                      "file":  "lib/api/__tests__/slice3-inventory-pettycash-scope.test.ts",
+                      "failures":  [
+                                       "Slice 3 â€” Inventory tenant scope, petty-cash RBAC, and fail-closed roles petty-cash route requires management role and derives approvedBy from session"
+                                   ]
+                  },
+                  {
+                      "file":  "lib/services/__tests__/attention-service.test.ts",
+                      "failures":  [
+                                       "AttentionService: getAttentionSummary aggregates violations, pending expenses, cash variances, and TPV variances"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/fiscal/buzon-sync-access.test.ts",
+                      "failures":  [
+                                       "QSR-05: el receptor global de prueba no puede sincronizar un buzÃ³n productivo rechaza configuraciÃ³n no aislada: FISCALAPI_ENV=production sin contactar proveedor ni escribir"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/company/operating-policy-catalog.test.ts",
+                      "failures":  [
+                                       "catÃ¡logo de polÃ­ticas operativas â€” descriptiva contra la ausencia de consumidor nadie fuera de esquema, API, formulario y semillas lee su valor"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/finance/fin06b-commissions-channel-http.test.ts",
+                      "failures":  [
+                                       "FIN-06.b â€” AceptaciÃ³n HTTP V3 de comisiones e ingresos por canal GET /api/finance/commissions expone tarifa estimada, reportada, conciliada, cuadre neto/bruto/IVA y bloquea alcance NONE (403)",
+                                       "FIN-06.b â€” AceptaciÃ³n HTTP V3 de comisiones e ingresos por canal GET /api/finance/reconciliation/platform-report y GET /api/finance/pnl exponen diferencias y no presentan faltantes como costo firme"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/finance/inventory-invoice-list.test.ts",
+                      "failures":  [
+                                       "T11b: la lista de Inventario separa destinos y conserva histÃ³ricos muestra compras y documentos por clasificar y deja los gastos operativos fuera",
+                                       "T11b: la lista de Inventario separa destinos y conserva histÃ³ricos filtra por cada destino bajo pedido explÃ­cito",
+                                       "T11b: la lista de Inventario separa destinos y conserva histÃ³ricos rechaza un destino desconocido sin devolver documentos",
+                                       "T11b: la lista de Inventario separa destinos y conserva histÃ³ricos separa un emisor que vende insumos y presta servicios",
+                                       "T11b: la lista de Inventario separa destinos y conserva histÃ³ricos no publica documentos de otra empresa en ningÃºn filtro"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/finance/inventory-invoice-upload.test.ts",
+                      "failures":  [
+                                       "T11a: la captura de inventario es de compras y no toma la OC por ambigÃ¼edad exige el destino de compra y no escribe sin Ã©l",
+                                       "T11a: la captura de inventario es de compras y no toma la OC por ambigÃ¼edad registra el CFDI como compra de inventario con su lÃ­nea y sin efectos de servicio",
+                                       "T11a: la captura de inventario es de compras y no toma la OC por ambigÃ¼edad rechaza un CFDI ya registrado como gasto operativo y remite a Finanzas",
+                                       "T11a: la captura de inventario es de compras y no toma la OC por ambigÃ¼edad rechaza un CFDI de otra empresa sin revelar su UUID",
+                                       "T11a: la captura de inventario es de compras y no toma la OC por ambigÃ¼edad detecta el duplicado del mismo CFDI sin distinguir mayÃºsculas",
+                                       "T11a: la captura de inventario es de compras y no toma la OC por ambigÃ¼edad vincula la OC solo cuando es inequÃ­voca o el usuario la confirma",
+                                       "T11a: la captura de inventario es de compras y no toma la OC por ambigÃ¼edad rechaza confirmar una OC que no es del proveedor o no estÃ¡ abierta",
+                                       "T11a: la captura de inventario es de compras y no toma la OC por ambigÃ¼edad conserva la conciliaciÃ³n con recepciÃ³n de una compra y su orden elegida",
+                                       "T11a: la captura de inventario es de compras y no toma la OC por ambigÃ¼edad no vincula recepciÃ³n ni orden de un emisor distinto al del CFDI"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/finance/payee-finance-db.test.ts",
+                      "failures":  [
+                                       "ficha financiera con SQL real resta abonos confirmados de factura y gasto sin perder centavos ni duplicar fuentes",
+                                       "ficha financiera con SQL real proyecta una sola salida del gasto PENDING_APPROVAL respaldado por CFDI",
+                                       "ficha financiera con SQL real proyecta una sola salida del gasto APPROVED respaldado por CFDI",
+                                       "ficha financiera con SQL real un CFDI operativo sin gasto no se convierte en compra ni se proyecta",
+                                       "ficha financiera con SQL real el gasto PENDING_APPROVAL es la Ãºnica fuente del CFDI operativo sin proveedor",
+                                       "ficha financiera con SQL real el gasto APPROVED es la Ãºnica fuente del CFDI operativo sin proveedor",
+                                       "ficha financiera con SQL real el gasto REJECTED es la Ãºnica fuente del CFDI operativo sin proveedor",
+                                       "ficha financiera con SQL real el gasto PAID es la Ãºnica fuente del CFDI operativo sin proveedor",
+                                       "ficha financiera con SQL real un emisor mixto suma compra y gasto en centavos, omitiendo el CFDI operativo huÃ©rfano",
+                                       "ficha financiera con SQL real conserva proyecciÃ³n y fuentes de documentos histÃ³ricos sin reclasificarlos",
+                                       "ficha financiera con SQL real UNCLASSIFIED conserva la exclusiÃ³n de facturas pagadas o canceladas",
+                                       "ficha financiera con SQL real INVENTORY_PURCHASE conserva la exclusiÃ³n de facturas pagadas o canceladas",
+                                       "ficha financiera con SQL real mantiene saldos con bandera contable 0",
+                                       "ficha financiera con SQL real mantiene saldos con bandera contable 1",
+                                       "ficha financiera con SQL real un vÃ­nculo de gasto de otra empresa no oculta una factura de compra propia",
+                                       "ficha financiera con SQL real conserva el saldo de un histÃ³rico mal vinculado sin revelar el proveedor de otra empresa"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/finance/payment-scheduling.test.ts",
+                      "failures":  [
+                                       "C19: una obligaciÃ³n sÃ³lo se programa una vez acepta la factura pendiente y congela monto y cuenta autoritativos",
+                                       "C19: una obligaciÃ³n sÃ³lo se programa una vez una corrida cancelada libera la factura",
+                                       "C19: una obligaciÃ³n sÃ³lo se programa una vez una partida de otra empresa no bloquea el alta",
+                                       "C19: una obligaciÃ³n sÃ³lo se programa una vez una factura propia no puede programarse contra un proveedor de otra empresa",
+                                       "C19: una obligaciÃ³n sÃ³lo se programa una vez dos altas concurrentes en corridas diferentes sÃ³lo insertan una obligaciÃ³n",
+                                       "C19: una obligaciÃ³n sÃ³lo se programa una vez revierte la inserciÃ³n si falla la actualizaciÃ³n del total y libera los cerrojos",
+                                       "C19: contraparte del gasto dentro de la empresa conserva el monto y la cuenta verificada de la contraparte propia",
+                                       "C19: contraparte del gasto dentro de la empresa rechaza una contraparte ajena aunque su cuenta declare la empresa propia",
+                                       "C19: contrato HTTP de agregar partidas usa la empresa de sesiÃ³n aunque el body declare una ajena",
+                                       "C19: contrato HTTP de agregar partidas la segunda peticiÃ³n devuelve 400 con el motivo de duplicado sin alterar el total"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/finance/petty-cash-limit.test.ts",
+                      "failures":  [
+                                       "C23 Â· PolÃ­tica de lÃ­mite de caja chica (pettyCashLimitCents) Tratamiento de fondos existentes (Grandfathering) un fondo preexistente que supera un nuevo lÃ­mite inferior conserva su saldo y puede operar retiros"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/finance/puerta7-fin07-int-v1-v3.test.ts",
+                      "failures":  [
+                                       "FIN-07 â€” OrÃ¡culos independientes para ticket, prime-cost, contribuciÃ³n y unit economics (V1 + V3) POST /api/finance/indicators expone los 4 indicadores y bloquea EMPLEADO (403)",
+                                       "INT-02 \u0026 INT-03 â€” Contrato HTTP V3 (/api/finance/channel-imports) y cadena corteâ†’depÃ³sito acepta las 5 fuentes (pos, uber, rappi, didi, otros) y evalÃºa corteâ†’mixâ†’settlementâ†’depÃ³sito"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/finance/treasury-invoice-source-db.test.ts",
+                      "failures":  [
+                                       "T04: fuente Ãºnica de pago en tesorerÃ­a con SQL real conserva pago y doble intento idempotente de UNCLASSIFIED",
+                                       "T04: fuente Ãºnica de pago en tesorerÃ­a con SQL real conserva pago y doble intento idempotente de INVENTORY_PURCHASE",
+                                       "T04: fuente Ãºnica de pago en tesorerÃ­a con SQL real un abono parcial operativo conserva el saldo; completar y reintentar no duplica"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/inventory/email-pos-ingest.test.ts",
+                      "failures":  [
+                                       "QSR-INV-08 (Task 14b): webhook Email-to-Ingest Zero-API y cola PENDING_SKU procesa adjunto CSV separando filas conocidas (ingest) y SKUs nuevos (PENDING_SKU + alerta admin)"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/inventory/production-finished-batch-db.test.ts",
+                      "failures":  [
+                                       "PROD-01.a: creaciÃ³n atÃ³mica de lote de producto terminado crea lote terminado con cantidad convertida, costo exacto, caducidad, genealogÃ­a y vÃ­nculo 1:1 en la misma transacciÃ³n",
+                                       "PROD-01.a: creaciÃ³n atÃ³mica de lote de producto terminado resuelve automÃ¡ticamente el artÃ­culo terminado desde la polÃ­tica INV-02 vigente y rechaza divergencia explÃ­cita",
+                                       "PROD-01.a: creaciÃ³n atÃ³mica de lote de producto terminado sin insumos consumidos rechaza la producciÃ³n y no crea stock terminado ficticio",
+                                       "PROD-01.a: creaciÃ³n atÃ³mica de lote de producto terminado insuficiencia de ingredientes revierte todo y no deja lote terminado ni resultado",
+                                       "PROD-01.a: creaciÃ³n atÃ³mica de lote de producto terminado rechaza artÃ­culo terminado de otra empresa sin descontar insumos y reintento de workflow no duplica lote"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/labor/business-validation.test.ts",
+                      "failures":  [
+                                       "evaluarTurno â€” lÃ­mites y su severidad un turno nocturno que cruza medianoche no se toma por invÃ¡lido",
+                                       "evaluarTurno â€” solapamiento, semana y descanso un turno CANCELLED no bloquea nada",
+                                       "marcadores de regla en el mensaje de rechazo un solapamiento nombra su propia regla, no la de la jornada"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/qsr/transfer-containment.test.ts",
+                      "failures":  [
+                                       "QSR-04: el listado publica la capacidad efectiva sin la correcciÃ³n de trazabilidad, envÃ­o y recepciÃ³n quedan bloqueados",
+                                       "QSR-04: bypass por API cerrado antes de leer o mover stock PATCH ship responde 503 accionable y no invoca el servicio",
+                                       "QSR-04: bypass por API cerrado antes de leer o mover stock PATCH receive responde 503 y no invoca el servicio"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/qsr/transfer-service-containment.test.ts",
+                      "failures":  [
+                                       "QSR-04: estado de la capacidad falla cerrado con el valor undefined",
+                                       "QSR-04: estado de la capacidad falla cerrado con el valor ",
+                                       "QSR-04: estado de la capacidad falla cerrado con el valor no",
+                                       "QSR-04: el servicio no abre transacciÃ³n con la capacidad cerrada shipTransfer rechaza con 503 y no toca la base",
+                                       "QSR-04: el servicio no abre transacciÃ³n con la capacidad cerrada receiveTransfer rechaza con 503 y no toca la base",
+                                       "QSR-04: el servicio no abre transacciÃ³n con la capacidad cerrada la guarda nombra la acciÃ³n bloqueada para cualquier llamador"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/security/cf05g2-compras-suppliers-auth.test.ts",
+                      "failures":  [
+                                       "CF-05.g2 â€” Rutas de proveedores, price-check y suggestions por perfil funcional COMPRAS puede consultar proveedores/scorecard/metrics/items pero NO eliminar proveedores (403)",
+                                       "CF-05.g2 â€” Rutas de proveedores, price-check y suggestions por perfil funcional price-check y suggestions permiten COMPRAS y FINANZAS (lectura OC), pero deniegan RH e invÃ¡lidos (403)"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/security/cf05g3-compras-receiving-invoices-auth.test.ts",
+                      "failures":  [
+                                       "CF-05.g3 â€” RecepciÃ³n y facturas CxP: separaciÃ³n COMPRAS vs FINANZAS vs RH receiving (GET/POST) y asociaciÃ³n 3-way (PATCH invoices/[id]) permiten COMPRAS y bloquean FINANZAS/RH (403)"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/shifts/template-apply.test.ts",
+                      "failures":  [
+                                       "C11 â€” vista previa y aplicaciÃ³n con el servicio y polÃ­tica reales respeta los dÃ­as y horas de la plantilla, incluyendo cruce de medianoche"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/workflows/stock-count-create.test.ts",
+                      "failures":  [
+                                       "starts inventory counts with one frozen grid per category, including zero-stock products"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/workflows/stock-count-prefill.test.ts",
+                      "failures":  [
+                                       "guarda la captura previa validada en el paso de la categorÃ­a",
+                                       "sin captura previa deja el paso pendiente (value null)",
+                                       "rechaza una fila que no pertenece al conteo sin crear la instancia"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/workflows/stock-count-route.test.ts",
+                      "failures":  [
+                                       "stock count route scope and review checks instance scope before reading its rows",
+                                       "stock count route scope and review does not mistake an ordinary workflow for a stock count",
+                                       "stock count route scope and review INV-03: propaga versiÃ³n/huella revisada y motivo, y devuelve 403/409 del servicio",
+                                       "stock count route scope and review uses the validated execution service to update a step"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/workflows/stock-count-rows-route.test.ts",
+                      "failures":  [
+                                       "GET /api/inventory/stock-count/rows devuelve las filas de la empresa del actor para una categorÃ­a"
+                                   ]
+                  },
+                  {
+                      "file":  "tests/unit/workflows/stock-count-scope.test.ts",
+                      "failures":  [
+                                       "resolver categorÃ­as al iniciar el workflow resuelve el catÃ¡logo real de cada categorÃ­a y reemplaza filas enviadas por la plantilla"
+                                   ]
+                  }
+              ]
+}
