@@ -287,6 +287,7 @@ describe("C23 · Política de límite de caja chica (pettyCashLimitCents)", () =
           amountCents: 100_000,
           currentBalanceCents: fondoPreexistente.currentBalance,
           concept: "Gastos menores sucursal",
+          evidenceUrl: "https://example.invalid/tickets/gastos-menores.jpg",
         })
       ).not.toThrow();
 

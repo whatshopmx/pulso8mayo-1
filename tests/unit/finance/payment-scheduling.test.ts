@@ -205,7 +205,7 @@ function databaseFixture() {
   } });
 
   data(paymentRuns).push({ id: "target", companyId: "10000000-0000-4000-8000-000000000001", title: "Nueva corrida", status: "DRAFT", totalAmountCents: 0 });
-  data(invoices).push({ id: "invoice-a", companyId: "10000000-0000-4000-8000-000000000001", paymentStatus: "PENDING", matchStatus: "MATCHED", supplierId: "supplier-a", total: 12500 });
+  data(invoices).push({ id: "invoice-a", companyId: "10000000-0000-4000-8000-000000000001", paymentStatus: "PENDING", matchStatus: "MATCHED", supplierId: "supplier-a", total: 12500, dueDate: "2026-12-11" });
   data(suppliers).push({ id: "supplier-a", companyId: "10000000-0000-4000-8000-000000000001", name: "Proveedor" });
   data(supplierBankAccounts).push({ id: "bank-a", companyId: "10000000-0000-4000-8000-000000000001", supplierId: "supplier-a", status: "VERIFIED", active: true, clabeLast4: "1234" });
   return { data, writes, acquired, controls };
@@ -328,7 +328,7 @@ describe("C19: una obligación sólo se programa una vez", () => {
 describe("C19: contraparte del gasto dentro de la empresa", () => {
   const addExpense = () => TreasuryService.addItemToRun({ companyId: "10000000-0000-4000-8000-000000000001", paymentRunId: "target", itemType: "OPERATING_EXPENSE", referenceId: "expense-a" });
   beforeEach(() => {
-    fixture.data(operatingExpenses).push({ id: "expense-a", companyId: "10000000-0000-4000-8000-000000000001", status: "APPROVED", payeeId: "payee-a", amount: 4800 });
+    fixture.data(operatingExpenses).push({ id: "expense-a", companyId: "10000000-0000-4000-8000-000000000001", status: "APPROVED", payeeId: "payee-a", amount: 4800, dueDate: "2026-12-11" });
     fixture.data(payees).push({ id: "payee-a", companyId: "10000000-0000-4000-8000-000000000001", name: "Contraparte propia" });
     fixture.data(payeeBankAccounts).push({ id: "payee-bank-a", companyId: "10000000-0000-4000-8000-000000000001", payeeId: "payee-a", status: "VERIFIED", active: true, clabeLast4: "4321" });
   });
