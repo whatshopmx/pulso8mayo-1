@@ -23,7 +23,7 @@ const tables = [schema.invoices, schema.operatingExpenses, schema.suppliers, sch
   schema.supplierBankAccounts, schema.payeeBankAccounts, schema.paymentRuns, schema.paymentRunItems,
   schema.expensePayments, schema.accountingPurchaseFacts, schema.accountingEvents,
   schema.accountingJournals, schema.financialPeriods, schema.accountingOpenings, schema.accountingCompanySettings,
-  schema.accountingRules, schema.paymentApprovals];
+  schema.accountingRules, schema.paymentApprovals, schema.paymentRequests];
 let pg: PGlite;
 let connection: ReturnType<typeof drizzle<typeof schema>>;
 

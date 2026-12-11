@@ -20,7 +20,8 @@ const tables = [schema.payees, schema.suppliers, schema.branches, schema.invoice
   schema.recurringPayables, schema.supplierBankAccounts, schema.payeeBankAccounts, schema.paymentRuns,
   schema.paymentRunItems, schema.expensePayments, schema.accountingJournals, schema.financialPeriods, schema.inventoryAuditLog, schema.accountingPurchaseFacts, schema.accountingEvents,
   schema.cashFlowAssumptions, schema.dailySalesCuts, schema.purchaseOrders, schema.employeeContracts, schema.users,
-  schema.serviceOrders, schema.serviceProviders, schema.recurringContracts];
+  schema.serviceOrders, schema.serviceProviders, schema.recurringContracts, schema.channelCommissionRates,
+  schema.tenantOperatingConfig, schema.payrollTreasuryObligations];
 let pg: PGlite;
 let connection: ReturnType<typeof drizzle>;
 

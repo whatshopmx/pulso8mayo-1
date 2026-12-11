@@ -43,6 +43,7 @@ beforeAll(async () => {
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       item_id uuid NOT NULL,
       branch_id uuid NOT NULL,
+      storage_location_id uuid,
       supplier_id uuid,
       lot_number text,
       production_date timestamp,
