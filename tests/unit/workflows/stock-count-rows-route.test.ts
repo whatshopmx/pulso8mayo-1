@@ -36,7 +36,7 @@ describe('GET /api/inventory/stock-count/rows', () => {
   it('devuelve las filas de la empresa del actor para una categoría', async () => {
     const response = await GET(request('?branchId=branch&category=Verduras&highValueOnly=true'));
     expect(response.status).toBe(200);
-    expect(mocks.getCountRows).toHaveBeenCalledWith('company', 'branch', 'Verduras', true);
+    expect(mocks.getCountRows).toHaveBeenCalledWith('company', 'branch', 'Verduras', true, undefined);
     expect(await response.json()).toEqual({ rows: [{ itemId: 'i1', batchId: 'b1' }] });
   });
 

@@ -11,7 +11,7 @@ describe('resolver categorías al iniciar el workflow', () => {
     const input = [{ id: 'carnes', type: 'STOCK_COUNT', title: 'Carnes', required: true, config: { category: 'Carnes', rows: [] } }];
     const steps = await StockCountService.resolveCountSteps(input, 'empresa', 'sucursal');
     expect(steps[0].config.rows).toEqual(rows);
-    expect(getRows).toHaveBeenCalledWith('empresa', 'sucursal', 'Carnes', false);
+    expect(getRows).toHaveBeenCalledWith('empresa', 'sucursal', 'Carnes', false, undefined);
     expect(input[0].config.rows).toEqual([]);
   });
   it('no crea un conteo vacío y exige una categoría real', async () => {
