@@ -161,6 +161,10 @@ const test = base.extend<object, { comprasEnv: ComprasEnv }>({
         },
       });
 
+      console.info("AF-02 purchasing fixture", JSON.stringify({
+        companies: [companyAId, companyBId], branches: [branchA1, branchB1],
+        actors: allActors.map(({ id, companyId, profile }) => ({ id, companyId, profile })),
+      }));
       await provide({
         baseURL: server.baseURL,
         companyA: { id: companyAId, branchId: branchA1, supplierId: supplierA, itemId: itemA },
@@ -200,6 +204,16 @@ test("CF-05.d: COMPRAS crea y consulta OC en UI/API/SQL pero no puede aprobar ni
 
   await loginFaltantes(page, baseURL, actors.comprasA);
 
+  // AF-02 / 19.6: no fallback array may manufacture a passing empty state.
+  const empty = await page.request.get(`${baseURL}/api/inventory/purchase-orders`);
+  expect(empty.status()).toBe(200);
+  expect((await empty.json()).orders).toEqual([]);
+  const invalid = await page.request.post(`${baseURL}/api/inventory/purchase-orders`, {
+    data: { supplierId: companyA.supplierId, branchId: companyA.branchId, items: [] },
+  });
+  expect(invalid.status()).toBe(400);
+  expect(await countPOs(companyA.id)).toBe(0);
+
   // Crear OC vía API real
   const createRes = await page.request.post(`${baseURL}/api/inventory/purchase-orders`, {
     data: {
@@ -234,7 +248,10 @@ test("CF-05.d: COMPRAS crea y consulta OC en UI/API/SQL pero no puede aprobar ni
   const budgetAttempt = await page.request.get(`${baseURL}/api/budgets`);
   expect(budgetAttempt.status()).toBe(403);
 
-  await page.request.post(`${baseURL}/api/auth/sign-out`, { headers: { origin: baseURL }, data: {} });
+  expect((await page.request.post(`${baseURL}/api/auth/sign-out`, {
+    headers: { origin: baseURL }, data: {},
+  })).status()).toBe(200);
+  expect((await page.request.get(`${baseURL}/api/inventory/purchase-orders`)).status()).toBe(401);
 });
 
 test("CF-05.d: FINANZAS y RH no pueden crear/editar OC; FINANZAS conserva lectura y aprobación separada", async ({ page, comprasEnv }) => {
@@ -312,8 +329,7 @@ test("CF-05.d: COMPRAS de Empresa B está aislado y no accede a OCs de Empresa A
   const listRes = await page.request.get(`${baseURL}/api/inventory/purchase-orders`);
   expect(listRes.status()).toBe(200);
   const listBody = await listRes.json();
-  const rows = listBody.orders ?? listBody.data ?? listBody.purchaseOrders ?? [];
-  expect(rows).toHaveLength(0);
+  expect(listBody.orders).toEqual([]);
 
   const detailRes = await page.request.get(`${baseURL}/api/inventory/purchase-orders/${createdPoId}`);
   expect(detailRes.status()).toBe(404);
