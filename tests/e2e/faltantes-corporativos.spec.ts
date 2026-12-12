@@ -23,6 +23,7 @@ type CorpActor = {
 type CorpEnv = {
   baseURL: string;
   branchAId: string;
+  setProfile: (actor: CorpActor, profile: string) => Promise<void>;
   actors: {
     ownerA: CorpActor;
     ownerB: CorpActor;
@@ -159,6 +160,10 @@ const test = base.extend<object, { corpEnv: CorpEnv }>({
         baseURL: server.baseURL,
         branchAId,
         actors: { ownerA, ownerB, operaciones, finanzas, compras, rh },
+        setProfile: async (actor, profile) => {
+          await database.owner.execute(sql`UPDATE user_functional_profiles SET profile = ${profile}
+            WHERE user_id = ${actor.id} AND company_id = ${actor.companyId}::uuid`);
+        },
       });
     } finally {
       try {
@@ -203,6 +208,11 @@ test.describe.serial("CF-05 — Aceptación de perfiles corporativos (OWNER, OPE
       // OPERACIONES (ADMIN sin perfil funcional): conserva acceso operativo corporativo
       const pageOps = await ctxOps.newPage();
       await loginFaltantes(pageOps, corpEnv.baseURL, corpEnv.actors.operaciones);
+      const opsSession = await pageOps.request.get(`${corpEnv.baseURL}/api/auth/get-session`);
+      expect(opsSession.status()).toBe(200);
+      const opsIdentity = await opsSession.json();
+      expect(opsIdentity.user).toMatchObject({ id: corpEnv.actors.operaciones.id, role: "ADMIN" });
+      expect(opsIdentity.user).not.toHaveProperty("functionalProfile");
       expect((await pageOps.request.get(`${corpEnv.baseURL}/api/budgets`)).status()).toBe(200);
       expect((await pageOps.request.get(`${corpEnv.baseURL}/api/inventory/suppliers`)).status()).toBe(200);
       expect((await pageOps.request.get(`${corpEnv.baseURL}/api/employees`)).status()).toBe(200);
@@ -263,6 +273,33 @@ test.describe.serial("CF-05 — Aceptación de perfiles corporativos (OWNER, OPE
       await ctxFin.close();
       await ctxComp.close();
       await ctxRh.close();
+    }
+  });
+
+  test("perfil persistido inválido conserva identidad ADMIN pero no hereda acceso corporativo", async ({ browser, corpEnv }) => {
+    const actor = corpEnv.actors.finanzas;
+    const context = await browser.newContext({ baseURL: corpEnv.baseURL });
+    // Fault injection is restricted to this disposable actor/company pair.
+    try {
+      await corpEnv.setProfile(actor, "INEXISTENTE");
+      const page = await context.newPage();
+      await page.waitForTimeout(10_500); // Preserve Better Auth's real login rate limit.
+      await loginFaltantes(page, corpEnv.baseURL, actor);
+      const session = await page.request.get(`${corpEnv.baseURL}/api/auth/get-session`);
+      expect(session.status()).toBe(200);
+      expect((await session.json()).user).toMatchObject({
+        id: actor.id, companyId: actor.companyId, role: "ADMIN", functionalProfile: "INEXISTENTE",
+      });
+      for (const path of ["/api/finance/payees", "/api/inventory/suppliers", "/api/employees"]) {
+        expect((await page.request.get(`${corpEnv.baseURL}${path}`)).status()).toBe(403);
+      }
+      for (const path of ["/dashboard/finance", "/dashboard/inventory/suppliers", "/dashboard/employees"]) {
+        await page.goto(`${corpEnv.baseURL}${path}`);
+        await expect(page.getByText(/403 · Acceso denegado/i)).toBeVisible();
+      }
+    } finally {
+      try { await corpEnv.setProfile(actor, "FINANZAS"); }
+      finally { await context.close(); }
     }
   });
 });

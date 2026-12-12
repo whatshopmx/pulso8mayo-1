@@ -1,6 +1,6 @@
 # RC-09 — Revalidación de permisos funcionales
 
-Actualización: 2026-12-12. Base documental inicial `c6944e09`; aplicación actual `3a2c2ac7` + árbol compartido. **Parcial: RC-09.a y RC-09.b completados; faltan perfil inválido, escrituras/segregación y redacción integrada.** Ninguna aceptación operativa ni fila 19.* se promueve.
+Actualización: 2026-12-12. Base documental inicial `c6944e09`; aplicación actual `3a2c2ac7` + árbol compartido. **Parcial: RC-09.a/b/c completados; faltan escrituras/segregación, redacción e inventario final de rutas.** Ninguna aceptación operativa ni fila 19.* se promueve.
 
 ## RC-09.a — Contrato y cobertura actuales
 
@@ -25,3 +25,9 @@ GREEN: `node --use-system-ca node_modules/@playwright/test/cli.js test tests/e2e
 OWNER/OPERACIONES conservan lecturas corporativas; OWNER de Empresa B no ve empleados de A ni obtiene su empleado por ID. FINANZAS tiene sus lecturas y recibe 403 en Compras/RH; COMPRAS tiene proveedores/recepción/cost-centers y recibe 403 en Finanzas/RH; RH tiene personal/leave/overtime y recibe 403 en Finanzas/Compras. Las URLs directas ajenas muestran 403. ADMIN sin fila de perfil sigue siendo OPERACIONES según el contrato existente.
 
 Next, Better Auth, PostgreSQL y los perfiles persistidos son reales; no hay interceptores de HTTP ni usuarios operativos. Proveedores externos deshabilitados, fixture 0158 + 0200 con auth dueño y restricción de endpoint. ESLint del spec exit 0. No acredita todavía perfil inválido, acciones de escritura/segregación ni redacción salarial; se continúan en hijos de RC-09.
+
+## RC-09.c — Perfil persistido inválido y ausencia explícita
+
+Se añade un caso de inyección de perfil INEXISTENTE sólo en el actor/empresa desechables. La sesión real conserva id/companyId/role=ADMIN y expone ese perfil persistido; tres APIs y tres URLs de Finanzas/Compras/RH responden 403. Se restaura el perfil al finalizar y el contexto del navegador se cierra incluso si esa restauración falla. No se modifican permisos ni autenticación de la aplicación.
+
+El caso OPERACIONES comprueba además que la identidad real es ADMIN sin propiedad functionalProfile y conserva el acceso legado previsto; no confunde ausencia con un valor inválido. El caso nuevo aislado pasó 1/1; el spec corporativo completo posterior pasó **3/3, exit 0, 2.3 min** con el mismo build, más ESLint exit 0. [Log completo](rc09-identity-green.log), [limpieza](rc09-identity-cleanup.json). Los datos corruptos se inyectan en la tabla auxiliar del fixture: no se afirma que la escritura normal de producción los acepte.

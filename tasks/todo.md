@@ -53,7 +53,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
   - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
   - [x] **RC-09.b:** Fixture corporativo 0158 + 0200 y sesiones reales de seis actores en dos empresas. [2/2, URL/API y limpieza](evidencia/2026-12-09/RECONCILIACION/permisos.md).
-  - [ ] **RC-09.c:** Perfil persistido inválido no hereda permisos de ADMIN, con identidad y sesión reales.
+  - [x] **RC-09.c:** Perfil persistido inválido no hereda permisos de ADMIN; identidad/ausencia comprobadas y spec corporativo 3/3. [Evidencia](evidencia/2026-12-09/RECONCILIACION/permisos.md).
   - [ ] **RC-09.d:** Revalidar escrituras, segregación y redacción de FINANZAS/COMPRAS/RH en sus specs específicos.
   - [ ] **RC-09.e:** Recalcular inventario de rutas actuales y revisar evidencia final del conjunto.
 - [ ] **CP-3:** revisar últimas tres tareas, VDOC y VAPP aplicable.
