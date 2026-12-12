@@ -36,6 +36,7 @@ const TRANSFER_ID = "aaaaaaaa-0000-4000-8000-000000000031";
 
 beforeEach(() => {
     dbState.transactions = 0;
+    vi.stubEnv(TRANSFER_TRACEABILITY_FLAG, "0");
 });
 
 afterEach(() => {
@@ -43,8 +44,8 @@ afterEach(() => {
 });
 
 describe("QSR-04: estado de la capacidad", () => {
-    it.each([undefined, "", "0", "false", "no"])(
-        "falla cerrado con el valor %s",
+    it.each(["0", "false"])(
+        "el kill-switch cierra con el valor %s",
         value => {
             const capability = getTransferCapability({ [TRANSFER_TRACEABILITY_FLAG]: value });
             expect(capability.enabled).toBe(false);
@@ -54,7 +55,7 @@ describe("QSR-04: estado de la capacidad", () => {
         },
     );
 
-    it.each(["1", "true", "TRUE"])("se habilita sólo de forma explícita con %s", value => {
+    it.each([undefined, "", "no", "1", "true", "TRUE"])("permanece habilitado sin kill-switch con %s", value => {
         const capability = getTransferCapability({ [TRANSFER_TRACEABILITY_FLAG]: value });
         expect(capability.enabled).toBe(true);
         expect(capability.blockedActions).toEqual([]);
@@ -83,8 +84,8 @@ describe("QSR-04: el servicio no abre transacción con la capacidad cerrada", ()
     });
 
     it("la guarda nombra la acción bloqueada para cualquier llamador", () => {
-        expect(() => assertTransferWriteEnabled("ship")).toThrowError(/trazabilidad/i);
-        expect(() => assertTransferWriteEnabled("receive")).toThrowError(/trazabilidad/i);
+        expect(() => assertTransferWriteEnabled("ship")).toThrowError(/configuración del servidor/i);
+        expect(() => assertTransferWriteEnabled("receive")).toThrowError(/configuración del servidor/i);
     });
 
     it("aprobar no está contenido: llega a la transacción", async () => {

@@ -44,6 +44,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
       - [x] **RC-08.m3h:** Fronteras vigentes de creación/captura/revisión de conteo. [8 fallos resueltos, 9/9](evidencia/2026-12-09/RECONCILIACION/rc08-count-boundary-fixtures.md).
       - [x] **RC-08.m3i:** Fronteras HTTP de permisos funcionales y reporte P&L. [4 fallos resueltos, 5/5](evidencia/2026-12-09/RECONCILIACION/rc08-finance-http-contracts.md).
     - [ ] **RC-08.m4:** Investigar reglas de turnos, seed y contención; resolver según contrato y ejecutar regresión global tras los cambios.
+      - [x] **RC-08.m4a:** Contrato vigente de activación/interruptor de transferencias según b89a15ca. [9 fallos resueltos, 23/23](evidencia/2026-12-09/RECONCILIACION/rc08-transfer-kill-switch-contract.md).
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
   - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
 - [ ] **CP-3:** revisar últimas tres tareas, VDOC y VAPP aplicable.

@@ -75,6 +75,7 @@ function patchContext() {
 }
 
 beforeEach(() => {
+    vi.stubEnv("PULSO_INVENTORY_TRANSFER_TRACEABILITY", "0");
     state.user.role = "ADMIN";
     state.user.branchId = ORIGEN;
     service.getTransfer.mockReset();
@@ -91,7 +92,7 @@ afterEach(() => {
 });
 
 describe("QSR-04: el listado publica la capacidad efectiva", () => {
-    it("sin la corrección de trazabilidad, envío y recepción quedan bloqueados", async () => {
+    it("con el kill-switch cerrado, envío y recepción quedan bloqueados", async () => {
         const response = await listTransfers(
             new NextRequest(`http://localhost/api/inventory/transfers?branchId=${ORIGEN}`),
         );
@@ -102,7 +103,7 @@ describe("QSR-04: el listado publica la capacidad efectiva", () => {
             blockedActions: ["ship", "receive"],
             code: "INVENTORY_TRANSFER_TRACEABILITY_PENDING",
         });
-        expect(body.capabilities.reason).toContain("trazabilidad");
+        expect(body.capabilities.reason).toContain("configuración del servidor");
     });
 
     it("con la corrección habilitada, la API deja de anunciar el bloqueo", async () => {
@@ -126,7 +127,7 @@ describe("QSR-04: bypass por API cerrado antes de leer o mover stock", () => {
             action: "ship",
             blockedActions: ["ship", "receive"],
         });
-        expect(body.error).toContain("trazabilidad");
+        expect(body.error).toContain("configuración del servidor");
 
         expect(service.shipTransfer).not.toHaveBeenCalled();
         // Se rechaza antes de leer la transferencia: ni siquiera se consulta.
