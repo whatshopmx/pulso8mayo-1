@@ -267,6 +267,29 @@ test.describe.serial("CF-06 — Aceptación de perfiles de sucursal (GERENTE y S
       expect(empAResp.status()).toBe(200);
       expect(await empAResp.text()).toContain(branchEnv.actors.empA.name);
 
+      // AF-02 / 19.4: prove the manager's own write and directory, not only denials.
+      await page.goto(`${branchEnv.baseURL}/dashboard/employees`);
+      await expect(page.getByText(branchEnv.actors.empA.name, { exact: true }).first()).toBeVisible();
+      await expect(page.getByText(branchEnv.actors.empB.name, { exact: true })).toHaveCount(0);
+      await expect(page.getByText(branchEnv.actors.foreignEmployee.name, { exact: true })).toHaveCount(0);
+      const ownUpdate = await page.request.put(`${branchEnv.baseURL}/api/employees/${branchEnv.actors.empA.id}`, {
+        data: { department: "AF02 Cocina Norte" },
+      });
+      expect(ownUpdate.status()).toBe(200);
+      expect(await branchEnv.readEmployeeDepartment(branchEnv.actors.empA.id)).toBe("AF02 Cocina Norte");
+      await page.reload();
+      await expect(page.getByText("AF02 Cocina Norte", { exact: true }).first()).toBeVisible();
+      const empty = await page.request.get(`${branchEnv.baseURL}/api/employees?search=${randomUUID()}`);
+      expect(empty.status()).toBe(200);
+      expect((await empty.json()).data).toEqual([]);
+      const foreign = `${branchEnv.baseURL}/api/employees/${branchEnv.actors.foreignEmployee.id}`;
+      expect([403, 404]).toContain((await page.request.get(foreign)).status());
+      expect([403, 404]).toContain((await page.request.put(foreign, {
+        data: { department: "AF02 Forbidden" },
+      })).status());
+      expect(await branchEnv.readEmployeeDepartment(branchEnv.actors.foreignEmployee.id)).toBeNull();
+      expect((await page.request.get(`${branchEnv.baseURL}/dashboard/company`)).status()).toBe(403);
+
       // 3. Lectura y escritura en Sucursal B rechazadas (sin mutar BD)
       const empBRead = await page.request.get(`${branchEnv.baseURL}/api/employees/${branchEnv.actors.empB.id}`);
       expect(empBRead.status()).toBe(403);
