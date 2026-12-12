@@ -50,13 +50,13 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
       - [x] **RC-08.m4c:** Cobertura SQL de snapshots del cierre y seed completo dos veces. [1 fallo resuelto, 1/1 integrado](evidencia/2026-12-09/RECONCILIACION/rc08-seed-snapshot-coverage.md).
       - [x] **RC-08.m4d:** Catálogo de efectos parciales con decisiones abiertas conservadas. [Último fallo resuelto, 30/30 focales](evidencia/2026-12-09/RECONCILIACION/rc08-policy-catalog-fix.md).
       - [x] **RC-08.m4e:** Suite global, tipos, build de 6 GiB y smoke final 2/2 con limpieza. [Gates, versión y límites](evidencia/2026-12-09/RECONCILIACION/rc08-final.md).
-- [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
+- [x] **RC-09:** Permisos funcionales revalidados técnicamente en entorno aislado (depende: RC-07, RC-08). [15 casos E2E, 17 unitarios e inventario actual](evidencia/2026-12-09/RECONCILIACION/permisos.md); sin aceptación operativa.
   - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
   - [x] **RC-09.b:** Fixture corporativo 0158 + 0200 y sesiones reales de seis actores en dos empresas. [2/2, URL/API y limpieza](evidencia/2026-12-09/RECONCILIACION/permisos.md).
   - [x] **RC-09.c:** Perfil persistido inválido no hereda permisos de ADMIN; identidad/ausencia comprobadas y spec corporativo 3/3. [Evidencia](evidencia/2026-12-09/RECONCILIACION/permisos.md).
-  - [ ] **RC-09.d:** Revalidar escrituras, segregación y redacción de FINANZAS/COMPRAS/RH en sus specs específicos.
-  - [ ] **RC-09.e:** Recalcular inventario de rutas actuales y revisar evidencia final del conjunto.
-- [ ] **CP-3:** revisar últimas tres tareas, VDOC y VAPP aplicable.
+  - [x] **RC-09.d:** Escrituras, segregación y redacción de FINANZAS/COMPRAS/RH revalidadas: 9/9 con UI/API/SQL reales en TEST desechable. [Evidencia](evidencia/2026-12-09/RECONCILIACION/permisos.md).
+  - [x] **RC-09.e:** Inventario actual: 132 rutas (68 explícitas, 64 ABAC, 0 legacy); navegación escritorio/móvil 3/3 y evidencia del conjunto revisada. [Evidencia](evidencia/2026-12-09/RECONCILIACION/permisos.md).
+- [x] **CP-3:** RC-07–09 revisadas; VDOC 0 errores y 11/11; build RC-08 reutilizado sin cambios de aplicación (11 huellas coincidentes). Runtime desplegado y aceptación operativa siguen abiertos.
 
 ## Aceptación individual por lotes
 

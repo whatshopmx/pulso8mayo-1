@@ -1,0 +1,88 @@
+(node:1304) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+▲ Next.js 16.1.6
+- Local:         http://127.0.0.1:61155
+- Network:       http://127.0.0.1:61155
+
+✓ Starting...
+✓ Ready in 2.9s
+The `fetchConnectionCache` option is deprecated (now always `true`)
+[Auth API] No session found
+[R2] WARNING: Missing required R2 credentials in production. Set R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and R2_ACCOUNT_ID. R2 storage will be disabled.
+[R2] Credentials not configured - R2 storage will be disabled
+[Auth API] Session retrieved: {
+  userId: [32m'ae1b902b-bedc-4227-9d1b-c5d836139056'[39m,
+  email: [32m'compras-ae1b902b-bedc-4227-9d1b-c5d836139056@example.invalid'[39m,
+  companyId: [32m'6a449801-eb94-410f-b40b-004253e138ec'[39m,
+  branchId: [1mnull[22m,
+  role: [32m'ADMIN'[39m
+}
+{"level":40,"time":1797091261636,"pid":1304,"hostname":"daveescam","component":"rate-limiter","msg":"Redis not available, falling back to in-memory rate limiting"}
+[Auth API] Session retrieved: {
+  userId: [32m'ae1b902b-bedc-4227-9d1b-c5d836139056'[39m,
+  email: [32m'compras-ae1b902b-bedc-4227-9d1b-c5d836139056@example.invalid'[39m,
+  companyId: [32m'6a449801-eb94-410f-b40b-004253e138ec'[39m,
+  branchId: [1mnull[22m,
+  role: [32m'ADMIN'[39m
+}
+Failed to create purchase order Error: Failed query: insert into "purchase_order_items" ("id", "po_id", "item_id", "ordered_quantity", "received_quantity", "unit_cost", "line_total", "tax_rate", "tax_amount", "ieps_rate", "ieps_amount", "status", "notes", "created_at", "updated_at") values (default, $1, $2, $3, default, $4, $5, $6, $7, $8, $9, default, default, default, default) returning "id", "po_id", "item_id", "ordered_quantity", "received_quantity", "unit_cost", "line_total", "tax_rate", "tax_amount", "ieps_rate", "ieps_amount", "status", "notes", "created_at", "updated_at"
+params: a0699643-2eb1-4f5b-9286-922187ebdb89,f5b35a95-2a97-4102-82d4-77a4cf4a9eec,10.0000,2500,25000,16,4000,0,0
+    at u.queryWithCache [90m(C:\Users\david\pulso29\[39m.next\server\chunks\27611_drizzle-orm_d2af529c._.js:7:40156[90m)[39m
+    at async u.execute [90m(C:\Users\david\pulso29\[39m.next\server\chunks\27611_drizzle-orm_d2af529c._.js:7:43482[90m)[39m
+    at async E.createPO [90m(C:\Users\david\pulso29\[39m.next\server\chunks\lib_services_purchase-order-service_ts_cb5a67d9._.js:1:5326[90m)[39m
+    at async c [90m(C:\Users\david\pulso29\[39m.next\server\chunks\_28f1e96a._.js:1:2919[90m)[39m
+    at async u [90m(C:\Users\david\pulso29\[39m.next\server\chunks\_28f1e96a._.js:1:7085[90m)[39m
+    at async l [90m(C:\Users\david\pulso29\[39m.next\server\chunks\_28f1e96a._.js:1:8126[90m)[39m
+    at async Module.E [90m(C:\Users\david\pulso29\[39m.next\server\chunks\_28f1e96a._.js:1:9204[90m)[39m {
+  query: [32m'insert into "purchase_order_items" ("id", "po_id", "item_id", "ordered_quantity", "received_quantity", "unit_cost", "line_total", "tax_rate", "tax_amount", "ieps_rate", "ieps_amount", "status", "notes", "created_at", "updated_at") values (default, $1, $2, $3, default, $4, $5, $6, $7, $8, $9, default, default, default, default) returning "id", "po_id", "item_id", "ordered_quantity", "received_quantity", "unit_cost", "line_total", "tax_rate", "tax_amount", "ieps_rate", "ieps_amount", "status", "notes", "created_at", "updated_at"'[39m,
+  params: [36m[Array][39m,
+  [cause]: error: invalid input syntax for type integer: "10.0000"
+      at async [90m(C:\Users\david\pulso29\[39m.next\server\chunks\27611_drizzle-orm_d2af529c._.js:7:43526[90m)[39m
+      at async u.queryWithCache [90m(C:\Users\david\pulso29\[39m.next\server\chunks\27611_drizzle-orm_d2af529c._.js:7:40131[90m)[39m
+      at async u.execute [90m(C:\Users\david\pulso29\[39m.next\server\chunks\27611_drizzle-orm_d2af529c._.js:7:43482[90m)[39m
+      at async E.createPO [90m(C:\Users\david\pulso29\[39m.next\server\chunks\lib_services_purchase-order-service_ts_cb5a67d9._.js:1:5326[90m)[39m
+      at async c [90m(C:\Users\david\pulso29\[39m.next\server\chunks\_28f1e96a._.js:1:2919[90m)[39m
+      at async u [90m(C:\Users\david\pulso29\[39m.next\server\chunks\_28f1e96a._.js:1:7085[90m)[39m
+      at async l [90m(C:\Users\david\pulso29\[39m.next\server\chunks\_28f1e96a._.js:1:8126[90m)[39m
+      at async Module.E [90m(C:\Users\david\pulso29\[39m.next\server\chunks\_28f1e96a._.js:1:9204[90m)[39m {
+    length: [33m150[39m,
+    severity: [32m'ERROR'[39m,
+    code: [32m'22P02'[39m,
+    detail: [90mundefined[39m,
+    hint: [90mundefined[39m,
+    position: [90mundefined[39m,
+    internalPosition: [90mundefined[39m,
+    internalQuery: [90mundefined[39m,
+    where: [32m"unnamed portal parameter $3 = '...'"[39m,
+    schema: [90mundefined[39m,
+    table: [90mundefined[39m,
+    column: [90mundefined[39m,
+    dataType: [90mundefined[39m,
+    constraint: [90mundefined[39m,
+    file: [32m'numutils.c'[39m,
+    line: [32m'615'[39m,
+    routine: [32m'pg_strtoint32_safe'[39m
+  }
+}
+[Auth API] Session retrieved: {
+  userId: [32m'ae1b902b-bedc-4227-9d1b-c5d836139056'[39m,
+  email: [32m'compras-ae1b902b-bedc-4227-9d1b-c5d836139056@example.invalid'[39m,
+  companyId: [32m'6a449801-eb94-410f-b40b-004253e138ec'[39m,
+  branchId: [1mnull[22m,
+  role: [32m'ADMIN'[39m
+}
+[Auth API] Session retrieved: {
+  userId: [32m'ae1b902b-bedc-4227-9d1b-c5d836139056'[39m,
+  email: [32m'compras-ae1b902b-bedc-4227-9d1b-c5d836139056@example.invalid'[39m,
+  companyId: [32m'6a449801-eb94-410f-b40b-004253e138ec'[39m,
+  branchId: [1mnull[22m,
+  role: [32m'ADMIN'[39m
+}
+[Auth API] Session retrieved: {
+  userId: [32m'ae1b902b-bedc-4227-9d1b-c5d836139056'[39m,
+  email: [32m'compras-ae1b902b-bedc-4227-9d1b-c5d836139056@example.invalid'[39m,
+  companyId: [32m'6a449801-eb94-410f-b40b-004253e138ec'[39m,
+  branchId: [1mnull[22m,
+  role: [32m'ADMIN'[39m
+}
+{"level":40,"time":1797091263538,"pid":1304,"hostname":"daveescam","component":"proxy","userRole":"ADMIN","functionalProfile":"COMPRAS","path":"/dashboard/branches/c92629b3-984d-4a6f-923f-0ea663e3a6bd","msg":"Access denied by RBAC"}
