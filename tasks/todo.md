@@ -60,7 +60,11 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
 
 ## Aceptación individual por lotes
 
-- [ ] **AF-01:** Vistas y permisos por persona — 19.1, 19.2, 19.3 (depende: RC-09).
+- [x] **AF-01:** Revisión técnica aislada de vistas/permisos 19.1, 19.2, 19.3 (depende: RC-09). [Ficha por fila y límites](evidencia/2026-12-09/RECONCILIACION/AF-01.md); operación pendiente.
+  - [x] **AF-01.a:** Owner/Operaciones: datos no vacíos en UI/API, empresa ajena, vacío, error recuperable y logout con sesiones independientes; corporativos 3/3 sobre build nuevo. [Evidencia](evidencia/2026-12-09/RECONCILIACION/AF-01.md).
+    - [x] **AF-01.a1:** OWNER incluido en guardia de empleados; RED/GREEN integrado, build, tipos, ESLint y seguridad 48/48. Commit 9121296e.
+  - [x] **AF-01.b:** Supervisor: UI/API propia, otra empresa/sucursal, redacción, vacío, revocación y reautenticación; CF-06 2/2 sobre fixture 0158 + 0200. Commit 2462efd5.
+  - [x] **AF-01.c:** Ficha por 19.1/19.2/19.3 e inventario con 15 columnas históricas y estado operativo intactos; VDOC y revisión final registrados en la ficha.
 - [ ] **AF-02:** Vistas y permisos por persona — 19.4, 19.5, 19.6 (depende: AF-01).
 - [ ] **AF-03:** Vistas y permisos por persona — 19.7, 19.8 (depende: AF-02).
 - [ ] **CP-AF-03:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
