@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { parse } from "dotenv";
 import { hashPassword } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { test as base, expect } from "@playwright/test";
 import {
   account,
@@ -38,6 +38,7 @@ type BranchEnv = {
     supervisorB: BranchActor;
     empA: BranchActor;
     empB: BranchActor;
+    foreignEmployee: BranchActor;
   };
   secrets: {
     empBSalaryCents: number;
@@ -65,7 +66,11 @@ const test = base.extend<object, { branchEnv: BranchEnv }>({
     const database = await createSalesRuntimeDatabase({ baseline: "0158", grants: "none" });
     let server: Awaited<ReturnType<typeof startSalesRuntimeNextServer>> | undefined;
     try {
+      // Extend only this disposable fixture to the current branches projection.
+      await database.owner.execute(sql.raw(readFileSync("drizzle/0200_qsr_inv09_branch_type_cedis.sql", "utf8")));
       const companyId = randomUUID();
+      const foreignCompanyId = randomUUID();
+      const foreignBranchId = randomUUID();
       const branchAId = randomUUID();
       const branchBId = randomUUID();
       const now = new Date();
@@ -92,8 +97,9 @@ const test = base.extend<object, { branchEnv: BranchEnv }>({
       const supervisorB = makeActor("supervisor-b", branchBId, "SUPERVISOR");
       const empA = makeActor("emp-a", branchAId, "EMPLEADO");
       const empB = makeActor("emp-b", branchBId, "EMPLEADO");
+      const foreignEmployee = { ...makeActor("emp-foreign", foreignBranchId, "EMPLEADO"), companyId: foreignCompanyId };
 
-      const allActors = [gerenteA, supervisorB, empA, empB];
+      const allActors = [gerenteA, supervisorB, empA, empB, foreignEmployee];
       const hashed = await Promise.all(allActors.map((a) => hashPassword(a.password)));
 
       const empBSalaryCents = 1850000;
@@ -101,10 +107,14 @@ const test = base.extend<object, { branchEnv: BranchEnv }>({
       const empBRfc = "SUPB900101AB1";
 
       await database.owner.transaction(async (tx) => {
-        await tx.insert(companies).values({ id: companyId, name: "CF06 Empresa Sucursales" });
+        await tx.insert(companies).values([
+          { id: companyId, name: "CF06 Empresa Sucursales" },
+          { id: foreignCompanyId, name: "AF01 Empresa Ajena" },
+        ]);
         await tx.insert(branches).values([
           { id: branchAId, companyId, name: "Sucursal Norte", code: "NOR", active: true },
           { id: branchBId, companyId, name: "Sucursal Sur", code: "SUR", active: true },
+          { id: foreignBranchId, companyId: foreignCompanyId, name: "AF01 Sucursal Ajena", code: "AJN", active: true },
         ]);
         await tx.insert(users).values(
           allActors.map((a) => ({
@@ -202,12 +212,16 @@ const test = base.extend<object, { branchEnv: BranchEnv }>({
         },
       });
 
+      console.info("AF-01 branch fixture", JSON.stringify({
+        companies: [companyId, foreignCompanyId], branches: [branchAId, branchBId, foreignBranchId],
+        actors: allActors.map(({ id, companyId, branchId, role }) => ({ id, companyId, branchId, role })),
+      }));
       await provide({
         baseURL: server.baseURL,
         companyId,
         branchAId,
         branchBId,
-        actors: { gerenteA, supervisorB, empA, empB },
+        actors: { gerenteA, supervisorB, empA, empB, foreignEmployee },
         secrets: { empBSalaryCents, empBCurp, empBRfc },
         revokeUserSessions: async (userId: string) => {
           await database.owner.delete(sessions).where(eq(sessions.userId, userId));
@@ -320,10 +334,29 @@ test.describe.serial("CF-06 — Aceptación de perfiles de sucursal (GERENTE y S
       const listRaw = JSON.stringify(listJson);
       expect(listRaw).toContain(branchEnv.actors.empB.email);
       expect(listRaw).not.toContain(branchEnv.actors.empA.email);
+      expect(listRaw).not.toContain(branchEnv.actors.foreignEmployee.email);
       expect(listRaw).not.toContain(String(branchEnv.secrets.empBSalaryCents));
       expect(listRaw).not.toContain(branchEnv.secrets.empBCurp);
       expect(listRaw).not.toContain(branchEnv.secrets.empBRfc);
       expect(listRaw).not.toMatch(/sessionToken|password/i);
+
+      // AF-01 / 19.3: real UI, an empty search and another tenant are distinct cases.
+      await page.goto(`${branchEnv.baseURL}/dashboard/employees`);
+      await expect(page.getByText(branchEnv.actors.empB.name, { exact: true }).first()).toBeVisible();
+      await expect(page.getByText(branchEnv.actors.empA.name, { exact: true })).toHaveCount(0);
+      await expect(page.getByText(branchEnv.actors.foreignEmployee.name, { exact: true })).toHaveCount(0);
+      const empty = await page.request.get(`${branchEnv.baseURL}/api/employees?search=${randomUUID()}`);
+      expect(empty.status()).toBe(200);
+      expect((await empty.json()).data).toEqual([]);
+      const foreign = `${branchEnv.baseURL}/api/employees/${branchEnv.actors.foreignEmployee.id}`;
+      expect([403, 404]).toContain((await page.request.get(foreign)).status());
+      expect([403, 404]).toContain((await page.request.put(foreign, {
+        data: { department: "AF01 Forbidden" },
+      })).status());
+      expect(await branchEnv.readEmployeeDepartment(branchEnv.actors.foreignEmployee.id)).toBeNull();
+      const forbiddenPage = await page.request.get(`${branchEnv.baseURL}/dashboard/company`);
+      expect(forbiddenPage.status()).toBe(403);
+      expect(await forbiddenPage.text()).toContain("403 · Acceso denegado");
 
       // 2. Detalle de empleado propio con includeSalary=true&includeContracts=true: PII/salario redactado
       const empBResp = await page.request.get(
@@ -370,6 +403,8 @@ test.describe.serial("CF-06 — Aceptación de perfiles de sucursal (GERENTE y S
       const afterRevoke = await page.request.get(`${branchEnv.baseURL}/api/employees`);
       expect(afterRevoke.status()).toBe(401);
       expect(await afterRevoke.text()).not.toContain(branchEnv.actors.empB.email);
+      await loginFaltantes(page, branchEnv.baseURL, branchEnv.actors.supervisorB);
+      expect((await page.request.get(`${branchEnv.baseURL}/api/employees`)).status()).toBe(200);
     } finally {
       await ctx.close();
     }
