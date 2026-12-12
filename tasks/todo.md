@@ -43,6 +43,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
       - [x] **RC-08.m3g:** Autoría de sesión y segregación en comprobaciones de caja chica. [1 fallo resuelto, 6/6](evidencia/2026-12-09/RECONCILIACION/rc08-petty-cash-actor-contract.md).
       - [x] **RC-08.m3h:** Fronteras vigentes de creación/captura/revisión de conteo. [8 fallos resueltos, 9/9](evidencia/2026-12-09/RECONCILIACION/rc08-count-boundary-fixtures.md).
       - [x] **RC-08.m3i:** Fronteras HTTP de permisos funcionales y reporte P&L. [4 fallos resueltos, 5/5](evidencia/2026-12-09/RECONCILIACION/rc08-finance-http-contracts.md).
+      - [x] **RC-08.m3j:** Empresa explícita del caso positivo de ingesta POS por correo. [1 fallo resuelto, 3/3](evidencia/2026-12-09/RECONCILIACION/rc08-email-tenant-fixture.md).
     - [ ] **RC-08.m4:** Investigar reglas de turnos, seed y contención; resolver según contrato y ejecutar regresión global tras los cambios.
       - [x] **RC-08.m4a:** Contrato vigente de activación/interruptor de transferencias según b89a15ca. [9 fallos resueltos, 23/23](evidencia/2026-12-09/RECONCILIACION/rc08-transfer-kill-switch-contract.md).
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).

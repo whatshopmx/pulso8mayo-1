@@ -11,6 +11,8 @@ import * as mappingProfileService from "@/lib/services/pos-mapping-profile-servi
 import { SalesIngestService } from "@/lib/services/sales-ingest-service";
 import { NotificationQueue } from "@/lib/notifications/notification-queue";
 
+const COMPANY_ID = "aaaaaaaa-0000-4000-8000-000000000001";
+
 vi.mock("@/lib/db", () => {
   const mockDb: Record<string, unknown> = {
     select: vi.fn(),
@@ -69,7 +71,7 @@ describe("QSR-INV-08 (Task 14b): webhook Email-to-Ingest Zero-API y cola PENDING
         if (tbl === branches) {
           return {
             limit: vi.fn().mockResolvedValue([
-              { id: "b-1", companyId: "c-1", name: "Polanco", code: "CDMX01", managerId: "u-mgr" },
+              { id: "b-1", companyId: COMPANY_ID, name: "Polanco", code: "CDMX01", managerId: "u-mgr" },
             ]),
           };
         }
@@ -122,6 +124,7 @@ describe("QSR-INV-08 (Task 14b): webhook Email-to-Ingest Zero-API y cola PENDING
       body: JSON.stringify({
         to: "cortes+CDMX01@ingest.pulso.mx",
         from: "gerente@qsr.mx",
+        companyId: COMPANY_ID,
         businessDate: "2026-11-10",
         attachments: [
           {
@@ -145,7 +148,7 @@ describe("QSR-INV-08 (Task 14b): webhook Email-to-Ingest Zero-API y cola PENDING
     });
     expect(importSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        companyId: "c-1",
+        companyId: COMPANY_ID,
         branchId: "b-1",
         rows: expect.arrayContaining([
           expect.objectContaining({ externalProductCode: "Hamburguesa Clasica", pendingSku: false }),
