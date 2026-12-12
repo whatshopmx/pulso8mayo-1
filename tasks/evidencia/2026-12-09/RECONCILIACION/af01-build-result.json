@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-12",
+  "baseCommit": "2426f202",
+  "scope": "Shared tree plus one application change: OWNER included in employees page role guard",
+  "command": "node --max-old-space-size=6144 node_modules/next/dist/bin/next build",
+  "exitCode": 0,
+  "buildId": "z1uHBdyRqSZBqtfoPtryd",
+  "staticPagesGenerated": 490,
+  "standaloneTypesExitCode": 0,
+  "securitySuite": { "files": 13, "passed": 48, "failed": 0, "exitCode": 0 },
+  "eslintExitCode": 0,
+  "rc08SourceHashes": { "checked": 11, "mismatches": [] },
+  "priorSandboxAttempt": "exit 1: Google Fonts network fetch; repeated with network approval, no font configuration changes",
+  "operationalAcceptance": false
+}

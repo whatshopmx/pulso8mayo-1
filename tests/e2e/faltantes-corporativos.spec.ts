@@ -23,6 +23,7 @@ type CorpActor = {
 type CorpEnv = {
   baseURL: string;
   branchAId: string;
+  branchBId: string;
   setProfile: (actor: CorpActor, profile: string) => Promise<void>;
   actors: {
     ownerA: CorpActor;
@@ -110,6 +111,7 @@ const test = base.extend<object, { corpEnv: CorpEnv }>({
           allActors.map((a) => ({
             id: a.id,
             companyId: a.companyId,
+            branchId: a.companyId === companyAId ? branchAId : branchBId,
             role: a.role,
             email: a.email,
             name: `CF05 ${a.label.toUpperCase()}`,
@@ -156,9 +158,14 @@ const test = base.extend<object, { corpEnv: CorpEnv }>({
         },
       });
 
+      console.info("AF-01 corporate fixture", JSON.stringify({
+        companies: [companyAId, companyBId], branches: [branchAId, branchBId],
+        actors: allActors.map(({ id, companyId, role, label }) => ({ id, companyId, role, label })),
+      }));
       await provide({
         baseURL: server.baseURL,
         branchAId,
+        branchBId,
         actors: { ownerA, ownerB, operaciones, finanzas, compras, rh },
         setProfile: async (actor, profile) => {
           await database.owner.execute(sql`UPDATE user_functional_profiles SET profile = ${profile}
@@ -216,6 +223,43 @@ test.describe.serial("CF-05 — Aceptación de perfiles corporativos (OWNER, OPE
       expect((await pageOps.request.get(`${corpEnv.baseURL}/api/budgets`)).status()).toBe(200);
       expect((await pageOps.request.get(`${corpEnv.baseURL}/api/inventory/suppliers`)).status()).toBe(200);
       expect((await pageOps.request.get(`${corpEnv.baseURL}/api/employees`)).status()).toBe(200);
+
+      // AF-01: OWNER and OPERACIONES each prove visible data, empty/error states
+      // and tenant isolation using their own real session, not shared ADMIN auth.
+      for (const [page, actor] of [
+        [pageA, corpEnv.actors.ownerA],
+        [pageOps, corpEnv.actors.operaciones],
+      ] as const) {
+        const directory = await page.request.get(`${corpEnv.baseURL}/api/employees?branchId=${corpEnv.branchAId}`);
+        expect(directory.status()).toBe(200);
+        const data = await directory.json();
+        expect(data.data.map((employee: { userId: string }) => employee.userId)).toContain(actor.id);
+        expect(JSON.stringify(data)).toContain(corpEnv.actors.rh.email);
+        expect(JSON.stringify(data)).not.toContain(corpEnv.actors.ownerB.email);
+
+        const foreignBranch = await page.request.get(`${corpEnv.baseURL}/api/employees?branchId=${corpEnv.branchBId}`);
+        expect(foreignBranch.status()).toBe(200);
+        expect((await foreignBranch.json()).data).toEqual([]);
+        const foreignEmployee = `${corpEnv.baseURL}/api/employees/${corpEnv.actors.ownerB.id}`;
+        expect([403, 404]).toContain((await page.request.get(foreignEmployee)).status());
+        expect([403, 404]).toContain((await page.request.put(foreignEmployee, {
+          data: { department: "AF01 forbidden tenant write" },
+        })).status());
+
+        const invalidMonth = await page.request.get(`${corpEnv.baseURL}/api/budgets?month=invalid`);
+        expect(invalidMonth.status()).toBe(400);
+        expect((await page.request.get(`${corpEnv.baseURL}/api/budgets`)).status()).toBe(200);
+        await page.goto(`${corpEnv.baseURL}/dashboard/employees`);
+        await expect(page.getByText("CF05 RH", { exact: true }).first()).toBeVisible();
+        await expect(page.getByText("CF05 OWNER-B", { exact: true })).toHaveCount(0);
+
+        expect((await page.request.post(`${corpEnv.baseURL}/api/auth/sign-out`, {
+          headers: { origin: corpEnv.baseURL }, data: {},
+        })).status()).toBe(200);
+        expect((await page.request.get(`${corpEnv.baseURL}/api/employees`)).status()).toBe(401);
+        await page.goto(`${corpEnv.baseURL}/dashboard/employees`);
+        await expect(page).toHaveURL(/\/sign-in/);
+      }
     } finally {
       await ctxOwnerA.close();
       await ctxOwnerB.close();
