@@ -1,0 +1,8 @@
+(node:19048) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 20312, http://127.0.0.1:56737
+AF-03 self-service fixture {"companies":["9df1bc50-3cc7-4ba2-995f-cb08a5759fcf","ea35df3e-10dc-45bc-9a8e-aa3e92d6fe35"],"branches":["9decf0ee-9329-4a8a-a6e6-534c795b49a7","c6c2f861-15c6-4879-a515-f3f1a648c6d8","7002907d-8fe6-4094-be28-c865b0e92d86"],"actors":[{"id":"d37fa6c7-0d91-4c9a-843b-0ee12dcf3b13","companyId":"9df1bc50-3cc7-4ba2-995f-cb08a5759fcf","branchId":"9decf0ee-9329-4a8a-a6e6-534c795b49a7"},{"id":"95e2dfb8-21c3-4473-993d-ea97d756e00a","companyId":"9df1bc50-3cc7-4ba2-995f-cb08a5759fcf","branchId":"9decf0ee-9329-4a8a-a6e6-534c795b49a7"},{"id":"7a1abff2-c83e-49ca-a968-dad08e21fcef","companyId":"9df1bc50-3cc7-4ba2-995f-cb08a5759fcf","branchId":"c6c2f861-15c6-4879-a515-f3f1a648c6d8"},{"id":"5028dbb7-1ff6-4ec2-857c-a56232431806","companyId":"ea35df3e-10dc-45bc-9a8e-aa3e92d6fe35","branchId":"7002907d-8fe6-4094-be28-c865b0e92d86"}]}
+  ✓  1 [chromium] › tests\e2e\faltantes-autoservicio.spec.ts:210:3 › CF-07 — Aceptación de autoservicio (EMPLEADO) › Recurso propio accesible, compañero de la misma sucursal bloqueado y coherencia URL/API en módulos sensibles (33.1s)
+  ✓  2 [chromium] › tests\e2e\faltantes-autoservicio.spec.ts:306:3 › CF-07 — Aceptación de autoservicio (EMPLEADO) › Sesión expirada y logout producen respuesta controlada (401 / /sign-in) sin datos residuales (28.4s)
+
+  2 passed (1.6m)

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { parse } from "dotenv";
 import { hashPassword } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { test as base, expect } from "@playwright/test";
 import {
   account,
@@ -35,6 +35,8 @@ type SelfEnv = {
   actors: {
     emp1: SelfActor;
     emp2: SelfActor;
+    otherBranch: SelfActor;
+    foreignEmployee: SelfActor;
   };
   expireUserSessions: (userId: string) => Promise<void>;
   readEmployeeDepartment: (userId: string) => Promise<string | null>;
@@ -57,11 +59,15 @@ const test = base.extend<object, { selfEnv: SelfEnv }>({
     const database = await createSalesRuntimeDatabase({ baseline: "0158", grants: "none" });
     let server: Awaited<ReturnType<typeof startSalesRuntimeNextServer>> | undefined;
     try {
+      await database.owner.execute(sql.raw(readFileSync("drizzle/0200_qsr_inv09_branch_type_cedis.sql", "utf8")));
       const companyId = randomUUID();
       const branchId = randomUUID();
+      const otherBranchId = randomUUID();
+      const foreignCompanyId = randomUUID();
+      const foreignBranchId = randomUUID();
       const now = new Date();
 
-      const makeEmp = (idx: 1 | 2, salaryCents: number, curp: string, rfc: string): SelfActor => {
+      const makeEmp = (idx: 1 | 2 | 3 | 4, salaryCents: number, curp: string, rfc: string): SelfActor => {
         const id = randomUUID();
         return {
           id,
@@ -79,12 +85,24 @@ const test = base.extend<object, { selfEnv: SelfEnv }>({
 
       const emp1 = makeEmp(1, 1200000, "COL1900101HDFRRL01", "COL1900101AA1");
       const emp2 = makeEmp(2, 1950000, "COL2900101HDFRRL02", "COL2900101BB2");
-      const allActors = [emp1, emp2];
+      const otherBranch = { ...makeEmp(3, 2100000, "COL3900101HDFRRL03", "COL3900101CC3"), branchId: otherBranchId };
+      const foreignEmployee = {
+        ...makeEmp(4, 2400000, "COL4900101HDFRRL04", "COL4900101DD4"),
+        companyId: foreignCompanyId, branchId: foreignBranchId,
+      };
+      const allActors = [emp1, emp2, otherBranch, foreignEmployee];
       const hashed = await Promise.all(allActors.map((a) => hashPassword(a.password)));
 
       await database.owner.transaction(async (tx) => {
-        await tx.insert(companies).values({ id: companyId, name: "CF07 Empresa Autoservicio" });
-        await tx.insert(branches).values({ id: branchId, companyId, name: "Sucursal Única", code: "S01", active: true });
+        await tx.insert(companies).values([
+          { id: companyId, name: "CF07 Empresa Autoservicio" },
+          { id: foreignCompanyId, name: "AF03 Empresa Ajena" },
+        ]);
+        await tx.insert(branches).values([
+          { id: branchId, companyId, name: "Sucursal Propia", code: "S01", active: true },
+          { id: otherBranchId, companyId, name: "AF03 Otra Sucursal", code: "S02", active: true },
+          { id: foreignBranchId, companyId: foreignCompanyId, name: "AF03 Sucursal Ajena", code: "AJN", active: true },
+        ]);
         await tx.insert(users).values(
           allActors.map((a) => ({
             id: a.id,
@@ -120,21 +138,21 @@ const test = base.extend<object, { selfEnv: SelfEnv }>({
             employeeStatus: "ACTIVE" as const,
             curp: a.curp,
             rfc: a.rfc,
-            createdBy: emp1.id,
+            createdBy: a.id,
           })),
         );
         await tx.insert(employeeContracts).values(
           allActors.map((a, idx) => ({
             id: randomUUID(),
             userId: a.id,
-            companyId,
-            branchId,
+            companyId: a.companyId,
+            branchId: a.branchId,
             contractNumber: `CTR-SELF-0${idx + 1}`,
             contractType: "INDETERMINATE" as const,
             status: "ACTIVE" as const,
             startDate: new Date("2025-03-01"),
             baseSalary: a.salaryCents,
-            createdBy: emp1.id,
+            createdBy: a.id,
           })),
         );
       });
@@ -157,9 +175,13 @@ const test = base.extend<object, { selfEnv: SelfEnv }>({
         },
       });
 
+      console.info("AF-03 self-service fixture", JSON.stringify({
+        companies: [companyId, foreignCompanyId], branches: [branchId, otherBranchId, foreignBranchId],
+        actors: allActors.map(({ id, companyId, branchId }) => ({ id, companyId, branchId })),
+      }));
       await provide({
         baseURL: server.baseURL,
-        actors: { emp1, emp2 },
+        actors: { emp1, emp2, otherBranch, foreignEmployee },
         expireUserSessions: async (userId: string) => {
           await database.owner
             .update(sessions)
@@ -234,6 +256,22 @@ test.describe.serial("CF-07 — Aceptación de autoservicio (EMPLEADO)", () => {
       ).toBe(403);
       expect(await selfEnv.readEmployeeDepartment(selfEnv.actors.emp2.id)).toBe("Caja");
 
+      for (const target of [selfEnv.actors.otherBranch, selfEnv.actors.foreignEmployee]) {
+        const denied = await page.request.get(`${selfEnv.baseURL}/api/employees/${target.id}?includeSalary=true&includeContracts=true`);
+        expect(denied.status()).toBe(403);
+        const body = await denied.text();
+        for (const secret of [target.email, String(target.salaryCents), target.curp, target.rfc]) {
+          expect(body).not.toContain(secret);
+        }
+        expect((await page.request.put(`${selfEnv.baseURL}/api/employees/${target.id}`, {
+          data: { department: "AF03 Forbidden" },
+        })).status()).toBe(403);
+        expect(await selfEnv.readEmployeeDepartment(target.id)).toBe("Caja");
+      }
+      const empty = await page.request.get(`${selfEnv.baseURL}/api/employees/${selfEnv.actors.emp1.id}/documents`);
+      expect(empty.status()).toBe(200);
+      expect((await empty.json()).data).toEqual([]);
+
       // 3. Coherencia API + URL en nómina y funciones sensibles
       expect(
         (
@@ -252,6 +290,7 @@ test.describe.serial("CF-07 — Aceptación de autoservicio (EMPLEADO)", () => {
       ).toBe(403);
 
       await page.goto(`${selfEnv.baseURL}/dashboard/profile`);
+      await expect(page.getByText(selfEnv.actors.emp1.name, { exact: true }).first()).toBeVisible();
       await expect(page.getByText(/403 · Acceso denegado/i)).toHaveCount(0);
 
       await page.goto(`${selfEnv.baseURL}/dashboard/labor/payroll`);
@@ -302,6 +341,9 @@ test.describe.serial("CF-07 — Aceptación de autoservicio (EMPLEADO)", () => {
 
       await page2.goto(`${selfEnv.baseURL}/dashboard/profile`);
       await expect(page2).toHaveURL(/\/sign-in/);
+      await page1.waitForTimeout(10_500); // Preserve the real Better Auth login limit.
+      await loginFaltantes(page1, selfEnv.baseURL, selfEnv.actors.emp1);
+      expect((await page1.request.get(`${selfEnv.baseURL}/api/employees/${selfEnv.actors.emp1.id}`)).status()).toBe(200);
     } finally {
       await ctx1.close();
       await ctx2.close();
