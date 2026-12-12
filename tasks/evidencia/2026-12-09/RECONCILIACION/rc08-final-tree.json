@@ -1,0 +1,51 @@
+﻿{
+    "capturedAt":  "2026-12-11T18:19:45.0613012-06:00",
+    "head":  "cae146a890887a52c8afccc74cfb9e1f7a525aab",
+    "scope":  "Tracked modified source files in the shared tree; hashes before the final build",
+    "files":  [
+                  {
+                      "path":  "app/dashboard/error.tsx",
+                      "sha256":  "15d2d82050b86fe32412e921ab174ef982a573da1e9d612990c8631a042a62e7"
+                  },
+                  {
+                      "path":  "app/dashboard/labor/page.tsx",
+                      "sha256":  "3209b9b6f7980cdb88095b828e4fba39dc21b9b4ce1811c249b88c9ced0623e9"
+                  },
+                  {
+                      "path":  "app/layout.tsx",
+                      "sha256":  "23404f80a09c79111a1274945fed05bc508a5de4077e827976c9a53122479dc6"
+                  },
+                  {
+                      "path":  "components/app-sidebar.tsx",
+                      "sha256":  "c1d988d9dbe1367b4f648fb58e3469dabad81d7575470f8f227d65161511428e"
+                  },
+                  {
+                      "path":  "components/dashboard/live/live-command-matrix.tsx",
+                      "sha256":  "fc0016dc96660a012d8eebbaa4d2fec05d129faffb5110b7d5159d97a80e7775"
+                  },
+                  {
+                      "path":  "components/sales/financial-kpi-cards.tsx",
+                      "sha256":  "cc469e9b43b9b47306192a8e3b5c09842ea78dcf64a2ee165d3b63fd9b2a2150"
+                  },
+                  {
+                      "path":  "lib/api/__tests__/communications-publish-scope.test.ts",
+                      "sha256":  "090f2bce0fc4c8680fe4b78c49183619ba05c19a091b100a922f2043eeb14977"
+                  },
+                  {
+                      "path":  "lib/company/operating-policy-catalog.ts",
+                      "sha256":  "552cc69afcdc14d2f917e026223841f0962f34a76eda3dba7a4e8040425a8252"
+                  },
+                  {
+                      "path":  "tests/integration/helpers/sales-runtime-next-server.ts",
+                      "sha256":  "00bb6fe7bc252c95a576896191442ed36478e05489d7a95c7fb8a9aeec110206"
+                  },
+                  {
+                      "path":  "tests/support/assignment-browser-server.ts",
+                      "sha256":  "b8fa7365e52e404296eb9b7895e4ab74f3bf1b0ff2e44219247ce1445b595421"
+                  },
+                  {
+                      "path":  "tests/unit/company/operating-policy-catalog.test.ts",
+                      "sha256":  "eadf8c3c46c63b45e0dc91863afe13b5c30a3c86ec4cdd880bf12635147d2619"
+                  }
+              ]
+}

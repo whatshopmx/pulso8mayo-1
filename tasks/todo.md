@@ -15,22 +15,22 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
 - [x] **CP-2:** RC-04–06 revisadas; cruce 217/225, inventario 239/239, VDOC 0 errores/11 pruebas y diff limpio; VAPP no aplica a documentación.
 - [x] **RC-07:** Actualizar el diagnóstico de runtime (depende: RC-06). [Lectura actual READ ONLY y 6/6 aisladas](evidencia/2026-12-09/RECONCILIACION/runtime-actual.md); despliegue no identificado y cambio operativo siguen abiertos en RC-18.
   - [x] **RC-07.a:** Reparar seed de fixture histórico incompatible con el esquema ORM actual. [RED/GREEN, 6/6 y limpieza](evidencia/2026-12-09/RECONCILIACION/runtime-fixture-fix.md).
-- [ ] **RC-08:** Preparar el arnés vigente (depende: RC-06).
+- [x] **RC-08:** Preparar el arnés vigente (depende: RC-06). [Cierre técnico: suite global, tipos, build y smoke con limpieza](evidencia/2026-12-09/RECONCILIACION/rc08-final.md); sin aceptación operativa.
   - [x] **RC-08.a:** Dossier consulta tablas canónicas, con SQL/PDF reales y tres casos focales. [RED/GREEN y límite del build](evidencia/2026-12-09/RECONCILIACION/rc08-dossier-fix.md).
   - [x] **RC-08.b:** Constancia SAT suma recibos canónicos y distingue consulta vacía/error. [RED/GREEN, 7 casos conjuntos](evidencia/2026-12-09/RECONCILIACION/rc08-sat-fix.md).
   - [x] **RC-08.c:** Breaks con tenant de sucursal y propiedad, SQL real y total transaccional. [4 escenarios nuevos, 8/8 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-breaks-fix.md).
   - [x] **RC-08.d:** Aprobación overtime con sucursal de empresa, efecto único y rollback. [3 casos SQL + regresión de permisos, 5/5](evidencia/2026-12-09/RECONCILIACION/rc08-overtime-fix.md).
   - [x] **RC-08.e:** Propinas desde sesiones/sucursal de empresa; horas y centavos durables. [2 casos SQL nuevos, 5/5 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-propinas-fix.md).
-  - [x] **RC-08.f:** Consumidores de evidencia/AI usan contrato público real de workflow/verificación y evento válido, comprobados focalmente en f1/f2; integración RC-08 sigue pendiente.
+  - [x] **RC-08.f:** Consumidores de evidencia/AI usan contrato público real de workflow/verificación y evento válido, comprobados focalmente en f1/f2; proveedores reales corresponden a la aceptación individual.
     - [x] **RC-08.f1:** WhatsApp usa veredicto normalizado, configuración del paso y revisión manual; cierre público. [4 casos nuevos, 28/28 con política](evidencia/2026-12-09/RECONCILIACION/rc08-whatsapp-verdict-fix.md).
     - [x] **RC-08.f2:** Dashboard usa recálculo público y evento válido, con SQL real y recaptura. [3 casos nuevos, 31/31 conjuntos](evidencia/2026-12-09/RECONCILIACION/rc08-ai-dashboard-fix.md).
   - [x] **RC-08.g:** Puente POS consume CSV/filas/resultado actuales y hace visibles fallos parciales. [4 casos nuevos, 17/17 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-pos-bridge-fix.md).
   - [x] **RC-08.h:** Recordatorios usan estados reales de asignación. [Prueba SQL y repetición](evidencia/2026-12-09/RECONCILIACION/rc08-reminders-fix.md). [Doble del productor actualizado: 13/13](evidencia/2026-12-09/RECONCILIACION/rc08-producer-fixture-fix.md).
   - [x] **RC-08.i:** Buzón reconoce production del contrato, conservando sus guardas. [4 casos nuevos, 8/8 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-buzon-env-fix.md).
   - [x] **RC-08.j:** Reporte NOM-035 devuelve estructura de recomendaciones sin encuestas. [5/5 y PDF real](evidencia/2026-12-09/RECONCILIACION/rc08-nom035-fix.md).
-  - [x] **RC-08.k:** Declaración never permite estrechar códigos/factores sin casts ni cambios fiscales. [71/71 regresiones](evidencia/2026-12-09/RECONCILIACION/rc08-cfdi-types.md); tipos globales pendientes.
+  - [x] **RC-08.k:** Declaración never permite estrechar códigos/factores sin casts ni cambios fiscales. [71/71 regresiones](evidencia/2026-12-09/RECONCILIACION/rc08-cfdi-types.md); tipos globales verificados en m4e.
   - [x] **RC-08.l:** Fixture 0158 + 0200, tipos/build limpios y smoke integrado 2/2 con limpieza fuera del sandbox. [Versión, logs y límites](evidencia/2026-12-09/RECONCILIACION/rc08-build-smoke.md).
-  - [ ] **RC-08.m:** Resolver fallos globales heredados y verificar la suite completa. RC-08 permanece abierta.
+  - [x] **RC-08.m:** Resolver los 85 fallos globales heredados y verificar la suite completa: 4383 pasan, cero fallos, dos casos excluidos documentados.
     - [x] **RC-08.m1:** Comparar 26 archivos con ffaa05e5: mismos 254 pasan/85 fallan, cero diferencias de casos. [Evidencia](evidencia/2026-12-09/RECONCILIACION/rc08-regression-baseline.md).
     - [x] **RC-08.m2:** Completar fixtures SQL de contraparte, tesorería y lote terminado. [24 fallos resueltos; 109/109](evidencia/2026-12-09/RECONCILIACION/rc08-sql-fixtures-fix.md).
     - [x] **RC-08.m3:** Revisar dobles de rutas/consultas y contratos de respuesta vigentes; casos focales completados en m3a–j.
@@ -44,12 +44,12 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
       - [x] **RC-08.m3h:** Fronteras vigentes de creación/captura/revisión de conteo. [8 fallos resueltos, 9/9](evidencia/2026-12-09/RECONCILIACION/rc08-count-boundary-fixtures.md).
       - [x] **RC-08.m3i:** Fronteras HTTP de permisos funcionales y reporte P&L. [4 fallos resueltos, 5/5](evidencia/2026-12-09/RECONCILIACION/rc08-finance-http-contracts.md).
       - [x] **RC-08.m3j:** Empresa explícita del caso positivo de ingesta POS por correo. [1 fallo resuelto, 3/3](evidencia/2026-12-09/RECONCILIACION/rc08-email-tenant-fixture.md).
-    - [ ] **RC-08.m4:** Investigar reglas de turnos, seed y contención; resolver según contrato y ejecutar regresión global tras los cambios.
+    - [x] **RC-08.m4:** Investigar reglas de turnos, seed y contención; resolver según contrato y ejecutar regresión global tras los cambios.
       - [x] **RC-08.m4a:** Contrato vigente de activación/interruptor de transferencias según b89a15ca. [9 fallos resueltos, 23/23](evidencia/2026-12-09/RECONCILIACION/rc08-transfer-kill-switch-contract.md).
       - [x] **RC-08.m4b:** Muestras válidas para aislar medianoche, cancelación y solapamiento. [4 fallos resueltos, 52/52](evidencia/2026-12-09/RECONCILIACION/rc08-valid-shift-fixtures.md).
       - [x] **RC-08.m4c:** Cobertura SQL de snapshots del cierre y seed completo dos veces. [1 fallo resuelto, 1/1 integrado](evidencia/2026-12-09/RECONCILIACION/rc08-seed-snapshot-coverage.md).
       - [x] **RC-08.m4d:** Catálogo de efectos parciales con decisiones abiertas conservadas. [Último fallo resuelto, 30/30 focales](evidencia/2026-12-09/RECONCILIACION/rc08-policy-catalog-fix.md).
-      - [ ] **RC-08.m4e:** Suite global, tipos, build y smoke del árbol final; no cerrar RC-08 hasta completarlos.
+      - [x] **RC-08.m4e:** Suite global, tipos, build de 6 GiB y smoke final 2/2 con limpieza. [Gates, versión y límites](evidencia/2026-12-09/RECONCILIACION/rc08-final.md).
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
   - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
 - [ ] **CP-3:** revisar últimas tres tareas, VDOC y VAPP aplicable.

@@ -1,0 +1,15 @@
+▲ Next.js 16.1.6 (Turbopack)
+- Environments: .env
+- Experiments (use with caution):
+  · serverActions
+  ⨯ serverSourceMaps
+  ⨯ turbopackSourceMaps
+  ✓ turbopackUseSystemTlsCerts
+
+  Creating an optimized production build ...
+
+> Build error occurred
+Error: Initiated Worker with invalid NODE_OPTIONS env variable: --use-system-ca is not allowed in NODE_OPTIONS
+    at ignore-listed frames {
+  code: 'ERR_WORKER_INVALID_EXEC_ARGV'
+}

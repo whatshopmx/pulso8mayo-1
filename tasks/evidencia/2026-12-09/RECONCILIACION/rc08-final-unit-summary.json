@@ -1,0 +1,21 @@
+﻿{
+    "command":  "pnpm.cmd run test:unit --maxWorkers=2 --pool=threads --reporter=json --outputFile=.tmp/rc08-final-unit.json",
+    "success":  true,
+    "totalTests":  4385,
+    "passed":  4383,
+    "failed":  0,
+    "pending":  1,
+    "todo":  1,
+    "testFiles":  473,
+    "startedAtEpochMs":  1797034422701,
+    "excludedCases":  [
+                          {
+                              "name":  "PII_MASKERS (tabla exportada) PII NUEVO sin masker registrado hoy PASA en claro — gap documentado en el header del módulo; decidir si la tabla debe derivarse de classification.ts con masker obligatorio (fail-closed total)",
+                              "status":  "todo"
+                          },
+                          {
+                              "name":  "expectativa futura (post-aprobación del fix) la suma repartida SIEMPRE es igual al pool (cualquier n, cualquier monto)",
+                              "status":  "skipped"
+                          }
+                      ]
+}

@@ -1,0 +1,18 @@
+{
+  "codeCommit": "3a2c2ac74f1a51280a90f879084f7036a2530124",
+  "scope": "Shared source tree with prior local changes; no operational acceptance",
+  "unit": { "success": true, "passed": 4383, "failed": 0, "skipped": 1, "todo": 1, "files": 473 },
+  "types": { "command": "pnpm.cmd exec tsc --noEmit --incremental false", "exitCode": 0 },
+  "build": {
+    "command": "node --max-old-space-size=6144 node_modules/next/dist/bin/next build",
+    "exitCode": 0,
+    "buildId": "7fXEga4V3JHzGHdbGxyXs"
+  },
+  "smoke": {
+    "exitCode": 0, "passed": 2, "durationSeconds": 55.5, "schema": "0158 + 0200",
+    "nextPid": 12784, "nextProcessPresent": false, "port": 58902, "portListeners": 0,
+    "databaseCreated": false, "roleCreated": false, "closed": true
+  },
+  "sourceHashMismatches": 0,
+  "documentary": { "rows": 239, "planTasks": 86, "children": 128, "acceptedDocumentary": 214, "errors": 0 }
+}

@@ -1,0 +1,10 @@
+
+Running 2 tests using 1 worker
+
+(node:14368) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 12784, http://127.0.0.1:58902
+  ✓  1 [chromium] › tests\e2e\faltantes-smoke.spec.ts:4:5 › smoke: login UI, tenant API, SQL session and logout use real services (16.8s)
+  ✓  2 [chromium] › tests\e2e\faltantes-smoke.spec.ts:23:5 › smoke: second tenant authenticates independently without seeing the first (6.9s)
+
+  2 passed (55.5s)
