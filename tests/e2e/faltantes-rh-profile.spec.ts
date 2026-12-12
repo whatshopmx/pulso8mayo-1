@@ -179,6 +179,10 @@ const test = base.extend<object, { rhEnv: RhEnv }>({
         },
       });
 
+      console.info("AF-03 RH fixture", JSON.stringify({
+        companies: [companyAId, companyBId], branches: [branchA1, branchB1], collaboratorId,
+        actors: allActors.map(({ id, companyId, profile }) => ({ id, companyId, profile })),
+      }));
       await provide({
         baseURL: server.baseURL,
         companyA: { id: companyAId, branchId: branchA1, collaboratorId, collaboratorName, salaryCents },
@@ -227,11 +231,22 @@ test("CF-05.e: RH gestiona personal/salarios en UI/API/SQL y recibe 403 en Finan
   expect(putRes.status()).toBe(200);
   expect(await readEmployeePosition(companyA.collaboratorId)).toBe("Jefe de Cocina");
 
+  await page.reload();
+  await expect(page.getByText("Jefe de Cocina", { exact: true }).first()).toBeVisible();
+  const empty = await page.request.get(`${baseURL}/api/employees?search=${randomUUID()}`);
+  expect(empty.status()).toBe(200);
+  expect((await empty.json()).data).toEqual([]);
+
   // Denegaciones cruzadas desde RH: Finanzas y Compras -> 403
   expect((await page.request.get(`${baseURL}/api/budgets`)).status()).toBe(403);
   expect((await page.request.get(`${baseURL}/api/inventory/purchase-orders`)).status()).toBe(403);
 
-  await page.request.post(`${baseURL}/api/auth/sign-out`, { headers: { origin: baseURL }, data: {} });
+  expect((await page.request.get(`${baseURL}/api/employees`)).status()).toBe(200);
+  expect(await readEmployeePosition(companyA.collaboratorId)).toBe("Jefe de Cocina");
+  expect((await page.request.post(`${baseURL}/api/auth/sign-out`, {
+    headers: { origin: baseURL }, data: {},
+  })).status()).toBe(200);
+  expect((await page.request.get(`${baseURL}/api/employees`)).status()).toBe(401);
 });
 
 test("CF-05.e: FINANZAS y COMPRAS reciben 403 en personal de terceros sin fuga salarial pero conservan autoservicio propio", async ({ page, rhEnv }) => {
@@ -288,7 +303,7 @@ test("CF-05.e: RH de Empresa B está aislado y no accede a empleados ni salarios
   const otherCompanyRes = await page.request.get(
     `${baseURL}/api/employees/${companyA.collaboratorId}?includeSalary=true`,
   );
-  expect(otherCompanyRes.status()).toBeGreaterThanOrEqual(400);
+  expect([403, 404]).toContain(otherCompanyRes.status());
   expect(await otherCompanyRes.text()).not.toContain(String(companyA.salaryCents));
 
   await page.request.post(`${baseURL}/api/auth/sign-out`, { headers: { origin: baseURL }, data: {} });

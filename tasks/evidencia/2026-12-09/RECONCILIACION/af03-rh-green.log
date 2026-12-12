@@ -1,0 +1,7 @@
+Synthetic sales runtime Next PID 8936, http://127.0.0.1:52390
+AF-03 RH fixture {"companies":["41728108-8404-400a-9b1d-81bbdfe8078c","e166bc8a-01e6-44ec-96d0-a1a62b560d70"],"branches":["dbf0c80c-327e-4565-9fca-c733712bb1b0","f51601b4-107a-4bbe-b0f2-40f2224355fc"],"collaboratorId":"da8e3a63-d5b8-4d66-9b4f-efea3effb9fb","actors":[{"id":"630e1980-c131-4a6e-887e-698445ee6547","companyId":"41728108-8404-400a-9b1d-81bbdfe8078c","profile":"RH"},{"id":"7557e2c8-86aa-4b8a-b3be-975963424282","companyId":"41728108-8404-400a-9b1d-81bbdfe8078c","profile":"FINANZAS"},{"id":"777ac1ca-aa9d-4eed-a62f-b4c964941fe4","companyId":"41728108-8404-400a-9b1d-81bbdfe8078c","profile":"COMPRAS"},{"id":"166ae093-581b-415e-8629-07c002db9d65","companyId":"e166bc8a-01e6-44ec-96d0-a1a62b560d70","profile":"RH"}]}
+  ✓  1 [chromium] › tests\e2e\faltantes-rh-profile.spec.ts:210:1 › CF-05.e: RH gestiona personal/salarios en UI/API/SQL y recibe 403 en Finanzas y Compras (30.7s)
+  ✓  2 [chromium] › tests\e2e\faltantes-rh-profile.spec.ts:252:1 › CF-05.e: FINANZAS y COMPRAS reciben 403 en personal de terceros sin fuga salarial pero conservan autoservicio propio (10.8s)
+  ✓  3 [chromium] › tests\e2e\faltantes-rh-profile.spec.ts:290:1 › CF-05.e: RH de Empresa B está aislado y no accede a empleados ni salarios de Empresa A (16.1s)
+
+  3 passed (1.7m)
