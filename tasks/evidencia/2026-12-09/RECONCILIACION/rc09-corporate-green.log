@@ -1,0 +1,10 @@
+
+Running 2 tests using 1 worker
+
+(node:2712) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 15668, http://127.0.0.1:57701
+  ✓  1 [chromium] › tests\e2e\faltantes-corporativos.spec.ts:174:3 › CF-05 — Aceptación de perfiles corporativos (OWNER, OPERACIONES, FINANZAS, COMPRAS, RH + aislamiento entre empresas) › OWNER y OPERACIONES conservan acceso corporativo completo; OWNER_B queda aislado de Empresa A (43.4s)
+  ✓  2 [chromium] › tests\e2e\faltantes-corporativos.spec.ts:216:3 › CF-05 — Aceptación de perfiles corporativos (OWNER, OPERACIONES, FINANZAS, COMPRAS, RH + aislamiento entre empresas) › FINANZAS, COMPRAS y RH tienen permisos distintos, coherencia URL/API y denegaciones cruzadas (CF-05.a–g) (31.3s)
+
+  2 passed (1.6m)

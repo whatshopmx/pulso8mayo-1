@@ -1,0 +1,48 @@
+
+Running 2 tests using 1 worker
+
+(node:4992) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [chromium] › tests\e2e\faltantes-corporativos.spec.ts:172:3 › CF-05 — Aceptación de perfiles corporativos (OWNER, OPERACIONES, FINANZAS, COMPRAS, RH + aislamiento entre empresas) › OWNER y OPERACIONES conservan acceso corporativo completo; OWNER_B queda aislado de Empresa A (4ms)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-corporativos.spec.ts:172:3 › CF-05 — Aceptación de perfiles corporativos (OWNER, OPERACIONES, FINANZAS, COMPRAS, RH + aislamiento entre empresas) › OWNER y OPERACIONES conservan acceso corporativo completo; OWNER_B queda aislado de Empresa A
+
+    Error: Failed query: insert into "branches" ("id", "company_id", "name", "code", "address", "timezone", "operating_hours", "location", "manager_id", "invite_token", "manager_invite_token", "active", "costing_method", "imss_registro_patronal", "ownership_type", "branch_type", "franchisee_user_id", "franchise_agreement_ref", "franchise_royalty_percent", "created_at") values ($1, $2, $3, $4, default, default, default, default, default, default, default, $5, default, default, default, default, default, default, default, default), ($6, $7, $8, $9, default, default, default, default, default, default, default, $10, default, default, default, default, default, default, default, default)
+    params: ff837ae9-c608-4c81-9a4f-e5a8a4a92717,1d6ec3d0-e73e-4b51-87a6-4bb00e2d8a1a,Sucursal A1,SA1,true,745055b1-94f2-468a-8f3d-21108b948f4b,92945625-4f58-4d16-92bc-6bd6af19f033,Sucursal B1,SB1,true
+
+      100 |           { id: companyBId, name: "CF05 Empresa B" },
+      101 |         ]);
+    > 102 |         await tx.insert(branches).values([
+          |         ^
+      103 |           { id: branchAId, companyId: companyAId, name: "Sucursal A1", code: "SA1", active: true },
+      104 |           { id: branchBId, companyId: companyBId, name: "Sucursal B1", code: "SB1", active: true },
+      105 |         ]);
+        at NeonPreparedQuery.queryWithCache (C:\Users\david\pulso29\node_modules\.pnpm\drizzle-orm@0.45.2_@electri_e81e30e41e1b6598d901e3b69fdcf04d\node_modules\src\pg-core\session.ts:73:11)
+        at NeonPreparedQuery.execute (C:\Users\david\pulso29\node_modules\.pnpm\drizzle-orm@0.45.2_@electri_e81e30e41e1b6598d901e3b69fdcf04d\node_modules\src\neon-serverless\session.ts:147:11)
+        at C:\Users\david\pulso29\tests\e2e\faltantes-corporativos.spec.ts:102:9
+        at NeonSession.transaction (C:\Users\david\pulso29\node_modules\.pnpm\drizzle-orm@0.45.2_@electri_e81e30e41e1b6598d901e3b69fdcf04d\node_modules\src\neon-serverless\session.ts:270:19)
+        at Object._test.test.extend.corpEnv.scope (C:\Users\david\pulso29\tests\e2e\faltantes-corporativos.spec.ts:97:7)
+    [cause]: error: column "branch_type" of relation "branches" does not exist
+        at xn.parseErrorMessage (C:\Users\david\pulso29\node_modules\.pnpm\@neondatabase+serverless@1.0.2\node_modules\@neondatabase\serverless\index.js:954:41)
+        at xn.handlePacket (C:\Users\david\pulso29\node_modules\.pnpm\@neondatabase+serverless@1.0.2\node_modules\@neondatabase\serverless\index.js:922:75)
+        at xn.parse (C:\Users\david\pulso29\node_modules\.pnpm\@neondatabase+serverless@1.0.2\node_modules\@neondatabase\serverless\index.js:910:36)
+        at S.<anonymous> (C:\Users\david\pulso29\node_modules\.pnpm\@neondatabase+serverless@1.0.2\node_modules\@neondatabase\serverless\index.js:961:16)
+        at S.emit (C:\Users\david\pulso29\node_modules\.pnpm\@neondatabase+serverless@1.0.2\node_modules\@neondatabase\serverless\index.js:316:79)
+        at WebSocket.<anonymous> (C:\Users\david\pulso29\node_modules\.pnpm\@neondatabase+serverless@1.0.2\node_modules\@neondatabase\serverless\index.js:402:19)
+        at callListener (C:\Users\david\pulso29\node_modules\.pnpm\ws@8.19.0\node_modules\ws\lib\event-target.js:290:14)
+        at WebSocket.onMessage (C:\Users\david\pulso29\node_modules\.pnpm\ws@8.19.0\node_modules\ws\lib\event-target.js:209:9)
+        at Receiver.receiverOnMessage (C:\Users\david\pulso29\node_modules\.pnpm\ws@8.19.0\node_modules\ws\lib\websocket.js:1225:20)
+        at Receiver.dataMessage (C:\Users\david\pulso29\node_modules\.pnpm\ws@8.19.0\node_modules\ws\lib\receiver.js:569:14)
+        at Receiver.getData (C:\Users\david\pulso29\node_modules\.pnpm\ws@8.19.0\node_modules\ws\lib\receiver.js:496:10)
+        at Receiver.startLoop (C:\Users\david\pulso29\node_modules\.pnpm\ws@8.19.0\node_modules\ws\lib\receiver.js:167:16)
+        at Receiver._write (C:\Users\david\pulso29\node_modules\.pnpm\ws@8.19.0\node_modules\ws\lib\receiver.js:94:10)
+        at TLSSocket.socketOnData (C:\Users\david\pulso29\node_modules\.pnpm\ws@8.19.0\node_modules\ws\lib\websocket.js:1360:35)
+
+    Error Context: .tmp\faltantes-playwright\faltantes-corporativos-CF--2da53--queda-aislado-de-Empresa-A-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-corporativos.spec.ts:172:3 › CF-05 — Aceptación de perfiles corporativos (OWNER, OPERACIONES, FINANZAS, COMPRAS, RH + aislamiento entre empresas) › OWNER y OPERACIONES conservan acceso corporativo completo; OWNER_B queda aislado de Empresa A
+  1 did not run
+  1 error was not a part of any test, see above for details
