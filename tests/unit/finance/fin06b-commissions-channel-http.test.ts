@@ -4,13 +4,13 @@ import { NextRequest } from "next/server";
 const {
   mockGetCommissionsByBranch,
   mockGetPlatformCrossReport,
-  mockGetPnLByBranch,
+  mockGetPnLReport,
   mockRequirePermissionApi,
   mockBranchesSelect,
 } = vi.hoisted(() => ({
   mockGetCommissionsByBranch: vi.fn(),
   mockGetPlatformCrossReport: vi.fn(),
-  mockGetPnLByBranch: vi.fn(),
+  mockGetPnLReport: vi.fn(),
   mockRequirePermissionApi: vi.fn(),
   mockBranchesSelect: vi.fn(),
 }));
@@ -24,7 +24,8 @@ const authState = {
   },
 };
 
-vi.mock("@/lib/api/with-auth", () => ({
+vi.mock("@/lib/api/with-auth", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/api/with-auth")>(),
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   withTenantAuth: (handler: any) => async (req: NextRequest) => {
     try {
@@ -64,7 +65,7 @@ vi.mock("@/lib/services/pnl-service", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/services/pnl-service")>();
   return {
     ...actual,
-    getPnLByBranch: mockGetPnLByBranch,
+    getPnLReport: mockGetPnLReport,
   };
 });
 
@@ -277,7 +278,7 @@ describe("FIN-06.b — Aceptación HTTP V3 de comisiones e ingresos por canal", 
     });
 
     const missingPresentation = buildPnlCommissionPresentation(undefined, 100_000);
-    mockGetPnLByBranch.mockResolvedValue([
+    mockGetPnLReport.mockResolvedValue({ branches: [
       {
         branchId: "br-miss",
         branchName: "Suc Faltante",
@@ -291,7 +292,7 @@ describe("FIN-06.b — Aceptación HTTP V3 de comisiones e ingresos por canal", 
         operatingProfit: line(40_000, 100_000, "DERIVED", 100, "Aproximado"),
         weakestLine: "NO_DATA",
       },
-    ]);
+    ], corporate: null });
 
     const pnlReq = new NextRequest(
       "http://localhost:3000/api/finance/pnl?startDate=2026-11-01&endDate=2026-11-30",

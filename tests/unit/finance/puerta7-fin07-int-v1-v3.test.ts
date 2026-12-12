@@ -22,7 +22,8 @@ const mocks = vi.hoisted(() => ({
   listChannelImportBatches: vi.fn(),
 }));
 
-vi.mock("@/lib/api/with-auth", () => ({
+vi.mock("@/lib/api/with-auth", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/api/with-auth")>(),
   withTenantAuth:
     (handler: (req: NextRequest, ctx: { auth: typeof mocks.auth }) => Promise<Response>) =>
     async (req: NextRequest) => {
