@@ -86,10 +86,10 @@ describe("C11 — vista previa y aplicación con el servicio y política reales"
   });
 
   it("respeta los días y horas de la plantilla, incluyendo cruce de medianoche", async () => {
-    const request = operation({ endDate: "2026-10-11", pattern: "custom", daysOfWeek: [6, 0], shiftType: "CUSTOM", customStartTime: "23:00", customEndTime: "07:00" });
+    const request = operation({ endDate: "2026-10-11", pattern: "custom", daysOfWeek: [6, 0], shiftType: "CUSTOM", customStartTime: "23:00", customEndTime: "06:00" });
     const result = await shiftTemplateService.applyBulkOperation(actor(), request);
     expect(result.created.map((row) => row.shiftDate)).toEqual(["2026-10-10", "2026-10-11"]);
-    expect(result.created.every((row) => row.startTime === "23:00" && row.endTime === "07:00")).toBe(true);
+    expect(result.created.every((row) => row.startTime === "23:00" && row.endTime === "06:00")).toBe(true);
   });
 
   it("vuelve a validar si aparece un conflicto después de la vista previa", async () => {

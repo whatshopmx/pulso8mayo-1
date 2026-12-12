@@ -88,7 +88,7 @@ describe("evaluarTurno — límites y su severidad", () => {
   });
 
   it("un turno nocturno que cruza medianoche no se toma por inválido", () => {
-    const resultado = evaluarTurno(turno({ startTime: "23:00", endTime: "07:00" }));
+    const resultado = evaluarTurno(turno({ startTime: "23:00", endTime: "06:00" }));
 
     expect(resultado.valido).toBe(true);
     expect(resultado.errores).toEqual([]);
@@ -138,7 +138,7 @@ describe("evaluarTurno — solapamiento, semana y descanso", () => {
 
   it("un turno CANCELLED no bloquea nada", () => {
     const resultado = evaluarTurno(
-      turno({ startTime: "14:00", endTime: "22:00" }),
+      turno({ startTime: "14:00", endTime: "21:00" }),
       [turno({ id: "previo", startTime: "07:00", endTime: "15:00", status: "CANCELLED" })]
     );
 
@@ -272,7 +272,7 @@ describe("marcadores de regla en el mensaje de rechazo", () => {
 
   it("un solapamiento nombra su propia regla, no la de la jornada", () => {
     const resultado = evaluarTurno(
-      turno({ startTime: "14:00", endTime: "22:00" }),
+      turno({ startTime: "14:00", endTime: "21:00" }),
       [turno({ id: "previo", startTime: "07:00", endTime: "15:00" })]
     );
     const mensaje = mensajesConRegla(resultado.errores);

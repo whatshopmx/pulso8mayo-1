@@ -46,6 +46,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
       - [x] **RC-08.m3j:** Empresa explícita del caso positivo de ingesta POS por correo. [1 fallo resuelto, 3/3](evidencia/2026-12-09/RECONCILIACION/rc08-email-tenant-fixture.md).
     - [ ] **RC-08.m4:** Investigar reglas de turnos, seed y contención; resolver según contrato y ejecutar regresión global tras los cambios.
       - [x] **RC-08.m4a:** Contrato vigente de activación/interruptor de transferencias según b89a15ca. [9 fallos resueltos, 23/23](evidencia/2026-12-09/RECONCILIACION/rc08-transfer-kill-switch-contract.md).
+      - [x] **RC-08.m4b:** Muestras válidas para aislar medianoche, cancelación y solapamiento. [4 fallos resueltos, 52/52](evidencia/2026-12-09/RECONCILIACION/rc08-valid-shift-fixtures.md).
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
   - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
 - [ ] **CP-3:** revisar últimas tres tareas, VDOC y VAPP aplicable.
