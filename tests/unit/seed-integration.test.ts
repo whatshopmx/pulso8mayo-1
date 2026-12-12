@@ -210,7 +210,17 @@ describe("seed sobre el esquema actual en Postgres aislado", () => {
           (SELECT count(*)::int FROM pnl_snapshots) AS pnl,
           (SELECT count(*)::int FROM exceptions) AS exceptions`);
         expect(counts.rows[0].counts).toBeGreaterThan(0);
-        expect(counts.rows[0].snapshots).toBe(counts.rows[0].counts);
+        // Phase 14 seeds opening + closing counts, but builds snapshots only
+        // for the closing date. Match coverage by date and identity, not all history.
+        const closing = await pg.query<{ count: number }>(`SELECT count(*)::int AS count FROM stock_counts
+          WHERE count_date = (SELECT max(count_date) FROM stock_counts)`);
+        expect(closing.rows[0].count).toBeGreaterThan(0);
+        expect(counts.rows[0].snapshots).toBe(closing.rows[0].count);
+        const missingClosingSnapshots = await pg.query(`SELECT c.id FROM stock_counts c
+          LEFT JOIN inventory_snapshots s ON s.company_id=c.company_id AND s.branch_id=c.branch_id
+            AND s.item_id=c.item_id AND s.snapshot_date=c.count_date
+          WHERE c.count_date = (SELECT max(count_date) FROM stock_counts) AND s.id IS NULL`);
+        expect(missingClosingSnapshots.rows).toEqual([]);
         expect(counts.rows[0].production).toBe(3);
         expect(counts.rows[0].pnl).toBe(3);
         expect(counts.rows[0].exceptions).toBeGreaterThan(0);
