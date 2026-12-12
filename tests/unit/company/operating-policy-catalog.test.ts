@@ -252,13 +252,11 @@ describe("catálogo de políticas operativas — aplicada contra el consumidor r
 describe("catálogo de políticas operativas — descriptiva contra la ausencia de consumidor", () => {
   const descriptivas = CATALOGO_OPERATIVO.filter((p) => p.clasificacion === "descriptiva");
 
-  it("son las cinco dimensiones sin consumidor", () => {
+  it("son las tres dimensiones sin consumidor", () => {
     // `managerAutonomy`, `tenantType` y `pettyCashLimitCents` no entran aquí: sus valores sí se leen
     // para decidir —en gastos, en la Liga de Sucursales y en la caja chica desde C23.
     expect(descriptivas.map((p) => p.campo).sort()).toEqual([
-      "foodProduction",
       "payrollDispersion",
-      "purchasingStructure",
       "supplierPayment",
       "treasuryModel",
     ].sort());
@@ -411,8 +409,8 @@ describe("catálogo de políticas operativas — parámetros de C14 y resumen", 
     const total = Object.values(resumen).reduce((a, b) => a + b, 0);
     expect(total).toBe(CATALOGO_OPERATIVO.length);
     expect(resumen.aplicada).toBe(8);
-    expect(resumen.descriptiva).toBe(5);
-    expect(resumen.pendiente).toBe(0);
+    expect(resumen.descriptiva).toBe(3);
+    expect(resumen.pendiente).toBe(2);
   });
 
   it("cada clasificación tiene etiqueta y explicación para la pantalla", () => {

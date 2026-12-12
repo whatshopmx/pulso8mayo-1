@@ -33,7 +33,7 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
   - [ ] **RC-08.m:** Resolver fallos globales heredados y verificar la suite completa. RC-08 permanece abierta.
     - [x] **RC-08.m1:** Comparar 26 archivos con ffaa05e5: mismos 254 pasan/85 fallan, cero diferencias de casos. [Evidencia](evidencia/2026-12-09/RECONCILIACION/rc08-regression-baseline.md).
     - [x] **RC-08.m2:** Completar fixtures SQL de contraparte, tesorería y lote terminado. [24 fallos resueltos; 109/109](evidencia/2026-12-09/RECONCILIACION/rc08-sql-fixtures-fix.md).
-    - [ ] **RC-08.m3:** Revisar dobles de rutas/consultas y contratos de respuesta vigentes de los archivos restantes.
+    - [x] **RC-08.m3:** Revisar dobles de rutas/consultas y contratos de respuesta vigentes; casos focales completados en m3a–j.
       - [x] **RC-08.m3a:** Fixtures de listado/captura de CFDI con auth.api y transacción vigentes. [14/14, SQL real](evidencia/2026-12-09/RECONCILIACION/rc08-inventory-auth-fixtures.md).
       - [x] **RC-08.m3b:** Firma opcional de ubicación en expectativas de conteo. [2 fallos resueltos, 6/6](evidencia/2026-12-09/RECONCILIACION/rc08-count-signature-fix.md).
       - [x] **RC-08.m3c:** Dobles de transacción/consultas de permisos de Compras. [3 fallos resueltos, 6/6](evidencia/2026-12-09/RECONCILIACION/rc08-purchasing-profile-fixtures.md).
@@ -48,6 +48,8 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
       - [x] **RC-08.m4a:** Contrato vigente de activación/interruptor de transferencias según b89a15ca. [9 fallos resueltos, 23/23](evidencia/2026-12-09/RECONCILIACION/rc08-transfer-kill-switch-contract.md).
       - [x] **RC-08.m4b:** Muestras válidas para aislar medianoche, cancelación y solapamiento. [4 fallos resueltos, 52/52](evidencia/2026-12-09/RECONCILIACION/rc08-valid-shift-fixtures.md).
       - [x] **RC-08.m4c:** Cobertura SQL de snapshots del cierre y seed completo dos veces. [1 fallo resuelto, 1/1 integrado](evidencia/2026-12-09/RECONCILIACION/rc08-seed-snapshot-coverage.md).
+      - [x] **RC-08.m4d:** Catálogo de efectos parciales con decisiones abiertas conservadas. [Último fallo resuelto, 30/30 focales](evidencia/2026-12-09/RECONCILIACION/rc08-policy-catalog-fix.md).
+      - [ ] **RC-08.m4e:** Suite global, tipos, build y smoke del árbol final; no cerrar RC-08 hasta completarlos.
 - [ ] **RC-09:** Revalidar permisos funcionales (depende: RC-07, RC-08).
   - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
 - [ ] **CP-3:** revisar últimas tres tareas, VDOC y VAPP aplicable.

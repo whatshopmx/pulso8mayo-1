@@ -201,12 +201,12 @@ export const CATALOGO_OPERATIVO: PoliticaOperativa[] = [
     unidad: "Enum de 3 valores",
     alcance: "Grupo",
     permiso: "settings/update",
-    clasificacion: "descriptiva",
+    clasificacion: "pendiente",
     consumidor: null,
     aplicacion:
-      "Se lee al abrir la pantalla de configuración. Ningún servicio la lee, " +
-      "tampoco los controles de delegación de C16.2: los responsables de " +
-      "comprar se configuran aparte y esta columna no concede permisos.",
+      "Ya adapta la etiqueta de sugeridos en Inventario y señala si su vista " +
+      "consolidada está habilitada. Los responsables de comprar se configuran " +
+      "aparte: esta modalidad no concede permisos ni sustituye los controles de delegación.",
     excepciones:
       "El tope mensual de compras de emergencia (`emergencyPurchaseCapCents`) " +
       "sí bloquea, pero no depende de esta dimensión: aplica igual con cualquiera de los tres valores.",
@@ -243,16 +243,12 @@ export const CATALOGO_OPERATIVO: PoliticaOperativa[] = [
     unidad: "Enum de 3 valores",
     alcance: "Grupo",
     permiso: "settings/update",
-    clasificacion: "descriptiva",
+    clasificacion: "pendiente",
     consumidor: null,
     aplicacion:
-      "Se lee al abrir la pantalla de configuración. Ningún servicio lee la columna " +
-      "para decidir nada: el recorrido que describe —producción por sucursal y " +
-      "envíos entre sucursales— funciona igual con cualquier valor. La producción " +
-      "registra órdenes contra una sucursal y descuenta sus lotes por FEFO " +
-      "(`production_orders.branchId`, `recordProduction`); el envío entre " +
-      "cocinas son transferencias de inventario (solicitud, aprobación, envío y " +
-      "recepción), que mueven el stock sin duplicarlo.",
+      "Ya adapta el nombre y distintivo de Producción en el menú de Inventario " +
+      "cuando se configura comisariato o un modelo mixto. No asigna cocinas " +
+      "abastecedoras ni autoriza envíos: producción y transferencias mantienen sus reglas actuales.",
     excepciones:
       "El conteo de inventario genera merma automática con su propio umbral " +
       "(`mermaVarianceThresholdPct`), que no depende de esta dimensión.",
@@ -263,12 +259,10 @@ export const CATALOGO_OPERATIVO: PoliticaOperativa[] = [
       { valor: "MIXTO", titulo: "Mixto / Ensamble", caso: null },
     ],
     decisionPendiente:
-      "Decidido el 13-10-2026: la dimensión sigue descriptiva porque el producto " +
-      "no tiene cocinas designadas —ninguna sucursal está marcada como comisariato— " +
-      "y aplicarla deduciendo reglas de IN_SITU/COCINA_CENTRAL/MIXTO sería repetir " +
-      "H04. El recorrido que describe ya existe y C17 lo dejó con empresa verificada " +
-      "en servidor (producción y transferencias). Lo que falta para aplicarla: decidir " +
-      "qué cocina abastece a cada sucursal y quién autoriza ese envío.",
+      "La decisión del 13-10-2026 sigue vigente: no deducir reglas de abastecimiento " +
+      "a partir de IN_SITU/COCINA_CENTRAL/MIXTO. Aunque el valor ya adapta el menú, " +
+      "falta definir qué cocina abastece a cada sucursal y quién autoriza ese envío. " +
+      "La verificación de empresa de producción y transferencias se conserva.",
   },
 
   // ── Tesorería y dispersión de pagos ─────────────────────────────────────
@@ -927,7 +921,7 @@ export function clasificacionDe(input: string): ClasificacionPolitica {
 export const ETIQUETA_CLASIFICACION: Record<ClasificacionPolitica, string> = {
   aplicada: "Aplica hoy",
   descriptiva: "Solo descriptiva",
-  pendiente: "Sin efecto aún",
+  pendiente: "Definición pendiente",
 };
 
 /** Lo que la clasificación promete, en una línea, para la leyenda de la pantalla. */
@@ -936,7 +930,7 @@ export const EXPLICACION_CLASIFICACION: Record<ClasificacionPolitica, string> = 
   descriptiva:
     "Documenta cómo opera el grupo. Cambiarlo no altera permisos, aprobaciones ni pagos.",
   pendiente:
-    "Documenta la intención del grupo. Su efecto operativo todavía no está definido.",
+    "Puede tener efectos parciales; su alcance operativo aún requiere una decisión.",
 };
 
 /** Conteos por clasificación, para la leyenda y para la prueba de C15. */
