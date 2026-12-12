@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-12",
+  "applicationCommit": "3a2c2ac7",
+  "scope": "Static source classification in DOMAIN_ROOTS of functional-route-coverage.test.ts; not runtime authorization certification of every route",
+  "FINANZAS": { "total": 84, "explicit": 29, "abac": 55, "legacy": 0 },
+  "COMPRAS": { "total": 14, "explicit": 14, "abac": 0, "legacy": 0 },
+  "RH": { "total": 34, "explicit": 25, "abac": 9, "legacy": 0 },
+  "total": 132,
+  "policyEnforcementCoverage": { "files": 3, "passed": 17, "exitCode": 0 },
+  "coverageWithDirectStdout": { "files": 1, "passed": 2, "exitCode": 0 },
+  "note": "Vitest console.info output was not surfaced in this environment; process.stdout.write records the current inventory without weakening assertions. Overlapping runs are not added as distinct cases."
+}

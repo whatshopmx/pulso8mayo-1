@@ -155,7 +155,9 @@ describe("CF-05.g — Inventario y guardia anti-regresión de rutas funcionales 
       }
     }
 
-    // Techo máximo de rutas legacy-ADMIN al corte CF-05.g8: 0 pendientes en los 3 dominios (127/127)
+    process.stdout.write(`Functional route coverage: ${JSON.stringify(counts)}\n`);
+
+    // Techo máximo legacy-ADMIN: 0; el inventario se recalcula sobre el árbol actual.
     expect(counts.FINANZAS.legacy).toBe(0);
     expect(counts.COMPRAS.legacy).toBe(0);
     expect(counts.RH.legacy).toBe(0);
