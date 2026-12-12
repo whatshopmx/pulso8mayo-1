@@ -8,7 +8,14 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/auth', () => ({ auth: { api: { getSession: async () => ({ user: { id: 'reviewer', companyId: 'company' } }) } } }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
-vi.mock('@/lib/db', () => ({ db: { query: { workflowInstances: { findFirst: mocks.instance }, workflowTemplates: { findFirst: mocks.template } }, select: mocks.select, update: mocks.update } }));
+vi.mock('@/lib/db', () => {
+  const db = {
+    query: { workflowInstances: { findFirst: mocks.instance }, workflowTemplates: { findFirst: mocks.template } },
+    select: mocks.select, update: mocks.update, execute: vi.fn(async () => []),
+    transaction: async (run: (tx: unknown) => Promise<unknown>) => run(db),
+  };
+  return { db };
+});
 vi.mock('@/lib/workflows/execution-access', () => ({ requireExecutionAccess: mocks.readAccess, requireReviewAccess: mocks.reviewAccess, assertExecutionInScope: mocks.scope }));
 vi.mock('@/lib/services/stock-count-service', () => ({ STOCK_COUNT_TEMPLATE_NAME: 'Conteo de Inventario', StockCountService: { applyStockCountAdjustments: mocks.apply, completeStockCount: mocks.complete } }));
 vi.mock('@/lib/services/workflow-execution-service', () => ({ WorkflowExecutionService: { updateStep: mocks.updateStep } }));

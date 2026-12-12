@@ -9,7 +9,7 @@ beforeEach(() => {
   mocks.insert.mockReturnValue({ values: mocks.values });
   mocks.values.mockReturnValue({ returning: mocks.returning });
   mocks.returning.mockResolvedValue([{ id: 'instance' }]);
-  vi.spyOn(StockCountService, 'getActiveCountForBranch').mockResolvedValue(null);
+  vi.spyOn(StockCountService, 'findOverlappingActiveCount').mockResolvedValue(null);
   vi.spyOn(StockCountService, 'getOrCreateTemplate').mockResolvedValue({ id: 'template', steps: [] } as never);
   vi.spyOn(StockCountService, 'getProductsWithStock').mockResolvedValue([{ itemId: 'item', name: 'Producto', sku: 'SKU', unit: 'KG', totalStock: 5 }] as never);
   vi.spyOn(StockCountService, 'resolveCountSteps').mockImplementation(async steps => steps.map(step => ({ ...step, config: { ...step.config, rows: [{ itemId: step.config.category, batchId: null, name: 'Producto', sku: 'SKU', unit: 'KG', lotNumber: null, systemQuantity: 0 }] } })));
