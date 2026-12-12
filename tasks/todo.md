@@ -69,8 +69,11 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
   - [x] **AF-02.a:** Gerente: UI propia, vacío, escritura propia persistida y empresa ajena; sucursal 2/2 con regresión Supervisor. Commit 7ef15a09.
   - [x] **AF-02.b:** Finanzas 3/3 y Compras 3/3: vacío real, validación sin efectos, recuperación, sesión cerrada y segregación. Commits d2478e9d/a26dd4da; URL/navegación RC-09 reutilizadas.
   - [x] **AF-02.c:** Ficha por fila e inventario: sólo 19.4–19.6, 15 columnas históricas y estado operativo intactos; VDOC 0 errores y trazabilidad 11/11.
-- [ ] **AF-03:** Vistas y permisos por persona — 19.7, 19.8 (depende: AF-02).
-- [ ] **CP-AF-03:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [x] **AF-03:** Revisión técnica aislada de vistas/permisos 19.7, 19.8 (depende: AF-02). [Ficha y checkpoint](evidencia/2026-12-09/RECONCILIACION/AF-03.md); operación pendiente.
+  - [x] **AF-03.a:** RH 3/3: vacío, recuperación, puesto visible tras recarga, logout y segregación/aislamiento; commit f91d4c9a.
+  - [x] **AF-03.b:** Autoservicio 2/2: propio/compañero/otra sucursal/empresa, documentos vacíos, expiración/logout 401 y reautenticación; commit 9972191a.
+  - [x] **AF-03.c:** Ficha e inventario sólo 19.7–19.8, ocho perfiles revisados y columnas históricas/operación intactas; VDOC 0 errores y trazabilidad 11/11.
+- [x] **CP-AF-03:** AF-01–03 revisadas: últimas corridas de 16 casos E2E distintos sobre build común, VDOC 0 errores/11 pruebas; runtime desplegado y piloto abiertos. [Límites y versiones](evidencia/2026-12-09/RECONCILIACION/AF-03.md).
 - [ ] **AF-04:** Organización y configuración del grupo — 01.01, 01.02, 01.03 (depende: AF-03).
 - [ ] **AF-05:** Organización y configuración del grupo — 01.04, 01.05, 01.06 (depende: AF-04).
 - [ ] **AF-06:** Workflows y ejecución operativa — 03.01, 03.02, 03.03 (depende: AF-05).
