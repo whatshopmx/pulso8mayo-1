@@ -87,6 +87,7 @@ describe("AttentionService: getAttentionSummary", () => {
     const result = await getAttentionSummary("comp-1", "b-1");
 
     expect(result.sourceStatuses).toEqual({
+      approvals: "available",
       violations: "available",
       expenses: "available",
       cuts: "available",
