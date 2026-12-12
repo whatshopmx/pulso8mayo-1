@@ -43,11 +43,12 @@ describe("Slice 3 — Inventory tenant scope, petty-cash RBAC, and fail-closed r
     }
   });
 
-  it("petty-cash route requires management role and derives approvedBy from session", () => {
+  it("petty-cash route requires management role and derives registeredBy from session", () => {
     const content = fs.readFileSync(path.resolve(process.cwd(), "app/api/petty-cash/route.ts"), "utf8");
     expect(content).toContain("withRoleAuth");
     expect(content).toContain("enforceBranchScope");
     expect(content).not.toContain("data.approvedBy || auth.user.id");
-    expect(content).toContain("approvedBy: auth.user.id");
+    expect(content).toContain("registeredBy: auth.user.id");
+    expect(content).toContain("data.approvedBy === auth.user.id");
   });
 });
