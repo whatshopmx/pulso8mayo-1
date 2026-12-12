@@ -57,6 +57,11 @@ const test = base.extend<object, { comprasEnv: ComprasEnv }>({
     const database = await createSalesRuntimeDatabase({ baseline: "0158", grants: "none" });
     let server: Awaited<ReturnType<typeof startSalesRuntimeNextServer>> | undefined;
     try {
+      // Current branches projection, scoped to this disposable 0158 fixture.
+      await database.owner.execute(sql.raw(readFileSync("drizzle/0200_qsr_inv09_branch_type_cedis.sql", "utf8")));
+      await database.owner.execute(sql.raw(readFileSync("drizzle/0197_qsr_inv06_shelf_sort_order.sql", "utf8")));
+      // Current PO quantities are decimal; keep the historical baseline unchanged.
+      await database.owner.execute(sql.raw(readFileSync("drizzle/0188_inv_rem04_po_receiving_quantities_decimal.sql", "utf8")));
       await database.owner.execute(sql`
         CREATE TABLE IF NOT EXISTS user_functional_profiles (
           user_id text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

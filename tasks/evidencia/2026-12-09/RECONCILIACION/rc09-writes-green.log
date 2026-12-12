@@ -1,0 +1,18 @@
+Synthetic sales runtime Next PID 20264, http://127.0.0.1:64222
+  ✓  1 [chromium] › tests\e2e\faltantes-compras-profile.spec.ts:198:1 › CF-05.d: COMPRAS crea y consulta OC en UI/API/SQL pero no puede aprobar ni pagar (14.5s)
+  ✓  2 [chromium] › tests\e2e\faltantes-compras-profile.spec.ts:240:1 › CF-05.d: FINANZAS y RH no pueden crear/editar OC; FINANZAS conserva lectura y aprobación separada (10.7s)
+  ✓  3 [chromium] › tests\e2e\faltantes-compras-profile.spec.ts:305:1 › CF-05.d: COMPRAS de Empresa B está aislado y no accede a OCs de Empresa A (16.0s)
+(node:19848) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 14024, http://127.0.0.1:58805
+  ✓  4 [chromium] › tests\e2e\faltantes-finanzas-profile.spec.ts:185:1 › CF-05.c: FINANZAS completa UI/API/persistencia de presupuestos y respeta alcance empresa/sucursal (29.0s)
+  ✓  5 [chromium] › tests\e2e\faltantes-finanzas-profile.spec.ts:233:1 › CF-05.c: COMPRAS y RH reciben 403 en lectura/escritura de presupuestos sin efectos ni fuga (10.1s)
+  ✓  6 [chromium] › tests\e2e\faltantes-finanzas-profile.spec.ts:267:1 › CF-05.c: FINANZAS de Empresa B está aislado y no ve datos financieros de Empresa A (5.0s)
+(node:20308) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 11744, http://127.0.0.1:53682
+  ✓  7 [chromium] › tests\e2e\faltantes-rh-profile.spec.ts:206:1 › CF-05.e: RH gestiona personal/salarios en UI/API/SQL y recibe 403 en Finanzas y Compras (26.6s)
+  ✓  8 [chromium] › tests\e2e\faltantes-rh-profile.spec.ts:237:1 › CF-05.e: FINANZAS y COMPRAS reciben 403 en personal de terceros sin fuga salarial pero conservan autoservicio propio (11.8s)
+  ✓  9 [chromium] › tests\e2e\faltantes-rh-profile.spec.ts:275:1 › CF-05.e: RH de Empresa B está aislado y no accede a empleados ni salarios de Empresa A (16.1s)
+
+  9 passed (3.7m)

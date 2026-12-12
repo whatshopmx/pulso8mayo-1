@@ -55,6 +55,8 @@ const test = base.extend<object, { rhEnv: RhEnv }>({
     const database = await createSalesRuntimeDatabase({ baseline: "0158", grants: "none" });
     let server: Awaited<ReturnType<typeof startSalesRuntimeNextServer>> | undefined;
     try {
+      // Current branches projection, scoped to this disposable 0158 fixture.
+      await database.owner.execute(sql.raw(readFileSync("drizzle/0200_qsr_inv09_branch_type_cedis.sql", "utf8")));
       await database.owner.execute(sql`
         CREATE TABLE IF NOT EXISTS user_functional_profiles (
           user_id text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
