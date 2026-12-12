@@ -65,7 +65,10 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
     - [x] **AF-01.a1:** OWNER incluido en guardia de empleados; RED/GREEN integrado, build, tipos, ESLint y seguridad 48/48. Commit 9121296e.
   - [x] **AF-01.b:** Supervisor: UI/API propia, otra empresa/sucursal, redacción, vacío, revocación y reautenticación; CF-06 2/2 sobre fixture 0158 + 0200. Commit 2462efd5.
   - [x] **AF-01.c:** Ficha por 19.1/19.2/19.3 e inventario con 15 columnas históricas y estado operativo intactos; VDOC y revisión final registrados en la ficha.
-- [ ] **AF-02:** Vistas y permisos por persona — 19.4, 19.5, 19.6 (depende: AF-01).
+- [x] **AF-02:** Revisión técnica aislada de vistas/permisos 19.4, 19.5, 19.6 (depende: AF-01). [Ficha y límites](evidencia/2026-12-09/RECONCILIACION/AF-02.md); operación pendiente.
+  - [x] **AF-02.a:** Gerente: UI propia, vacío, escritura propia persistida y empresa ajena; sucursal 2/2 con regresión Supervisor. Commit 7ef15a09.
+  - [x] **AF-02.b:** Finanzas 3/3 y Compras 3/3: vacío real, validación sin efectos, recuperación, sesión cerrada y segregación. Commits d2478e9d/a26dd4da; URL/navegación RC-09 reutilizadas.
+  - [x] **AF-02.c:** Ficha por fila e inventario: sólo 19.4–19.6, 15 columnas históricas y estado operativo intactos; VDOC 0 errores y trazabilidad 11/11.
 - [ ] **AF-03:** Vistas y permisos por persona — 19.7, 19.8 (depende: AF-02).
 - [ ] **CP-AF-03:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
 - [ ] **AF-04:** Organización y configuración del grupo — 01.01, 01.02, 01.03 (depende: AF-03).
