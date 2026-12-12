@@ -151,6 +151,10 @@ const test = base.extend<object, { finanzasEnv: FinanzasEnv }>({
         },
       });
 
+      console.info("AF-02 finance fixture", JSON.stringify({
+        companies: [companyAId, companyBId], branches: [branchA1, branchA2, branchB1],
+        actors: allActors.map(({ id, companyId, profile }) => ({ id, companyId, profile })),
+      }));
       await provide({
         baseURL: server.baseURL,
         month,
@@ -227,7 +231,17 @@ test("CF-05.c: FINANZAS completa UI/API/persistencia de presupuestos y respeta a
   expect(crossPut.status()).toBe(400);
   expect(await readBudgetCents(companyB.branchB1, companyB.costCenterId, month)).toBeNull();
 
-  await page.request.post(`${baseURL}/api/auth/sign-out`, { headers: { origin: baseURL }, data: {} });
+  // AF-02 / 19.5: empty scope and validation failure keep the saved budget intact.
+  const empty = await page.request.get(`${baseURL}/api/budgets?month=${month}&branchId=${companyB.branchB1}`);
+  expect(empty.status()).toBe(200);
+  expect((await empty.json()).rows).toEqual([]);
+  expect((await page.request.get(`${baseURL}/api/budgets?month=invalid`)).status()).toBe(400);
+  expect((await page.request.get(`${baseURL}/api/budgets?month=${month}`)).status()).toBe(200);
+  expect(await readBudgetCents(companyA.branchA1, companyA.costCenterId, month)).toBe(1_250_000);
+  expect((await page.request.post(`${baseURL}/api/auth/sign-out`, {
+    headers: { origin: baseURL }, data: {},
+  })).status()).toBe(200);
+  expect((await page.request.get(`${baseURL}/api/budgets`)).status()).toBe(401);
 });
 
 test("CF-05.c: COMPRAS y RH reciben 403 en lectura/escritura de presupuestos sin efectos ni fuga", async ({ page, finanzasEnv }) => {

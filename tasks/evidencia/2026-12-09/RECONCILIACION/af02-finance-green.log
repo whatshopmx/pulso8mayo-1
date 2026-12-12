@@ -1,0 +1,7 @@
+Synthetic sales runtime Next PID 17584, http://127.0.0.1:62106
+AF-02 finance fixture {"companies":["9be9e654-02ca-4850-8f83-b22c0b328793","829491ba-12f2-4592-be03-66b648d90ab6"],"branches":["f76ee00f-c364-4e15-8860-1d4955d6f9f7","55babc61-ed70-4886-a7b6-127d6ea13e85","2a9ddea3-13a7-4b5b-84d2-7b023105f443"],"actors":[{"id":"d8763d16-8720-492a-84a7-2a360036cdda","companyId":"9be9e654-02ca-4850-8f83-b22c0b328793","profile":"FINANZAS"},{"id":"f500f89e-5fce-4edb-a09a-a99c2854f23d","companyId":"9be9e654-02ca-4850-8f83-b22c0b328793","profile":"COMPRAS"},{"id":"b7a64830-57fc-4a58-aa36-73820ae4e373","companyId":"9be9e654-02ca-4850-8f83-b22c0b328793","profile":"RH"},{"id":"c69c9243-a8d9-4ff1-abaf-f742db3be7d8","companyId":"829491ba-12f2-4592-be03-66b648d90ab6","profile":"FINANZAS"}]}
+  ✓  1 [chromium] › tests\e2e\faltantes-finanzas-profile.spec.ts:189:1 › CF-05.c: FINANZAS completa UI/API/persistencia de presupuestos y respeta alcance empresa/sucursal (34.0s)
+  ✓  2 [chromium] › tests\e2e\faltantes-finanzas-profile.spec.ts:247:1 › CF-05.c: COMPRAS y RH reciben 403 en lectura/escritura de presupuestos sin efectos ni fuga (10.1s)
+  ✓  3 [chromium] › tests\e2e\faltantes-finanzas-profile.spec.ts:281:1 › CF-05.c: FINANZAS de Empresa B está aislado y no ve datos financieros de Empresa A (5.3s)
+
+  3 passed (1.3m)
