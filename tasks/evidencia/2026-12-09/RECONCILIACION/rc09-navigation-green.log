@@ -1,0 +1,6 @@
+Synthetic sales runtime Next PID 11136, http://127.0.0.1:63719
+  ✓  1 [chromium] › tests\e2e\faltantes-functional-navigation.spec.ts:209:1 › CF-05.f: FINANZAS ve solo navegación financiera en escritorio/móvil y URLs de Compras/RH devuelven 403 (42.0s)
+  ✓  2 [chromium] › tests\e2e\faltantes-functional-navigation.spec.ts:218:1 › CF-05.f: COMPRAS ve solo navegación de inventario/compras en escritorio/móvil y URLs de Finanzas/RH devuelven 403 (15.4s)
+  ✓  3 [chromium] › tests\e2e\faltantes-functional-navigation.spec.ts:227:1 › CF-05.f: RH ve solo navegación laboral/nómina en escritorio/móvil y URLs de Finanzas/Compras devuelven 403 (15.1s)
+
+  3 passed (1.6m)
