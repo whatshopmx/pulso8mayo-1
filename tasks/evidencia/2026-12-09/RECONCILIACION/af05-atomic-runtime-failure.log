@@ -1,0 +1,75 @@
+
+Running 2 tests using 1 worker
+
+(node:15080) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:261:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (8ms)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:261:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+
+    Error: Connection terminated unexpectedly
+        at An.<anonymous> (C:\Users\david\pulso29\node_modules\.pnpm\@neondatabase+serverless@1.0.2\node_modules\@neondatabase\serverless\index.js:1009:76)
+        at Object.onceWrapper (C:\Users\david\pulso29\node_modules\.pnpm\@neondatabase+serverless@1.0.2\node_modules\@neondatabase\serverless\index.js:326:95)
+        at An.emit (C:\Users\david\pulso29\node_modules\.pnpm\@neondatabase+serverless@1.0.2\node_modules\@neondatabase\serverless\index.js:316:79)
+        at S.<anonymous> (C:\Users\david\pulso29\node_modules\.pnpm\@neondatabase+serverless@1.0.2\node_modules\@neondatabase\serverless\index.js:970:58)
+        at S.emit (C:\Users\david\pulso29\node_modules\.pnpm\@neondatabase+serverless@1.0.2\node_modules\@neondatabase\serverless\index.js:316:79)
+        at WebSocket.<anonymous> (C:\Users\david\pulso29\node_modules\.pnpm\@neondatabase+serverless@1.0.2\node_modules\@neondatabase\serverless\index.js:402:74)
+        at callListener (C:\Users\david\pulso29\node_modules\.pnpm\ws@8.19.0\node_modules\ws\lib\event-target.js:290:14)
+        at WebSocket.onClose (C:\Users\david\pulso29\node_modules\.pnpm\ws@8.19.0\node_modules\ws\lib\event-target.js:220:9)
+        at WebSocket.emitClose (C:\Users\david\pulso29\node_modules\.pnpm\ws@8.19.0\node_modules\ws\lib\websocket.js:273:10)
+        at Receiver.receiverOnFinish (C:\Users\david\pulso29\node_modules\.pnpm\ws@8.19.0\node_modules\ws\lib\websocket.js:1214:20)
+
+    ErrorEvent {
+      [Symbol(kTarget)]: WebSocket {
+        _events: [Object: null prototype] {
+          error: [Function],
+          message: [Function],
+          close: [Function],
+          open: [Function]
+        },
+        _eventsCount: 4,
+        _maxListeners: undefined,
+        _binaryType: 'arraybuffer',
+        _closeCode: 1006,
+        _closeFrameReceived: false,
+        _closeFrameSent: false,
+        _closeMessage: <Buffer >,
+        _closeTimer: null,
+        _errorEmitted: true,
+        _extensions: {},
+        _paused: false,
+        _protocol: '',
+        _readyState: 3,
+        _receiver: null,
+        _sender: null,
+        _socket: null,
+        _bufferedAmount: 0,
+        _isServer: false,
+        _redirects: 0,
+        _autoPong: true,
+        _closeTimeout: 30000,
+        _url: 'wss://ep-cold-morning-bewqoz3o.c-9.us-east-2.aws.neon.tech/v2',
+        _req: null,
+        [Symbol(shapeMode)]: false,
+        [Symbol(kCapture)]: false
+      },
+      [Symbol(kType)]: 'error',
+      [Symbol(kError)]: Error: getaddrinfo ENOTFOUND ep-cold-morning-bewqoz3o.c-9.us-east-2.aws.neon.tech
+          at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+          at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17) {
+        errno: -3008,
+        code: 'ENOTFOUND',
+        syscall: 'getaddrinfo',
+        hostname: 'ep-cold-morning-bewqoz3o.c-9.us-east-2.aws.neon.tech'
+      },
+      [Symbol(kMessage)]: 'getaddrinfo ENOTFOUND ep-cold-morning-bewqoz3o.c-9.us-east-2.aws.neon.tech'
+    }
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-c627d-trail-01-02-Sucursales-CRUD-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:261:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+  1 did not run
+  1 error was not a part of any test, see above for details

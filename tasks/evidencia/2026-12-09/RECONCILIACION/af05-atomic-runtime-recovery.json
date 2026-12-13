@@ -1,0 +1,11 @@
+{
+  "databaseName": "inv_sales_next_3ddf063817c74e64aa38fa88282160e5",
+  "roleName": "inv_sales_role_7c397553f4fa4589ab1202630f3100d8",
+  "databaseCreated": false,
+  "roleCreated": false,
+  "closed": true,
+  "baseline": "0158",
+  "posFiles": false,
+  "grants": "none",
+  "recoveredAt": "2026-12-13T21:56:11.054Z"
+}
