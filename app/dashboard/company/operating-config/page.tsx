@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { PurchasingApprovalsSection } from "@/components/company/purchasing-approvals-section";
 import { PurchasingDelegationSection } from "@/components/company/purchasing-delegation-section";
 import { SalesChannelsSection } from "@/components/company/sales-channels-section";
@@ -104,6 +105,7 @@ export default function OperatingConfigPage() {
         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
           <Sliders className="h-6 w-6 text-foreground" aria-hidden="true" /> Modelo Operativo del Grupo
         </h1>
+        <Link className="mt-2 inline-block text-sm underline underline-offset-4" href="/dashboard/company">Datos generales de la empresa</Link>
         <p className="mt-1 text-sm text-muted-foreground">
           Configura la arquitectura funcional entre corporativo y sucursales, los límites de autorización y las metas financieras.
         </p>
