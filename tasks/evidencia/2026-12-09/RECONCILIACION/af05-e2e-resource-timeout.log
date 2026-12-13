@@ -1,0 +1,41 @@
+
+Running 2 tests using 1 worker
+
+(node:21996) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 6500, http://127.0.0.1:52396
+AF-04 M01 fixture {"companies":["1594073d-2043-4a31-8262-dbccb8f6447c","17d749b7-7365-481b-a4b4-1c3bf9ab3799"],"branches":["cf5d3661-ea50-4317-9d1a-af3c5cdb2fac"],"actors":[{"id":"fcd86ce3-827c-4660-b23d-bf95d853960a","companyId":"1594073d-2043-4a31-8262-dbccb8f6447c","branchId":null,"role":"OWNER"},{"id":"6d1dbc75-8eb8-41bf-bc18-a08e06656807","companyId":"1594073d-2043-4a31-8262-dbccb8f6447c","branchId":"cf5d3661-ea50-4317-9d1a-af3c5cdb2fac","role":"GERENTE"},{"id":"ce17e809-4151-4f1a-93e3-bc61903bc70f","companyId":"1594073d-2043-4a31-8262-dbccb8f6447c","branchId":"cf5d3661-ea50-4317-9d1a-af3c5cdb2fac","role":"EMPLEADO"},{"id":"3ab6995a-d6e9-4bdc-aad9-c41ba7ac06da","companyId":"17d749b7-7365-481b-a4b4-1c3bf9ab3799","branchId":null,"role":"OWNER"},{"id":"f960d9e4-e87d-417d-8eed-b0282949b07a","companyId":"1594073d-2043-4a31-8262-dbccb8f6447c","branchId":null,"role":"ADMIN"}]}
+  ✘  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:244:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (2.0m)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:244:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+
+    Test timeout of 120000ms exceeded.
+
+    Error: apiRequestContext.patch: read ECONNRESET
+    Call log:
+      - → PATCH http://127.0.0.1:52396/api/branches/8af90b29-93ff-4cd9-a149-e7210538eeac
+        - user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.7922.34 Safari/537.36
+        - accept: */*
+        - accept-encoding: gzip,deflate,br
+        - content-type: application/json
+        - content-length: 31
+        - cookie: [REDACTED]
+
+
+      374 |       await expect(page.getByText("Sucursal Polanco", { exact: true }).first()).toBeVisible();
+      375 |
+    > 376 |       const patchBranch = await page.request.patch(`${m01Env.baseURL}/api/branches/${newBranchId}`, {
+          |                                              ^
+      377 |         data: { name: "Sucursal Polanco VIP" },
+      378 |       });
+      379 |       expect(patchBranch.status()).toBe(200);
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:376:46
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-c627d-trail-01-02-Sucursales-CRUD-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:244:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+  1 did not run
+  1 error was not a part of any test, see above for details
