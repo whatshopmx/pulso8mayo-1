@@ -20,7 +20,7 @@ export class BranchService {
         let managers: any[] = [];
         if (managerIds.length > 0) {
             managers = await db.query.users.findMany({
-                where: inArray(users.id, managerIds),
+                where: and(inArray(users.id, managerIds), eq(users.companyId, companyId)),
                 columns: {
                     id: true,
                     name: true,
@@ -31,10 +31,10 @@ export class BranchService {
 
         // Attach manager info to branches
         const managerMap = new Map(managers.map(m => [m.id, m]));
-        return branchList.map(branch => ({
-            ...branch,
-            manager: managerMap.get(branch.managerId!) || null
-        }));
+        return branchList.map(branch => {
+            const manager = managerMap.get(branch.managerId!) || null;
+            return { ...branch, managerId: manager ? branch.managerId : null, manager };
+        });
     }
 
   /**
@@ -80,11 +80,19 @@ export class BranchService {
         }
     }
 
+    private static async verificarGerente(companyId: string, managerId: string | null | undefined): Promise<void> {
+        if (managerId == null) return;
+        const [manager] = await db.select({ id: users.id }).from(users)
+            .where(and(eq(users.id, managerId), eq(users.companyId, companyId))).limit(1);
+        if (!manager) throw ApiError.badRequest("El responsable no pertenece a esta empresa.");
+    }
+
     static async createBranch(data: CreateBranchInput) {
         if (!data.companyId) throw ApiError.badRequest("Company ID required for branch creation");
 
         this.exigirResponsableSiEsFranquicia(data.ownershipType, data.franchiseeUserId);
         await this.verificarFranquiciatario(data.companyId, data.franchiseeUserId);
+        await this.verificarGerente(data.companyId, data.managerId);
 
         const newBranch = await db.insert(branches).values({
       name: data.name,
@@ -119,7 +127,7 @@ export class BranchService {
         let manager = null;
 if (branch.managerId) {
   const managerUser = await db.query.users.findFirst({
-    where: eq(users.id, branch.managerId),
+    where: and(eq(users.id, branch.managerId), eq(users.companyId, branch.companyId)),
     columns: {
       id: true,
       name: true,
@@ -132,6 +140,7 @@ if (branch.managerId) {
 
         return {
             ...branch,
+            managerId: manager ? branch.managerId : null,
             manager
         };
     }
@@ -156,6 +165,7 @@ if (branch.managerId) {
         const existente = await this.getBranch(id, companyId);
 
         await this.verificarFranquiciatario(companyId, data.franchiseeUserId);
+        await this.verificarGerente(companyId, data.managerId);
 
         const ownershipFinal = data.ownershipType ?? existente.ownershipType ?? "OWNED";
         const responsableFinal =

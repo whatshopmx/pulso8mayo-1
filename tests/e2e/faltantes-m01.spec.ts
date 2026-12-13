@@ -21,7 +21,8 @@ type M01Actor = {
   accountId: string;
   companyId: string;
   branchId: string | null;
-  role: "OWNER" | "GERENTE" | "EMPLEADO";
+  role: "OWNER" | "GERENTE" | "EMPLEADO" | "ADMIN";
+  functionalProfile?: "FINANZAS";
   email: string;
   password: string;
 };
@@ -36,13 +37,17 @@ type M01Env = {
     gerenteA: M01Actor;
     empA: M01Actor;
     ownerB: M01Actor;
+    finanzasA: M01Actor;
   };
   readOperatingConfig: (companyId: string) => Promise<{
     purchasingStructure: string | null;
     managerAuthLimitCents: number | null;
     foodCostTargetPercent: string | null;
+    vatRatePercent: string | null;
+    payrollStateTaxPercent: string | null;
   } | null>;
   countConfigChangeLogs: (companyId: string) => Promise<number>;
+  readCompanyRow: (companyId: string) => Promise<{ name: string; taxId: string | null } | null>;
   readBranchRow: (branchId: string) => Promise<{
     name: string; active: boolean | null; companyId: string; address: string | null;
     managerId: string | null; operatingHours: unknown; location: unknown;
@@ -76,6 +81,10 @@ const test = base.extend<object, { m01Env: M01Env }>({
           ADD COLUMN IF NOT EXISTS sale_shortfall_policy text DEFAULT 'BLOCK',
           ADD COLUMN IF NOT EXISTS sales_mix_cadence text DEFAULT 'DAILY'
       `);
+      await database.owner.execute(sql`CREATE TABLE IF NOT EXISTS user_functional_profiles (
+        user_id text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        company_id uuid NOT NULL, profile text NOT NULL, updated_at timestamptz DEFAULT now()
+      )`);
       const companyAId = randomUUID();
       const companyBId = randomUUID();
       const branchA1Id = randomUUID();
@@ -85,7 +94,7 @@ const test = base.extend<object, { m01Env: M01Env }>({
         label: string,
         companyId: string,
         branchId: string | null,
-        role: "OWNER" | "GERENTE" | "EMPLEADO",
+        role: M01Actor["role"],
       ): M01Actor => {
         const id = randomUUID();
         return {
@@ -100,11 +109,12 @@ const test = base.extend<object, { m01Env: M01Env }>({
       };
 
       const ownerA = makeActor("owner-a", companyAId, null, "OWNER");
+      const finanzasA: M01Actor = { ...makeActor("finanzas", companyAId, null, "ADMIN"), functionalProfile: "FINANZAS" };
       const gerenteA = makeActor("gerente-a", companyAId, branchA1Id, "GERENTE");
       const empA = makeActor("emp-a", companyAId, branchA1Id, "EMPLEADO");
       const ownerB = makeActor("owner-b", companyBId, null, "OWNER");
 
-      const allActors = [ownerA, gerenteA, empA, ownerB];
+      const allActors = [ownerA, gerenteA, empA, ownerB, finanzasA];
       const hashed = await Promise.all(allActors.map((a) => hashPassword(a.password)));
 
       await database.owner.transaction(async (tx) => {
@@ -144,6 +154,8 @@ const test = base.extend<object, { m01Env: M01Env }>({
             updatedAt: now,
           })),
         );
+        await tx.execute(sql`INSERT INTO user_functional_profiles (user_id, company_id, profile)
+          VALUES (${finanzasA.id}, ${companyAId}::uuid, 'FINANZAS')`);
       });
 
       const inherited = { ...localEnv, ...process.env };
@@ -173,13 +185,15 @@ const test = base.extend<object, { m01Env: M01Env }>({
         companyAId,
         companyBId,
         branchA1Id,
-        actors: { ownerA, gerenteA, empA, ownerB },
+        actors: { ownerA, gerenteA, empA, ownerB, finanzasA },
         readOperatingConfig: async (companyId: string) => {
           const rows = await database.owner
             .select({
               purchasingStructure: tenantOperatingConfig.purchasingStructure,
               managerAuthLimitCents: tenantOperatingConfig.managerAuthLimitCents,
               foodCostTargetPercent: tenantOperatingConfig.foodCostTargetPercent,
+              vatRatePercent: tenantOperatingConfig.vatRatePercent,
+              payrollStateTaxPercent: tenantOperatingConfig.payrollStateTaxPercent,
             })
             .from(tenantOperatingConfig)
             .where(eq(tenantOperatingConfig.companyId, companyId));
@@ -191,6 +205,11 @@ const test = base.extend<object, { m01Env: M01Env }>({
             .from(configChangeLogs)
             .where(eq(configChangeLogs.companyId, companyId));
           return rows.length;
+        },
+        readCompanyRow: async (companyId: string) => {
+          const rows = await database.owner.select({ name: companies.name, taxId: companies.taxId })
+            .from(companies).where(eq(companies.id, companyId));
+          return rows[0] ?? null;
         },
         readBranchRow: async (branchId: string) => {
           const rows = await database.owner
@@ -245,6 +264,8 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
         foodCostTargetPercent: 28,
         foodCostWarnPercent: 33,
         managerAuthLimitCents: 250000,
+        vatRatePercent: 8,
+        payrollStateTaxPercent: 1.75,
       };
       const putOk = await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: validPayload });
       expect(putOk.status()).toBe(200);
@@ -253,6 +274,8 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect(persisted?.purchasingStructure).toBe("CENTRALIZADA");
       expect(persisted?.managerAuthLimitCents).toBe(250000);
       expect(Number(persisted?.foodCostTargetPercent)).toBe(28);
+      expect(Number(persisted?.vatRatePercent)).toBe(8);
+      expect(Number(persisted?.payrollStateTaxPercent)).toBe(1.75);
 
       const logCountAfterFirst = await m01Env.countConfigChangeLogs(m01Env.companyAId);
       expect(logCountAfterFirst).toBeGreaterThan(0);
@@ -265,8 +288,38 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       // 01.06 — Endpoint de audit logs responde 200 acotado a la empresa
       expect((await page.request.get(`${m01Env.baseURL}/api/audit/logs`)).status()).toBe(200);
 
+      // AF-04: capture existing company fields through the real UI/API boundary.
+      await page.getByRole("link", { name: "Datos generales de la empresa" }).click();
+      await expect(page.getByRole("heading", { name: "Empresa", exact: true })).toBeVisible();
+      await expect(page.getByLabel("Nombre de la empresa", { exact: true })).toHaveValue("CF08 Grupo A");
+      await expect(page.getByLabel("RFC (opcional)", { exact: true })).toHaveValue("");
+      for (const width of [320, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(page.getByLabel("Nombre de la empresa", { exact: true })).toBeVisible();
+        const overflow = await page.locator("form").evaluate(form => form.scrollWidth > form.clientWidth);
+        expect(overflow).toBe(false);
+        if (width === 320 || width === 1440) await page.screenshot({ path: `.tmp/af04-company-${width}.png`, fullPage: true });
+      }
+      await page.getByLabel("Nombre de la empresa", { exact: true }).focus();
+      await page.keyboard.press("Tab");
+      await expect(page.getByLabel("RFC (opcional)", { exact: true })).toBeFocused();
+      expect((await page.request.put(`${m01Env.baseURL}/api/company`, { data: {} })).status()).toBe(400);
+      await page.getByLabel("Nombre de la empresa", { exact: true }).fill("AF04 Grupo A");
+      await page.getByLabel("RFC (opcional)", { exact: true }).fill("GRA010101AB1");
+      await page.getByRole("button", { name: "Guardar datos", exact: true }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Datos de empresa guardados." })).toBeVisible();
+      expect(await m01Env.readCompanyRow(m01Env.companyAId)).toEqual({ name: "AF04 Grupo A", taxId: "GRA010101AB1" });
+      await page.reload();
+      await expect(page.getByLabel("RFC (opcional)", { exact: true })).toHaveValue("GRA010101AB1");
+
       // 01.02 — Sucursales CRUD real + error + soft-delete SQL
       expect((await page.request.post(`${m01Env.baseURL}/api/branches`, { data: {} })).status()).toBe(400);
+      expect((await page.request.post(`${m01Env.baseURL}/api/branches`, {
+        data: { name: "Responsable ajeno", managerId: m01Env.actors.ownerB.id },
+      })).status()).toBe(400);
+      const afterInvalidManager = await page.request.get(`${m01Env.baseURL}/api/branches`);
+      expect(afterInvalidManager.status()).toBe(200);
+      expect((await afterInvalidManager.json()).data.map((branch: { id: string }) => branch.id)).toEqual([m01Env.branchA1Id]);
 
       const createBranch = await page.request.post(`${m01Env.baseURL}/api/branches`, {
         data: { name: "Sucursal Polanco", code: "POL", address: "Masaryk 100",
@@ -287,6 +340,11 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect(rowCreated?.managerId).toBe(m01Env.actors.gerenteA.id);
       expect(rowCreated?.location).toEqual({ latitude: 19.43, longitude: -99.13 });
       expect(rowCreated?.operatingHours).toEqual({ monday: { open: "09:00", close: "18:00", isOpen: true } });
+      const foreignManager = await page.request.patch(`${m01Env.baseURL}/api/branches/${newBranchId}`, {
+        data: { managerId: m01Env.actors.ownerB.id },
+      });
+      expect([400, 403]).toContain(foreignManager.status());
+      expect((await m01Env.readBranchRow(newBranchId))?.managerId).toBe(m01Env.actors.gerenteA.id);
       const branchesPage = await page.goto(`${m01Env.baseURL}/dashboard/company/branches`);
       expect(branchesPage?.status()).toBe(200);
       await expect(page.getByText("Sucursal Polanco", { exact: true }).first()).toBeVisible();
@@ -308,6 +366,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
   });
 
   test("01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B)", async ({ browser, m01Env }) => {
+    const ctxFinance = await browser.newContext({ baseURL: m01Env.baseURL, viewport: { width: 1280, height: 800 } });
     const ctxGerente = await browser.newContext({ baseURL: m01Env.baseURL, viewport: { width: 1280, height: 800 } });
     const ctxEmp = await browser.newContext({ baseURL: m01Env.baseURL, viewport: { width: 1280, height: 800 } });
     const ctxOwnerB = await browser.newContext({ baseURL: m01Env.baseURL, viewport: { width: 1280, height: 800 } });
@@ -315,6 +374,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       // GERENTE: lee operating-config y solo su sucursal sin managerInviteToken; NO escribe config ni sucursales
       const pageG = await ctxGerente.newPage();
       await loginFaltantes(pageG, m01Env.baseURL, m01Env.actors.gerenteA);
+      expect((await pageG.request.put(`${m01Env.baseURL}/api/company`, { data: { name: "Forbidden" } })).status()).toBe(403);
 
       expect((await pageG.request.get(`${m01Env.baseURL}/api/company/operating-config`)).status()).toBe(200);
       expect(
@@ -339,6 +399,16 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
 
       // EMPLEADO: denegado en operating-config (GET/PUT) y creación de sucursal
       const pageE = await ctxEmp.newPage();
+      const pageF = await ctxFinance.newPage();
+      await loginFaltantes(pageF, m01Env.baseURL, m01Env.actors.finanzasA);
+      const financeCompanyPage = await pageF.goto(`${m01Env.baseURL}/dashboard/company`);
+      expect(financeCompanyPage?.status()).toBe(403);
+      await expect(pageF.getByText("403 · Acceso denegado", { exact: true })).toBeVisible();
+      const financeCompanyRead = await pageF.request.get(`${m01Env.baseURL}/api/company`);
+      expect(financeCompanyRead.status()).toBe(200);
+      expect((await financeCompanyRead.json()).data).toMatchObject({ id: m01Env.companyAId, canEdit: false });
+      expect((await pageF.request.put(`${m01Env.baseURL}/api/company`, { data: { name: "Forbidden Finance" } })).status()).toBe(403);
+      expect((await m01Env.readCompanyRow(m01Env.companyAId))?.name).toBe("AF04 Grupo A");
       await loginFaltantes(pageE, m01Env.baseURL, m01Env.actors.empA);
       expect((await pageE.request.get(`${m01Env.baseURL}/api/company/operating-config`)).status()).toBe(403);
       expect((await pageE.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: { managerAuthLimitCents: 1 } })).status()).toBe(403);
@@ -348,6 +418,11 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       const pageB = await ctxOwnerB.newPage();
       await pageB.waitForTimeout(10_500);
       await loginFaltantes(pageB, m01Env.baseURL, m01Env.actors.ownerB);
+      expect((await (await pageB.request.get(`${m01Env.baseURL}/api/company`)).json()).data.id).toBe(m01Env.companyBId);
+      expect((await pageB.request.put(`${m01Env.baseURL}/api/company`, {
+        data: { companyId: m01Env.companyAId, name: "Cross" },
+      })).status()).toBe(400);
+      expect((await m01Env.readCompanyRow(m01Env.companyAId))?.name).toBe("AF04 Grupo A");
 
       // OWNER_B (Empresa B vacía): 0 sucursales propias, bloqueado contra sucursal de Empresa A
       const bBranches = await pageB.request.get(`${m01Env.baseURL}/api/branches`);
@@ -363,6 +438,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       await ctxGerente.close();
       await ctxEmp.close();
       await ctxOwnerB.close();
+      await ctxFinance.close();
     }
   });
 });
