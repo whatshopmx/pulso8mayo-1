@@ -47,6 +47,10 @@ type M01Env = {
     payrollStateTaxPercent: string | null;
   } | null>;
   countConfigChangeLogs: (companyId: string) => Promise<number>;
+  readConfigChangeLogs: (companyId: string) => Promise<Array<{
+    companyId: string; userId: string; fieldName: string;
+    oldValue: unknown; newValue: unknown; performedAt: Date;
+  }>>;
   readCompanyRow: (companyId: string) => Promise<{ name: string; taxId: string | null } | null>;
   readBranchRow: (branchId: string) => Promise<{
     name: string; active: boolean | null; companyId: string; address: string | null;
@@ -206,6 +210,11 @@ const test = base.extend<object, { m01Env: M01Env }>({
             .where(eq(configChangeLogs.companyId, companyId));
           return rows.length;
         },
+        readConfigChangeLogs: async (companyId: string) => database.owner.select({
+          companyId: configChangeLogs.companyId, userId: configChangeLogs.userId,
+          fieldName: configChangeLogs.fieldName, oldValue: configChangeLogs.oldValue,
+          newValue: configChangeLogs.newValue, performedAt: configChangeLogs.performedAt,
+        }).from(configChangeLogs).where(eq(configChangeLogs.companyId, companyId)),
         readCompanyRow: async (companyId: string) => {
           const rows = await database.owner.select({ name: companies.name, taxId: companies.taxId })
             .from(companies).where(eq(companies.id, companyId));
@@ -246,6 +255,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       // 01.05 — Caso inicial/vacío
       const initialCfg = await page.request.get(`${m01Env.baseURL}/api/company/operating-config`);
       expect(initialCfg.status()).toBe(200);
+      const initialConfigData = (await initialCfg.json()).data;
 
       // 01.05 — Errores recuperables (payload vacío y semáforo invertido) sin mutar BD
       expect((await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: {} })).status()).toBe(400);
@@ -267,6 +277,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
         vatRatePercent: 8,
         payrollStateTaxPercent: 1.75,
       };
+      const changeStartedAt = Date.now();
       const putOk = await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: validPayload });
       expect(putOk.status()).toBe(200);
 
@@ -279,6 +290,19 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
 
       const logCountAfterFirst = await m01Env.countConfigChangeLogs(m01Env.companyAId);
       expect(logCountAfterFirst).toBeGreaterThan(0);
+      const configHistory = await m01Env.readConfigChangeLogs(m01Env.companyAId);
+      const managerLimitChanges = configHistory.filter(log => log.fieldName === "managerAuthLimitCents");
+      expect(managerLimitChanges).toHaveLength(1);
+      expect(managerLimitChanges[0]).toMatchObject({
+        companyId: m01Env.companyAId, userId: m01Env.actors.ownerA.id,
+        oldValue: initialConfigData.managerAuthLimitCents, newValue: 250000,
+      });
+      for (const log of configHistory) {
+        expect(log.userId).toBe(m01Env.actors.ownerA.id);
+        expect(log.performedAt.getTime()).toBeGreaterThanOrEqual(changeStartedAt - 1000);
+        expect(log.performedAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+      }
+      expect(await m01Env.readConfigChangeLogs(m01Env.companyBId)).toEqual([]);
 
       // Idempotencia: repetir el mismo PUT no duplica filas en config_change_logs
       const putRepeat = await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: validPayload });
@@ -409,6 +433,13 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect((await financeCompanyRead.json()).data).toMatchObject({ id: m01Env.companyAId, canEdit: false });
       expect((await pageF.request.put(`${m01Env.baseURL}/api/company`, { data: { name: "Forbidden Finance" } })).status()).toBe(403);
       expect((await m01Env.readCompanyRow(m01Env.companyAId))?.name).toBe("AF04 Grupo A");
+      const financeConfigRead = await pageF.request.get(`${m01Env.baseURL}/api/company/operating-config`);
+      const financeConfigWrite = await pageF.request.put(`${m01Env.baseURL}/api/company/operating-config`, {
+        data: { managerAuthLimitCents: 999999 },
+      });
+      console.log("AF-05 FINANZAS config statuses", financeConfigRead.status(), financeConfigWrite.status());
+      expect([financeConfigRead.status(), financeConfigWrite.status()]).toEqual([403, 403]);
+      expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.managerAuthLimitCents).toBe(250000);
       await loginFaltantes(pageE, m01Env.baseURL, m01Env.actors.empA);
       expect((await pageE.request.get(`${m01Env.baseURL}/api/company/operating-config`)).status()).toBe(403);
       expect((await pageE.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: { managerAuthLimitCents: 1 } })).status()).toBe(403);
@@ -425,6 +456,18 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect((await m01Env.readCompanyRow(m01Env.companyAId))?.name).toBe("AF04 Grupo A");
 
       // OWNER_B (Empresa B vacía): 0 sucursales propias, bloqueado contra sucursal de Empresa A
+      const companyAHistoryCount = await m01Env.countConfigChangeLogs(m01Env.companyAId);
+      const ownConfigWrite = await pageB.request.put(`${m01Env.baseURL}/api/company/operating-config?companyId=${m01Env.companyAId}`, {
+        data: { companyId: m01Env.companyAId, managerAuthLimitCents: 123456 },
+      });
+      expect(ownConfigWrite.status()).toBe(200);
+      expect((await m01Env.readOperatingConfig(m01Env.companyBId))?.managerAuthLimitCents).toBe(123456);
+      expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.managerAuthLimitCents).toBe(250000);
+      expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(companyAHistoryCount);
+      expect(await m01Env.readConfigChangeLogs(m01Env.companyBId)).toEqual([expect.objectContaining({
+        companyId: m01Env.companyBId, userId: m01Env.actors.ownerB.id,
+        fieldName: "managerAuthLimitCents", newValue: 123456,
+      })]);
       const bBranches = await pageB.request.get(`${m01Env.baseURL}/api/branches`);
       expect(bBranches.status()).toBe(200);
       expect((await bBranches.json()).data).toEqual([]);
