@@ -82,9 +82,14 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
   - [x] **AF-04.e:** Comprobar que managerId de sucursal pertenece a su empresa; si se reproduce aceptación cruzada, cerrar guardia de escritura y lectura sin fuga de responsable ajeno.
 - [ ] **AF-05:** Organización y configuración del grupo — 01.04, 01.05, 01.06 (depende: AF-04).
   - [x] **AF-05.a:** Bypass funcional de operating-config reproducido 200/200 y corregido a 403/403; perfil persistido, 168/168 unitarias, M01 2/2, tipos/build/lint sin errores. Aplicación db8ec4c1. [Evidencia](evidencia/2026-12-09/RECONCILIACION/AF-05.md).
-  - [x] **AF-05.b:** Actor/campo/valores/fecha e idempotencia contrastados en SQL; motivo y atomicidad siguen ausentes. GET de workflows no acredita historial de configuración; 01.06 queda parcial.
+  - [x] **AF-05.b:** Actor/campo/valores/fecha e idempotencia contrastados en SQL; atomicidad cerrada después en d1–d3, motivo/consulta aún pendientes. GET de workflows no acredita historial de configuración; 01.06 queda parcial.
   - [x] **AF-05.c:** Revisión parcial registrada sólo en 01.04–01.06; columnas históricas y operación intactas, ficha y VDOC. El padre continúa por AF-05.d.
   - [ ] **AF-05.d:** Cerrar brecha de Audit Trail de configuración antes de aceptar 01.06: motivo explícito, valores e historial en una transacción, fallo con rollback, consulta autorizada del historial de configuración; dividir en hijos de máximo cinco archivos antes de implementar.
+    - [x] **AF-05.d1:** Cuatro fixtures preparados; aplicación sin cambios, 168/168 y 14 focales solapadas. Commits d04c654b/1cb4fe11.
+    - [x] **AF-05.d2:** Configuración/tope/historial en una transacción, bloqueo por empresa, caché tras commit y fecha real de inserción. Aplicación e14b7d25. [Alcance y límites](evidencia/2026-12-09/RECONCILIACION/AF-05-atomic.md).
+    - [x] **AF-05.d3:** 173/173 (incluye cinco SQL), M01 2/2 con trigger de fallo, rollback/reintento y solicitudes paralelas; build/tipos/lint sin errores y limpieza verificada. Motivo/consulta siguen pendientes.
+    - [ ] **AF-05.d4:** Definir y persistir motivo explícito con migración aditiva y preservación de históricos sin motivo; subdividir antes de implementar si supera cinco archivos.
+    - [ ] **AF-05.d5:** Capturar motivo y consultar historial autorizado por empresa desde UI/API; subdividir antes de implementar si supera cinco archivos.
 - [ ] **AF-06:** Workflows y ejecución operativa — 03.01, 03.02, 03.03 (depende: AF-05).
 - [ ] **CP-AF-06:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
 - [ ] **AF-07:** Workflows y ejecución operativa — 03.04, 03.05, 03.06 (depende: AF-06).
