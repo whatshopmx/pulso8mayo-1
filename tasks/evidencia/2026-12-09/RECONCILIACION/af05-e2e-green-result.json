@@ -1,0 +1,10 @@
+{
+  "mode": "e2e",
+  "startedAt": "2026-12-13T16:37:49.908Z",
+  "finishedAt": "2026-12-13T16:39:41.590Z",
+  "exitCode": 0,
+  "signal": null,
+  "command": "node --use-system-ca node_modules/@playwright/test/cli.js test tests/e2e/faltantes-m01.spec.ts --config=playwright.faltantes.config.ts --project=chromium --workers=1 --max-failures=1",
+  "buildId": "YxmcDjR4U7B1mnXwUbBDk",
+  "logPath": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation\\.tmp\\af05-e2e-2026-12-13T16-37-49-908Z.log"
+}

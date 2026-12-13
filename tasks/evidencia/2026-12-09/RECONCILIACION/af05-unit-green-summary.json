@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "kind": "Summary of observed unit-tool output, not a raw log",
+  "project": "workspace principal; selected sources match validation checkout manifest",
+  "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle tests/unit/company/ --maxWorkers=1 --pool=threads",
+  "exitCode": 0,
+  "files": 12,
+  "passed": 168,
+  "breakdown": { "existing": 154, "operatingConfigAuthority": 14 },
+  "note": "Earlier failed and focused runs overlap and are not added to this total."
+}
