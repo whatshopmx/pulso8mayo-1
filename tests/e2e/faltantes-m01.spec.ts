@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { parse } from "dotenv";
 import { hashPassword } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { test as base, expect } from "@playwright/test";
 import {
   account,
@@ -43,7 +43,10 @@ type M01Env = {
     foodCostTargetPercent: string | null;
   } | null>;
   countConfigChangeLogs: (companyId: string) => Promise<number>;
-  readBranchRow: (branchId: string) => Promise<{ name: string; active: boolean | null; companyId: string } | null>;
+  readBranchRow: (branchId: string) => Promise<{
+    name: string; active: boolean | null; companyId: string; address: string | null;
+    managerId: string | null; operatingHours: unknown; location: unknown;
+  } | null>;
 };
 
 const test = base.extend<object, { m01Env: M01Env }>({
@@ -63,6 +66,16 @@ const test = base.extend<object, { m01Env: M01Env }>({
     const database = await createSalesRuntimeDatabase({ baseline: "0158", grants: "none" });
     let server: Awaited<ReturnType<typeof startSalesRuntimeNextServer>> | undefined;
     try {
+      // Current branches projection, restricted to this disposable 0158 fixture.
+      await database.owner.execute(sql.raw(readFileSync("drizzle/0200_qsr_inv09_branch_type_cedis.sql", "utf8")));
+      // Only operating-config columns from reviewed 0191/0195/0199 are needed here.
+      // Do not install the unrelated shortfalls tables/policies from 0195.
+      await database.owner.execute(sql`
+        ALTER TABLE tenant_operating_config
+          ADD COLUMN IF NOT EXISTS labor_overrides jsonb,
+          ADD COLUMN IF NOT EXISTS sale_shortfall_policy text DEFAULT 'BLOCK',
+          ADD COLUMN IF NOT EXISTS sales_mix_cadence text DEFAULT 'DAILY'
+      `);
       const companyAId = randomUUID();
       const companyBId = randomUUID();
       const branchA1Id = randomUUID();
@@ -151,6 +164,10 @@ const test = base.extend<object, { m01Env: M01Env }>({
         },
       });
 
+      console.info("AF-04 M01 fixture", JSON.stringify({
+        companies: [companyAId, companyBId], branches: [branchA1Id],
+        actors: allActors.map(({ id, companyId, branchId, role }) => ({ id, companyId, branchId, role })),
+      }));
       await provide({
         baseURL: server.baseURL,
         companyAId,
@@ -177,7 +194,9 @@ const test = base.extend<object, { m01Env: M01Env }>({
         },
         readBranchRow: async (branchId: string) => {
           const rows = await database.owner
-            .select({ name: branches.name, active: branches.active, companyId: branches.companyId })
+            .select({ name: branches.name, active: branches.active, companyId: branches.companyId,
+              address: branches.address, managerId: branches.managerId,
+              operatingHours: branches.operatingHours, location: branches.location })
             .from(branches)
             .where(eq(branches.id, branchId));
           return rows[0] ?? null;
@@ -200,9 +219,10 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       const page = await ctxOwner.newPage();
       await loginFaltantes(page, m01Env.baseURL, m01Env.actors.ownerA);
 
-      // UI de organización accesible para OWNER
-      await page.goto(`${m01Env.baseURL}/dashboard/company`);
-      await expect(page.getByText(/403 · Acceso denegado/i)).toHaveCount(0);
+      // A missing root route must not count as a working organization page.
+      const configPage = await page.goto(`${m01Env.baseURL}/dashboard/company/operating-config`);
+      expect(configPage?.status()).toBe(200);
+      await expect(page.getByRole("heading", { name: "Modelo Operativo del Grupo" })).toBeVisible();
 
       // 01.05 — Caso inicial/vacío
       const initialCfg = await page.request.get(`${m01Env.baseURL}/api/company/operating-config`);
@@ -249,7 +269,10 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect((await page.request.post(`${m01Env.baseURL}/api/branches`, { data: {} })).status()).toBe(400);
 
       const createBranch = await page.request.post(`${m01Env.baseURL}/api/branches`, {
-        data: { name: "Sucursal Polanco", code: "POL", address: "Masaryk 100" },
+        data: { name: "Sucursal Polanco", code: "POL", address: "Masaryk 100",
+          managerId: m01Env.actors.gerenteA.id,
+          location: { latitude: 19.43, longitude: -99.13 },
+          operatingHours: { monday: { open: "09:00", close: "18:00", isOpen: true } } },
       });
       expect(createBranch.status()).toBe(201);
       const createdJson = await createBranch.json();
@@ -260,12 +283,21 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect(rowCreated?.name).toBe("Sucursal Polanco");
       expect(rowCreated?.active).toBe(true);
       expect(rowCreated?.companyId).toBe(m01Env.companyAId);
+      expect(rowCreated?.address).toBe("Masaryk 100");
+      expect(rowCreated?.managerId).toBe(m01Env.actors.gerenteA.id);
+      expect(rowCreated?.location).toEqual({ latitude: 19.43, longitude: -99.13 });
+      expect(rowCreated?.operatingHours).toEqual({ monday: { open: "09:00", close: "18:00", isOpen: true } });
+      const branchesPage = await page.goto(`${m01Env.baseURL}/dashboard/company/branches`);
+      expect(branchesPage?.status()).toBe(200);
+      await expect(page.getByText("Sucursal Polanco", { exact: true }).first()).toBeVisible();
 
       const patchBranch = await page.request.patch(`${m01Env.baseURL}/api/branches/${newBranchId}`, {
         data: { name: "Sucursal Polanco VIP" },
       });
       expect(patchBranch.status()).toBe(200);
       expect((await m01Env.readBranchRow(newBranchId))?.name).toBe("Sucursal Polanco VIP");
+      await page.reload();
+      await expect(page.getByText("Sucursal Polanco VIP", { exact: true }).first()).toBeVisible();
 
       const delBranch = await page.request.delete(`${m01Env.baseURL}/api/branches/${newBranchId}`);
       expect(delBranch.status()).toBe(200);
