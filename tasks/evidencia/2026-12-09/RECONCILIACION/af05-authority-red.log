@@ -1,0 +1,45 @@
+
+Running 2 tests using 1 worker
+
+(node:19588) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 16436, http://127.0.0.1:56845
+AF-04 M01 fixture {"companies":["3eafaddf-3a38-4758-81d6-29c82db6607d","bfcfdcb5-3c39-497e-8599-e2f25a6816ef"],"branches":["d387a025-0c8b-42ec-9d3a-da71333c89e0"],"actors":[{"id":"825bf108-d85c-45dd-a7c5-604045587a24","companyId":"3eafaddf-3a38-4758-81d6-29c82db6607d","branchId":null,"role":"OWNER"},{"id":"ee567dcd-5501-4bf4-b8a4-c14c9180a026","companyId":"3eafaddf-3a38-4758-81d6-29c82db6607d","branchId":"d387a025-0c8b-42ec-9d3a-da71333c89e0","role":"GERENTE"},{"id":"7167357a-fd19-4c4f-8145-c20364bbe7b4","companyId":"3eafaddf-3a38-4758-81d6-29c82db6607d","branchId":"d387a025-0c8b-42ec-9d3a-da71333c89e0","role":"EMPLEADO"},{"id":"0ab4f7bd-7308-4d14-a932-cd8bec7f2202","companyId":"bfcfdcb5-3c39-497e-8599-e2f25a6816ef","branchId":null,"role":"OWNER"},{"id":"5af8e302-0c27-4fef-bc7e-2c4b055375aa","companyId":"3eafaddf-3a38-4758-81d6-29c82db6607d","branchId":null,"role":"ADMIN"}]}
+  ✓  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:235:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (29.5s)
+AF-05 FINANZAS config statuses 200 200
+  ✘  2 [chromium] › tests\e2e\faltantes-m01.spec.ts:368:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B) (8.3s)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:368:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B)
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 2
+    + Received  + 2
+
+      Array [
+    -   403,
+    -   403,
+    +   200,
+    +   200,
+      ]
+
+      415 |       });
+      416 |       console.log("AF-05 FINANZAS config statuses", financeConfigRead.status(), financeConfigWrite.status());
+    > 417 |       expect([financeConfigRead.status(), financeConfigWrite.status()]).toEqual([403, 403]);
+          |                                                                         ^
+      418 |       expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.managerAuthLimitCents).toBe(250000);
+      419 |       await loginFaltantes(pageE, m01Env.baseURL, m01Env.actors.empA);
+      420 |       expect((await pageE.request.get(`${m01Env.baseURL}/api/company/operating-config`)).status()).toBe(403);
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:417:73
+
+    AbortError: The operation was aborted
+    [cause]: TimeoutError: The operation was aborted due to timeout
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-bacc7-cío-entre-empresas-OWNER-B--chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:368:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B)
+  1 passed (1.3m)
+  1 error was not a part of any test, see above for details
