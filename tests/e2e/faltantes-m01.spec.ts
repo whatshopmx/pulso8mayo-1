@@ -47,6 +47,8 @@ type M01Env = {
     payrollStateTaxPercent: string | null;
   } | null>;
   countConfigChangeLogs: (companyId: string) => Promise<number>;
+  readCompanyCap: (companyId: string) => Promise<number | null>;
+  setAuditFailure: (enabled: boolean) => Promise<void>;
   readConfigChangeLogs: (companyId: string) => Promise<Array<{
     companyId: string; userId: string; fieldName: string;
     oldValue: unknown; newValue: unknown; performedAt: Date;
@@ -210,6 +212,21 @@ const test = base.extend<object, { m01Env: M01Env }>({
             .where(eq(configChangeLogs.companyId, companyId));
           return rows.length;
         },
+        readCompanyCap: async (companyId: string) => {
+          const [row] = await database.owner.select({ cap: companies.courtesyWasteMonthlyCapCents })
+            .from(companies).where(eq(companies.id, companyId));
+          return row?.cap ?? null;
+        },
+        setAuditFailure: async (enabled: boolean) => {
+          // Only this disposable fixture owns these objects.
+          if (enabled) {
+            await database.owner.execute(sql`CREATE OR REPLACE FUNCTION af05_reject_config_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic config audit failure'; END $$`);
+            await database.owner.execute(sql`CREATE TRIGGER af05_fail_config_audit BEFORE INSERT ON config_change_logs FOR EACH ROW EXECUTE FUNCTION af05_reject_config_audit()`);
+          } else {
+            await database.owner.execute(sql`DROP TRIGGER IF EXISTS af05_fail_config_audit ON config_change_logs`);
+            await database.owner.execute(sql`DROP FUNCTION IF EXISTS af05_reject_config_audit()`);
+          }
+        },
         readConfigChangeLogs: async (companyId: string) => database.owner.select({
           companyId: configChangeLogs.companyId, userId: configChangeLogs.userId,
           fieldName: configChangeLogs.fieldName, oldValue: configChangeLogs.oldValue,
@@ -268,6 +285,26 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       ).toBe(400);
       expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(0);
 
+      const initialPersistedConfig = await m01Env.readOperatingConfig(m01Env.companyAId);
+      const initialCap = await m01Env.readCompanyCap(m01Env.companyAId);
+      await m01Env.setAuditFailure(true);
+      try {
+        const failedSave = await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, {
+          data: { managerAuthLimitCents: 333333, courtesyWasteMonthlyCapCents: 123456 },
+        });
+        const afterFailure = {
+          config: await m01Env.readOperatingConfig(m01Env.companyAId),
+          cap: await m01Env.readCompanyCap(m01Env.companyAId),
+          logs: await m01Env.countConfigChangeLogs(m01Env.companyAId),
+        };
+        console.log("AF-05 atomic audit failure", JSON.stringify({ status: failedSave.status(), ...afterFailure }));
+        expect(failedSave.status()).toBe(500);
+        expect(afterFailure).toEqual({ config: initialPersistedConfig, cap: initialCap, logs: 0 });
+        const recoveredRead = await page.request.get(`${m01Env.baseURL}/api/company/operating-config`);
+        expect(recoveredRead.status()).toBe(200);
+        expect((await recoveredRead.json()).data.managerAuthLimitCents).toBe(initialConfigData.managerAuthLimitCents);
+      } finally { await m01Env.setAuditFailure(false); }
+
       // 01.05 + 01.06 — Escritura válida, persistencia SQL y auditoría de cambios
       const validPayload = {
         purchasingStructure: "CENTRALIZADA",
@@ -276,6 +313,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
         managerAuthLimitCents: 250000,
         vatRatePercent: 8,
         payrollStateTaxPercent: 1.75,
+        courtesyWasteMonthlyCapCents: 123456,
       };
       const changeStartedAt = Date.now();
       const putOk = await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: validPayload });
@@ -287,6 +325,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect(Number(persisted?.foodCostTargetPercent)).toBe(28);
       expect(Number(persisted?.vatRatePercent)).toBe(8);
       expect(Number(persisted?.payrollStateTaxPercent)).toBe(1.75);
+      expect(await m01Env.readCompanyCap(m01Env.companyAId)).toBe(123456);
 
       const logCountAfterFirst = await m01Env.countConfigChangeLogs(m01Env.companyAId);
       expect(logCountAfterFirst).toBeGreaterThan(0);
@@ -384,6 +423,24 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       const delBranch = await page.request.delete(`${m01Env.baseURL}/api/branches/${newBranchId}`);
       expect(delBranch.status()).toBe(200);
       expect((await m01Env.readBranchRow(newBranchId))?.active).toBe(false);
+
+      const parallelSaves = await Promise.all([111111, 222222].map(managerAuthLimitCents =>
+        page.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: { managerAuthLimitCents } })));
+      expect(parallelSaves.map(response => response.status())).toEqual([200, 200]);
+      const parallelHistory = (await m01Env.readConfigChangeLogs(m01Env.companyAId))
+        .filter(log => log.fieldName === "managerAuthLimitCents" && [111111, 222222].includes(Number(log.newValue)));
+      expect(parallelHistory).toHaveLength(2);
+      const firstChange = parallelHistory.find(log => log.oldValue === 250000);
+      expect(firstChange).toBeDefined();
+      const secondChange = parallelHistory.find(log => log.oldValue === firstChange!.newValue);
+      expect(secondChange).toBeDefined();
+      expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.managerAuthLimitCents).toBe(secondChange!.newValue);
+      expect(secondChange!.performedAt.getTime()).toBeGreaterThanOrEqual(firstChange!.performedAt.getTime());
+      console.log("AF-05 concurrent config history", JSON.stringify(parallelHistory));
+      expect((await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, {
+        data: { managerAuthLimitCents: 250000 },
+      })).status()).toBe(200);
+      expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.managerAuthLimitCents).toBe(250000);
     } finally {
       await ctxOwner.close();
     }
