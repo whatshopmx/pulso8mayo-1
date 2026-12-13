@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
-import { requireAuth, requireTenant } from "@/lib/tenant-context";
+import { requireTenantAuth } from "@/lib/api/with-auth";
 import { getTenantOperatingConfig, upsertTenantOperatingConfig } from "@/lib/services/tenant-config-service";
 import { GET, PUT } from "@/app/api/company/operating-config/route";
 import {
@@ -22,8 +22,8 @@ import { EMPRESA_A } from "../../fixtures/tenant-isolation";
  */
 
 vi.mock("@/lib/db", () => ({ db: { select: vi.fn(), update: vi.fn(), insert: vi.fn() } }));
-vi.mock("@/lib/tenant-context", () => ({ requireAuth: vi.fn(), requireTenant: vi.fn() }));
-vi.mock("@/lib/permissions", () => ({ hasPermission: vi.fn(() => true) }));
+vi.mock("@/lib/api/with-auth", () => ({ requireTenantAuth: vi.fn() }));
+vi.mock("@/lib/permissions", () => ({ hasActorPermission: vi.fn(() => true) }));
 vi.mock("next/cache", () => ({
   unstable_cache: (fn: () => unknown) => fn,
   revalidateTag: vi.fn(),
@@ -76,8 +76,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   fila = { ...FILA };
   courtesyWaste = null;
-  vi.mocked(requireTenant).mockResolvedValue({ id: EMPRESA_A } as never);
-  vi.mocked(requireAuth).mockResolvedValue({ user: { id: "admin", role: "OWNER", companyId: EMPRESA_A } } as never);
+  vi.mocked(requireTenantAuth).mockResolvedValue({ tenantId: EMPRESA_A, user: { id: "admin", role: "OWNER", companyId: EMPRESA_A } } as never);
   vi.mocked(getTenantOperatingConfig).mockImplementation(async () => fila as never);
   vi.mocked(upsertTenantOperatingConfig).mockImplementation(async (_id, data) => {
     fila = { ...fila, ...data };
@@ -236,11 +235,11 @@ describe("C13 — el PUT valida unidades y rangos por campo", () => {
   });
 
   it("exige sesión y permiso de configuración", async () => {
-    const { hasPermission } = await import("@/lib/permissions");
-    vi.mocked(requireAuth).mockRejectedValueOnce(new Error("Sin sesión"));
+    const { hasActorPermission } = await import("@/lib/permissions");
+    vi.mocked(requireTenantAuth).mockRejectedValueOnce(new Error("Sin sesión"));
     expect((await PUT(request({ managerAutonomy: "ALTA" }))).status).toBe(500);
 
-    vi.mocked(hasPermission).mockReturnValueOnce(false);
+    vi.mocked(hasActorPermission).mockReturnValueOnce(false);
     const res = await PUT(request({ managerAutonomy: "ALTA" }));
     expect(res.status).toBe(403);
     expect((await res.json()).error.message).toContain("administrador");

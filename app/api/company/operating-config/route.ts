@@ -3,10 +3,10 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { configChangeLogs, companies } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
-import { requireAuth, requireTenant } from "@/lib/tenant-context";
+import { requireTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
-import { hasPermission } from "@/lib/permissions";
+import { hasActorPermission } from "@/lib/permissions";
 import { diferenciasDeConfig, type ConfigChange } from "@/lib/company/config-change-log";
 import {
   getTenantOperatingConfig,
@@ -169,13 +169,13 @@ const PERCENT_FIELDS = [
 
 export async function GET(req?: NextRequest) {
   try {
-    const tenant = await requireTenant();
-    const { user } = await requireAuth();
+    const { tenantId, user } = await requireTenantAuth();
+    const tenant = { id: tenantId };
     if (!tenant.id) {
       throw ApiError.badRequest("No hay una empresa seleccionada.");
     }
 
-    if (!hasPermission(user.role, "settings", "read")) {
+    if (!hasActorPermission(user, "settings", "read")) {
       throw ApiError.forbidden("No tienes permiso para consultar la configuración operativa.");
     }
 
@@ -208,13 +208,13 @@ export async function GET(req?: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const tenant = await requireTenant();
-    const { user } = await requireAuth();
+    const { tenantId, user } = await requireTenantAuth();
+    const tenant = { id: tenantId };
     if (!tenant.id) {
       throw ApiError.badRequest("No hay una empresa seleccionada.");
     }
 
-    if (!hasPermission(user.role, "settings", "update")) {
+    if (!hasActorPermission(user, "settings", "update")) {
       throw ApiError.forbidden(
         "Solo un administrador u owner puede modificar la configuración del modelo operativo.",
       );
