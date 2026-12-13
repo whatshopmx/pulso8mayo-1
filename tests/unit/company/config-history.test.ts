@@ -137,9 +137,11 @@ describe("C14.2 — el PUT registra actor y cambio", () => {
     expect(porCampo.size).toBe(2);
     expect(porCampo.get("vatRatePercent")).toEqual({
       companyId: EMPRESA_A, userId: "admin-a", fieldName: "vatRatePercent", oldValue: 16, newValue: 8,
+      performedAt: expect.anything(),
     });
     expect(porCampo.get("managerAutonomy")).toEqual({
       companyId: EMPRESA_A, userId: "admin-a", fieldName: "managerAutonomy", oldValue: "MEDIA", newValue: "ALTA",
+      performedAt: expect.anything(),
     });
   });
 
@@ -153,7 +155,7 @@ describe("C14.2 — el PUT registra actor y cambio", () => {
     const res = await PUT(request({ vatRatePercent: null }));
     expect(res.status).toBe(200);
     expect(filas).toEqual([
-      { companyId: EMPRESA_A, userId: "admin-a", fieldName: "vatRatePercent", oldValue: 16, newValue: null },
+      { companyId: EMPRESA_A, userId: "admin-a", fieldName: "vatRatePercent", oldValue: 16, newValue: null, performedAt: expect.anything() },
     ]);
   });
 
@@ -162,7 +164,7 @@ describe("C14.2 — el PUT registra actor y cambio", () => {
     const res = await PUT(request({ courtesyWasteMonthlyCapCents: 0 }));
     expect(res.status).toBe(200);
     expect(filas).toEqual([
-      { companyId: EMPRESA_A, userId: "admin-a", fieldName: "courtesyWasteMonthlyCapCents", oldValue: 250000, newValue: 0 },
+      { companyId: EMPRESA_A, userId: "admin-a", fieldName: "courtesyWasteMonthlyCapCents", oldValue: 250000, newValue: 0, performedAt: expect.anything() },
     ]);
   });
 
@@ -181,12 +183,14 @@ describe("C14.2 — el PUT registra actor y cambio", () => {
     expect(db.insert).not.toHaveBeenCalled();
   });
 
-  it("un fallo al escribir el historial no convierte un guardado correcto en error", async () => {
+  it("un fallo del historial rechaza el guardado y revierte la configuración", async () => {
     vi.mocked(db.insert).mockImplementation(() => ({ values: async () => { throw new Error("tabla no disponible"); } }) as never);
     vi.spyOn(console, "error").mockImplementation(() => {});
     const res = await PUT(request({ vatRatePercent: 8 }));
-    expect(res.status).toBe(200);
-    expect((await res.json()).success).toBe(true);
+    expect(res.status).toBe(500);
+    expect((await res.json()).success).toBe(false);
+    expect(fila).toEqual(GUARDADO);
+    expect(filas).toEqual([]);
     expect(upsertTenantOperatingConfig).toHaveBeenCalled();
   });
 });

@@ -162,8 +162,10 @@ export async function getFinancialTargets(companyId: string): Promise<FinancialT
     };
 }
 
-async function fetchConfig(companyId: string): Promise<TenantOperatingConfigData> {
-    const row = await db.query.tenantOperatingConfig.findFirst({
+type ConfigExecutor = Pick<typeof db, "query" | "insert">;
+
+async function fetchConfig(companyId: string, executor: ConfigExecutor = db): Promise<TenantOperatingConfigData> {
+    const row = await executor.query.tenantOperatingConfig.findFirst({
         where: eq(tenantOperatingConfig.companyId, companyId),
     });
     if (row) {
@@ -178,6 +180,7 @@ async function fetchConfig(companyId: string): Promise<TenantOperatingConfigData
  * Get the operating config for a company, cached 5 min per company.
  * Pass `{ bypassCache: true }` in write paths (e.g. PUT /api/company/operating-config)
  * so pair validation and audit diffs never compare against a stale cache entry.
+ * An explicit executor reads inside the caller's transaction, bypassing cache.
  * Always returns a complete config (defaults when the row doesn't exist).
  *
  * **Fuera de una petición de Next, `unstable_cache` lanza**
@@ -192,8 +195,9 @@ async function fetchConfig(companyId: string): Promise<TenantOperatingConfigData
  */
 export function getTenantOperatingConfig(
     companyId: string,
-    opts?: { bypassCache?: boolean },
+    opts?: { bypassCache?: boolean; executor?: ConfigExecutor },
 ): Promise<TenantOperatingConfigData> {
+    if (opts?.executor) return fetchConfig(companyId, opts.executor);
     if (opts?.bypassCache) return fetchConfig(companyId);
     try {
         return unstable_cache(
@@ -228,12 +232,14 @@ export type UpsertTenantOperatingConfigInput = Partial<Omit<TenantOperatingConfi
 
 /**
  * Create or update the operating config for a company and bust the cache.
+ * With an executor, the caller owns commit and subsequent cache invalidation.
  */
 export async function upsertTenantOperatingConfig(
     companyId: string,
-    data: UpsertTenantOperatingConfigInput
+    data: UpsertTenantOperatingConfigInput,
+    opts?: { executor: ConfigExecutor },
 ): Promise<TenantOperatingConfigData> {
-    const [row] = await db
+    const [row] = await (opts?.executor ?? db)
         .insert(tenantOperatingConfig)
         .values({ companyId, ...data })
         .onConflictDoUpdate({
@@ -242,12 +248,17 @@ export async function upsertTenantOperatingConfig(
         })
         .returning();
 
+    // A caller supplying a transaction invalidates only after its commit.
+    if (!opts?.executor) invalidateTenantOperatingConfig(companyId);
+
+    const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = row;
+    return rest;
+}
+
+export function invalidateTenantOperatingConfig(companyId: string): void {
     try {
         revalidateTag(`${TENANT_CONFIG_CACHE_TAG}-${companyId}`, { expire: 0 });
     } catch (err) {
         if (!esFaltaDeContextoDePeticion(err)) throw err;
     }
-
-    const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = row;
-    return rest;
 }

@@ -75,6 +75,7 @@ const request = (body: unknown) => ({ json: async () => body }) as never;
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(db.transaction).mockImplementation(async (run) => run(db as never));
+  vi.mocked(db.insert).mockReturnValue({ values: async () => undefined } as never);
   fila = { ...FILA };
   courtesyWaste = null;
   vi.mocked(requireTenantAuth).mockResolvedValue({ tenantId: EMPRESA_A, user: { id: "admin", role: "OWNER", companyId: EMPRESA_A } } as never);
@@ -224,7 +225,7 @@ describe("C13 — el PUT valida unidades y rangos por campo", () => {
     const res = await PUT(request({ managerAuthLimitCents: 0, emergencyPurchaseCapCents: null, courtesyWasteMonthlyCapCents: 0 }));
     const json = await res.json();
     expect(res.status).toBe(200);
-    expect(upsertTenantOperatingConfig).toHaveBeenCalledWith(EMPRESA_A, expect.objectContaining({ managerAuthLimitCents: 0, emergencyPurchaseCapCents: null }));
+    expect(upsertTenantOperatingConfig).toHaveBeenCalledWith(EMPRESA_A, expect.objectContaining({ managerAuthLimitCents: 0, emergencyPurchaseCapCents: null }), { executor: db });
     expect(json.data.managerAuthLimitCents).toBe(0);
     expect(json.data.courtesyWasteMonthlyCapCents).toBe(0);
   });

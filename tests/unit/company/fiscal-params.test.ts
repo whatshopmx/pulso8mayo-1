@@ -46,6 +46,7 @@ const request = (body: unknown) => ({ json: async () => body }) as never;
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(db.transaction).mockImplementation(async (run) => run(db as never));
+  vi.mocked(db.insert).mockReturnValue({ values: async () => undefined } as never);
   fila = {
     companyId: EMPRESA_A,
     vatRatePercent: "16.00",
@@ -141,7 +142,7 @@ describe("C14.1 — el PUT acepta y persiste los cuatro con su semántica", () =
       laborBurdenFactorPercent: null,
       payrollStateTaxPercent: null,
       mermaVarianceThresholdPct: null,
-    }));
+    }), { executor: db });
   });
 
   it("acepta valores y los persiste con dos decimales", async () => {
@@ -157,7 +158,7 @@ describe("C14.1 — el PUT acepta y persiste los cuatro con su semántica", () =
       laborBurdenFactorPercent: "25.50",
       payrollStateTaxPercent: "3.00",
       mermaVarianceThresholdPct: "2.50",
-    }));
+    }), { executor: db });
   });
 
   it("rechaza un parámetro fuera de rango nombrando el campo antes de escribir", async () => {

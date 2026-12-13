@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { configChangeLogs, companies } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
@@ -11,6 +11,7 @@ import { diferenciasDeConfig, type ConfigChange } from "@/lib/company/config-cha
 import {
   getTenantOperatingConfig,
   upsertTenantOperatingConfig,
+  invalidateTenantOperatingConfig,
   type UpsertTenantOperatingConfigInput,
 } from "@/lib/services/tenant-config-service";
 import {
@@ -241,98 +242,108 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    // El valor anterior se lee directo de BD (sin caché stale-while-revalidate)
-    // para validar pares de semáforo y cerrar el historial de C14.2 sin duplicados.
-    const anterior = await getTenantOperatingConfig(tenant.id, { bypassCache: true });
+    const result = await db.transaction(async (tx) => {
+      // Lock the company even when its operating-config row does not exist yet.
+      // All writes from this endpoint share the lock before reading audit values.
+      await tx.execute(sql`SELECT id FROM companies WHERE id = ${tenant.id} FOR UPDATE`);
 
-    // Al actualizar sólo un extremo, comprobar el par efectivo antes de escribir.
-    if (PAIR_FIELDS.some((field) => data[field] !== undefined)) {
-      const effective: Record<string, number> = {};
-      for (const field of PAIR_FIELDS) {
-        if (data[field] !== undefined) effective[field] = data[field];
-        else if (anterior[field] !== null && anterior[field] !== undefined) effective[field] = Number(anterior[field]);
+      // El valor anterior se lee directo de BD (sin caché stale-while-revalidate)
+      // para validar pares de semáforo y cerrar el historial de C14.2 sin duplicados.
+      const anterior = await getTenantOperatingConfig(tenant.id, { executor: tx });
+
+      // Al actualizar sólo un extremo, comprobar el par efectivo antes de escribir.
+      if (PAIR_FIELDS.some((field) => data[field] !== undefined)) {
+        const effective: Record<string, number> = {};
+        for (const field of PAIR_FIELDS) {
+          if (data[field] !== undefined) effective[field] = data[field];
+          else if (anterior[field] !== null && anterior[field] !== undefined) effective[field] = Number(anterior[field]);
+        }
+        updateConfigSchema.parse(effective);
       }
-      updateConfigSchema.parse(effective);
-    }
 
-    // El tope de cortesías vive en `companies`: su valor anterior también es
-    // parte del historial, y se lee antes de sobrescribirlo.
-    const courtesyAnterior =
-      data.courtesyWasteMonthlyCapCents !== undefined
-        ? await leerCourtesyWaste(tenant.id)
-        : undefined;
+      // El tope de cortesías vive en `companies`: su valor anterior también es
+      // parte del historial, y se lee antes de sobrescribirlo.
+      const courtesyAnterior =
+        data.courtesyWasteMonthlyCapCents !== undefined
+          ? await leerCourtesyWaste(tenant.id, tx)
+          : undefined;
 
-    if (data.courtesyWasteMonthlyCapCents !== undefined) {
-      await db
-        .update(companies)
-        .set({
-          courtesyWasteMonthlyCapCents: data.courtesyWasteMonthlyCapCents,
-          updatedAt: new Date(),
-        })
-        .where(eq(companies.id, tenant.id));
-    }
+      if (data.courtesyWasteMonthlyCapCents !== undefined) {
+        await tx
+          .update(companies)
+          .set({
+            courtesyWasteMonthlyCapCents: data.courtesyWasteMonthlyCapCents,
+            updatedAt: new Date(),
+          })
+          .where(eq(companies.id, tenant.id));
+      }
 
-    // Los porcentajes se separan del resto por nombre: viajan como número y la
-    // columna es `numeric(5,2)`, que Drizzle escribe desde string. Se
-    // destructuran en vez de borrarse de una copia para que el tipo de
-    // `dimensions` refleje que ya no los contiene.
-    const {
-      foodCostTargetPercent,
-      foodCostWarnPercent,
-      laborCostTargetPercent,
-      laborCostWarnPercent,
-      healthyMarginTargetPercent,
-      healthyMarginWarnPercent,
-      mermaVarianceThresholdPct,
-      vatRatePercent,
-      laborBurdenFactorPercent,
-      payrollStateTaxPercent,
-      courtesyWasteMonthlyCapCents: _c,
-      ...dimensions
-    } = data;
+      // Los porcentajes se separan del resto por nombre: viajan como número y la
+      // columna es `numeric(5,2)`, que Drizzle escribe desde string. Se
+      // destructuran en vez de borrarse de una copia para que el tipo de
+      // `dimensions` refleje que ya no los contiene.
+      const {
+        foodCostTargetPercent,
+        foodCostWarnPercent,
+        laborCostTargetPercent,
+        laborCostWarnPercent,
+        healthyMarginTargetPercent,
+        healthyMarginWarnPercent,
+        mermaVarianceThresholdPct,
+        vatRatePercent,
+        laborBurdenFactorPercent,
+        payrollStateTaxPercent,
+        courtesyWasteMonthlyCapCents: _c,
+        ...dimensions
+      } = data;
 
-    const percents: UpsertTenantOperatingConfigInput = {};
-    const incoming = {
-      foodCostTargetPercent,
-      foodCostWarnPercent,
-      laborCostTargetPercent,
-      laborCostWarnPercent,
-      healthyMarginTargetPercent,
-      healthyMarginWarnPercent,
-      mermaVarianceThresholdPct,
-      vatRatePercent,
-      laborBurdenFactorPercent,
-      payrollStateTaxPercent,
-    };
-    for (const field of PERCENT_FIELDS) {
-      const value = incoming[field];
-      if (value === undefined) continue;
-      // `null` significa "apagado/sin capturar" y se persiste tal cual; sólo un
-      // número se fija a dos decimales para que la columna no reciba notación
-      // exponencial.
-      percents[field] = value === null ? null : value.toFixed(2);
-    }
+      const percents: UpsertTenantOperatingConfigInput = {};
+      const incoming = {
+        foodCostTargetPercent,
+        foodCostWarnPercent,
+        laborCostTargetPercent,
+        laborCostWarnPercent,
+        healthyMarginTargetPercent,
+        healthyMarginWarnPercent,
+        mermaVarianceThresholdPct,
+        vatRatePercent,
+        laborBurdenFactorPercent,
+        payrollStateTaxPercent,
+      };
+      for (const field of PERCENT_FIELDS) {
+        const value = incoming[field];
+        if (value === undefined) continue;
+        // `null` significa "apagado/sin capturar" y se persiste tal cual; sólo un
+        // número se fija a dos decimales para que la columna no reciba notación
+        // exponencial.
+        percents[field] = value === null ? null : value.toFixed(2);
+      }
 
-    const updated = await upsertTenantOperatingConfig(tenant.id, {
-      ...dimensions,
-      ...percents,
+      const updated = await upsertTenantOperatingConfig(tenant.id, {
+        ...dimensions,
+        ...percents,
+      }, { executor: tx });
+
+      // C14.2 — una fila por campo que realmente cambió, con actor y valores.
+      const cambios = diferenciasDeConfig(anterior as Record<string, unknown>, data as Record<string, unknown>, {
+        anterior: courtesyAnterior ?? null,
+        nuevo: data.courtesyWasteMonthlyCapCents,
+      });
+      await registrarCambios(tx, tenant.id, user.id, cambios);
+
+      // El tope de cortesías vive en `companies`, no en la fila de configuración:
+      // se responde con lo que quedó, no con lo que pidió el formulario. Antes
+      // devolvía `undefined` cuando se acababa de quitar el tope, que no es lo que
+      // se guardó.
+      const courtesyWaste =
+        data.courtesyWasteMonthlyCapCents !== undefined
+          ? data.courtesyWasteMonthlyCapCents
+          : await leerCourtesyWaste(tenant.id, tx);
+      return { updated, courtesyWaste };
     });
 
-    // C14.2 — una fila por campo que realmente cambió, con actor y valores.
-    const cambios = diferenciasDeConfig(anterior as Record<string, unknown>, data as Record<string, unknown>, {
-      anterior: courtesyAnterior ?? null,
-      nuevo: data.courtesyWasteMonthlyCapCents,
-    });
-    await registrarCambios(tenant.id, user.id, cambios);
-
-    // El tope de cortesías vive en `companies`, no en la fila de configuración:
-    // se responde con lo que quedó, no con lo que pidió el formulario. Antes
-    // devolvía `undefined` cuando se acababa de quitar el tope, que no es lo que
-    // se guardó.
-    const courtesyWaste =
-      data.courtesyWasteMonthlyCapCents !== undefined
-        ? data.courtesyWasteMonthlyCapCents
-        : await leerCourtesyWaste(tenant.id);
+    invalidateTenantOperatingConfig(tenant.id);
+    const { updated, courtesyWaste } = result;
     const mergedLabor = mergeCompanyLaborOverride(currentLaw, updated.laborOverrides ?? null);
     return ApiHandler.success({
       ...updated,
@@ -345,8 +356,8 @@ export async function PUT(req: NextRequest) {
   }
 }
 
-async function leerCourtesyWaste(companyId: string): Promise<number | null> {
-  const [row] = await db
+async function leerCourtesyWaste(companyId: string, executor: Pick<typeof db, "select"> = db): Promise<number | null> {
+  const [row] = await executor
     .select({ courtesyWasteMonthlyCapCents: companies.courtesyWasteMonthlyCapCents })
     .from(companies)
     .where(eq(companies.id, companyId))
@@ -354,25 +365,18 @@ async function leerCourtesyWaste(companyId: string): Promise<number | null> {
   return row?.courtesyWasteMonthlyCapCents ?? null;
 }
 
-/**
- * El historial se escribe como el resto de las auditorías del módulo: nunca
- * rompe la petición ya autorizada y guardada. Un fallo aquí se reporta en el
- * log; perder una fila de rastro no debe convertirse en un "no pude guardar"
- * cuando la configuración sí quedó escrita.
- */
-async function registrarCambios(companyId: string, userId: string, cambios: ConfigChange[]): Promise<void> {
+/** A failed audit insert must abort the same transaction as its business data. */
+async function registrarCambios(executor: Pick<typeof db, "insert">, companyId: string, userId: string, cambios: ConfigChange[]): Promise<void> {
   if (cambios.length === 0) return;
-  try {
-    await db.insert(configChangeLogs).values(
-      cambios.map((cambio) => ({
-        companyId,
-        userId,
-        fieldName: cambio.campo,
-        oldValue: cambio.anterior,
-        newValue: cambio.nuevo,
-      }))
-    );
-  } catch (error) {
-    console.error("[operating-config] No se pudo registrar el historial de cambios:", error);
-  }
+  await executor.insert(configChangeLogs).values(
+    cambios.map((cambio) => ({
+      companyId,
+      userId,
+      fieldName: cambio.campo,
+      oldValue: cambio.anterior,
+      newValue: cambio.nuevo,
+      // Transaction start can precede a lock wait; record the actual write time.
+      performedAt: sql`clock_timestamp()`,
+    }))
+  );
 }
