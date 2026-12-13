@@ -18,6 +18,7 @@ vi.mock("@/lib/db", () => ({ db: {
 } }));
 vi.mock("@/lib/services/tenant-config-service", () => ({
   getTenantOperatingConfig: state.read,
+  invalidateTenantOperatingConfig: vi.fn(),
   upsertTenantOperatingConfig: (companyId: string, data: unknown) => state.write(companyId, data),
 }));
 vi.mock("@/lib/services/labor-rules-resolver", () => ({
