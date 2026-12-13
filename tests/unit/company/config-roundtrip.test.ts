@@ -21,7 +21,7 @@ import { EMPRESA_A } from "../../fixtures/tenant-isolation";
  * El mapeo vive ahora en `lib/company/operating-config-values`, sin React.
  */
 
-vi.mock("@/lib/db", () => ({ db: { select: vi.fn(), update: vi.fn(), insert: vi.fn() } }));
+vi.mock("@/lib/db", () => ({ db: { select: vi.fn(), update: vi.fn(), insert: vi.fn(), transaction: vi.fn(), execute: vi.fn() } }));
 vi.mock("@/lib/api/with-auth", () => ({ requireTenantAuth: vi.fn() }));
 vi.mock("@/lib/permissions", () => ({ hasActorPermission: vi.fn(() => true) }));
 vi.mock("next/cache", () => ({
@@ -74,6 +74,7 @@ const request = (body: unknown) => ({ json: async () => body }) as never;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(db.transaction).mockImplementation(async (run) => run(db as never));
   fila = { ...FILA };
   courtesyWaste = null;
   vi.mocked(requireTenantAuth).mockResolvedValue({ tenantId: EMPRESA_A, user: { id: "admin", role: "OWNER", companyId: EMPRESA_A } } as never);

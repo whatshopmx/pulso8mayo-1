@@ -8,11 +8,17 @@ const state = vi.hoisted(() => ({
 vi.mock("@/lib/api/with-auth", () => ({ requireTenantAuth: async () => ({ user: state.user, tenantId: state.user.companyId }) }));
 vi.mock("@/lib/tenant-context", () => ({ requireTenant: async () => ({ id: state.user.companyId }), requireAuth: async () => ({ user: state.user }) }));
 vi.mock("@/lib/db", () => ({ db: {
+  transaction: async (run: (tx: unknown) => Promise<unknown>) => {
+    const { db } = await import("@/lib/db");
+    return run(db);
+  },
+  execute: async () => undefined,
   select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
   insert: (...args: unknown[]) => state.insert(...args),
 } }));
 vi.mock("@/lib/services/tenant-config-service", () => ({
-  getTenantOperatingConfig: state.read, upsertTenantOperatingConfig: state.write,
+  getTenantOperatingConfig: state.read,
+  upsertTenantOperatingConfig: (companyId: string, data: unknown) => state.write(companyId, data),
 }));
 vi.mock("@/lib/services/labor-rules-resolver", () => ({
   resolveLaborLawRules: async () => ({}), mergeCompanyLaborOverride: () => ({ rule: {}, rejectedOverrideFields: [] }),

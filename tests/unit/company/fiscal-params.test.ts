@@ -20,7 +20,7 @@ import { EMPRESA_A } from "../../fixtures/tenant-isolation";
  * idéntico tras un recargar.
  */
 
-vi.mock("@/lib/db", () => ({ db: { select: vi.fn(), update: vi.fn(), insert: vi.fn() } }));
+vi.mock("@/lib/db", () => ({ db: { select: vi.fn(), update: vi.fn(), insert: vi.fn(), transaction: vi.fn(), execute: vi.fn() } }));
 vi.mock("@/lib/api/with-auth", () => ({ requireTenantAuth: vi.fn() }));
 vi.mock("@/lib/permissions", () => ({ hasActorPermission: vi.fn(() => true) }));
 vi.mock("next/cache", () => ({
@@ -45,6 +45,7 @@ const request = (body: unknown) => ({ json: async () => body }) as never;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(db.transaction).mockImplementation(async (run) => run(db as never));
   fila = {
     companyId: EMPRESA_A,
     vatRatePercent: "16.00",

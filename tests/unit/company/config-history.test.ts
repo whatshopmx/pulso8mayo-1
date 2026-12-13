@@ -16,7 +16,7 @@ import { EMPRESA_A } from "../../fixtures/tenant-isolation";
  * el actor de la sesión.
  */
 
-vi.mock("@/lib/db", () => ({ db: { select: vi.fn(), update: vi.fn(), insert: vi.fn() } }));
+vi.mock("@/lib/db", () => ({ db: { select: vi.fn(), update: vi.fn(), insert: vi.fn(), transaction: vi.fn(), execute: vi.fn() } }));
 vi.mock("@/lib/api/with-auth", () => ({ requireTenantAuth: vi.fn() }));
 vi.mock("@/lib/permissions", () => ({ hasActorPermission: vi.fn(() => true) }));
 vi.mock("next/cache", () => ({
@@ -71,6 +71,11 @@ beforeEach(() => {
   ] }) }) }) as never);
   vi.mocked(db.update).mockImplementation(() => ({ set: () => ({ where: async () => undefined }) }) as never);
   filas = [];
+  vi.mocked(db.transaction).mockImplementation(async (run) => {
+    const snapshot = { fila: { ...fila }, courtesyWaste, filas: [...filas] };
+    try { return await run(db as never); }
+    catch (error) { fila = snapshot.fila; courtesyWaste = snapshot.courtesyWaste; filas = snapshot.filas; throw error; }
+  });
   vi.mocked(db.insert).mockImplementation(() => ({
     values: async (nuevas: Record<string, unknown>[]) => {
       filas.push(...nuevas);
