@@ -1,0 +1,10 @@
+{
+  "mode": "unit",
+  "startedAt": "2026-12-13T17:09:18.051Z",
+  "finishedAt": "2026-12-13T17:10:07.224Z",
+  "exitCode": 0,
+  "signal": null,
+  "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle tests/unit/company/ --maxWorkers=1 --pool=threads",
+  "logPath": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation\\.tmp\\af05-atomic-unit-2026-12-13T17-09-18-051Z.log",
+  "execution": "Vitest loads selected source files directly; production build not used"
+}
