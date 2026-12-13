@@ -1,0 +1,12 @@
+{
+  "mode": "e2e",
+  "startedAt": "2026-12-13T14:49:27.532Z",
+  "finishedAt": "2026-12-13T14:51:58.594Z",
+  "exitCode": 1,
+  "signal": null,
+  "passed": 2,
+  "accepted": false,
+  "buildId": "nsCgrNBthnejLPNv4Ud9b",
+  "sourceHashMismatches": [],
+  "logPath": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation\\.tmp\\af04-e2e-2026-12-13T14-49-27-532Z.log"
+}

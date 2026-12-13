@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-13",
+  "kind": "Summary of observed unit-tool output, not a raw log",
+  "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle tests/unit/company/branch-manager-scope.test.ts --maxWorkers=1 --pool=threads",
+  "exitCode": 1,
+  "passed": 1,
+  "failed": 4,
+  "failures": [
+    "Foreign manager creation resolved instead of rejecting",
+    "Foreign manager reassignment resolved instead of rejecting",
+    "Existing branch returned foreign manager name/email",
+    "Branch listing returned foreign manager name/email"
+  ],
+  "scope": "Real BranchService with simulated database; no production data queried"
+}

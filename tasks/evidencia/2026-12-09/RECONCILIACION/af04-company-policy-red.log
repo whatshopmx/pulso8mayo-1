@@ -1,0 +1,41 @@
+
+Running 2 tests using 1 worker
+
+(node:17976) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 1076, http://127.0.0.1:51701
+AF-04 M01 fixture {"companies":["6556807d-946a-4065-bbf9-2c868fe6f87b","2316c9eb-9c79-4b7b-a532-20ae14237d11"],"branches":["c2b165e1-ca86-4775-9df8-4a6fcaba1a38"],"actors":[{"id":"7e760277-230b-4e08-9cb0-7e86a4acfd86","companyId":"6556807d-946a-4065-bbf9-2c868fe6f87b","branchId":null,"role":"OWNER"},{"id":"65db0f1c-7b0d-4118-b719-c662b7402a2a","companyId":"6556807d-946a-4065-bbf9-2c868fe6f87b","branchId":"c2b165e1-ca86-4775-9df8-4a6fcaba1a38","role":"GERENTE"},{"id":"eb1061cd-1701-4118-99d0-268a6218e1f8","companyId":"6556807d-946a-4065-bbf9-2c868fe6f87b","branchId":"c2b165e1-ca86-4775-9df8-4a6fcaba1a38","role":"EMPLEADO"},{"id":"16de200a-79dd-41c8-951e-191fe9722142","companyId":"2316c9eb-9c79-4b7b-a532-20ae14237d11","branchId":null,"role":"OWNER"},{"id":"e4e6e5f9-f5bd-400f-b12b-9ee82c025f2b","companyId":"6556807d-946a-4065-bbf9-2c868fe6f87b","branchId":null,"role":"ADMIN"}]}
+  ✓  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:235:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (1.2m)
+  ✘  2 [chromium] › tests\e2e\faltantes-m01.spec.ts:368:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B) (27.8s)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:368:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B)
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Tienes acceso de consulta.', { exact: true })
+    Expected: visible
+    Timeout: 20000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 20000ms
+      - waiting for getByText('Tienes acceso de consulta.', { exact: true })
+
+
+      403 |       await loginFaltantes(pageF, m01Env.baseURL, m01Env.actors.finanzasA);
+      404 |       await pageF.goto(`${m01Env.baseURL}/dashboard/company`);
+    > 405 |       await expect(pageF.getByText("Tienes acceso de consulta.", { exact: true })).toBeVisible();
+          |                                                                                    ^
+      406 |       await expect(pageF.getByLabel("Nombre de la empresa", { exact: true })).toHaveAttribute("readonly", "");
+      407 |       await expect(pageF.getByRole("button", { name: "Guardar datos", exact: true })).toHaveCount(0);
+      408 |       expect((await pageF.request.put(`${m01Env.baseURL}/api/company`, { data: { name: "Forbidden Finance" } })).status()).toBe(403);
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:405:84
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-bacc7-cío-entre-empresas-OWNER-B--chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:368:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B)
+  1 passed (2.3m)
+  1 error was not a part of any test, see above for details

@@ -1,0 +1,18 @@
+
+Running 2 tests using 1 worker
+
+(node:19380) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 1932, http://127.0.0.1:57892
+AF-04 M01 fixture {"companies":["df142613-95fb-4a98-ac66-bac293199f3e","db965b47-fe2e-4fbb-a036-d1d0d4ea902f"],"branches":["b0c48153-1896-412b-8693-3256a99165b8"],"actors":[{"id":"275ed841-b81a-42d3-9c4c-9f53c6b85d4c","companyId":"df142613-95fb-4a98-ac66-bac293199f3e","branchId":null,"role":"OWNER"},{"id":"204b2e43-4513-4cb1-aa39-c1a02fb70dc8","companyId":"df142613-95fb-4a98-ac66-bac293199f3e","branchId":"b0c48153-1896-412b-8693-3256a99165b8","role":"GERENTE"},{"id":"0e92728e-a5b2-475a-ab79-5bc1448ccb62","companyId":"df142613-95fb-4a98-ac66-bac293199f3e","branchId":"b0c48153-1896-412b-8693-3256a99165b8","role":"EMPLEADO"},{"id":"d115bc96-be24-4ebb-aa1c-5aa716382508","companyId":"db965b47-fe2e-4fbb-a036-d1d0d4ea902f","branchId":null,"role":"OWNER"},{"id":"5ff711a7-3166-467a-afe2-b8f2306fe295","companyId":"df142613-95fb-4a98-ac66-bac293199f3e","branchId":null,"role":"ADMIN"}]}
+  ✓  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:235:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (57.7s)
+  ✓  2 [chromium] › tests\e2e\faltantes-m01.spec.ts:368:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B) (30.8s)
+AbortError: The operation was aborted
+
+Failed worker ran 2 tests:
+[chromium] › tests\e2e\faltantes-m01.spec.ts:235:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+[chromium] › tests\e2e\faltantes-m01.spec.ts:368:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B)
+[cause]: TimeoutError: The operation was aborted due to timeout
+
+  2 passed (2.5m)
+  1 error was not a part of any test, see above for details
