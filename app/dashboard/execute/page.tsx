@@ -33,6 +33,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { SmartLinkGenerator } from "@/components/workflow/smart-link-generator";
 import Link from "next/link";
 import { useBranch } from "@/lib/branch-context";
+import { DateInput } from "@/components/ui/date-input";
 
 interface WorkflowTemplate {
     id: string;
@@ -502,7 +503,7 @@ export default function ExecutePage() {
                         </div>
                         <div className="space-y-2">
                             <Label>Fecha de Vencimiento *</Label>
-                            <Input
+                            <DateInput
                                 type="datetime-local"
                                 value={assignment.dueDate}
                                 onChange={(e) => setAssignment({ ...assignment, dueDate: e.target.value })}

@@ -14,6 +14,7 @@ import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import { Loader2, Save } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { DateInput } from "@/components/ui/date-input";
 
 const personalInfoSchema = z.object({
   dateOfBirth: z.string().optional(),
@@ -176,8 +177,7 @@ export function PersonalInfoForm({ employeeId, initialData, onSuccess, isEditMod
                 <FormItem>
                   <FormLabel>{t("personalInfo.dateOfBirth")}</FormLabel>
                   <FormControl>
-                    <Input
-                      type="date"
+                    <DateInput
                       disabled={!isEditing || isLoading}
                       {...field}
                     />

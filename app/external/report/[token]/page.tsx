@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { ShieldCheck, ShieldAlert, Clock, FileText, Lock } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { toDisplayDate } from "@/lib/business-date";
 
 export const dynamic = "force-dynamic";
 
@@ -54,8 +55,8 @@ export default async function ExternalReportPage({ params }: PageProps) {
                                     {report.companyInfo.name} — {branchName}
                                 </h1>
                                 <p className="text-sm text-muted-foreground">
-                                    Período: {format(new Date(payload.startDate), "d 'de' MMMM, yyyy", { locale: es })} — {" "}
-                                    {format(new Date(payload.endDate), "d 'de' MMMM, yyyy", { locale: es })}
+                                    Período: {format(toDisplayDate(payload.startDate), "d 'de' MMMM, yyyy", { locale: es })} — {" "}
+                                    {format(toDisplayDate(payload.endDate), "d 'de' MMMM, yyyy", { locale: es })}
                                 </p>
                             </div>
                             <div className="flex flex-col items-start gap-1 rounded-md border bg-muted/40 p-3 text-xs sm:items-end">

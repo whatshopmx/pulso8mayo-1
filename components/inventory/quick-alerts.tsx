@@ -5,6 +5,7 @@ import { AlertTriangle, Clock } from "lucide-react";
 import Link from "next/link";
 import { ErrorState } from "@/components/shared/error-state";
 import { useBranch } from "@/lib/branch-context";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface LowStockItem {
   itemId: string;
@@ -156,7 +157,7 @@ export function QuickAlerts({ topLowStock, topExpiring, openShortfallsCount, isE
                       <p className="text-xs text-muted-foreground">Lote: {batch.lotNumber ?? "N/A"}</p>
                     </div>
                     <span className="text-sm text-warning-text font-medium whitespace-nowrap ml-2">
-                      {batch.expirationDate ? new Date(batch.expirationDate).toLocaleDateString("es-MX") : "N/A"}
+                      {batch.expirationDate ? toDisplayDate(batch.expirationDate).toLocaleDateString("es-MX") : "N/A"}
                     </span>
                   </Link>
                   {showBranchAttribution && batch.branchId && batch.branchName && (

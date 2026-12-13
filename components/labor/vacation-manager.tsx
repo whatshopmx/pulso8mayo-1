@@ -22,7 +22,6 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "sonner"
@@ -37,6 +36,7 @@ import {
     TableRow,
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
+import { DateInput } from "@/components/ui/date-input";
 
 export interface VacationRequest {
     id: string
@@ -555,18 +555,16 @@ export function VacationManager({
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label htmlFor="start-date">Fecha de Inicio *</Label>
-                                    <Input
+                                    <DateInput
                                         id="start-date"
-                                        type="date"
                                         value={startDate}
                                         onChange={(e) => setStartDate(e.target.value)}
                                     />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="end-date">Fecha de Fin *</Label>
-                                    <Input
+                                    <DateInput
                                         id="end-date"
-                                        type="date"
                                         value={endDate}
                                         onChange={(e) => setEndDate(e.target.value)}
                                     />

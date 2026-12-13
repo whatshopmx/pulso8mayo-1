@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { CalendarClock, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiErrorMessage } from "@/lib/api/error";
+import { DateInput } from "@/components/ui/date-input";
 
 interface RescheduleDueDatePopoverProps {
   kind: "INVOICE" | "OPERATING_EXPENSE";
@@ -134,9 +135,8 @@ export function RescheduleDueDatePopover({
           <Label htmlFor={`reschedule-date-${entityId}`} className="text-xs">
             Fecha de vencimiento
           </Label>
-          <Input
+          <DateInput
             id={`reschedule-date-${entityId}`}
-            type="date"
             min={effectiveMin}
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}

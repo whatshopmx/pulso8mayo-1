@@ -9,6 +9,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { CheckCircle, Circle, Clock, User, Users } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { toDisplayDate } from "@/lib/business-date";
 
 export interface OnboardingStep {
   id: string;
@@ -84,14 +85,14 @@ export function OnboardingProgress({
             <div>
               <p className="text-muted-foreground">Start Date</p>
               <p className="font-medium">
-                {format(new Date(onboarding.startDate), "MMMM d, yyyy", { locale: es })}
+                {format(toDisplayDate(onboarding.startDate), "MMMM d, yyyy", { locale: es })}
               </p>
             </div>
             {onboarding.targetEndDate && (
               <div>
                 <p className="text-muted-foreground">Target End Date</p>
                 <p className="font-medium">
-                  {format(new Date(onboarding.targetEndDate), "MMMM d, yyyy", { locale: es })}
+                  {format(toDisplayDate(onboarding.targetEndDate), "MMMM d, yyyy", { locale: es })}
                 </p>
               </div>
             )}
@@ -177,13 +178,13 @@ export function OnboardingProgress({
                               {step.dueDate && (
                                 <p className="text-xs text-muted-foreground">
                                   Due:{" "}
-                                  {format(new Date(step.dueDate), "MMM d, yyyy", { locale: es })}
+                                  {format(toDisplayDate(step.dueDate), "MMM d, yyyy", { locale: es })}
                                 </p>
                               )}
                               {step.completedDate && (
                                 <p className="text-xs text-green-600">
                                   Completed:{" "}
-                                  {format(new Date(step.completedDate), "MMM d, yyyy", {
+                                  {format(toDisplayDate(step.completedDate), "MMM d, yyyy", {
                                     locale: es,
                                   })}
                                 </p>

@@ -27,6 +27,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 import { maintenanceTypes, providerTypes } from "@/lib/equipment-constants";
+import { DateInput } from "@/components/ui/date-input";
 
 interface Equipment {
   id: string;
@@ -240,7 +241,7 @@ export function MaintenanceForm({ initialData, equipmentId: defaultEquipmentId, 
                 <FormItem>
                   <FormLabel>Fecha Programada *</FormLabel>
                   <FormControl>
-                    <Input type="datetime-local" {...field} />
+                    <DateInput type="datetime-local" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

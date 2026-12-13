@@ -43,6 +43,8 @@ import {
     RefreshCw,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { DateInput } from "@/components/ui/date-input";
+import { toDisplayDate } from "@/lib/business-date";
 
 // ============================================
 // Tipos (espejo del schema)
@@ -154,7 +156,7 @@ const extinguisherStatusVariant: Record<string, "default" | "secondary" | "destr
 
 const formatDate = (iso: string | null): string => {
     if (!iso) return "—";
-    return new Date(iso).toLocaleDateString("es-MX", {
+    return toDisplayDate(iso).toLocaleDateString("es-MX", {
         year: "numeric",
         month: "short",
         day: "numeric",
@@ -163,7 +165,7 @@ const formatDate = (iso: string | null): string => {
 
 const formatDateTime = (iso: string | null): string => {
     if (!iso) return "—";
-    return new Date(iso).toLocaleString("es-MX", {
+    return toDisplayDate(iso).toLocaleString("es-MX", {
         year: "numeric",
         month: "short",
         day: "numeric",
@@ -409,7 +411,7 @@ function DrillsTab({
                             </div>
                             <div className="space-y-2">
                                 <Label htmlFor="drill-date">Fecha *</Label>
-                                <Input id="drill-date" type="date" value={form.drillDate} onChange={(e) => setForm((f) => ({ ...f, drillDate: e.target.value }))} required />
+                                <DateInput id="drill-date" value={form.drillDate} onChange={(e) => setForm((f) => ({ ...f, drillDate: e.target.value }))} required />
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
@@ -594,7 +596,7 @@ function ExtinguishersTab({
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="ext-date">Fecha inspeccion *</Label>
-                                    <Input id="ext-date" type="date" value={form.inspectionDate} onChange={(e) => setForm((f) => ({ ...f, inspectionDate: e.target.value }))} required />
+                                    <DateInput id="ext-date" value={form.inspectionDate} onChange={(e) => setForm((f) => ({ ...f, inspectionDate: e.target.value }))} required />
                                 </div>
                             </div>
                             <div className="space-y-2">

@@ -25,6 +25,7 @@ import { es } from 'date-fns/locale';
 import { toast } from 'sonner';
 import { MetricCard, MetricGrid } from "@/components/ui/metric-card";
 import { useExportCsv } from "@/components/shared/use-export-csv";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface ExpirationItem {
   itemId: string;
@@ -92,7 +93,7 @@ export function ExpirationReport({ branchId }: ExpirationReportProps) {
         item.lotNumber,
         item.currentQuantity,
         item.unit,
-        new Date(item.expirationDate).toLocaleDateString('es-MX'),
+        toDisplayDate(item.expirationDate).toLocaleDateString('es-MX'),
         item.daysUntilExpiration,
         item.branchName,
       ]),
@@ -257,7 +258,7 @@ export function ExpirationReport({ branchId }: ExpirationReportProps) {
                       {item.currentQuantity} {item.unit}
                     </TableCell>
                     <TableCell>
-                      {new Date(item.expirationDate).toLocaleDateString('es-MX', {
+                      {toDisplayDate(item.expirationDate).toLocaleDateString('es-MX', {
                         year: 'numeric',
                         month: 'short',
                         day: 'numeric',

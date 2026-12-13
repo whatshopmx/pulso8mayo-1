@@ -26,6 +26,7 @@ import {
   type SalesColumnMapping,
 } from "@/lib/services/sales-ingest-pure";
 import { RecoveryDialog } from "./recovery-dialog";
+import { DateInput } from "@/components/ui/date-input";
 
 interface BranchOption {
   id: string;
@@ -340,9 +341,8 @@ export function SalesEntryClient({
 
           <div className="grid gap-2 max-w-[220px]">
             <Label htmlFor="default-day">Día del corte (si el archivo no trae fecha)</Label>
-            <input
+            <DateInput
               id="default-day"
-              type="date"
               className={selectCls}
               value={defaultDay}
               onChange={(e) => { setResult(null); setDefaultDay(e.target.value); }}

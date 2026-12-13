@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -31,6 +30,7 @@ import {
 } from "recharts";
 import { REASON_LABELS as WASTE_REASON_LABELS } from "@/lib/inventory/waste-labels";
 import type { CogsReport } from "@/lib/services/inventory-reports-service";
+import { DateInput } from "@/components/ui/date-input";
 
 interface Props {
     branchId: string;
@@ -146,11 +146,11 @@ export function OperationalReportsClient({ branchId }: Props) {
                 <CardContent className="flex flex-wrap items-end gap-4 pt-6">
                     <div className="space-y-2">
                         <Label htmlFor="op-start">Fecha Inicio</Label>
-                        <Input id="op-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                        <DateInput id="op-start" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="op-end">Fecha Fin</Label>
-                        <Input id="op-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+                        <DateInput id="op-end" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
                     </div>
                     <Button variant="outline" className="gap-2" onClick={() => fetchData(activeTab)} disabled={loading}>
                         {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}

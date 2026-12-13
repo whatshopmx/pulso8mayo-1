@@ -16,6 +16,7 @@ import { eq, sql, and, gte, lte, inArray } from "drizzle-orm";
 import { headers } from "next/headers";
 import { subDays, startOfDay, endOfDay, format, startOfYear } from "date-fns";
 import { enforceBranchScope, getAccessibleBranchIds } from "@/lib/branch-scope";
+import { toDisplayDate } from "@/lib/business-date";
 
 const VALID_METRICS = [
   "workflow_completion",
@@ -88,7 +89,7 @@ async function getWorkflowCompletionTrend(
     .orderBy(sql`DATE(${workflowInstances.createdAt})`);
 
   return result.map((r) => ({
-    date: format(new Date(r.date), "MMM dd"),
+    date: format(toDisplayDate(r.date), "MMM dd"),
     value: r.total > 0 ? Math.round((r.completed / r.total) * 100 * 10) / 10 : 0,
     raw: { total: r.total, completed: r.completed },
   }));
@@ -117,7 +118,7 @@ async function getInventoryConsumptionTrend(
     .orderBy(sql`DATE(${inventoryMovements.timestamp})`);
 
   return result.map((r) => ({
-    date: format(new Date(r.date), "MMM dd"),
+    date: format(toDisplayDate(r.date), "MMM dd"),
     value: r.total,
     raw: { count: r.count },
   }));
@@ -146,7 +147,7 @@ async function getLaborHoursTrend(
     .orderBy(sql`DATE(${shiftSessions.startedAt})`);
 
   return result.map((r) => ({
-    date: format(new Date(r.date), "MMM dd"),
+    date: format(toDisplayDate(r.date), "MMM dd"),
     value: Math.round(r.totalMinutes / 60),
     raw: { minutes: r.totalMinutes, sessions: r.sessions },
   }));
@@ -176,7 +177,7 @@ async function getCostsTrend(
     .orderBy(sql`DATE(${costRecords.recordedAt})`);
 
   return result.map((r) => ({
-    date: format(new Date(r.date), "MMM dd"),
+    date: format(toDisplayDate(r.date), "MMM dd"),
     value: r.total,
     raw: { count: r.count },
   }));
@@ -222,11 +223,11 @@ async function getAlertFrequencyTrend(
 
   const merged = new Map<string, number>();
   for (const r of incidentResult) {
-    const key = format(new Date(r.date), "MMM dd");
+    const key = format(toDisplayDate(r.date), "MMM dd");
     merged.set(key, (merged.get(key) || 0) + r.count);
   }
   for (const r of complianceResult) {
-    const key = format(new Date(r.date), "MMM dd");
+    const key = format(toDisplayDate(r.date), "MMM dd");
     merged.set(key, (merged.get(key) || 0) + r.count);
   }
 

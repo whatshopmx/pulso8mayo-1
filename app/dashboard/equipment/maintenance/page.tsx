@@ -25,6 +25,7 @@ import { Plus, Search, Wrench, Calendar, Clock, CheckCircle2 } from "lucide-reac
 import { useToast } from "@/hooks/use-toast";
 import { MaintenanceForm } from "@/components/equipment/maintenance-form";
 import { MaintenanceSchedulesPanel } from "@/components/equipment/maintenance-schedules-panel";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface MaintenanceRecord {
   id: string;
@@ -155,7 +156,7 @@ export default function EquipmentMaintenancePage() {
                       <TableRow key={record.id}>
                         <TableCell className="font-medium">{record.equipmentName}</TableCell>
                         <TableCell>{record.maintenanceType}</TableCell>
-                        <TableCell>{new Date(record.scheduledDate).toLocaleDateString()}</TableCell>
+                        <TableCell>{toDisplayDate(record.scheduledDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}</TableCell>
                         <TableCell>{getStatusBadge(record.status)}</TableCell>
                         <TableCell>{record.providerName || "-"}</TableCell>
                       </TableRow>
@@ -185,7 +186,7 @@ export default function EquipmentMaintenancePage() {
                       <TableRow key={record.id}>
                         <TableCell className="font-medium">{record.equipmentName}</TableCell>
                         <TableCell>{record.maintenanceType}</TableCell>
-                        <TableCell>{new Date(record.scheduledDate).toLocaleDateString()}</TableCell>
+                        <TableCell>{toDisplayDate(record.scheduledDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}</TableCell>
                       </TableRow>
                     ))}
                 </TableBody>
@@ -214,7 +215,7 @@ export default function EquipmentMaintenancePage() {
                         <TableCell>{record.maintenanceType}</TableCell>
                         <TableCell>
                           {record.completedDate
-                            ? new Date(record.completedDate).toLocaleDateString()
+                            ? toDisplayDate(record.completedDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })
                             : "-"}
                         </TableCell>
                       </TableRow>
@@ -244,7 +245,7 @@ export default function EquipmentMaintenancePage() {
                         <TableCell className="font-medium">{record.equipmentName}</TableCell>
                         <TableCell>{record.maintenanceType}</TableCell>
                         <TableCell className="text-red-600">
-                          {new Date(record.scheduledDate).toLocaleDateString()}
+                          {toDisplayDate(record.scheduledDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}
                         </TableCell>
                       </TableRow>
                     ))}

@@ -16,6 +16,7 @@ import {
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { DocumentStatusBadge } from "./status-badge";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface DocumentCardProps {
   document: {
@@ -103,7 +104,7 @@ export function DocumentCard({
             <div className="flex justify-between">
               <span className="text-muted-foreground">Expires:</span>
               <span className={isExpired ? "text-destructive font-medium" : ""}>
-                {format(new Date(document.expirationDate), "d MMM, yyyy", { locale: es })}
+                {format(toDisplayDate(document.expirationDate), "d MMM, yyyy", { locale: es })}
                 {isExpired && " (Expired)"}
               </span>
             </div>

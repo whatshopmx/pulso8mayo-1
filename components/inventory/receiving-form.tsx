@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Scan, PackagePlus, CheckCircle, Loader2, AlertCircle, Warehouse } from "lucide-react";
 import { toast } from "sonner";
+import { DateInput } from "@/components/ui/date-input";
 
 interface ReceivingFormProps {
     itemId: string;
@@ -144,9 +145,8 @@ export function ReceivingForm({ itemId, itemName, itemUnit = "UNIT", suppliers =
                     <div className="grid gap-4 md:grid-cols-2">
                         <div className="space-y-2">
                             <Label htmlFor="expirationDate">Fecha de Caducidad</Label>
-                            <Input
+                            <DateInput
                                 id="expirationDate"
-                                type="date"
                                 value={formData.expirationDate}
                                 onChange={(e) => setFormData({ ...formData, expirationDate: e.target.value })}
                             />
@@ -217,9 +217,8 @@ export function ReceivingForm({ itemId, itemName, itemUnit = "UNIT", suppliers =
 
                     <div className="space-y-2">
                         <Label htmlFor="receiving-form-business-date">Fecha de recepción *</Label>
-                        <Input
+                        <DateInput
                             id="receiving-form-business-date"
-                            type="date"
                             value={formData.businessDate}
                             onChange={(e) => setFormData({ ...formData, businessDate: e.target.value })}
                             required

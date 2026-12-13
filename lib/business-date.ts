@@ -149,3 +149,63 @@ export function dataAnchorFor(latestDate: string | null, at: Date = new Date()):
   const asOf = latestDate ?? today;
   return { asOf, isCurrent: asOf === today };
 }
+
+// ---------------------------------------------------------------------------
+// Visualización de fechas (formato México DD/MM/YYYY)
+// ---------------------------------------------------------------------------
+
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Reemplazo de `new Date(value)` para MOSTRAR fechas.
+ *
+ * Una fecha civil `YYYY-MM-DD` (columna `date`) se construye como día local a
+ * mediodía en vez de medianoche UTC, que en México se mostraría como el día
+ * anterior. Cualquier otro valor (timestamp ISO, Date, número) se comporta
+ * exactamente igual que `new Date(value)`.
+ */
+export function toDisplayDate(value: unknown): Date {
+  if (typeof value === "string") {
+    const m = DATE_ONLY.exec(value.trim());
+    if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0, 0);
+  }
+  return new Date(value as string | number | Date);
+}
+
+const DATE_MX = new Intl.DateTimeFormat("es-MX", {
+  timeZone: BUSINESS_TIMEZONE,
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+const DATE_TIME_MX = new Intl.DateTimeFormat("es-MX", {
+  timeZone: BUSINESS_TIMEZONE,
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/**
+ * Fecha en formato México `DD/MM/YYYY`.
+ * - `YYYY-MM-DD` se muestra tal cual el día civil (sin corrimiento por UTC).
+ * - Timestamps se muestran en la zona del negocio, también en el servidor (UTC).
+ */
+export function formatDateMX(value: unknown, fallback = ""): string {
+  if (value === null || value === undefined || value === "") return fallback;
+  if (typeof value === "string") {
+    const m = DATE_ONLY.exec(value.trim());
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  }
+  const d = value instanceof Date ? value : new Date(value as string | number);
+  return Number.isNaN(d.getTime()) ? fallback : DATE_MX.format(d);
+}
+
+/** Fecha y hora en formato México `DD/MM/YYYY, HH:mm` en la zona del negocio. */
+export function formatDateTimeMX(value: unknown, fallback = ""): string {
+  if (value === null || value === undefined || value === "") return fallback;
+  const d = toDisplayDate(value);
+  return Number.isNaN(d.getTime()) ? fallback : DATE_TIME_MX.format(d);
+}

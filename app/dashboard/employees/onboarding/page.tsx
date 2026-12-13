@@ -12,6 +12,7 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { useSession, useRequireRole } from "@/hooks/use-session";
 import { toast } from "sonner";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface Onboarding {
   id: string;
@@ -234,7 +235,7 @@ export default function OnboardingDashboard() {
                     <div>
                       <p className="text-xs text-muted-foreground">Start Date</p>
                       <p className="font-medium">
-                        {format(new Date(onboarding.startDate), "MMM d, yyyy", { locale: es })}
+                        {format(toDisplayDate(onboarding.startDate), "MMM d, yyyy", { locale: es })}
                       </p>
                     </div>
                     {onboarding.buddyName && (

@@ -19,6 +19,8 @@ import {
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Clock, Calendar, Repeat } from "lucide-react"
+import { DateInput } from "@/components/ui/date-input";
+import { toDisplayDate } from "@/lib/business-date";
 
 export interface Employee {
     id: string
@@ -423,8 +425,7 @@ export function BulkShiftAssignment({
                                     <Calendar className="h-4 w-4" />
                                     Fecha de Fin
                                 </Label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={endDate}
                                     min={format(selectedDate, "yyyy-MM-dd")}
                                     onChange={(e) => setEndDate(e.target.value)}
@@ -461,7 +462,7 @@ export function BulkShiftAssignment({
                             <div className="p-3 bg-muted rounded-lg">
                                 <p className="text-sm font-medium">Resumen:</p>
                                 <p className="text-sm text-muted-foreground">
-                                    Se asignarán turnos desde {format(selectedDate, "d 'de' MMMM")} hasta {format(new Date(endDate), "d 'de' MMMM, yyyy")}
+                                    Se asignarán turnos desde {format(selectedDate, "d 'de' MMMM")} hasta {format(toDisplayDate(endDate), "d 'de' MMMM, yyyy")}
                                     {recurrencePattern === "weekly" && " (cada 7 días)"}
                                     {recurrencePattern === "custom" && ` (${selectedDays.length} días por semana)`}
                                 </p>

@@ -59,6 +59,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { BulkShiftAssignment, type ShiftAssignment } from "@/components/labor/shift-assignment-bulk"
 import { LaborComplianceView } from "@/components/labor/labor-compliance-view"
+import { DateInput } from "@/components/ui/date-input";
 
 interface Shift {
     id: string
@@ -1373,8 +1374,7 @@ export function UnifiedShiftScheduler() {
                     <div className="space-y-4 py-4">
                         <div className="space-y-2">
                             <Label>Fecha de Aplicación</Label>
-                            <Input
-                                type="date"
+                            <DateInput
                                 value={format(selectedDay || new Date(), "yyyy-MM-dd")}
                                 onChange={(e) => setSelectedDay(new Date(e.target.value))}
                             />

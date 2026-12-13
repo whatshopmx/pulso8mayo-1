@@ -10,6 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DateInput } from "@/components/ui/date-input";
+import { businessDateIso } from "@/lib/business-date";
 
 interface EmployeeTrainingDialogProps {
   open: boolean;
@@ -34,7 +36,7 @@ export function EmployeeTrainingDialog({
     status: "SCHEDULED",
     certificationNumber: "",
     cost: "",
-    startDate: new Date().toISOString().split("T")[0],
+    startDate: businessDateIso(),
     completionDate: "",
     expirationDate: "",
     notes: "",
@@ -85,7 +87,7 @@ export function EmployeeTrainingDialog({
         status: "SCHEDULED",
         certificationNumber: "",
         cost: "",
-        startDate: new Date().toISOString().split("T")[0],
+        startDate: businessDateIso(),
         completionDate: "",
         expirationDate: "",
         notes: "",
@@ -183,9 +185,8 @@ export function EmployeeTrainingDialog({
 
             <div className="space-y-2">
               <Label htmlFor="startDate">Start Date</Label>
-              <Input
+              <DateInput
                 id="startDate"
-                type="date"
                 value={formData.startDate}
                 onChange={(e) => handleChange("startDate", e.target.value)}
               />
@@ -193,9 +194,8 @@ export function EmployeeTrainingDialog({
 
             <div className="space-y-2">
               <Label htmlFor="completionDate">Completion Date</Label>
-              <Input
+              <DateInput
                 id="completionDate"
-                type="date"
                 value={formData.completionDate}
                 onChange={(e) => handleChange("completionDate", e.target.value)}
               />
@@ -213,9 +213,8 @@ export function EmployeeTrainingDialog({
 
             <div className="space-y-2">
               <Label htmlFor="expirationDate">Expiration Date</Label>
-              <Input
+              <DateInput
                 id="expirationDate"
-                type="date"
                 value={formData.expirationDate}
                 onChange={(e) => handleChange("expirationDate", e.target.value)}
               />

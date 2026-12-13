@@ -7,6 +7,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter,
   DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { readAccountingPreparation } from "@/lib/services/accounting/account-service";
 import { ledgerRequest, ledgerToday } from "./accounting-types";
+import { DateInput } from "@/components/ui/date-input";
 
 type Preparation = Awaited<ReturnType<typeof readAccountingPreparation>>;
 type Account = Preparation["accounts"][number];
@@ -137,7 +138,7 @@ function BankLinkForm({ bank, onBusyChange }: { bank: Bank; onBusyChange: (busy:
         <p className="text-sm text-muted-foreground">Se añadirá al catálogo como activo, con saldo deudor. Usa el código y nombre de tu catálogo contable.</p>
         <label className="grid gap-1 text-sm">Código contable<Input name="code" maxLength={32} required disabled={busy} /></label>
         <label className="grid gap-1 text-sm">Nombre contable<Input name="name" maxLength={160} defaultValue={bank.label} required disabled={busy} /></label>
-        <label className="grid gap-1 text-sm">Vigente desde<input className={control} name="validFrom" type="date" defaultValue={ledgerToday()} max={ledgerToday()} required disabled={busy} /></label>
+        <label className="grid gap-1 text-sm">Vigente desde<DateInput className={control} name="validFrom" defaultValue={ledgerToday()} max={ledgerToday()} required disabled={busy} /></label>
         <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy}>{busy ? "Creando…" : "Crear cuenta contable"}</Button>
           <Button variant="ghost" type="button" disabled={busy} onClick={() => setCreating(false)}>Cancelar creación</Button></div>
       </form>}

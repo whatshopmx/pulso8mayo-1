@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, ShoppingCart } from 'lucide-react';
+import { DateInput } from "@/components/ui/date-input";
 
 interface CaptureResult {
   inserted?: number;
@@ -83,7 +84,7 @@ export function ManualSalesEntry({ branchId, recipes, onSaved }: {
           </div>
           <div className="space-y-2">
             <Label htmlFor="manual-sale-day">Fecha de venta</Label>
-            <Input id="manual-sale-day" type="date" required value={saleDay} onChange={event => { setSaleDay(event.target.value); setResult(null); }} />
+            <DateInput id="manual-sale-day" required value={saleDay} onChange={event => { setSaleDay(event.target.value); setResult(null); }} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">

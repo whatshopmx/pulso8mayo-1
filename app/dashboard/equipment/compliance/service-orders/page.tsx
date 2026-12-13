@@ -14,6 +14,7 @@ import { CreateOrderDialog, TYPE_LABELS } from "@/components/service-orders/crea
 import { useSession } from "@/hooks/use-session";
 import { roleIsAtLeast } from "@/lib/permissions";
 import { Plus, Loader2, ClipboardList, ChevronLeft, ChevronRight } from "lucide-react";
+import { toDisplayDate } from "@/lib/business-date";
 
 const STATUS_CONFIG: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" | "warning" }> = {
   DRAFT: { label: "Borrador", variant: "secondary" },
@@ -40,7 +41,7 @@ function formatCurrency(cents: number | null | undefined) {
 
 function formatDate(date: string | Date | null | undefined) {
   if (!date) return "-";
-  return new Date(date).toLocaleDateString("es-MX", { year: "numeric", month: "short", day: "numeric" });
+  return toDisplayDate(date).toLocaleDateString("es-MX", { year: "numeric", month: "short", day: "numeric" });
 }
 
 const PAGE_SIZE = 25;

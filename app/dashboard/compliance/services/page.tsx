@@ -40,6 +40,7 @@ import { ComplianceServiceForm } from "@/components/equipment/compliance-service
 import { CreateOrderDialog } from "@/components/service-orders/create-order-dialog";
 import { getComplianceServiceTypeLabel, getMaintenanceFrequencyLabel } from "@/lib/equipment-constants";
 import { useBranch } from "@/lib/branch-context";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface ComplianceService {
   id: string;
@@ -288,12 +289,12 @@ export default function ComplianceServicesPage() {
                       <TableCell className="text-xs">{getFrequencyLabel(service.frequency)}</TableCell>
                       <TableCell className="text-xs">
                         {service.nextServiceDate
-                          ? new Date(service.nextServiceDate).toLocaleDateString()
+                          ? toDisplayDate(service.nextServiceDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })
                           : "-"}
                       </TableCell>
                       <TableCell className="text-xs">
                         {service.lastServiceDate
-                          ? new Date(service.lastServiceDate).toLocaleDateString()
+                          ? toDisplayDate(service.lastServiceDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })
                           : "-"}
                       </TableCell>
                       <TableCell className="text-xs">

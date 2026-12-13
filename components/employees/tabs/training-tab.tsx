@@ -19,6 +19,7 @@ import { es } from "date-fns/locale";
 
 import { useState } from "react";
 import { EmployeeTrainingDialog } from "../employee-training-dialog";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface TrainingTabProps {
   training: any[];
@@ -86,11 +87,11 @@ export function TrainingTab({ training, skills, employeeId, companyId, onSuccess
                       <div className="text-right text-xs text-muted-foreground">
                         <div className="flex items-center gap-1 justify-end">
                           <Calendar className="h-3 w-3" />
-                          {item.completionDate ? format(new Date(item.completionDate), "d 'de' MMM, yyyy", { locale: es }) : 'En Curso'}
+                          {item.completionDate ? format(toDisplayDate(item.completionDate), "d 'de' MMM, yyyy", { locale: es }) : 'En Curso'}
                         </div>
                         {item.expirationDate && (
                           <div className="text-destructive mt-1">
-                            Vence: {format(new Date(item.expirationDate), "d 'de' MMM, yyyy", { locale: es })}
+                            Vence: {format(toDisplayDate(item.expirationDate), "d 'de' MMM, yyyy", { locale: es })}
                           </div>
                         )}
                       </div>

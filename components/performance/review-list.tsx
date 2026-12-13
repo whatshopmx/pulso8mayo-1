@@ -26,6 +26,7 @@ import Link from 'next/link';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { toDisplayDate } from "@/lib/business-date";
 
 interface PerformanceReview {
   id: string;
@@ -237,7 +238,7 @@ export function PerformanceReviewList({ companyId }: PerformanceReviewListProps)
                     <TableCell>{getTypeLabel(review.reviewType)}</TableCell>
                     <TableCell>{review.reviewPeriod}</TableCell>
                     <TableCell>
-                      {format(new Date(review.reviewDate), 'dd MMM yyyy', { locale: es })}
+                      {format(toDisplayDate(review.reviewDate), 'dd MMM yyyy', { locale: es })}
                     </TableCell>
                     <TableCell>
                       {review.overallRating ? (

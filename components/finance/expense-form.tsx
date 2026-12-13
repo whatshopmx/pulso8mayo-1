@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { Plus, Receipt, Loader2, ImagePlus, X, Check, UserPlus, Building2 } from "lucide-react";
 import { ExpenseCfdiForm } from "@/components/finance/expense-cfdi-form";
+import { DateInput } from "@/components/ui/date-input";
 
 interface ExpenseFormProps {
   branches: Array<{ id: string; name: string }>;
@@ -457,9 +458,8 @@ export function ExpenseForm({ branches, onSuccess, defaultPayeeId, defaultBranch
 
           <div className="space-y-2">
             <Label htmlFor="expense-business">Fecha de Operación (opcional)</Label>
-            <Input
+            <DateInput
               id="expense-business"
-              type="date"
               value={businessDate}
               onChange={(e) => setBusinessDate(e.target.value)}
             />
@@ -470,9 +470,8 @@ export function ExpenseForm({ branches, onSuccess, defaultPayeeId, defaultBranch
 
           <div className="space-y-2">
             <Label htmlFor="expense-due">Fecha de Vencimiento (opcional)</Label>
-            <Input
+            <DateInput
               id="expense-due"
-              type="date"
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
             />

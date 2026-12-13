@@ -7,6 +7,7 @@ import { whatsappSessions, users, branches, workflowInstances, workflowTemplates
 import { eq, and } from "drizzle-orm";
 import { whatsappClient, getWhatsAppClient } from "@/lib/whatsapp/client-factory";
 import { NotificationDispatcher } from "./notification-dispatcher";
+import { toDisplayDate } from "@/lib/business-date";
 
 export interface WorkflowAssignmentNotification {
     instanceId: string;
@@ -150,7 +151,7 @@ const client = await this.getClient();
 
     // Format due date
     const dueDateStr = data.dueDate
-      ? new Date(data.dueDate).toLocaleDateString("es-MX", {
+      ? toDisplayDate(data.dueDate).toLocaleDateString("es-MX", {
           day: "numeric",
           month: "short",
           hour: "2-digit",

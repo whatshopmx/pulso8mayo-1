@@ -22,6 +22,7 @@ import {
     AlertDialogTitle,
     AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { toDisplayDate } from "@/lib/business-date";
 
 interface SessionInfo {
     id: string;
@@ -138,7 +139,7 @@ export function SessionStatus() {
 
     const formatDate = (date: Date | null) => {
         if (!date) return 'N/A';
-        return new Date(date).toLocaleString('es-MX', {
+        return toDisplayDate(date).toLocaleString('es-MX', {
             dateStyle: 'short',
             timeStyle: 'short',
         });

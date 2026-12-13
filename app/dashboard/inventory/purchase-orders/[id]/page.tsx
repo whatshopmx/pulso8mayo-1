@@ -15,6 +15,7 @@ import { PageHeader, PageContainer } from "@/components/shared";
 import { usePurchaseOrder, useUpdatePurchaseOrder } from "@/hooks/queries";
 import { ChevronLeft, FileText, Loader2, PackageCheck, Receipt } from "lucide-react";
 import { toast } from "sonner";
+import { toDisplayDate } from "@/lib/business-date";
 
 const STATUS_CONFIG: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" | "warning" }> = {
   DRAFT: { label: "Borrador", variant: "secondary" },
@@ -34,7 +35,7 @@ function formatCurrency(cents: number | null | undefined) {
 
 function formatDate(date: string | Date | null | undefined) {
   if (!date) return "-";
-  return new Date(date).toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' });
+  return toDisplayDate(date).toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
 const ACTIONS_BY_STATUS: Record<string, Array<{ action: string; label: string; variant: "default" | "destructive" | "outline"; requiresReason?: boolean }>> = {

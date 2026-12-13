@@ -390,8 +390,8 @@ export class ComplianceReportService {
         doc.setFontSize(10);
         const companyInfo = [
             ['Sucursal:', reportData.companyInfo.branchName],
-            ['Período del Reporte:', `${reportData.reportPeriod.startDate.toLocaleDateString()} - ${reportData.reportPeriod.endDate.toLocaleDateString()}`],
-            ['Fecha de Generación:', reportData.digitalSignatures.generatedAt.toLocaleString()],
+            ['Período del Reporte:', `${reportData.reportPeriod.startDate.toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })} - ${reportData.reportPeriod.endDate.toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}`],
+            ['Fecha de Generación:', reportData.digitalSignatures.generatedAt.toLocaleString("es-MX")],
         ];
 
         companyInfo.forEach(([label, value]) => {
@@ -504,7 +504,7 @@ export class ComplianceReportService {
             yPos += 7;
             
             if (inspection.completedAt) {
-                doc.text(`Completada: ${inspection.completedAt.toLocaleString()}`, 14, yPos);
+                doc.text(`Completada: ${inspection.completedAt.toLocaleString("es-MX")}`, 14, yPos);
                 if (inspection.score !== null) {
                     doc.text(`| Puntuación: ${inspection.score}/100`, 70, yPos);
                 }
@@ -556,7 +556,7 @@ export class ComplianceReportService {
         
         const signatureInfo = [
             ['Generado por:', reportData.digitalSignatures.generatedBy],
-            ['Fecha de generación:', reportData.digitalSignatures.generatedAt.toLocaleString()],
+            ['Fecha de generación:', reportData.digitalSignatures.generatedAt.toLocaleString("es-MX")],
             ['Huella digital:', reportData.digitalSignatures.digitalFingerprint.substring(0, 40) + '...']
         ];
 
@@ -988,8 +988,8 @@ export class ComplianceReportService {
         doc.setFontSize(10);
         const companyInfo = [
             ['Sucursal:', reportData.companyInfo.branchName],
-            ['Período del Reporte:', `${reportData.reportPeriod.startDate.toLocaleDateString()} - ${reportData.reportPeriod.endDate.toLocaleDateString()}`],
-            ['Fecha de Generación:', reportData.digitalSignatures.generatedAt.toLocaleString()],
+            ['Período del Reporte:', `${reportData.reportPeriod.startDate.toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })} - ${reportData.reportPeriod.endDate.toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}`],
+            ['Fecha de Generación:', reportData.digitalSignatures.generatedAt.toLocaleString("es-MX")],
         ];
 
         companyInfo.forEach(([label, value]) => {
@@ -1273,7 +1273,7 @@ export class ComplianceReportService {
 
         const signatureInfo = [
             ['Generado por:', reportData.digitalSignatures.generatedBy],
-            ['Fecha de generación:', reportData.digitalSignatures.generatedAt.toLocaleString()],
+            ['Fecha de generación:', reportData.digitalSignatures.generatedAt.toLocaleString("es-MX")],
             ['Huella digital:', reportData.digitalSignatures.digitalFingerprint.substring(0, 40) + '...']
         ];
 
@@ -1381,8 +1381,8 @@ export class ComplianceReportService {
         // Header info
         lines.push('REPORTE DE CUMPLIMIENTO NOM-251');
         lines.push(`Sucursal,${this.escCsv(reportData.companyInfo.branchName)}`);
-        lines.push(`Período,${reportData.reportPeriod.startDate.toLocaleDateString()} - ${reportData.reportPeriod.endDate.toLocaleDateString()}`);
-        lines.push(`Generado,${reportData.digitalSignatures.generatedAt.toLocaleString()}`);
+        lines.push(`Período,${reportData.reportPeriod.startDate.toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })} - ${reportData.reportPeriod.endDate.toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}`);
+        lines.push(`Generado,${reportData.digitalSignatures.generatedAt.toLocaleString("es-MX")}`);
         lines.push('');
 
         // Summary
@@ -1409,7 +1409,7 @@ export class ComplianceReportService {
                 this.escCsv(insp.category),
                 insp.status,
                 this.escCsv(insp.assigneeName || 'No asignado'),
-                insp.completedAt ? insp.completedAt.toLocaleString() : 'Pendiente',
+                insp.completedAt ? insp.completedAt.toLocaleString("es-MX") : 'Pendiente',
                 insp.score !== null ? `${insp.score}/100` : 'N/A',
             ].join(','));
         });
@@ -1433,8 +1433,8 @@ export class ComplianceReportService {
         // Header
         lines.push('REPORTE NOM-035 - RIESGOS PSICOSOCIALES');
         lines.push(`Sucursal,${this.escCsv(reportData.companyInfo.branchName)}`);
-        lines.push(`Período,${reportData.reportPeriod.startDate.toLocaleDateString()} - ${reportData.reportPeriod.endDate.toLocaleDateString()}`);
-        lines.push(`Generado,${reportData.digitalSignatures.generatedAt.toLocaleString()}`);
+        lines.push(`Período,${reportData.reportPeriod.startDate.toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })} - ${reportData.reportPeriod.endDate.toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}`);
+        lines.push(`Generado,${reportData.digitalSignatures.generatedAt.toLocaleString("es-MX")}`);
         lines.push('');
 
         // Summary

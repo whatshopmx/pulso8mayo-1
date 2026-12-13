@@ -12,6 +12,7 @@ import type {
   StatementAccountRow,
   TrialBalanceRow,
 } from "@/lib/services/accounting/report-service";
+import { DateInput } from "@/components/ui/date-input";
 
 interface StatementsPayload {
   period: {
@@ -181,9 +182,8 @@ export function AccountingStatements({
           <label className="text-xs font-medium text-muted-foreground" htmlFor="fc17-from">
             Desde
           </label>
-          <input
+          <DateInput
             id="fc17-from"
-            type="date"
             value={fromDate}
             onChange={(e) => setFromDate(e.target.value)}
             className="block rounded-md border border-input bg-background px-3 py-1.5 text-sm"
@@ -193,9 +193,8 @@ export function AccountingStatements({
           <label className="text-xs font-medium text-muted-foreground" htmlFor="fc17-to">
             Hasta
           </label>
-          <input
+          <DateInput
             id="fc17-to"
-            type="date"
             value={toDate}
             onChange={(e) => setToDate(e.target.value)}
             className="block rounded-md border border-input bg-background px-3 py-1.5 text-sm"

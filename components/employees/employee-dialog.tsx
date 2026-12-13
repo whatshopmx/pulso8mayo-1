@@ -24,6 +24,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
+import { DateInput } from "@/components/ui/date-input";
+import { businessDateIso } from "@/lib/business-date";
 
 const employeeSchema = z.object({
   userName: z.string().min(2, "Name must be at least 2 characters"),
@@ -70,7 +72,7 @@ export function EmployeeDialog({
       employeeNumber: "",
       position: "",
       department: "",
-      hireDate: new Date().toISOString().split("T")[0],
+      hireDate: businessDateIso(),
       curp: "",
       rfc: "",
     },
@@ -88,7 +90,7 @@ export function EmployeeDialog({
           department: employee.department || "",
           hireDate: employee.hireDate 
             ? new Date(employee.hireDate).toISOString().split("T")[0] 
-            : new Date().toISOString().split("T")[0],
+            : businessDateIso(),
           curp: employee.curp || "",
           rfc: employee.rfc || "",
         });
@@ -99,7 +101,7 @@ export function EmployeeDialog({
           employeeNumber: "",
           position: "",
           department: "",
-          hireDate: new Date().toISOString().split("T")[0],
+          hireDate: businessDateIso(),
           curp: "",
           rfc: "",
         });
@@ -203,7 +205,7 @@ export function EmployeeDialog({
                   <FormItem>
                     <FormLabel>Hire Date</FormLabel>
                     <FormControl>
-                      <Input type="date" {...field} />
+                      <DateInput {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

@@ -14,6 +14,7 @@ import { format } from "date-fns";
 import { PackagePlus, MinusCircle, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { formatQty } from "@/lib/utils";
+import { DateInput } from "@/components/ui/date-input";
 
 interface Props {
   item: any;
@@ -105,7 +106,7 @@ export function StockManager({ item, batches, movements, priceHistory, totalStoc
                             </div>
                             <div className="space-y-2">
                                 <Label>Fecha de Caducidad</Label>
-                                <Input type="date" name="expirationDate" />
+                                <DateInput name="expirationDate" />
                             </div>
                             <Button type="submit" className="w-full">Guardar Entrada</Button>
                         </form>

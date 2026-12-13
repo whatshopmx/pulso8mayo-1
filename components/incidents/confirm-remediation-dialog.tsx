@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Calendar, Clock, Building2, AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { DateInput } from "@/components/ui/date-input";
 
 interface ConfirmRemediationDialogProps {
   action: {
@@ -125,9 +126,8 @@ export function ConfirmRemediationDialog({
               <Label htmlFor="date" className="flex items-center gap-1.5 text-sm font-medium">
                 <Calendar className="w-4 h-4 text-muted-foreground" /> Fecha de Visita
               </Label>
-              <Input
+              <DateInput
                 id="date"
-                type="date"
                 min={new Date().toISOString().split("T")[0]}
                 value={date}
                 onChange={(e) => setDate(e.target.value)}

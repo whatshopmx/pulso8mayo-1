@@ -6,6 +6,7 @@
  */
 
 import { Resend } from 'resend';
+import { toDisplayDate } from "@/lib/business-date";
 
 // Initialize Resend client lazily to avoid build-time errors
 let resend: Resend | null = null;
@@ -252,7 +253,7 @@ export async function sendWorkflowAssignmentEmail(
       <div class="alert-box">
         <strong>${data.workflowName}</strong><br>
         Prioridad: ${priorityEmoji} ${data.priority}<br>
-        Fecha límite: ${new Date(data.dueDate).toLocaleString('es-MX')}
+        Fecha límite: ${toDisplayDate(data.dueDate).toLocaleString('es-MX')}
       </div>
       <p>Por favor, revisa tu dashboard para más detalles y completa la tarea antes de la fecha límite.</p>
     `,
@@ -516,7 +517,7 @@ export async function sendDocumentExpirationEmail(
       <div class="alert-box ${urgencyClass}">
         <strong>${data.documentName}</strong> (${data.documentType})<br>
         Vence en: ${data.daysUntilExpiration} días<br>
-        Fecha de vencimiento: ${new Date(data.expirationDate).toLocaleDateString('es-MX')}
+        Fecha de vencimiento: ${toDisplayDate(data.expirationDate).toLocaleDateString('es-MX')}
       </div>
       <p>Por favor, renuévalo lo antes posible para mantener tu expediente completo.</p>
     `,

@@ -17,6 +17,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@/components/ui/dialog";
+import { DateInput } from "@/components/ui/date-input";
 
 interface Holiday {
     id: string;
@@ -154,8 +155,7 @@ export function HolidaysManager({ companyId }: HolidaysManagerProps) {
                             </div>
                             <div className="space-y-2">
                                 <Label>Fecha</Label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={newHoliday.date}
                                     onChange={(e) => setNewHoliday({ ...newHoliday, date: e.target.value })}
                                 />

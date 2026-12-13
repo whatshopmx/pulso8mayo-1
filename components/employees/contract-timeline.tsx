@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDistanceToNow, format } from "date-fns";
 import { es } from "date-fns/locale";
 import { Calendar, Clock, DollarSign, FileText, Plus } from "lucide-react";
+import { toDisplayDate } from "@/lib/business-date";
 
 export interface Contract {
   id: string;
@@ -264,7 +265,7 @@ export function ContractTimeline({
                   <div>
                     <p className="text-xs text-muted-foreground">Start Date</p>
                     <p className="font-medium">
-                      {format(new Date(contract.startDate), "MMM d, yyyy", { locale: es })}
+                      {format(toDisplayDate(contract.startDate), "MMM d, yyyy", { locale: es })}
                     </p>
                   </div>
 
@@ -272,7 +273,7 @@ export function ContractTimeline({
                     <div>
                       <p className="text-xs text-muted-foreground">End Date</p>
                       <p className="font-medium">
-                        {format(new Date(contract.endDate), "MMM d, yyyy", { locale: es })}
+                        {format(toDisplayDate(contract.endDate), "MMM d, yyyy", { locale: es })}
                       </p>
                     </div>
                   ) : (

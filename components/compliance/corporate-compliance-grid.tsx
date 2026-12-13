@@ -31,6 +31,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as ChartTooltip, Re
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { getRateTier, getRateColor, getRateTextClass } from "@/components/compliance/rate-badge";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface BranchStatus {
   branchId: string;
@@ -190,8 +191,8 @@ export function CorporateComplianceGrid() {
           <span className="text-sm font-medium text-muted-foreground">Período de Análisis:</span>
           {data?.period && (
             <span className="text-sm font-semibold text-foreground">
-              {format(new Date(data.period.startDate), "dd 'de' MMMM", { locale: es })} al{" "}
-              {format(new Date(data.period.endDate), "dd 'de' MMMM, yyyy", { locale: es })}
+              {format(toDisplayDate(data.period.startDate), "dd 'de' MMMM", { locale: es })} al{" "}
+              {format(toDisplayDate(data.period.endDate), "dd 'de' MMMM, yyyy", { locale: es })}
             </span>
           )}
         </div>

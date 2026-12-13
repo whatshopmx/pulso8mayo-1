@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { PREP_SHIFT_LABELS, PREP_STATE_LABELS, type PrepLineState } from "@/lib/inventory/prep-list";
 import { PrepListLineDialog } from "./prep-list-line-dialog";
 import type { WeatherProfile } from "@/lib/inventory/weather-forecast";
+import { DateInput } from "@/components/ui/date-input";
 
 export interface PrepFefoPreview {
     itemId: string;
@@ -232,9 +233,8 @@ export function PrepListBoard({ branchId }: { branchId: string }) {
                 <div className="flex flex-wrap items-end gap-3">
                     <div className="space-y-1.5">
                         <Label htmlFor="prep-list-date">Fecha de la hoja</Label>
-                        <Input
+                        <DateInput
                             id="prep-list-date"
-                            type="date"
                             className="w-44"
                             value={date ?? ""}
                             onChange={(e) => setDate(e.target.value || null)}

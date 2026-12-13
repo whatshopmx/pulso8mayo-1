@@ -288,7 +288,7 @@ export class ComplianceAlertService {
                     alertType: 'MISSED_DEADLINE',
                     severity: 'WARNING',
                     title: `Deadline vencido: ${schedule.title}`,
-                    description: `El workflow programado "${schedule.title}" tenía fecha de ejecución ${schedule.nextExecutionAt ? new Date(schedule.nextExecutionAt).toLocaleDateString() : 'N/A'} y no se ha completado.`,
+                    description: `El workflow programado "${schedule.title}" tenía fecha de ejecución ${schedule.nextExecutionAt ? new Date(schedule.nextExecutionAt).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" }) : 'N/A'} y no se ha completado.`,
                 });
                 created++;
             }

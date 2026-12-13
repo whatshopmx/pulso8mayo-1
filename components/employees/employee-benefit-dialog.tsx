@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
+import { DateInput } from "@/components/ui/date-input";
+import { businessDateIso } from "@/lib/business-date";
 
 interface EmployeeBenefitDialogProps {
   open: boolean;
@@ -32,7 +34,7 @@ export function EmployeeBenefitDialog({
     coverageAmount: "",
     employeeContribution: "",
     employerContribution: "",
-    startDate: new Date().toISOString().split("T")[0],
+    startDate: businessDateIso(),
     endDate: "",
   });
 
@@ -85,7 +87,7 @@ export function EmployeeBenefitDialog({
         coverageAmount: "",
         employeeContribution: "",
         employerContribution: "",
-        startDate: new Date().toISOString().split("T")[0],
+        startDate: businessDateIso(),
         endDate: "",
       });
     } catch (error: any) {
@@ -186,9 +188,8 @@ export function EmployeeBenefitDialog({
 
             <div className="space-y-2">
               <Label htmlFor="startDate">Start Date</Label>
-              <Input
+              <DateInput
                 id="startDate"
-                type="date"
                 value={formData.startDate}
                 onChange={(e) => handleChange("startDate", e.target.value)}
               />
@@ -196,9 +197,8 @@ export function EmployeeBenefitDialog({
 
             <div className="space-y-2">
               <Label htmlFor="endDate">End Date (Optional)</Label>
-              <Input
+              <DateInput
                 id="endDate"
-                type="date"
                 value={formData.endDate}
                 onChange={(e) => handleChange("endDate", e.target.value)}
               />

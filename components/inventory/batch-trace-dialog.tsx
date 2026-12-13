@@ -20,6 +20,7 @@ import {
   Calendar,
 } from "lucide-react";
 import type { InventoryBatch } from "@/hooks/queries/use-lots";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface ProductionTrace {
   id: string;
@@ -121,7 +122,7 @@ export function BatchTraceDialog({
               <span className="text-muted-foreground block">Caducidad</span>
               <span className="font-semibold">
                 {batch.expirationDate
-                  ? new Date(batch.expirationDate).toLocaleDateString("es-MX")
+                  ? toDisplayDate(batch.expirationDate).toLocaleDateString("es-MX")
                   : "Sin fecha"}
               </span>
             </div>

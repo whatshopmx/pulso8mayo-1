@@ -35,6 +35,7 @@ import {
 import { Download, Plus, Search, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { WasteDetailSheet, type WasteRecordRow } from "./waste-detail-sheet";
+import { DateInput } from "@/components/ui/date-input";
 
 const PAGE_SIZE = 50;
 
@@ -163,11 +164,11 @@ export function WasteHistoryClient({
         <div className="flex flex-wrap gap-4 items-end">
           <div className="space-y-1">
             <Label htmlFor="waste-filter-from" className="text-xs">Desde</Label>
-            <Input id="waste-filter-from" type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(0); }} className="h-8 w-36" />
+            <DateInput id="waste-filter-from" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(0); }} className="h-8 w-36" />
           </div>
           <div className="space-y-1">
             <Label htmlFor="waste-filter-to" className="text-xs">Hasta</Label>
-            <Input id="waste-filter-to" type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(0); }} className="h-8 w-36" />
+            <DateInput id="waste-filter-to" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(0); }} className="h-8 w-36" />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Motivo</Label>

@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Employee } from "./employee-directory";
 import { Mail, MapPin, MoreVertical, Phone, Eye, Edit, MessageSquare } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface EmployeeCardProps {
   employee: Employee;
@@ -138,7 +139,7 @@ export function EmployeeCard({ employee, onView, onEdit }: EmployeeCardProps) {
         {employee.hireDate && (
           <div className="pt-2 border-t">
             <p className="text-xs text-muted-foreground">
-              {t("hireDate", { date: new Date(employee.hireDate).toLocaleDateString("es-MX") })}
+              {t("hireDate", { date: toDisplayDate(employee.hireDate).toLocaleDateString("es-MX") })}
             </p>
           </div>
         )}

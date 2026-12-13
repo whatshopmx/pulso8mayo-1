@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { DocumentUpload } from "@/components/labor/document-upload";
+import { toDisplayDate } from "@/lib/business-date";
 
 export default function EmployeeOnboardingPortal() {
   const { session } = useSession();
@@ -170,7 +171,7 @@ export default function EmployeeOnboardingPortal() {
                       {step.dueDate && (
                         <span className="text-xs font-mono text-muted-foreground flex items-center gap-1">
                           <Clock className="h-3 w-3" /> 
-                          Vence {format(new Date(step.dueDate), "dd MMM", { locale: es })}
+                          Vence {format(toDisplayDate(step.dueDate), "dd MMM", { locale: es })}
                         </span>
                       )}
                     </div>

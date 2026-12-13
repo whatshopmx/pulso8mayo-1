@@ -24,6 +24,7 @@ import { mencionaRegla, sinMarcadores } from "@/lib/labor/shift-rules";
 import { concederExcepcionJornada, puedeAutorizarExcepciones } from "@/app/actions/shift-overrides";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { DateInput } from "@/components/ui/date-input";
 
 interface ShiftEditorDialogProps {
   isOpen: boolean;
@@ -325,9 +326,8 @@ export function ShiftEditorDialog({
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-2">
               <Label htmlFor="shift-date">Fecha</Label>
-              <Input
+              <DateInput
                 id="shift-date"
-                type="date"
                 value={formData.shiftDate}
                 onChange={(e) => setFormData({ ...formData, shiftDate: e.target.value })}
               />

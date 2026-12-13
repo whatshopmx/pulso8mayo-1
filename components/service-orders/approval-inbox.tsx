@@ -24,6 +24,7 @@ import {
   Zap,
 } from "lucide-react";
 import { toast } from "sonner";
+import { toDisplayDate } from "@/lib/business-date";
 
 function formatCurrency(cents: number | null | undefined) {
   if (cents === null || cents === undefined) return "$0.00";
@@ -32,7 +33,7 @@ function formatCurrency(cents: number | null | undefined) {
 
 function formatDate(date: string | Date | null | undefined) {
   if (!date) return "-";
-  return new Date(date).toLocaleDateString("es-MX", { year: "numeric", month: "short", day: "numeric" });
+  return toDisplayDate(date).toLocaleDateString("es-MX", { year: "numeric", month: "short", day: "numeric" });
 }
 
 /**

@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Calendar, CheckCircle2, ShieldAlert, ArrowRight, RefreshCw } from "lucide-react";
 import { ConfirmRemediationDialog } from "@/components/incidents/confirm-remediation-dialog";
 import { ErrorState } from "@/components/shared";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface RemediationAction {
   id: string;
@@ -142,7 +143,7 @@ export function PendingRemediationActionsCard() {
                     {action.scheduledDate && (
                       <div className="flex items-center gap-1.5 text-xs text-info font-medium">
                         <Calendar className="w-3.5 h-3.5" />
-                        Visita: {new Date(action.scheduledDate).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" })}
+                        Visita: {toDisplayDate(action.scheduledDate).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" })}
                       </div>
                     )}
                   </div>

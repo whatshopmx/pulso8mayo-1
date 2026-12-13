@@ -6,7 +6,6 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Landmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ExpenseForm } from "@/components/finance/expense-form";
@@ -17,6 +16,7 @@ import { useBranch } from "@/lib/branch-context";
 import { mensajeDeError } from "@/lib/api/client-error";
 import type { getPayeeFinance } from "@/lib/services/payee-finance-service";
 import type { InvoiceDestination } from "@/lib/db/schema";
+import { DateInput } from "@/components/ui/date-input";
 
 type PayeeFinanceData = Awaited<ReturnType<typeof getPayeeFinance>>;
 const money = (cents: number) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(cents / 100);
@@ -81,8 +81,8 @@ function PayeeFinanceContent({ id, selectedBranchId }: { id: string; selectedBra
               onChange={event => { setDestination(event.target.value as InvoiceDestination | "ALL"); setPage(0); }}>
               <option value="ALL">Todos</option>{Object.entries(INVOICE_DESTINATION_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select></div>}
-          <div className="space-y-1"><Label htmlFor="history-from">Desde</Label><Input id="history-from" type="date" value={from} max={to || undefined} onChange={e => { setFrom(e.target.value); setPage(0); }} /></div>
-          <div className="space-y-1"><Label htmlFor="history-to">Hasta</Label><Input id="history-to" type="date" value={to} min={from || undefined} onChange={e => { setTo(e.target.value); setPage(0); }} /></div>
+          <div className="space-y-1"><Label htmlFor="history-from">Desde</Label><DateInput id="history-from" value={from} max={to || undefined} onChange={e => { setFrom(e.target.value); setPage(0); }} /></div>
+          <div className="space-y-1"><Label htmlFor="history-to">Hasta</Label><DateInput id="history-to" value={to} min={from || undefined} onChange={e => { setTo(e.target.value); setPage(0); }} /></div>
           {(from || to) && <Button variant="ghost" onClick={() => { setFrom(""); setTo(""); setPage(0); }}>Limpiar fechas</Button>}
           <p className="text-xs text-muted-foreground">Las fechas filtran el historial; los saldos muestran lo pendiente actual.</p>
           {invalidDates && <p role="alert" className="w-full text-sm text-destructive">La fecha inicial debe ser anterior o igual a la final.</p>}

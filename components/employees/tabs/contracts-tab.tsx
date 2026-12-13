@@ -10,6 +10,7 @@ import { FileText, TrendingUp, Plus, Edit } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { ContractDialog } from "@/components/employees/contract-dialog";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface ContractsTabProps {
   contracts: any[];
@@ -200,7 +201,7 @@ export function ContractsTab({
                 <Label className="text-xs text-muted-foreground">Fecha de Inicio</Label>
                 <div className="text-sm font-medium">
                   {activeContract.startDate
-                    ? format(new Date(activeContract.startDate), "d 'de' MMM, yyyy", { locale: es })
+                    ? format(toDisplayDate(activeContract.startDate), "d 'de' MMM, yyyy", { locale: es })
                     : "N/A"}
                 </div>
               </div>
@@ -208,7 +209,7 @@ export function ContractsTab({
                 <div className="space-y-1">
                   <Label className="text-xs text-muted-foreground">Fecha de Término</Label>
                   <div className="text-sm font-medium">
-                    {format(new Date(activeContract.endDate), "d 'de' MMM, yyyy", { locale: es })}
+                    {format(toDisplayDate(activeContract.endDate), "d 'de' MMM, yyyy", { locale: es })}
                   </div>
                 </div>
               )}
@@ -376,7 +377,7 @@ export function ContractsTab({
                         </div>
                         <div className="text-xs text-muted-foreground mt-1">
                           {change.effectiveDate
-                            ? format(new Date(change.effectiveDate), "d 'de' MMM, yyyy", {
+                            ? format(toDisplayDate(change.effectiveDate), "d 'de' MMM, yyyy", {
                                 locale: es,
                               })
                             : "N/A"}
@@ -445,10 +446,10 @@ export function ContractsTab({
                       </div>
                       <div className="text-xs text-muted-foreground mt-1">
                         {contract.startDate
-                          ? format(new Date(contract.startDate), "d 'de' MMM, yyyy", { locale: es })
+                          ? format(toDisplayDate(contract.startDate), "d 'de' MMM, yyyy", { locale: es })
                           : "N/A"}
                         {contract.endDate
-                          ? ` - ${format(new Date(contract.endDate), "d 'de' MMM, yyyy", {
+                          ? ` - ${format(toDisplayDate(contract.endDate), "d 'de' MMM, yyyy", {
                               locale: es,
                             })}`
                           : " - Presente"}

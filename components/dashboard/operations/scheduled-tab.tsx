@@ -9,6 +9,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { authClient } from "@/lib/auth-client";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface ScheduledAssignment {
     id: string;
@@ -119,7 +120,7 @@ export function ScheduledTab({ branchId }: { branchId?: string }) {
                                             <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
                                                 <div className="flex items-center gap-1">
                                                     <Clock className="h-4 w-4" />
-                                                    Vence: {Number.isFinite(new Date(item.dueDate).getTime()) ? format(new Date(item.dueDate), 'dd MMM, HH:mm', { locale: es }) : "Sin fecha"}
+                                                    Vence: {Number.isFinite(new Date(item.dueDate).getTime()) ? format(toDisplayDate(item.dueDate), 'dd MMM, HH:mm', { locale: es }) : "Sin fecha"}
                                                 </div>
                                                 {item.assigneeName && (
                                                     <div className="flex items-center gap-1">

@@ -11,6 +11,7 @@ import { format as formatDate, subDays } from "date-fns";
 import { resolveBranchScope } from "@/lib/branch-scope";
 import type { Role } from "@/lib/permissions";
 import { createChildLogger } from "@/lib/logger";
+import { toDisplayDate } from "@/lib/business-date";
 
 const log = createChildLogger("api:reports:generate");
 
@@ -338,7 +339,7 @@ async function generateExcelReport(reportData: any, reportId: string): Promise<N
       if (value instanceof Date) {
         value = formatDate(value, "yyyy-MM-dd HH:mm");
       } else if (typeof value === "string" && (col.key.includes("At") || col.key.includes("Date")) && !isNaN(Date.parse(value))) {
-        value = formatDate(new Date(value), "yyyy-MM-dd HH:mm");
+        value = formatDate(toDisplayDate(value), "yyyy-MM-dd HH:mm");
       } else if (typeof value === "boolean") {
         value = value ? "Sí" : "No";
       }

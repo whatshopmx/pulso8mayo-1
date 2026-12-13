@@ -12,6 +12,7 @@ import { toast } from "sonner"
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
 import { ShiftAssignment } from "./shift-assignment"
+import { toDisplayDate } from "@/lib/business-date";
 
 interface SchedulePublisherProps {
     assignments: ShiftAssignment[]
@@ -65,7 +66,7 @@ export function SchedulePublisher({
                 (summary.shiftsByType[assignment.shiftType] || 0) + 1
 
             // Count by day
-            const dayKey = format(new Date(assignment.date), "EEE", { locale: es })
+            const dayKey = format(toDisplayDate(assignment.date), "EEE", { locale: es })
             summary.shiftsByDay[dayKey] = 
                 (summary.shiftsByDay[dayKey] || 0) + 1
         })

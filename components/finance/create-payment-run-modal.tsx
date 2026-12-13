@@ -18,6 +18,7 @@ import { Loader2, Plus, Building2, AlertCircle, ShieldCheck, Landmark } from "lu
 import { toast } from "sonner";
 import { formatCents } from "@/lib/utils";
 import { apiErrorMessage } from "@/lib/api/error";
+import { DateInput } from "@/components/ui/date-input";
 
 export interface CompanyBankAccountOption {
   id: string;
@@ -319,9 +320,8 @@ export function CreatePaymentRunModal({
             </div>
             <div className="grid gap-2">
               <Label htmlFor="runDate">Fecha Programada de Dispersión</Label>
-              <Input
+              <DateInput
                 id="runDate"
-                type="date"
                 value={runDate}
                 onChange={(e) => setRunDate(e.target.value)}
                 required

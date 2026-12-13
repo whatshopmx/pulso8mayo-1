@@ -14,6 +14,7 @@ import { ChevronLeft, Download, Package, Search } from "lucide-react";
 import { formatQty } from "@/lib/utils";
 import { DataTableSkeleton } from "@/components/shared/skeletons";
 import { useExportCsv } from "@/components/shared/use-export-csv";
+import { DateInput } from "@/components/ui/date-input";
 
 const TYPE_OPTIONS = [
   { value: "RECEIVING", label: "Entrada" },
@@ -87,7 +88,7 @@ export function MovementsClient() {
     exportToCsv({
       headers: ["Fecha", "Tipo", "Producto", "SKU", "Lote", "Cantidad", "Valor", "Razón"],
       rows: movements.map((m: any) => [
-        m.timestamp ? new Date(m.timestamp).toLocaleString() : "",
+        m.timestamp ? new Date(m.timestamp).toLocaleString("es-MX") : "",
         TYPE_OPTIONS.find((t) => t.value === m.type)?.label || m.type,
         m.itemName || "",
         m.itemSku || "",
@@ -141,11 +142,11 @@ export function MovementsClient() {
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Desde</Label>
-              <Input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(0); }} className="h-8 w-36" />
+              <DateInput value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(0); }} className="h-8 w-36" />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Hasta</Label>
-              <Input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(0); }} className="h-8 w-36" />
+              <DateInput value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(0); }} className="h-8 w-36" />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Buscar Producto</Label>
@@ -197,7 +198,7 @@ export function MovementsClient() {
                     return (
                       <TableRow key={m.id}>
                         <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                          {m.timestamp ? new Date(m.timestamp).toLocaleString() : "-"}
+                          {m.timestamp ? new Date(m.timestamp).toLocaleString("es-MX") : "-"}
                         </TableCell>
                         <TableCell>
                           <Badge variant={badge.variant} className={badge.className}>

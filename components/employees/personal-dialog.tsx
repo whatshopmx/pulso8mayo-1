@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
+import { DateInput } from "@/components/ui/date-input";
 
 const personalSchema = z.object({
   // Personal Details
@@ -211,7 +212,7 @@ export function PersonalDialog({
                     <FormItem>
                       <FormLabel>Date of Birth</FormLabel>
                       <FormControl>
-                        <Input type="date" {...field} />
+                        <DateInput {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>

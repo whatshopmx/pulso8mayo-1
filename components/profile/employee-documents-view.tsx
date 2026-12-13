@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FolderOpen, Download, Eye, Upload } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface EmployeeDocumentsViewProps {
     userId: string;
@@ -138,7 +139,7 @@ export function EmployeeDocumentsView({ userId, companyId }: EmployeeDocumentsVi
                                         <p className="text-xs text-muted-foreground">
                                             Subido: {format(new Date(document.createdAt), "dd/MM/yyyy", { locale: es })}
                                             {document.expirationDate && (
-                                                <> • Expira: {format(new Date(document.expirationDate), "dd/MM/yyyy", { locale: es })}</>
+                                                <> • Expira: {format(toDisplayDate(document.expirationDate), "dd/MM/yyyy", { locale: es })}</>
                                             )}
                                         </p>
                                     </div>

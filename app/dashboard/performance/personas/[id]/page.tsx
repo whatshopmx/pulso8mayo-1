@@ -17,6 +17,7 @@ import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { toDisplayDate } from "@/lib/business-date";
 
 interface PersonStats {
   user: { id: string; name: string | null; email: string | null } | null;
@@ -254,7 +255,7 @@ export default function PersonPage() {
                       <TableCell>
                         {goal.targetDate ? (
                           <span className={overdue ? 'font-medium text-destructive' : undefined}>
-                            {format(new Date(goal.targetDate), 'dd MMM yyyy', { locale: es })}
+                            {format(toDisplayDate(goal.targetDate), 'dd MMM yyyy', { locale: es })}
                           </span>
                         ) : (
                           <span className="text-muted-foreground">-</span>
@@ -314,7 +315,7 @@ export default function PersonPage() {
                     <TableCell>{review.reviewPeriod}</TableCell>
                     <TableCell>{typeLabels[review.reviewType] || review.reviewType}</TableCell>
                     <TableCell>
-                      {format(new Date(review.reviewDate), 'dd MMM yyyy', { locale: es })}
+                      {format(toDisplayDate(review.reviewDate), 'dd MMM yyyy', { locale: es })}
                     </TableCell>
                     <TableCell>
                       {review.overallRating ? (

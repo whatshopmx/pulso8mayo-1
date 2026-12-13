@@ -41,6 +41,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { EquipmentForm } from "@/components/equipment/equipment-form";
 import { EquipmentMaintenanceAnalyticsCard } from "@/components/equipment/equipment-maintenance-analytics-card";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface Equipment {
   id: string;
@@ -330,7 +331,7 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
           <CardContent className="pt-6">
             <div className="text-2xl font-bold">
               {equipment.lastMaintenanceDate
-                ? new Date(equipment.lastMaintenanceDate).toLocaleDateString()
+                ? toDisplayDate(equipment.lastMaintenanceDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })
                 : "N/A"}
             </div>
             <p className="text-sm text-muted-foreground">Último Mantenimiento</p>
@@ -344,7 +345,7 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
                 : ""
             }`}>
               {equipment.nextMaintenanceDate
-                ? new Date(equipment.nextMaintenanceDate).toLocaleDateString()
+                ? toDisplayDate(equipment.nextMaintenanceDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })
                 : "No programado"}
             </div>
             <p className="text-sm text-muted-foreground">Próximo Mantenimiento</p>
@@ -426,7 +427,7 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
                     <p className="text-sm text-muted-foreground">Fecha de Compra</p>
                     <p className="font-medium">
                       {equipment.purchaseDate
-                        ? new Date(equipment.purchaseDate).toLocaleDateString()
+                        ? toDisplayDate(equipment.purchaseDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })
                         : "-"}
                     </p>
                   </div>
@@ -538,11 +539,11 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
                             record.maintenanceType}
                         </TableCell>
                         <TableCell>
-                          {new Date(record.scheduledDate).toLocaleDateString()}
+                          {toDisplayDate(record.scheduledDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}
                         </TableCell>
                         <TableCell>
                           {record.completedDate
-                            ? new Date(record.completedDate).toLocaleDateString()
+                            ? toDisplayDate(record.completedDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })
                             : "-"}
                         </TableCell>
                         <TableCell>
@@ -597,7 +598,7 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
                           <TableCell>{schedule.frequency}</TableCell>
                           <TableCell>
                             {schedule.nextScheduledDate
-                              ? new Date(schedule.nextScheduledDate).toLocaleDateString()
+                              ? toDisplayDate(schedule.nextScheduledDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })
                               : "-"}
                           </TableCell>
                           <TableCell>
@@ -658,13 +659,13 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
                       <div>
                         <p className="text-sm text-muted-foreground">Inicio</p>
                         <p className="font-medium">
-                          {new Date(warranty.startDate).toLocaleDateString()}
+                          {toDisplayDate(warranty.startDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}
                         </p>
                       </div>
                       <div>
                         <p className="text-sm text-muted-foreground">Vencimiento</p>
                         <p className="font-medium">
-                          {new Date(warranty.endDate).toLocaleDateString()}
+                          {toDisplayDate(warranty.endDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}
                         </p>
                       </div>
                     </div>

@@ -4,7 +4,6 @@ import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MetricCard } from "@/components/ui/metric-card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/components/shared";
 import {
@@ -12,6 +11,7 @@ import {
     AlertTriangle, RefreshCw
 } from "lucide-react";
 import { toast } from "sonner";
+import { DateInput } from "@/components/ui/date-input";
 
 interface RevenueCoverage {
     status: "NO_DATA" | "PARTIAL" | "COMPLETE";
@@ -145,9 +145,9 @@ export function ExecutiveDashboard() {
                             </Select>
                         )}
                         <div className="flex items-center gap-1">
-                            <Input aria-label="Fecha de inicio" type="date" disabled={loading} value={startDate} onChange={e => setStartDate(e.target.value)} className="w-36" />
+                            <DateInput aria-label="Fecha de inicio" disabled={loading} value={startDate} onChange={e => setStartDate(e.target.value)} className="w-36" />
                             <span className="text-muted-foreground text-sm">→</span>
-                            <Input aria-label="Fecha de fin" type="date" disabled={loading} value={endDate} onChange={e => setEndDate(e.target.value)} className="w-36" />
+                            <DateInput aria-label="Fecha de fin" disabled={loading} value={endDate} onChange={e => setEndDate(e.target.value)} className="w-36" />
                         </div>
                         <Button aria-label="Actualizar reporte" variant="outline" size="icon" onClick={fetchReport} disabled={loading}>
                             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />

@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/select';
 import { Clock } from 'lucide-react';
 import { toast } from 'sonner';
+import { DateInput } from "@/components/ui/date-input";
 
 const overtimeRequestSchema = z.object({
     title: z.string().min(1, 'El título es requerido'),
@@ -194,7 +195,7 @@ export function OvertimeRequestForm({ branchId, onSuccess, onCancel }: OvertimeR
                         <FormItem>
                             <FormLabel>Fecha</FormLabel>
                             <FormControl>
-                                <Input type="date" {...field} />
+                                <DateInput {...field} />
                             </FormControl>
                             <FormMessage />
                         </FormItem>

@@ -38,6 +38,7 @@ import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { formatQty } from '@/lib/utils';
 import { REASON_LABELS, type WasteReason } from '@/lib/inventory/waste-labels';
+import { toDisplayDate } from "@/lib/business-date";
 
 /**
  * Motivos capturables, en orden operativo. Salen de `REASON_LABELS` (vocabulario
@@ -638,7 +639,7 @@ export function WasteForm({ branchId, onSuccess, onCancel, preselectedItemId }: 
                           {batch.lotNumber || 'Sin lote'} - Stock: {formatQty(batch.currentQuantity)}{' '}
                           {selectedProduct?.unit}
                           {batch.expirationDate &&
-                            ` - Vence: ${new Date(batch.expirationDate).toLocaleDateString()}`}
+                            ` - Vence: ${toDisplayDate(batch.expirationDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}`}
                         </SelectItem>
                       ))
                     )}

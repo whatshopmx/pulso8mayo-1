@@ -35,6 +35,8 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CalendarIcon, Loader2 } from "lucide-react";
 import { format } from "date-fns";
+import { toDisplayDate } from "@/lib/business-date";
+import { es } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -147,10 +149,10 @@ export function ContractDialog({
         contractNumber: contract.contractNumber || '',
         contractType: contract.contractType || 'INDETERMINATE',
         workRegime: contract.workRegime || 'DAILY',
-        startDate: contract.startDate ? new Date(contract.startDate) : undefined,
-        endDate: contract.endDate ? new Date(contract.endDate) : undefined,
+        startDate: contract.startDate ? toDisplayDate(contract.startDate) : undefined,
+        endDate: contract.endDate ? toDisplayDate(contract.endDate) : undefined,
         probationPeriodDays: contract.probationPeriodDays || undefined,
-        signatureDate: contract.signatureDate ? new Date(contract.signatureDate) : undefined,
+        signatureDate: contract.signatureDate ? toDisplayDate(contract.signatureDate) : undefined,
         baseSalary: contract.baseSalary / 100 || 0, // Convert from cents
         effectiveSalary:
           typeof contract.effectiveSalaryCents === "number"
@@ -236,9 +238,9 @@ export function ContractDialog({
         baseSalary: Math.round(data.baseSalary * 100), // Convert to cents
         monthlySalary: data.monthlySalary ? Math.round(data.monthlySalary * 100) : undefined,
         weeklySalary: data.weeklySalary ? Math.round(data.weeklySalary * 100) : undefined,
-        startDate: data.startDate.toISOString().split('T')[0],
-        endDate: data.endDate?.toISOString().split('T')[0],
-        signatureDate: data.signatureDate?.toISOString().split('T')[0],
+        startDate: format(data.startDate, 'yyyy-MM-dd'),
+        endDate: data.endDate ? format(data.endDate, 'yyyy-MM-dd') : undefined,
+        signatureDate: data.signatureDate ? format(data.signatureDate, 'yyyy-MM-dd') : undefined,
       };
 
       const url = isEditing
@@ -401,7 +403,7 @@ export function ContractDialog({
                             )}
                           >
                             {field.value ? (
-                              format(field.value, "PPP")
+                              format(field.value, "dd/MM/yyyy")
                             ) : (
                               <span>{t('dates.pickDate')}</span>
                             )}
@@ -411,6 +413,7 @@ export function ContractDialog({
                       </PopoverTrigger>
                       <PopoverContent className="w-auto p-0" align="start">
                         <Calendar
+                          locale={es}
                           mode="single"
                           selected={field.value}
                           onSelect={field.onChange}
@@ -443,7 +446,7 @@ export function ContractDialog({
                             )}
                           >
                             {field.value ? (
-                              format(field.value, "PPP")
+                              format(field.value, "dd/MM/yyyy")
                             ) : (
                               <span>{t('dates.pickDate')}</span>
                             )}
@@ -453,6 +456,7 @@ export function ContractDialog({
                       </PopoverTrigger>
                       <PopoverContent className="w-auto p-0" align="start">
                         <Calendar
+                          locale={es}
                           mode="single"
                           selected={field.value}
                           onSelect={field.onChange}

@@ -18,6 +18,7 @@ import {
   MAX_RATE_BPS,
 } from "@/lib/services/commission-types";
 import type { CommissionRate } from "@/lib/services/commission-types";
+import { DateInput } from "@/components/ui/date-input";
 
 /**
  * Porcentaje escrito por el usuario → puntos base.
@@ -207,9 +208,8 @@ export function CommissionRatesPanel({ canEdit, onSaved }: { canEdit: boolean; o
               <Label htmlFor="rate-from" className="text-xs">
                 Vigente desde
               </Label>
-              <Input
+              <DateInput
                 id="rate-from"
-                type="date"
                 className="h-11 w-40"
                 value={effectiveFrom}
                 onChange={(e) => setEffectiveFrom(e.target.value)}

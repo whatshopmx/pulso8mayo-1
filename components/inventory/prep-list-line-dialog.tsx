@@ -30,6 +30,7 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { PREP_SHIFT_LABELS, PREP_STATION_SUGGESTIONS } from "@/lib/inventory/prep-list";
 import type { PrepLine } from "./prep-list-board";
+import { DateInput } from "@/components/ui/date-input";
 
 interface Recipe {
     id: string;
@@ -183,9 +184,8 @@ export function PrepListLineDialog({
                     {!line && (
                         <div className="space-y-2">
                             <Label htmlFor="prep-form-date">Fecha de la hoja *</Label>
-                            <Input
+                            <DateInput
                                 id="prep-form-date"
-                                type="date"
                                 value={formDate}
                                 onChange={(e) => setFormDate(e.target.value)}
                                 required

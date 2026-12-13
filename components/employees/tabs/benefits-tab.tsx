@@ -20,6 +20,7 @@ import { es } from "date-fns/locale";
 
 import { useState } from "react";
 import { EmployeeBenefitDialog } from "../employee-benefit-dialog";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface BenefitsTabProps {
   benefits: any[];
@@ -95,7 +96,7 @@ export function BenefitsTab({ benefits, employeeId, companyId, onSuccess }: Bene
                         {benefit.startDate && (
                           <div className="flex items-center gap-1 text-muted-foreground">
                             <Calendar className="h-3 w-3" />
-                            <span>Desde {format(new Date(benefit.startDate), 'MMM yyyy', { locale: es })}</span>
+                            <span>Desde {format(toDisplayDate(benefit.startDate), 'MMM yyyy', { locale: es })}</span>
                           </div>
                         )}
                       </div>

@@ -48,6 +48,8 @@ import { formatCents } from "@/lib/utils";
 import Link from "next/link";
 import type { AcquirerType } from "@/lib/services/gateway-report-parser";
 import type { CommissionAuditResult } from "@/lib/services/commission-service";
+import { DateInput } from "@/components/ui/date-input";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface GatewayTransactionItem {
   id: string;
@@ -514,8 +516,7 @@ function ReconciliationContent() {
               <Label className="text-xs text-muted-foreground mb-1 block">
                 Desde
               </Label>
-              <Input
-                type="date"
+              <DateInput
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 className="h-9 text-xs"
@@ -526,8 +527,7 @@ function ReconciliationContent() {
               <Label className="text-xs text-muted-foreground mb-1 block">
                 Hasta
               </Label>
-              <Input
-                type="date"
+              <DateInput
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
                 className="h-9 text-xs"
@@ -697,7 +697,7 @@ function ReconciliationContent() {
                             />
                           </TableCell>
                           <TableCell className="font-medium whitespace-nowrap">
-                            {new Date(tx.transactionDate).toLocaleDateString("es-MX", {
+                            {toDisplayDate(tx.transactionDate).toLocaleDateString("es-MX", {
                               year: "numeric",
                               month: "short",
                               day: "numeric",
@@ -905,7 +905,7 @@ function ReconciliationContent() {
                           {auditResult.discrepancies.map((d) => (
                             <TableRow key={d.transactionId} className="text-xs">
                               <TableCell className="whitespace-nowrap font-medium">
-                                {new Date(d.transactionDate).toLocaleDateString("es-MX", {
+                                {toDisplayDate(d.transactionDate).toLocaleDateString("es-MX", {
                                   month: "short",
                                   day: "numeric",
                                   hour: "2-digit",

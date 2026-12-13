@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { useSession, useRequireRole } from "@/hooks/use-session";
 import { toast } from "sonner";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface Offboarding {
   id: string;
@@ -246,7 +247,7 @@ export default function OffboardingDashboard() {
                     <div>
                       <p className="text-xs text-muted-foreground">Resignation Date</p>
                       <p className="font-medium">
-                        {format(new Date(offboarding.resignationDate), "MMM d, yyyy", {
+                        {format(toDisplayDate(offboarding.resignationDate), "MMM d, yyyy", {
                           locale: es,
                         })}
                       </p>
@@ -254,7 +255,7 @@ export default function OffboardingDashboard() {
                     <div>
                       <p className="text-xs text-muted-foreground">Last Working Day</p>
                       <p className="font-medium">
-                        {format(new Date(offboarding.lastWorkingDay), "MMM d, yyyy", {
+                        {format(toDisplayDate(offboarding.lastWorkingDay), "MMM d, yyyy", {
                           locale: es,
                         })}
                       </p>

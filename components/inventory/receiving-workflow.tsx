@@ -20,6 +20,7 @@ import {
     expectedTemperatureRange,
     type ItemStorageType,
 } from "@/lib/services/receiving-temperature";
+import { DateInput } from "@/components/ui/date-input";
 
 interface ReceivingItem {
     itemId: string;
@@ -510,9 +511,8 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                             <div className="grid gap-4 md:grid-cols-2">
                                 <div className="space-y-2">
                                     <Label htmlFor="receiving-business-date">Fecha de recepción (negocio) *</Label>
-                                    <Input
+                                    <DateInput
                                         id="receiving-business-date"
-                                        type="date"
                                         value={businessDate}
                                         onChange={(e) => setBusinessDate(e.target.value)}
                                     />
@@ -731,8 +731,7 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                                                 </div>
                                                 <div className="space-y-1">
                                                     <Label className="text-xs">Fecha de Caducidad</Label>
-                                                    <Input
-                                                        type="date"
+                                                    <DateInput
                                                         value={item.expirationDate || ""}
                                                         onChange={(e) => updateItem(index, "expirationDate", e.target.value)}
                                                         className="h-9 text-xs"

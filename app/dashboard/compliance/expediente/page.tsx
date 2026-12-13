@@ -33,6 +33,7 @@ import {
     X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface DocStatus {
     id: string;
@@ -377,9 +378,7 @@ export default function ExpedientePage() {
                                                                         {doc ? (
                                                                             <p className="text-xs text-center text-muted-foreground mt-1">
                                                                                 {doc.expirationDate
-                                                                                    ? `Exp: ${new Date(
-                                                                                          doc.expirationDate
-                                                                                      ).toLocaleDateString("es-MX")}`
+                                                                                    ? `Exp: ${toDisplayDate(doc.expirationDate).toLocaleDateString("es-MX")}`
                                                                                     : "Sin exp"}
                                                                             </p>
                                                                         ) : (

@@ -9,6 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { statusBadgeClasses } from "@/lib/utils";
 import { apiErrorMessage } from "@/lib/api/error";
 import { Search, FileCheck, AlertCircle, Loader2, XCircle } from "lucide-react";
+import { DateInput } from "@/components/ui/date-input";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface ValidationResult {
   uuid: string;
@@ -154,10 +156,9 @@ export function FiscalInvoiceValidator() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cfdi-fecha" className="text-xs">Fecha de Emisión</Label>
-            <Input
+            <DateInput
               id="cfdi-fecha"
               className="h-8 text-xs"
-              type="date"
               value={form.fechaEmision}
               onChange={(e) => handleChange("fechaEmision", e.target.value)}
             />
@@ -202,7 +203,7 @@ export function FiscalInvoiceValidator() {
               </div>
               <div>
                 <span className="text-muted-foreground">Emisión: </span>
-                <span>{new Date(result.fechaEmision).toLocaleDateString("es-MX")}</span>
+                <span>{toDisplayDate(result.fechaEmision).toLocaleDateString("es-MX")}</span>
               </div>
               <div>
                 <span className="text-muted-foreground">Certificación: </span>

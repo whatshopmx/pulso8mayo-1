@@ -58,6 +58,7 @@ import { ComplianceServicesList } from "@/components/equipment/compliance-servic
 import { EquipmentAlerts } from "@/components/equipment/equipment-alerts";
 import { useToast } from "@/hooks/use-toast";
 import { useBranch } from "@/lib/branch-context";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface Equipment {
   id: string;
@@ -328,7 +329,7 @@ export default function EquipmentPage() {
                             </TableCell>
                             <TableCell>
                               {item.lastMaintenanceDate
-                                ? new Date(item.lastMaintenanceDate).toLocaleDateString()
+                                ? toDisplayDate(item.lastMaintenanceDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })
                                 : "N/A"}
                             </TableCell>
                             <TableCell>
@@ -340,7 +341,7 @@ export default function EquipmentPage() {
                                       : ""
                                   }
                                 >
-                                  {new Date(item.nextMaintenanceDate).toLocaleDateString()}
+                                  {toDisplayDate(item.nextMaintenanceDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}
                                 </span>
                               ) : (
                                 "N/A"

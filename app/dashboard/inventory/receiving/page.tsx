@@ -13,6 +13,7 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { PageHeader, PageContainer } from "@/components/shared";
 import { useBranch } from "@/lib/branch-context";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface Supplier {
     id: string;
@@ -217,7 +218,7 @@ export default function ReceivingPage() {
                                                  {receiving.expirationDate && (
                                                      <div className="space-y-2">
                                                          <p className="text-sm">
-                                                             <span className="text-muted-foreground">Vencimiento:</span> {format(new Date(receiving.expirationDate), "dd/MM/yyyy", { locale: es })}
+                                                             <span className="text-muted-foreground">Vencimiento:</span> {format(toDisplayDate(receiving.expirationDate), "dd/MM/yyyy", { locale: es })}
                                                          </p>
                                                      </div>
                                                  )}

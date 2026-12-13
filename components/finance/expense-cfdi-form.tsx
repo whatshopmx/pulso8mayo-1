@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { mensajeDeError } from "@/lib/api/client-error";
 import type { OperatingCfdiPreview } from "@/lib/services/operating-cfdi-parser";
 import type { OperatingCfdiConfirmation } from "@/lib/services/operating-cfdi-confirm";
+import { DateInput } from "@/components/ui/date-input";
 
 interface Props {
   branches: { id: string; name: string }[];
@@ -127,7 +128,7 @@ export function ExpenseCfdiForm({ branches, payees, costCenters, defaultBranchId
             <option value="">Sin centro de costo</option>{costCenters.map(item => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
           </select></div>
         <div className="space-y-2"><Label htmlFor="cfdi-due">Vencimiento (opcional)</Label>
-          <Input id="cfdi-due" type="date" value={dueDate} onChange={event => setDueDate(event.target.value)} /></div>
+          <DateInput id="cfdi-due" value={dueDate} onChange={event => setDueDate(event.target.value)} /></div>
         <p className="text-xs text-muted-foreground">Importe e impuestos vienen del XML. La fecha de operación será la del CFDI. El gasto requiere aprobación.</p></>}
         {existingExpense && <p className="text-xs text-muted-foreground">La asociación no cambia el importe, la fecha de operación ni la aprobación del gasto. El servidor comprueba pagos, pólizas y periodos antes de guardar.</p>}
       </>}

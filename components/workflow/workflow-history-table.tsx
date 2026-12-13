@@ -54,6 +54,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ReviewStatusBadge } from "@/components/workflow/review-status-badge";
 import { scoreColorClass } from "@/lib/utils/score";
 import { toast } from "sonner";
+import { DateInput } from "@/components/ui/date-input";
 
 interface WorkflowHistoryItem {
   id: string;
@@ -607,8 +608,7 @@ export function WorkflowHistoryTable({ branchId: initialBranchId }: WorkflowHist
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
                         <label className="text-xs text-muted-foreground">{tCommon("dateFrom") || "Desde"}</label>
-                        <Input
-                          type="date"
+                        <DateInput
                           value={filters.dateFrom || ""}
                           onChange={(e) =>
                             setFilters((prev) => ({ ...prev, dateFrom: e.target.value || undefined, page: 1 }))
@@ -618,8 +618,7 @@ export function WorkflowHistoryTable({ branchId: initialBranchId }: WorkflowHist
                       </div>
                       <div className="space-y-1">
                         <label className="text-xs text-muted-foreground">{tCommon("dateTo") || "Hasta"}</label>
-                        <Input
-                          type="date"
+                        <DateInput
                           value={filters.dateTo || ""}
                           onChange={(e) =>
                             setFilters((prev) => ({ ...prev, dateTo: e.target.value || undefined, page: 1 }))

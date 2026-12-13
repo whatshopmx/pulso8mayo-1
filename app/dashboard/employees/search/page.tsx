@@ -35,6 +35,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
+import { DateInput } from "@/components/ui/date-input";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface Employee {
     id: string;
@@ -384,8 +386,7 @@ export default function AdvancedEmployeeSearch() {
 
                             <div className="space-y-2">
                                 <Label>Hire Date From</Label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={filters.hireDateFrom}
                                     onChange={(e) => {
                                         setFilters(prev => ({ ...prev, hireDateFrom: e.target.value }));
@@ -396,8 +397,7 @@ export default function AdvancedEmployeeSearch() {
 
                             <div className="space-y-2">
                                 <Label>Hire Date To</Label>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     value={filters.hireDateTo}
                                     onChange={(e) => {
                                         setFilters(prev => ({ ...prev, hireDateTo: e.target.value }));
@@ -526,7 +526,7 @@ export default function AdvancedEmployeeSearch() {
                                             </TableCell>
                                             <TableCell>
                                                 {employee.hireDate
-                                                    ? new Date(employee.hireDate).toLocaleDateString('es-MX')
+                                                    ? toDisplayDate(employee.hireDate).toLocaleDateString('es-MX')
                                                     : '-'}
                                             </TableCell>
                                         </TableRow>

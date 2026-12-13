@@ -51,6 +51,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { RescheduleDueDatePopover } from "@/components/finance/reschedule-due-date-popover";
+import { DateInput } from "@/components/ui/date-input";
+import { toDisplayDate } from "@/lib/business-date";
 
 const STATUS_CONFIG: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" | "warning" }> = {
   DRAFT: { label: "Borrador", variant: "secondary" },
@@ -78,7 +80,7 @@ function formatCurrency(cents: number | null | undefined) {
 
 function formatDate(date: string | Date | null | undefined) {
   if (!date) return "-";
-  return new Date(date).toLocaleDateString("es-MX", { year: "numeric", month: "short", day: "numeric" });
+  return toDisplayDate(date).toLocaleDateString("es-MX", { year: "numeric", month: "short", day: "numeric" });
 }
 
 export default function ServiceOrderDetailPage() {
@@ -472,7 +474,7 @@ export default function ServiceOrderDetailPage() {
             <DialogTitle>Programar servicio</DialogTitle>
             <DialogDescription>Define (opcional) la fecha de ejecución.</DialogDescription>
           </DialogHeader>
-          <Input type="date" value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} aria-label="Fecha programada" />
+          <DateInput value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} aria-label="Fecha programada" />
           <DialogFooter>
             <Button variant="ghost" onClick={() => setScheduleOpen(false)}>Cancelar</Button>
             <Button
@@ -644,9 +646,8 @@ function LinkedInvoiceSection({
           <Label htmlFor={`so-due-date-${orderId}`} className="text-xs text-muted-foreground">
             Vencimiento (opcional)
           </Label>
-          <Input
+          <DateInput
             id={`so-due-date-${orderId}`}
-            type="date"
             value={uploadDueDate}
             onChange={(e) => setUploadDueDate(e.target.value)}
             className="h-9 text-xs w-44"

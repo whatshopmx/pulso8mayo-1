@@ -20,6 +20,7 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
 import { RateBadge, getRateTier, getRateTextClass } from "@/components/compliance/rate-badge";
+import { DateInput } from "@/components/ui/date-input";
 
 
 export interface NOM251ReportData {
@@ -230,9 +231,8 @@ export function NOM251Report({ branchId, defaultStartDate, defaultEndDate }: NOM
                             <label htmlFor="nom251-start-date" className="text-sm font-medium">Fecha de Inicio</label>
                             <div className="relative">
                                 <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                <input
+                                <DateInput
                                     id="nom251-start-date"
-                                    type="date"
                                     max={todayStr}
                                     value={startDate.toISOString().split('T')[0]}
                                     onChange={(e) => {
@@ -248,9 +248,8 @@ export function NOM251Report({ branchId, defaultStartDate, defaultEndDate }: NOM
                             <label htmlFor="nom251-end-date" className="text-sm font-medium">Fecha de Fin</label>
                             <div className="relative">
                                 <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                <input
+                                <DateInput
                                     id="nom251-end-date"
-                                    type="date"
                                     max={todayStr}
                                     value={endDate.toISOString().split('T')[0]}
                                     onChange={(e) => {

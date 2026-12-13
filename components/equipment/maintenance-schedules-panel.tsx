@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AlertCircle, CalendarClock, CheckCircle2, RefreshCw } from "lucide-react";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface MaintenanceScheduleRow {
   id: string;
@@ -139,7 +140,7 @@ export function MaintenanceSchedulesPanel() {
                     <TableCell className="text-xs">{s.frequency}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">{s.zone || "—"}</TableCell>
                     <TableCell className="text-xs tabular-nums">
-                      {s.nextScheduledDate ? new Date(s.nextScheduledDate).toLocaleDateString("es-MX") : "—"}
+                      {s.nextScheduledDate ? toDisplayDate(s.nextScheduledDate).toLocaleDateString("es-MX") : "—"}
                     </TableCell>
                     <TableCell>
                       <Badge variant={s.isActive ? "secondary" : "outline"} className="text-[10px]">

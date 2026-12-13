@@ -16,6 +16,7 @@ import {
 } from "@/lib/sales/cash-variance";
 import { computeCutPaymentBreakdown } from "@/lib/sales/cut-payment-breakdown";
 import { Loader2, Upload, Plus, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { DateInput } from "@/components/ui/date-input";
 
 /**
  * Pesos escritos por el usuario → centavos. Devuelve `null` si el campo está
@@ -359,8 +360,7 @@ export function SalesCutUpload({ branches, onSuccess, onUploadSuccess }: SalesCu
 
           <div className="space-y-1">
             <Label htmlFor="date">Fecha Operativa</Label>
-            <Input
-              type="date"
+            <DateInput
               id="date"
               value={businessDate}
               onChange={(e) => setBusinessDate(e.target.value)}

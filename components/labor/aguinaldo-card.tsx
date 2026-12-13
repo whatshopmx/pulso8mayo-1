@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/ui/date-input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, CheckCircle, AlertCircle, Gift, Banknote, Landmark, Building2, HandCoins } from "lucide-react";
@@ -421,8 +422,8 @@ export function AguinaldoCard({ branchId = null, branchName = null }: AguinaldoC
           <div className="flex flex-wrap items-center gap-2">
             <label className="text-xs text-muted-foreground">
               Fecha de pago
-              <Input type="date" className="h-8 w-40 text-xs" value={fechaPago}
-                onChange={(e) => { setPreview(null); setFechaPago(e.target.value); }} disabled={running} />
+              <DateInput className="h-8 w-40 text-xs" value={fechaPago}
+                onValueChange={(v) => { setPreview(null); setFechaPago(v); }} disabled={running} />
             </label>
             {preview?.estatusLegal.fuente === "LEY_VIGENTE" ? (
               <Badge className="bg-success/10 text-success-text border-0 text-xs font-medium">

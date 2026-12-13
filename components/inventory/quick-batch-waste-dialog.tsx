@@ -23,6 +23,7 @@ import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { InventoryBatch } from "@/hooks/queries/use-lots";
 import { REASON_LABELS, type WasteReason } from "@/lib/inventory/waste-labels";
+import { toDisplayDate } from "@/lib/business-date";
 
 const WASTE_REASON_OPTIONS: { value: WasteReason; label: string }[] = Object.entries(REASON_LABELS).map(
   ([value, { label }]) => ({ value: value as WasteReason, label })
@@ -125,7 +126,7 @@ export function QuickBatchWasteDialog({
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Caducidad registrada:</span>
                 <span className="font-mono text-muted-foreground">
-                  {new Date(batch.expirationDate).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" })}
+                  {toDisplayDate(batch.expirationDate).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" })}
                 </span>
               </div>
             )}

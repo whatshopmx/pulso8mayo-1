@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { EmptyState } from "@/components/shared";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface Transfer {
     transfer: {
@@ -348,7 +349,7 @@ export function TransferList({ branchId, branches = [], onRequestNewTransfer, re
                                                                 <div key={asignacion.id} className="flex items-center gap-2 justify-between">
                                                                     <Label htmlFor={`qty-${asignacion.id}`} className="text-xs font-medium">
                                                                         Lote {asignacion.lotNumber || "s/n"}
-                                                                        {asignacion.expirationDate && ` (vence ${format(new Date(asignacion.expirationDate), "dd MMM yy", { locale: es })})`}
+                                                                        {asignacion.expirationDate && ` (vence ${format(toDisplayDate(asignacion.expirationDate), "dd MMM yy", { locale: es })})`}
                                                                     </Label>
                                                                     <Input
                                                                         id={`qty-${asignacion.id}`}

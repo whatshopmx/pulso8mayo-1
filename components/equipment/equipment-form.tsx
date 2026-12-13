@@ -26,6 +26,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 import { equipmentTypes, maintenanceFrequencies, equipmentAreas } from "@/lib/equipment-constants";
+import { DateInput } from "@/components/ui/date-input";
 
 const formSchema = z.object({
   name: z.string().min(1, "El nombre es requerido"),
@@ -291,7 +292,7 @@ export function EquipmentForm({ initialData, onSuccess }: EquipmentFormProps) {
                   <FormItem>
                     <FormLabel>Fecha de Compra</FormLabel>
                     <FormControl>
-                      <Input type="date" {...field} />
+                      <DateInput {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -396,7 +397,7 @@ export function EquipmentForm({ initialData, onSuccess }: EquipmentFormProps) {
                 <FormItem>
                   <FormLabel>Próximo Mantenimiento</FormLabel>
                   <FormControl>
-                    <Input type="date" {...field} />
+                    <DateInput {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

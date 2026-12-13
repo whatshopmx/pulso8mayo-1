@@ -57,6 +57,7 @@ import { toast } from "sonner";
 import { PageHeader, PageContainer, EmptyState, ErrorState } from "@/components/shared";
 import { useBranch } from "@/lib/branch-context";
 import { REPORTES, CATEGORIAS, GRUPOS_CATEGORIA, type FormatoReporte } from "./report-catalog";
+import { DateInput } from "@/components/ui/date-input";
 
 interface ReporteProgramado {
     id: string;
@@ -330,16 +331,14 @@ export default function ReportsPage() {
 
                     {presetPeriodo === "CUSTOM" && (
                         <div className="flex flex-wrap items-center gap-1.5">
-                            <Input
-                                type="date"
+                            <DateInput
                                 className="h-10 w-36 text-xs"
                                 value={rangoFechas.from}
                                 onChange={(e) => setRangoFechas((prev) => ({ ...prev, from: e.target.value }))}
                                 aria-label="Fecha inicial de reporte"
                             />
                             <span className="text-xs text-muted-foreground">a</span>
-                            <Input
-                                type="date"
+                            <DateInput
                                 className="h-10 w-36 text-xs"
                                 value={rangoFechas.to}
                                 onChange={(e) => setRangoFechas((prev) => ({ ...prev, to: e.target.value }))}

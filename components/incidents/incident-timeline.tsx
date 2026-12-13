@@ -2,6 +2,7 @@
 
 import { CheckCircle2, Clock, AlertTriangle, Calendar, ShieldCheck, ArrowDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { toDisplayDate } from "@/lib/business-date";
 
 export interface IncidentTimelineProps {
   status: "DETECTED" | "IN_REMEDIATION" | "AWAITING_EXTERNAL" | "CONFIRMED" | "RESOLVED" | "ESCALATED" | string;
@@ -45,7 +46,7 @@ export function IncidentTimeline({
       id: "CONFIRMED",
       title: "Cita Confirmada",
       description: scheduledDate
-        ? `Visita programada para: ${new Date(scheduledDate).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" })}`
+        ? `Visita programada para: ${toDisplayDate(scheduledDate).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" })}`
         : "Fecha de visita agendada por la gerencia",
       icon: Calendar,
       completed: ["CONFIRMED", "RESOLVED"].includes(status),

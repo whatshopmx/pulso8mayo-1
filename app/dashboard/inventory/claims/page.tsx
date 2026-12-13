@@ -142,7 +142,7 @@ export default function ClaimsPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
-                      {new Date(claim.createdAt).toLocaleDateString()}
+                      {new Date(claim.createdAt).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}
                     </TableCell>
                     <TableCell>
                       <Button

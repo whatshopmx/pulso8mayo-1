@@ -55,6 +55,7 @@ import {
 } from "./settle-payment-run-item-dialog";
 import { useSession } from "@/hooks/use-session";
 import { pasosDeCorrida, type PasoCorrida } from "@/lib/treasury/disbursement-policy";
+import { toDisplayDate } from "@/lib/business-date";
 
 const STATUS_CONFIG: Record<
   string,
@@ -319,7 +320,7 @@ export function PaymentRunDetail({ runId }: { runId: string }) {
               )}
             </div>
             <CardDescription>
-              Programado para: {format(new Date(run.runDate), "PPP", { locale: es })}
+              Programado para: {format(toDisplayDate(run.runDate), "PPP", { locale: es })}
             </CardDescription>
           </div>
           <div>

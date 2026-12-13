@@ -13,6 +13,8 @@ import { Loader2, Plus, CookingPot, Lightbulb, ClipboardList, Package, Timer, Ch
 import { PrepListBoard } from "@/components/inventory/prep-list-board";
 import { HoldTimeBoard } from "@/components/inventory/hold-time-board";
 import { toast } from "sonner";
+import { DateInput } from "@/components/ui/date-input";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface Recipe {
     id: string;
@@ -423,7 +425,7 @@ export function ProductionClient({
                                                             <div className="space-y-0.5 text-muted-foreground">
                                                                 {item.allocations.map((a, idx) => (
                                                                     <div key={idx} className="flex justify-between font-mono text-xs">
-                                                                        <span>Lote: {a.lotNumber} {a.expirationDate ? `(Vence ${new Date(a.expirationDate).toLocaleDateString()})` : ""}</span>
+                                                                        <span>Lote: {a.lotNumber} {a.expirationDate ? `(Vence ${toDisplayDate(a.expirationDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })})` : ""}</span>
                                                                         <span>-{a.quantity.toFixed(2)} {item.unit}</span>
                                                                     </div>
                                                                 ))}
@@ -518,7 +520,7 @@ export function ProductionClient({
                                     </div>
                                     <div className="space-y-2">
                                         <Label>Fecha Planeada *</Label>
-                                        <Input type="date" value={plannedDate} onChange={e => setPlannedDate(e.target.value)} required />
+                                        <DateInput value={plannedDate} onChange={e => setPlannedDate(e.target.value)} required />
                                     </div>
                                 </div>
                                 <div className="space-y-2">
@@ -574,7 +576,7 @@ export function ProductionClient({
                                             {statusBadge(order.status)}
                                         </div>
                                         <CardDescription className="text-xs">
-                                            {order.plannedQuantity} {order.unit} — {new Date(order.plannedDate).toLocaleDateString()}
+                                            {order.plannedQuantity} {order.unit} — {toDisplayDate(order.plannedDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}
                                         </CardDescription>
                                     </CardHeader>
                                     {order.notes && (
@@ -684,7 +686,7 @@ export function ProductionClient({
                                                         Procedencia: {order.finishedBatch.origin === "PRODUCTION" ? "Producción" : (order.finishedBatch.origin || "Producción")} · {order.finishedBatch.parentBatchCount} lote(s) de insumo
                                                     </span>
                                                     <span>
-                                                        Caducidad: {order.finishedBatch.expirationDate ? new Date(order.finishedBatch.expirationDate).toLocaleDateString() : "Sin caducidad"}
+                                                        Caducidad: {order.finishedBatch.expirationDate ? toDisplayDate(order.finishedBatch.expirationDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" }) : "Sin caducidad"}
                                                     </span>
                                                 </div>
                                             )}

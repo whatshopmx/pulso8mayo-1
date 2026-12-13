@@ -8,6 +8,7 @@ import { Separator } from "@/components/ui/separator";
 import { Edit, Calendar } from "lucide-react";
 import { format, addDays } from "date-fns";
 import { es } from "date-fns/locale";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface ProfessionalTabProps {
   profile: any;
@@ -61,7 +62,7 @@ function DateField({ label, date }: { label: string; date: any }) {
       <Label className="text-xs text-muted-foreground">{label}</Label>
       <div className="text-sm font-medium">
         {date ? (
-          format(new Date(date), "d 'de' MMM, yyyy", { locale: es })
+          format(toDisplayDate(date), "d 'de' MMM, yyyy", { locale: es })
         ) : (
           <span className="text-muted-foreground italic">No proporcionado</span>
         )}

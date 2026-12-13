@@ -5,6 +5,7 @@ import { AlertCircle, ArrowDownLeft, ArrowUpRight, CheckCircle2, RefreshCw } fro
 import { Button } from "@/components/ui/button";
 import { ledgerCurrentMonthBounds } from "@/components/finance/accounting-types";
 import type { PnlBridgeReport } from "@/lib/services/accounting/pnl-bridge-service";
+import { DateInput } from "@/components/ui/date-input";
 
 function formatMxn(cents: number): string {
   return new Intl.NumberFormat("es-MX", {
@@ -81,9 +82,8 @@ export function AccountingCashFlow({
           <label className="text-xs font-medium text-muted-foreground" htmlFor="fc18-from">
             Desde
           </label>
-          <input
+          <DateInput
             id="fc18-from"
-            type="date"
             value={fromDate}
             onChange={(e) => setFromDate(e.target.value)}
             className="block rounded-md border border-input bg-background px-3 py-1.5 text-sm"
@@ -93,9 +93,8 @@ export function AccountingCashFlow({
           <label className="text-xs font-medium text-muted-foreground" htmlFor="fc18-to">
             Hasta
           </label>
-          <input
+          <DateInput
             id="fc18-to"
-            type="date"
             value={toDate}
             onChange={(e) => setToDate(e.target.value)}
             className="block rounded-md border border-input bg-background px-3 py-1.5 text-sm"

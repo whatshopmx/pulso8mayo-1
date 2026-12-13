@@ -23,6 +23,7 @@ import {
     Bell,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface KpiAlert {
     id: string;
@@ -151,7 +152,7 @@ export function KpiAlerts({ alerts, onAcknowledge }: KpiAlertsProps) {
 
     const formatDate = (dateString?: string) => {
         if (!dateString) return "-";
-        return new Date(dateString).toLocaleString("es-MX", {
+        return toDisplayDate(dateString).toLocaleString("es-MX", {
             dateStyle: "short",
             timeStyle: "short",
         });

@@ -26,6 +26,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { formatCents } from "@/lib/utils";
+import { toDisplayDate } from "@/lib/business-date";
 
 function todayLocalIso(): string {
   const d = new Date();
@@ -706,7 +707,7 @@ export function AddPaymentRunItemModal({
                             </TableCell>
                             <TableCell className="text-xs font-mono text-muted-foreground whitespace-nowrap">
                               {inv.fecha
-                                ? new Date(inv.fecha).toLocaleDateString("es-MX", {
+                                ? toDisplayDate(inv.fecha).toLocaleDateString("es-MX", {
                                     day: "2-digit",
                                     month: "short",
                                     year: "numeric",

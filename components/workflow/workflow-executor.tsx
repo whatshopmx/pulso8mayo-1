@@ -23,6 +23,7 @@ import { usePhotoUpload } from "@/components/shared/use-photo-upload";
 import { StockCountGrid, type StockCountGridHandle } from "@/components/inventory/stock-count-grid";
 import { normalizeStockCount, type StockCountRow } from "@/lib/workflows/stock-count-grid";
 import { PosUploadStep, isPosUploadStep } from "@/components/workflow/pos-upload-step";
+import { DateInput } from "@/components/ui/date-input";
 
 function StockCountConfirmSummary({ steps, onConfirm, value, blindCount }: { steps: WorkflowStepData[]; onConfirm: (val: string) => void; value: string; blindCount?: boolean }) {
   const countSteps = steps.filter(s => s.stepId.startsWith("count-") && s.value);
@@ -541,8 +542,7 @@ export function WorkflowExecutor({
 
       case 'DATE':
         return (
-          <Input
-            type="date"
+          <DateInput
             value={stepValue || ''}
             onChange={(e) => setStepData({ ...stepData, [step.id]: e.target.value })}
           />

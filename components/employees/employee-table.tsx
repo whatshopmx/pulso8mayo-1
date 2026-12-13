@@ -27,6 +27,7 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { useSession } from "@/hooks/use-session";
 import { useTranslations } from "next-intl";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface EmployeeTableProps {
   employees: Employee[];
@@ -203,7 +204,7 @@ export function EmployeeTable({
               </TableCell>
               <TableCell className="text-sm text-muted-foreground">
                 {employee.hireDate
-                  ? format(new Date(employee.hireDate), "MMM d, yyyy", { locale: es })
+                  ? format(toDisplayDate(employee.hireDate), "MMM d, yyyy", { locale: es })
                   : "—"}
               </TableCell>
               <TableCell className="text-sm">

@@ -24,6 +24,7 @@ import {
 import { Loader2, Plus, Building2, Store, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { useBranch } from "@/lib/branch-context";
+import { DateInput } from "@/components/ui/date-input";
 
 /**
  * Porcentaje escrito por el usuario → entero, o `null` si el campo está vacío.
@@ -413,9 +414,8 @@ export function CreateRecurringContractModal({ onSuccess, trigger }: CreateRecur
 
                 <div className="grid gap-2 min-w-0">
                   <Label htmlFor="startDate" className="truncate">Fecha Próximo Vencimiento</Label>
-                  <Input
+                  <DateInput
                     id="startDate"
-                    type="date"
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
                     required

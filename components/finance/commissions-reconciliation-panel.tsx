@@ -13,6 +13,7 @@ import {
   commissionChannelLabel,
 } from "@/lib/services/commission-types";
 import { Percent, CheckCircle2, AlertTriangle, Plus, Loader2 } from "lucide-react";
+import { DateInput } from "@/components/ui/date-input";
 
 /**
  * Canales conciliables: agregadores + terminal.
@@ -182,9 +183,8 @@ export function CommissionsReconciliationPanel({ branches }: CommissionsReconcil
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <Label htmlFor="period-start" className="text-xs">Desde</Label>
-                  <Input
+                  <DateInput
                     id="period-start"
-                    type="date"
                     value={periodStart}
                     onChange={(e) => setPeriodStart(e.target.value)}
                     required
@@ -192,9 +192,8 @@ export function CommissionsReconciliationPanel({ branches }: CommissionsReconcil
                 </div>
                 <div>
                   <Label htmlFor="period-end" className="text-xs">Hasta</Label>
-                  <Input
+                  <DateInput
                     id="period-end"
-                    type="date"
                     value={periodEnd}
                     onChange={(e) => setPeriodEnd(e.target.value)}
                     required

@@ -6,7 +6,6 @@ import { useSession } from "@/hooks/use-session";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { ArrowLeft, LogOut, Loader2, Calendar, Users, Building2, Save } from "lucide-react";
@@ -14,6 +13,8 @@ import Link from "next/link";
 import { SettlementCalculator } from "@/components/employees/settlement-calculator";
 import { AssetChecklist } from "@/components/employees/asset-checklist";
 import { ExitInterviewForm } from "@/components/employees/exit-interview-form";
+import { DateInput } from "@/components/ui/date-input";
+import { businessDateIso } from "@/lib/business-date";
 
 interface Employee {
   id: string;
@@ -49,8 +50,8 @@ export default function NewOffboardingPage() {
     userId: "",
     branchId: "",
     reason: "",
-    resignationDate: new Date().toISOString().split("T")[0],
-    lastWorkingDay: new Date().toISOString().split("T")[0],
+    resignationDate: businessDateIso(),
+    lastWorkingDay: businessDateIso(),
     notes: "",
     hrNotes: "",
   });
@@ -252,16 +253,14 @@ export default function NewOffboardingPage() {
               <CardContent className="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Fecha de Notificación</Label>
-                  <Input 
-                    type="date" 
+                  <DateInput
                     value={form.resignationDate} 
                     onChange={e => setForm(f => ({ ...f, resignationDate: e.target.value }))}
                   />
                 </div>
                 <div className="space-y-2">
                   <Label>Último Día de Trabajo *</Label>
-                  <Input 
-                    type="date" 
+                  <DateInput
                     value={form.lastWorkingDay} 
                     onChange={e => { setCalculationData(null); setForm(f => ({ ...f, lastWorkingDay: e.target.value })); }}
                     required

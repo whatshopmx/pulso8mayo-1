@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
+import { DateInput } from "@/components/ui/date-input";
 
 const professionalSchema = z.object({
   // Employment Details
@@ -224,7 +225,7 @@ export function ProfessionalDialog({
                     <FormItem>
                       <FormLabel>Fecha de Contratación</FormLabel>
                       <FormControl>
-                        <Input type="date" {...field} />
+                        <DateInput {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -237,7 +238,7 @@ export function ProfessionalDialog({
                     <FormItem>
                       <FormLabel>Fecha de Antigüedad</FormLabel>
                       <FormControl>
-                        <Input type="date" {...field} />
+                        <DateInput {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -250,7 +251,7 @@ export function ProfessionalDialog({
                     <FormItem>
                       <FormLabel>Fecha Fin de Prueba</FormLabel>
                       <FormControl>
-                        <Input type="date" {...field} />
+                        <DateInput {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -337,7 +338,7 @@ export function ProfessionalDialog({
                     <FormItem>
                       <FormLabel>Fecha de Baja</FormLabel>
                       <FormControl>
-                        <Input type="date" {...field} />
+                        <DateInput {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>

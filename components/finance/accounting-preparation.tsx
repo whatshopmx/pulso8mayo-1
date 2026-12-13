@@ -8,6 +8,7 @@ import type { readAccountingPreparation } from "@/lib/services/accounting/accoun
 import type { previewExpenseRecognition } from "@/lib/services/accounting/expense-adapter";
 import { GuidedAccountingRules, type RulePreview } from "./accounting-guided-rules";
 import { ledgerMoney, ledgerRequest, ledgerToday, type LedgerAccount } from "./accounting-types";
+import { DateInput } from "@/components/ui/date-input";
 
 type Preparation = Awaited<ReturnType<typeof readAccountingPreparation>>;
 type ExpensePreview = Awaited<ReturnType<typeof previewExpenseRecognition>>;
@@ -272,7 +273,7 @@ function AccountForm({ onDone }: { onDone: () => void }) {
       </select></label>
       <label className="grid gap-1 text-sm">Naturaleza del saldo<select key={kind} name="normalBalance" className={control} defaultValue={["ASSET", "EXPENSE"].includes(kind) ? "DEBIT" : "CREDIT"}>
         <option value="DEBIT">Deudora</option><option value="CREDIT">Acreedora</option></select></label>
-      <label className="grid gap-1 text-sm">Cuenta vigente desde<input className={control} type="date" name="validFrom" defaultValue={ledgerToday()} required/></label>
+      <label className="grid gap-1 text-sm">Cuenta vigente desde<DateInput className={control} name="validFrom" defaultValue={ledgerToday()} required/></label>
     </div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <Button variant="outline" type="submit" disabled={busy}>{busy ? "Añadiendo…" : "Añadir cuenta contable"}</Button>

@@ -42,6 +42,7 @@ import { useBranch } from "@/lib/branch-context"
 import { Input } from "@/components/ui/input"
 import { AttendanceReport } from "./attendance-report"
 import { AttendanceRecord } from "@/app/api/reports/attendance/route"
+import { DateInput } from "@/components/ui/date-input";
 
 
 interface AttendanceSummary {
@@ -385,16 +386,14 @@ export function AttendanceDashboard({ initialData }: AttendanceDashboardProps) {
                     {/* Selector de Rango Personalizado */}
                     {datePreset === "personalizado" && (
                         <div className="flex items-center gap-1.5 animate-in fade-in duration-200">
-                            <Input
-                                type="date"
+                            <DateInput
                                 aria-label="Fecha inicial"
                                 value={customStartDate}
                                 onChange={(e) => setCustomStartDate(e.target.value)}
                                 className="h-9 pointer-coarse:h-11 w-32 text-xs bg-background"
                             />
                             <span className="text-xs text-muted-foreground">a</span>
-                            <Input
-                                type="date"
+                            <DateInput
                                 aria-label="Fecha final"
                                 value={customEndDate}
                                 onChange={(e) => setCustomEndDate(e.target.value)}

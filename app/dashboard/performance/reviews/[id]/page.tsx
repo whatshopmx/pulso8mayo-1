@@ -22,6 +22,7 @@ import { useRouter, useParams } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { toDisplayDate } from "@/lib/business-date";
 
 interface ReviewDetail {
   id: string;
@@ -237,7 +238,7 @@ export default function ReviewDetailPage() {
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-muted-foreground" />
               <span className="font-medium">
-                {format(new Date(review.reviewDate), 'dd MMM yyyy', { locale: es })}
+                {format(toDisplayDate(review.reviewDate), 'dd MMM yyyy', { locale: es })}
               </span>
             </div>
           </CardContent>

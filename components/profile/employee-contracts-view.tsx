@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FileText, Download, Eye } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface EmployeeContractsViewProps {
     userId: string;
@@ -126,14 +127,14 @@ export function EmployeeContractsView({ userId, companyId }: EmployeeContractsVi
                                         <div>
                                             <p className="text-sm font-medium">Fecha de inicio</p>
                                             <p className="text-sm text-muted-foreground">
-                                                {format(new Date(contract.startDate), "dd/MM/yyyy", { locale: es })}
+                                                {format(toDisplayDate(contract.startDate), "dd/MM/yyyy", { locale: es })}
                                             </p>
                                         </div>
                                         {contract.endDate && (
                                             <div>
                                                 <p className="text-sm font-medium">Fecha de fin</p>
                                                 <p className="text-sm text-muted-foreground">
-                                                    {format(new Date(contract.endDate), "dd/MM/yyyy", { locale: es })}
+                                                    {format(toDisplayDate(contract.endDate), "dd/MM/yyyy", { locale: es })}
                                                 </p>
                                             </div>
                                         )}

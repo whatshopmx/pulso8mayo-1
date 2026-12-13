@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -11,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { todayInMx } from '@/lib/services/compliance/imss-rules';
 import { imssJson, type ImssMovementRow } from './imss-client';
+import { DateInput } from "@/components/ui/date-input";
 
 interface Preview { adoptedCount: number; userIds: string[]; previewToken: string }
 export function ImssAdoptionDialog({ rows, branches, onAdopted }: { rows: ImssMovementRow[]; branches: { id: string; name: string }[]; onAdopted: () => void }) {
@@ -39,7 +39,7 @@ export function ImssAdoptionDialog({ rows, branches, onAdopted }: { rows: ImssMo
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
             <DialogHeader><DialogTitle>Incorporar registros anteriores a Pulso</DialogTitle><DialogDescription>Selecciona las personas cuya alta ya estaba confirmada. Quedarán tu nota y el folio MIGRACION en la auditoría.</DialogDescription></DialogHeader>
             <div className="space-y-2"><Label htmlFor="adoption-branch">Sucursal de la plantilla</Label><select id="adoption-branch" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={branchId} disabled={busy} onChange={event => { setBranchId(event.target.value); setIds(new Set()); changed(); }}><option value="">Selecciona una sucursal</option>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></div>
-            <div className="space-y-2"><Label htmlFor="adoption-date">Fecha del registro histórico</Label><Input id="adoption-date" type="date" value={date} max={todayInMx().toISOString().slice(0, 10)} disabled={busy} onChange={event => { setDate(event.target.value); changed(); }} /></div>
+            <div className="space-y-2"><Label htmlFor="adoption-date">Fecha del registro histórico</Label><DateInput id="adoption-date" value={date} max={todayInMx().toISOString().slice(0, 10)} disabled={busy} onChange={event => { setDate(event.target.value); changed(); }} /></div>
             {branchId && <div className="space-y-2"><Button variant="ghost" size="sm" disabled={busy || !candidates.length} onClick={() => { setIds(new Set(candidates.map(row => row.userId))); changed(); }}>Seleccionar plantilla de esta sucursal</Button>
                 <div className="max-h-48 space-y-3 overflow-y-auto rounded-md border p-3">{candidates.length ? candidates.map(row => <label key={row.userId} className="flex items-center gap-3 text-sm"><Checkbox disabled={busy} checked={ids.has(row.userId)} aria-label={`Incorporar ${row.name}`} onCheckedChange={checked => { setIds(previous => { const next = new Set(previous); if (checked) next.add(row.userId); else next.delete(row.userId); return next; }); changed(); }} />{row.name}</label>) : <p className="text-sm text-muted-foreground">No hay altas disponibles para incorporar en esta sucursal.</p>}</div>
             </div>}

@@ -29,6 +29,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@/components/ui/toggle-group"
+import { toDisplayDate } from "@/lib/business-date";
 
 export const description = "An interactive area chart"
 
@@ -248,8 +249,8 @@ export function ChartAreaInteractive() {
               tickMargin={8}
               minTickGap={32}
               tickFormatter={(value) => {
-                const date = new Date(value)
-                return date.toLocaleDateString("en-US", {
+                const date = toDisplayDate(value)
+                return date.toLocaleDateString("es-MX", {
                   month: "short",
                   day: "numeric",
                 })
@@ -260,7 +261,7 @@ export function ChartAreaInteractive() {
               content={
                 <ChartTooltipContent
                   labelFormatter={(value) => {
-                    return new Date(value).toLocaleDateString("en-US", {
+                    return toDisplayDate(value).toLocaleDateString("es-MX", {
                       month: "short",
                       day: "numeric",
                     })

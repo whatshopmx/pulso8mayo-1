@@ -39,6 +39,7 @@ import { roleIsAtLeast } from "@/lib/permissions";
 import { BANXICO_BANK_CODES } from "@/lib/banking/clabe";
 import { Landmark, Plus, Loader2 } from "lucide-react";
 import { BankAccountAccountingLink } from "@/components/finance/bank-account-accounting-link";
+import { DateInput } from "@/components/ui/date-input";
 
 /**
  * Catálogo de cuentas bancarias propias — de dónde sale el dinero.
@@ -529,9 +530,8 @@ export default function CompanyBankAccountsPage() {
                             </div>
                             <div className="grid gap-2">
                                 <Label htmlFor="anchor-fecha">Fecha del corte</Label>
-                                <Input
+                                <DateInput
                                     id="anchor-fecha"
-                                    type="date"
                                     value={anchorDialog?.dateInput ?? ""}
                                     onChange={(e) =>
                                         setAnchorDialog((prev) =>

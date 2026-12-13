@@ -3,12 +3,12 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
 import { RefreshCw, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { ResponsiveContainer, ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, ZAxis, Cell, LabelList } from "recharts";
+import { DateInput } from "@/components/ui/date-input";
 
 interface RevenueCoverage {
     status: "NO_DATA" | "PARTIAL" | "COMPLETE";
@@ -119,9 +119,9 @@ export function MenuEngineeringMatrix() {
                 description="Estrella · Vaca · Incógnita · Peso — Rentabilidad vs Popularidad"
                 actions={
                     <div className="flex max-w-full flex-wrap items-center gap-2">
-                        <Input aria-label="Fecha de inicio" type="date" disabled={loading} value={startDate} onChange={e => setStartDate(e.target.value)} className="w-36" />
+                        <DateInput aria-label="Fecha de inicio" disabled={loading} value={startDate} onChange={e => setStartDate(e.target.value)} className="w-36" />
                         <span className="text-muted-foreground text-sm">→</span>
-                        <Input aria-label="Fecha de fin" type="date" disabled={loading} value={endDate} onChange={e => setEndDate(e.target.value)} className="w-36" />
+                        <DateInput aria-label="Fecha de fin" disabled={loading} value={endDate} onChange={e => setEndDate(e.target.value)} className="w-36" />
                         <Button aria-label="Actualizar matriz" variant="outline" size="icon" onClick={fetchMatrix} disabled={loading}>
                             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
                         </Button>

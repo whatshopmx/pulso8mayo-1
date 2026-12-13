@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import Link from "next/link";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface Batch {
   id: string;
@@ -228,7 +229,7 @@ export function ProductDetailDrawer({ productId, branchId, open, onOpenChange }:
                           {batch.expirationDate && (
                             <div className={`text-xs mt-0.5 flex items-center gap-1 ${isExpiring ? "text-red-500 font-semibold" : "text-muted-foreground"}`}>
                               <Clock className="h-2.5 w-2.5" />
-                              Expira: {new Date(batch.expirationDate).toLocaleDateString()}
+                              Expira: {toDisplayDate(batch.expirationDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}
                             </div>
                           )}
                         </div>

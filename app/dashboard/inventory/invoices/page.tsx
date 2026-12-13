@@ -20,6 +20,8 @@ import {
     type ItemStorageType,
 } from "@/lib/services/receiving-temperature";
 import { RescheduleDueDatePopover } from "@/components/finance/reschedule-due-date-popover";
+import { DateInput } from "@/components/ui/date-input";
+import { toDisplayDate } from "@/lib/business-date";
 
 function todayLocalIso(): string {
     const d = new Date();
@@ -521,9 +523,8 @@ export default function InvoiceUploadPage() {
                                     <Label htmlFor="upload-invoice-due-date" className="text-sm">
                                         Fecha de vencimiento (opcional)
                                     </Label>
-                                    <Input
+                                    <DateInput
                                         id="upload-invoice-due-date"
-                                        type="date"
                                         value={uploadDueDate}
                                         onChange={(e) => setUploadDueDate(e.target.value)}
                                         className="max-w-xs"
@@ -592,7 +593,7 @@ export default function InvoiceUploadPage() {
                                         <div className="grid grid-cols-2 gap-2 border-b pb-2">
                                             <span className="text-muted-foreground">Fecha emisión:</span>
                                             <span className="text-right">
-                                                {new Date(parsedData.invoice.fecha).toLocaleDateString("es-MX")}
+                                                {toDisplayDate(parsedData.invoice.fecha).toLocaleDateString("es-MX")}
                                             </span>
                                             <span className="text-muted-foreground">Vencimiento:</span>
                                             <span className="text-right font-medium tabular-nums">
@@ -653,9 +654,8 @@ export default function InvoiceUploadPage() {
                                         </CardDescription>
                                     </CardHeader>
                                     <CardContent>
-                                        <Input
+                                        <DateInput
                                             aria-label="Fecha de recepción de negocio"
-                                            type="date"
                                             value={receivingBusinessDate}
                                             onChange={(e) => setReceivingBusinessDate(e.target.value)}
                                         />
@@ -877,7 +877,7 @@ export default function InvoiceUploadPage() {
                                                         {invoice.folio || 'S/F'}
                                                     </TableCell>
                                                     <TableCell>
-                                                        {new Date(invoice.fecha).toLocaleDateString("es-MX")}
+                                                        {toDisplayDate(invoice.fecha).toLocaleDateString("es-MX")}
                                                     </TableCell>
                                                     <TableCell className="tabular-nums whitespace-nowrap">
                                                         {invoice.dueDate ? (
@@ -976,7 +976,7 @@ export default function InvoiceUploadPage() {
                                                     <TableCell className="font-medium">
                                                         {note.serie && `${note.serie}-`}{note.folio || 'S/F'}
                                                     </TableCell>
-                                                    <TableCell>{new Date(note.fecha).toLocaleDateString()}</TableCell>
+                                                    <TableCell>{toDisplayDate(note.fecha).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}</TableCell>
                                                     <TableCell>{note.supplierName || '—'}</TableCell>
                                                     <TableCell className="text-xs font-mono">
                                                         {note.invoiceSerie && `${note.invoiceSerie}-`}{note.invoiceFolio || 'S/F'}
@@ -1021,7 +1021,7 @@ export default function InvoiceUploadPage() {
                             <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm border-b pb-4">
                                 <div>
                                     <span className="text-muted-foreground block">Fecha Factura</span>
-                                    <span className="font-semibold">{new Date(selectedInvoiceDetail.invoice.fecha).toLocaleDateString("es-MX")}</span>
+                                    <span className="font-semibold">{toDisplayDate(selectedInvoiceDetail.invoice.fecha).toLocaleDateString("es-MX")}</span>
                                 </div>
                                 <div>
                                     <span className="text-muted-foreground block">Vencimiento</span>
@@ -1275,7 +1275,7 @@ export default function InvoiceUploadPage() {
                                     <p className="text-sm text-muted-foreground mt-1">Pulso HORECA - Control de Calidad</p>
                                 </div>
                                 <div className="text-right text-sm">
-                                    <p className="font-semibold">Fecha: {new Date().toLocaleDateString()}</p>
+                                    <p className="font-semibold">Fecha: {new Date().toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}</p>
                                     <p className="text-xs text-muted-foreground mt-0.5">Referencia: REC-{selectedInvoiceDetail.invoice.id.slice(-6).toUpperCase()}</p>
                                 </div>
                             </div>

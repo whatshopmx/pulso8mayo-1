@@ -937,7 +937,7 @@ export class EquipmentService {
             alertType: 'WARRANTY_EXPIRING',
             severity: 'HIGH',
             title: 'Garantía por vencer',
-            description: `La garantía con ${warranty.provider} vence el ${warranty.endDate.toLocaleDateString()}`,
+            description: `La garantía con ${warranty.provider} vence el ${warranty.endDate.toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}`,
             dueDate: warranty.endDate,
           });
         }

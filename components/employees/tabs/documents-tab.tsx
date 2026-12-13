@@ -38,6 +38,7 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
 import { DocumentUpload } from "@/components/labor/document-upload";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface DocumentsTabProps {
   documents: any[];
@@ -326,7 +327,7 @@ export function DocumentsTab({
                                     "font-medium",
                                     new Date(doc.expirationDate) < new Date() ? "text-destructive" : "text-foreground"
                                 )}>
-                                    {format(new Date(doc.expirationDate), "d MMM, yyyy", { locale: es })}
+                                    {format(toDisplayDate(doc.expirationDate), "d MMM, yyyy", { locale: es })}
                                 </span>
                             </div>
                         )}

@@ -6,6 +6,7 @@ import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import { Edit } from "lucide-react";
 import { format } from "date-fns";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface PersonalTabProps {
   profile: any;
@@ -84,7 +85,7 @@ export function PersonalTab({ profile, onEdit, canEdit }: PersonalTabProps) {
               label="Fecha de Nacimiento"
               value={
                 profile.dateOfBirth
-                  ? format(new Date(profile.dateOfBirth), "d 'de' MMMM, yyyy", { locale: require("date-fns/locale").es })
+                  ? format(toDisplayDate(profile.dateOfBirth), "d 'de' MMMM, yyyy", { locale: require("date-fns/locale").es })
                   : null
               }
             />

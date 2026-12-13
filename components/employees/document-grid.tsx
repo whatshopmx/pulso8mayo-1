@@ -19,6 +19,7 @@ import {
   Filter,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { toDisplayDate } from "@/lib/business-date";
 
 export interface Document {
   id: string;
@@ -193,7 +194,7 @@ export function DocumentGrid({
                     <p>
                       {t("expiresLabel")}{" "}
                       <span className={doc.status === "EXPIRED" ? "text-red-600 font-semibold" : ""}>
-                        {format(new Date(doc.expirationDate), "MMM d, yyyy", { locale: es })}
+                        {format(toDisplayDate(doc.expirationDate), "MMM d, yyyy", { locale: es })}
                       </span>
                     </p>
                   )}

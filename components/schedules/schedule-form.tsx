@@ -31,6 +31,7 @@ import { CalendarIcon, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { createScheduleSchema } from '@/lib/validations/workflow-scheduling';
+import { toDisplayDate } from "@/lib/business-date";
 
 interface WorkflowTemplate {
     id: string;
@@ -502,7 +503,7 @@ export function ScheduleForm({ schedule, branchId, onSuccess, onCancel }: Schedu
                                             )}
                                         >
                                             {field.value ? (
-                                                format(new Date(field.value), 'PPP', { locale: es })
+                                                format(toDisplayDate(field.value), 'PPP', { locale: es })
                                             ) : (
                                                 <span>Selecciona una fecha</span>
                                             )}
@@ -546,7 +547,7 @@ export function ScheduleForm({ schedule, branchId, onSuccess, onCancel }: Schedu
                                             )}
                                         >
                                             {field.value ? (
-                                                format(new Date(field.value), 'PPP', { locale: es })
+                                                format(toDisplayDate(field.value), 'PPP', { locale: es })
                                             ) : (
                                                 <span>Sin fecha de fin</span>
                                             )}

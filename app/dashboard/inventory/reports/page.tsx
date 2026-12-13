@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader, PageContainer } from "@/components/shared";
@@ -16,6 +15,7 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Toolti
 import { ManualSalesEntry } from "@/components/inventory/manual-sales-entry";
 import { useBranch } from "@/lib/branch-context";
 import type { VarianceReportRow } from "@/lib/services/reports-service";
+import { DateInput } from "@/components/ui/date-input";
 
 interface Recipe {
     id: string;
@@ -104,18 +104,16 @@ export default function InventoryReportsPage() {
                         <CardContent className="space-y-4">
                             <div className="space-y-2">
                                 <Label htmlFor="start-date">Fecha Inicio</Label>
-                                <Input
+                                <DateInput
                                     id="start-date"
-                                    type="date"
                                     value={startDate}
                                     onChange={(e) => setStartDate(e.target.value)}
                                 />
                             </div>
                             <div className="space-y-2">
                                 <Label htmlFor="end-date">Fecha Fin</Label>
-                                <Input
+                                <DateInput
                                     id="end-date"
-                                    type="date"
                                     value={endDate}
                                     onChange={(e) => setEndDate(e.target.value)}
                                 />

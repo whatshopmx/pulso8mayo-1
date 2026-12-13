@@ -16,6 +16,7 @@ import { AlertCircle, Package, TrendingDown, Clock, RefreshCw } from "lucide-rea
 import { toast } from "sonner";
 import { DataTableSkeleton } from "@/components/shared/skeletons";
 import { MetricCard, MetricGrid, MetricCardSkeleton } from "@/components/ui/metric-card";
+import { toDisplayDate } from "@/lib/business-date";
 
 const formatUnit = (unit?: string | null) => {
     if (!unit) return "unidades";
@@ -307,7 +308,7 @@ export function StockAlerts({ branchId, onRefresh }: StockAlertsProps) {
                                             <TableCell>{item.lotNumber || "-"}</TableCell>
                                             <TableCell>{item.currentStock} {formatUnit(item.unit)}</TableCell>
                                             <TableCell>
-                                                {new Date(item.expirationDate!).toLocaleDateString("es-MX")}
+                                                {toDisplayDate(item.expirationDate!).toLocaleDateString("es-MX")}
                                             </TableCell>
                                             <TableCell>
                                                 <Badge variant={daysUntilExpiry <= 3 ? "destructive" : "secondary"}>
@@ -357,7 +358,7 @@ export function StockAlerts({ branchId, onRefresh }: StockAlertsProps) {
                                             <TableCell>{item.lotNumber || "-"}</TableCell>
                                             <TableCell>{item.currentStock} {formatUnit(item.unit)}</TableCell>
                                             <TableCell>
-                                                {new Date(item.expirationDate!).toLocaleDateString("es-MX")}
+                                                {toDisplayDate(item.expirationDate!).toLocaleDateString("es-MX")}
                                             </TableCell>
                                             <TableCell>
                                                 <Badge variant="destructive">

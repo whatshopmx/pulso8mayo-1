@@ -41,6 +41,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useTenant } from "@/hooks/use-tenant";
 import { complianceServiceTypes, maintenanceFrequencies } from "@/lib/equipment-constants";
+import { DateInput } from "@/components/ui/date-input";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface ComplianceService {
   id: string;
@@ -245,8 +247,7 @@ export function ComplianceServicesList({ branchId: propBranchId }: { branchId?: 
 
               <div className="space-y-2">
                 <Label>Próximo Servicio</Label>
-                <Input
-                  type="date"
+                <DateInput
                   value={newService.nextServiceDate}
                   onChange={(e) => setNewService({ ...newService, nextServiceDate: e.target.value })}
                 />
@@ -328,7 +329,7 @@ export function ComplianceServicesList({ branchId: propBranchId }: { branchId?: 
                       <TableCell>{service.providerName || "-"}</TableCell>
                       <TableCell>
                         {service.nextServiceDate 
-                          ? new Date(service.nextServiceDate).toLocaleDateString()
+                          ? toDisplayDate(service.nextServiceDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })
                           : "No programado"
                         }
                       </TableCell>

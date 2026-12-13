@@ -16,6 +16,7 @@ import {
 import { Save, Loader2, Target } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
+import { DateInput } from "@/components/ui/date-input";
 
 interface GoalFormProps {
   companyId: string;
@@ -224,9 +225,8 @@ export function GoalForm({ companyId, goalId, initialData }: GoalFormProps) {
 
             <div className="space-y-2">
               <Label htmlFor="targetDate">Fecha Límite</Label>
-              <Input
+              <DateInput
                 id="targetDate"
-                type="date"
                 value={formData.targetDate}
                 onChange={(e) => setFormData(prev => ({ ...prev, targetDate: e.target.value }))}
               />

@@ -65,6 +65,7 @@ import { ErrorState } from "@/components/shared";
 import { useBranch } from "@/lib/branch-context";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface TrendData {
   date: string;
@@ -376,8 +377,8 @@ export function ComplianceDashboard() {
 
             {data.period && (
               <span className="text-xs text-muted-foreground ml-1">
-                {format(new Date(data.period.startDate), "dd 'de' MMMM", { locale: es })} —{" "}
-                {format(new Date(data.period.endDate), "dd 'de' MMMM, yyyy", { locale: es })}
+                {format(toDisplayDate(data.period.startDate), "dd 'de' MMMM", { locale: es })} —{" "}
+                {format(toDisplayDate(data.period.endDate), "dd 'de' MMMM, yyyy", { locale: es })}
               </span>
             )}
           </div>
@@ -556,7 +557,7 @@ export function ComplianceDashboard() {
                         )}
                         <Badge variant="outline" className="text-xs font-mono">
                           {deadline.dueDate
-                            ? new Date(deadline.dueDate).toLocaleDateString("es-MX", {
+                            ? toDisplayDate(deadline.dueDate).toLocaleDateString("es-MX", {
                                 day: "numeric",
                                 month: "short",
                               })
@@ -839,7 +840,7 @@ export function ComplianceDashboard() {
                     content={
                       <ChartTooltipContent
                         labelFormatter={(value) => {
-                          return new Date(value).toLocaleDateString("es-MX", {
+                          return toDisplayDate(value).toLocaleDateString("es-MX", {
                             month: "short",
                             day: "numeric",
                             year: "numeric",

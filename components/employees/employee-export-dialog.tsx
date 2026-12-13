@@ -21,6 +21,7 @@ import { Download, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Employee } from "./employee-directory";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface EmployeeExportDialogProps {
   employees: Employee[];
@@ -56,7 +57,7 @@ export function EmployeeExportDialog({ employees, total, onClose }: EmployeeExpo
         emp.position || "",
         emp.department || "",
         emp.employeeStatus || "",
-        emp.hireDate ? new Date(emp.hireDate).toLocaleDateString() : "",
+        emp.hireDate ? toDisplayDate(emp.hireDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" }) : "",
         emp.personalPhone || "",
         emp.city || "",
         emp.state || "",

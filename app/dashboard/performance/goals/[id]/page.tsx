@@ -21,6 +21,7 @@ import { useRouter, useParams } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { toDisplayDate } from "@/lib/business-date";
 
 interface GoalDetail {
   id: string;
@@ -216,12 +217,12 @@ export default function GoalDetailPage() {
             {goal.targetDate && (
               <span className={`flex items-center gap-1 ${isOverdue ? 'font-medium text-destructive' : ''}`}>
                 <Calendar className="h-3 w-3" />
-                Meta: {format(new Date(goal.targetDate), 'dd MMM yyyy', { locale: es })}
+                Meta: {format(toDisplayDate(goal.targetDate), 'dd MMM yyyy', { locale: es })}
               </span>
             )}
             {goal.completedDate && (
               <span className="text-green-600">
-                Completado: {format(new Date(goal.completedDate), 'dd MMM yyyy', { locale: es })}
+                Completado: {format(toDisplayDate(goal.completedDate), 'dd MMM yyyy', { locale: es })}
               </span>
             )}
           </div>

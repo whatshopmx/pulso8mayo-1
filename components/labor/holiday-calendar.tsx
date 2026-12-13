@@ -30,6 +30,7 @@ import {
 } from "lucide-react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Textarea } from "@/components/ui/textarea"
+import { DateInput } from "@/components/ui/date-input";
 
 interface Holiday {
     id: string
@@ -433,9 +434,8 @@ export function HolidayCalendar({ initialYear }: HolidayCalendarProps) {
 
                         <div className="space-y-2">
                             <Label htmlFor="date">Fecha</Label>
-                            <Input
+                            <DateInput
                                 id="date"
-                                type="date"
                                 value={holidayDate}
                                 onChange={(e) => setHolidayDate(e.target.value)}
                             />

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toCents } from "@/lib/services/accounting/amounts";
 import { ledgerMoney, ledgerRequest, ledgerToday, type LedgerAccount } from "./accounting-types";
+import { DateInput } from "@/components/ui/date-input";
 
 export type Opening = { opening: { id: string; openingDate: string; memo: string | null };
   documents: { id: string; label: string; reference: string; amountCents: number | null }[];
@@ -97,7 +98,7 @@ function OpeningSection({ accounts, initialOpening, onDone, onError, canPublish 
       : <form onSubmit={submit} className="space-y-5" aria-label="Capturar apertura">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="grid gap-1 text-sm">Fecha contable
-            <input type="date" className={control} value={date} onChange={e => setDate(e.target.value)} required/>
+            <DateInput className={control} value={date} onChange={e => setDate(e.target.value)} required/>
           </label>
           <label className="grid gap-1 text-sm">Motivo de publicación
             <input className={control} value={reason} minLength={5} maxLength={500} required

@@ -41,6 +41,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { DateInput } from "@/components/ui/date-input";
 
 const documentTypes = [
   { value: "CONTRACT", label: "Contract" },
@@ -330,7 +331,7 @@ export function DocumentUploadDialog({
                   </FormLabel>
                   <FormControl>
                     <div className="relative">
-                      <Input type="date" {...field} className="pl-10" />
+                      <DateInput {...field} className="pl-10" />
                       <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                     </div>
                   </FormControl>

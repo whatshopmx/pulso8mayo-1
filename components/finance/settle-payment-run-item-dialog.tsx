@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { AlertTriangle, CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import { toDisplayDate } from "@/lib/business-date";
 
 export interface SettleableRunItem {
   id: string;
@@ -71,7 +72,7 @@ export function SettlePaymentRunItemDialog({
     item.itemType === "INVOICE"
       ? `Factura ${item.invoiceDetails?.folio ? `FAC-${item.invoiceDetails.folio}` : item.referenceId.slice(0, 8)} ${item.invoiceDetails?.nombreEmisor ? `(${item.invoiceDetails.nombreEmisor})` : ""}`
       : item.itemType === "PAYROLL"
-        ? `Nómina (${item.payrollDetails?.periodStart ? new Date(item.payrollDetails.periodStart).toLocaleDateString("es-MX") : "Período"})`
+        ? `Nómina (${item.payrollDetails?.periodStart ? toDisplayDate(item.payrollDetails.periodStart).toLocaleDateString("es-MX") : "Período"})`
         : item.expenseDetails?.folio
           ? `${item.expenseDetails.folio}${item.expenseDetails.description ? ` — ${item.expenseDetails.description}` : ""}`
           : item.expenseDetails?.description || `Partida ${item.referenceId.slice(0, 8)}`;

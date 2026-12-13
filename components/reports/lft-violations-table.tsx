@@ -24,6 +24,7 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { toast } from 'sonner';
 import { exportToCSV } from '@/lib/utils/csv-export';
+import { DateInput } from "@/components/ui/date-input";
 
 interface LFTViolation {
     id: string;
@@ -220,8 +221,7 @@ export function LFTViolationsTable({ branchId }: LFTViolationsTableProps) {
                     <div className="flex gap-4 mb-6">
                         <div className="flex-1">
                             <label className="text-sm font-medium mb-2 block">Fecha Inicio</label>
-                            <input
-                                type="date"
+                            <DateInput
                                 value={startDate}
                                 onChange={(e) => setStartDate(e.target.value)}
                                 className="w-full px-3 py-2 border rounded-md"
@@ -229,8 +229,7 @@ export function LFTViolationsTable({ branchId }: LFTViolationsTableProps) {
                         </div>
                         <div className="flex-1">
                             <label className="text-sm font-medium mb-2 block">Fecha Fin</label>
-                            <input
-                                type="date"
+                            <DateInput
                                 value={endDate}
                                 onChange={(e) => setEndDate(e.target.value)}
                                 className="w-full px-3 py-2 border rounded-md"

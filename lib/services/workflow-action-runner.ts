@@ -517,7 +517,7 @@ export class WorkflowActionRunner {
         metadata: {
           workflowName: instance.id,
           userName: targetUser.name,
-          dueDate: new Date().toLocaleDateString(),
+          dueDate: new Date().toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" }),
         }
       });
     }

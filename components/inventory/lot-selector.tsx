@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Package, AlertTriangle, Calendar, MapPin } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { toDisplayDate } from "@/lib/business-date";
 
 interface Batch {
   id: string;
@@ -167,7 +168,7 @@ export function LotSelector({ itemId, branchId, quantity, onSelect }: LotSelecto
                     <Calendar className="h-3 w-3" />
                     <span>
                       {batch.expirationDate
-                        ? new Date(batch.expirationDate).toLocaleDateString('es-MX')
+                        ? toDisplayDate(batch.expirationDate).toLocaleDateString('es-MX')
                         : 'Sin fecha'}
                     </span>
                   </div>

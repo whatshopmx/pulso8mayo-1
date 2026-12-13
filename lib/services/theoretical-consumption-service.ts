@@ -15,7 +15,7 @@ export class TheoreticalConsumptionService {
     userId: string;
   }) {
     const { branchId, recipeId, quantitySold, userId, companyId } = params;
-    const notes = `Desconsolidación automática por ventas del ${params.saleDate.toLocaleDateString()}`;
+    const notes = `Desconsolidación automática por ventas del ${params.saleDate.toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}`;
 
     await this.deductRecipeIngredients(branchId, recipeId, quantitySold, userId, companyId, notes);
   }

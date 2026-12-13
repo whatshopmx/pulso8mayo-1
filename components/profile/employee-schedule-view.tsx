@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Calendar as CalendarIcon, Clock } from "lucide-react";
 import { format, addDays, startOfWeek } from "date-fns";
 import { es } from "date-fns/locale";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface EmployeeScheduleViewProps {
     userId: string;
@@ -123,7 +124,7 @@ export function EmployeeScheduleView({ userId, companyId }: EmployeeScheduleView
                                     <div key={shift.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
                                         <div>
                                             <p className="font-medium">
-                                                {format(new Date(shift.shiftDate), "EEEE, dd/MM", { locale: es })}
+                                                {format(toDisplayDate(shift.shiftDate), "EEEE, dd/MM", { locale: es })}
                                             </p>
                                             <p className="text-sm text-muted-foreground">
                                                 {formatTime(shift.startTime)} - {formatTime(shift.endTime)}
@@ -152,7 +153,7 @@ export function EmployeeScheduleView({ userId, companyId }: EmployeeScheduleView
                                     <div key={shift.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
                                         <div>
                                             <p className="font-medium">
-                                                {format(new Date(shift.shiftDate), "EEEE, dd/MM", { locale: es })}
+                                                {format(toDisplayDate(shift.shiftDate), "EEEE, dd/MM", { locale: es })}
                                             </p>
                                             <p className="text-sm text-muted-foreground">
                                                 {formatTime(shift.startTime)} - {formatTime(shift.endTime)}

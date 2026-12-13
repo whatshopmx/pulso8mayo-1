@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useTenant } from "@/hooks/use-tenant";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface EquipmentAlert {
   id: string;
@@ -262,7 +263,7 @@ export function EquipmentAlerts({ branchId: propBranchId }: { branchId?: string 
                       </TableCell>
                       <TableCell>
                         {alert.dueDate 
-                          ? new Date(alert.dueDate).toLocaleDateString()
+                          ? toDisplayDate(alert.dueDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })
                           : "-"
                         }
                       </TableCell>

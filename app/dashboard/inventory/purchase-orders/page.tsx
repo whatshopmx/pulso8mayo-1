@@ -20,6 +20,8 @@ import { usePurchaseOrders, useCreatePurchaseOrder, useInventory, usePriceCheck 
 import { Plus, FileText, Loader2, AlertTriangle, Check, ChevronsUpDown, Search, ArrowUp, ArrowDown, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { DateInput } from "@/components/ui/date-input";
+import { toDisplayDate } from "@/lib/business-date";
 
 const STATUS_LABELS: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" | "warning" }> = {
   DRAFT: { label: "Borrador", variant: "secondary" },
@@ -39,7 +41,7 @@ function formatCurrency(cents: number | null | undefined) {
 
 function formatDate(date: string | Date | null | undefined) {
   if (!date) return "-";
-  return new Date(date).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' });
+  return toDisplayDate(date).toLocaleDateString('es-MX', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 interface PickerProduct {
@@ -313,8 +315,7 @@ function PurchaseOrdersContent() {
 
             <div className="w-36">
               <Label className="text-xs font-semibold mb-1 block">Desde</Label>
-              <Input
-                type="date"
+              <DateInput
                 value={dateFrom}
                 onChange={(e) => { setDateFrom(e.target.value); setPage(0); }}
                 className="h-9 text-xs"
@@ -323,8 +324,7 @@ function PurchaseOrdersContent() {
 
             <div className="w-36">
               <Label className="text-xs font-semibold mb-1 block">Hasta</Label>
-              <Input
-                type="date"
+              <DateInput
                 value={dateTo}
                 onChange={(e) => { setDateTo(e.target.value); setPage(0); }}
                 className="h-9 text-xs"
@@ -708,7 +708,7 @@ function CreatePODialog({ open, onOpenChange, initialItemId }: { open: boolean; 
             </div>
             <div className="grid gap-2">
               <Label>Fecha Requerida</Label>
-              <Input type="date" value={dateRequired} onChange={(e) => setDateRequired(e.target.value)} />
+              <DateInput value={dateRequired} onChange={(e) => setDateRequired(e.target.value)} />
             </div>
           </div>
 

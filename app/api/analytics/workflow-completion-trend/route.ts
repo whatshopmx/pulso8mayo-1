@@ -5,6 +5,7 @@ import { workflowInstances } from "@/lib/db/schema";
 import { eq, sql, and, gte } from "drizzle-orm";
 import { headers } from "next/headers";
 import { subDays, startOfDay, format } from "date-fns";
+import { toDisplayDate } from "@/lib/business-date";
 
 export async function GET(req: NextRequest) {
   try {
@@ -37,7 +38,7 @@ export async function GET(req: NextRequest) {
       .orderBy(sql`DATE(${workflowInstances.createdAt})`);
 
     const trend = result.map((r) => ({
-      date: format(new Date(r.date), "MMM dd"),
+      date: format(toDisplayDate(r.date), "MMM dd"),
       rate: r.total > 0 ? Math.round((r.completed / r.total) * 100 * 10) / 10 : 0,
     }));
 

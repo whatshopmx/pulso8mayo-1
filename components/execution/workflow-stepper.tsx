@@ -21,6 +21,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { PosUploadStep, isPosUploadStep } from '@/components/workflow/pos-upload-step';
+import { DateInput } from "@/components/ui/date-input";
 
 // Interface for props
 interface WorkflowStep {
@@ -849,7 +850,7 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
                                 <CalendarIcon className="h-4 w-4" />
                                 Fecha
                             </Label>
-                            <Input type="date" value={value} onChange={e => setValue(e.target.value)} />
+                            <DateInput value={value} onChange={e => setValue(e.target.value)} />
                         </div>
                     )}
 

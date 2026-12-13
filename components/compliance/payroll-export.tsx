@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -23,6 +22,7 @@ import {
 } from '@/components/ui/table';
 import { Download, Loader2, FileSpreadsheet, Eye, DollarSign, Clock, Calendar, Users } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { DateInput } from "@/components/ui/date-input";
 
 interface PayrollRecord {
   employeeNumber: string;
@@ -187,18 +187,16 @@ export function PayrollExport({ companyId }: PayrollExportProps) {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-2">
               <Label htmlFor="start-date">Fecha Inicio</Label>
-              <Input
+              <DateInput
                 id="start-date"
-                type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
               />
             </div>
             <div className="space-y-2">
               <Label htmlFor="end-date">Fecha Fin</Label>
-              <Input
+              <DateInput
                 id="end-date"
-                type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
               />

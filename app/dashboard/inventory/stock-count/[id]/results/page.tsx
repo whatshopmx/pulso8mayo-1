@@ -12,6 +12,7 @@ import { ArrowLeft, AlertTriangle, CheckCircle2, Package, ClipboardList } from "
 import Link from "next/link";
 import { ApproveAdjustments } from "./approve-adjustments";
 import { requireExecutionAccess, assertExecutionInScope } from '@/lib/workflows/execution-access';
+import { toDisplayDate } from "@/lib/business-date";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -46,7 +47,7 @@ export default async function StockCountResultsPage({ params }: PageProps) {
 
   const formatDate = (date: Date | null | undefined) => {
     if (!date) return "En progreso";
-    return new Date(date).toLocaleDateString("es-MX", {
+    return toDisplayDate(date).toLocaleDateString("es-MX", {
       year: "numeric",
       month: "long",
       day: "numeric",

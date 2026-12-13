@@ -10,6 +10,7 @@ import { useShiftTemplates } from "@/hooks/use-shift-templates";
 import { sinMarcadores } from "@/lib/labor/shift-rules";
 import type { SchedulerCatalog } from "@/app/actions/shifts";
 import type { ApplyTemplateResult, BulkShiftOperation, TemplatePreview, ShiftFilters } from "@/lib/types/shifts";
+import { DateInput } from "@/components/ui/date-input";
 
 const selectClass = "w-full min-h-11 rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const weekDays = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -108,8 +109,8 @@ export function ShiftTemplatePlanner({ branches, employees, roles, onViewShifts,
                   {roles.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </div>
-              <div className="space-y-2"><Label htmlFor="template-from">Desde</Label><Input id="template-from" type="date" required value={startDate} onChange={(event) => setStartDate(event.target.value)} /></div>
-              <div className="space-y-2"><Label htmlFor="template-to">Hasta</Label><Input id="template-to" type="date" required min={startDate} value={endDate} onChange={(event) => setEndDate(event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="template-from">Desde</Label><DateInput id="template-from" required value={startDate} onChange={(event) => setStartDate(event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="template-to">Hasta</Label><DateInput id="template-to" required min={startDate} value={endDate} onChange={(event) => setEndDate(event.target.value)} /></div>
               {isBulk && <>
                 <div className="space-y-2"><Label htmlFor="bulk-start-time">Hora de inicio</Label><Input id="bulk-start-time" type="time" required value={startTime} onChange={(event) => setStartTime(event.target.value)} /></div>
                 <div className="space-y-2"><Label htmlFor="bulk-end-time">Hora de fin</Label><Input id="bulk-end-time" type="time" required value={endTime} onChange={(event) => setEndTime(event.target.value)} /></div>

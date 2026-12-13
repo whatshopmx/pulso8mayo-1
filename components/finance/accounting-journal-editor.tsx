@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toCents } from "@/lib/services/accounting/amounts";
 import { ledgerDecimal, ledgerMoney, ledgerRequest, ledgerToday, type JournalDetail, type LedgerAccount } from "./accounting-types";
+import { DateInput } from "@/components/ui/date-input";
 
 type Line={accountId:string;side:"DEBIT"|"CREDIT";amount:string;memo:string;costCenterId:string|null};
 const control="min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -68,7 +69,7 @@ export function AccountingJournalEditor({original,correction=false,branchId,bran
       <p className="mt-1 max-w-prose text-sm text-muted-foreground">{correction?"La original se conserva. Se publicará su reversa y el reemplazo quedará pendiente de revisión.":"Los borradores pueden quedar descuadrados. Publicar exige cuentas vigentes y cargos iguales a abonos."}</p></div>
     <fieldset disabled={busy} className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="space-y-1 text-sm font-medium">Fecha contable<Input type="date" value={date} required disabled={!!original?.replacementOfId&&!correction} onChange={e=>setDate(e.target.value)}/></label>
+        <label className="space-y-1 text-sm font-medium">Fecha contable<DateInput value={date} required disabled={!!original?.replacementOfId&&!correction} onChange={e=>setDate(e.target.value)}/></label>
         <label className="space-y-1 text-sm font-medium">Sucursal<select className={control} value={branch} disabled={correction} onChange={e=>setBranch(e.target.value)}>
           <option value="">Corporativo · sin sucursal</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
       </div>

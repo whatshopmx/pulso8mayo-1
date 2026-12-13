@@ -5,7 +5,6 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation"
 import { Calendar, Building2, ChevronDown, Check } from "lucide-react"
 import { format, subDays, startOfMonth, startOfDay, endOfDay } from "date-fns"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   DropdownMenu,
@@ -20,6 +19,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { useBranch } from "@/lib/branch-context"
+import { DateInput } from "@/components/ui/date-input";
 
 type DateRangeKey = "all" | "today" | "yesterday" | "last7" | "thisMonth" | "custom"
 
@@ -129,9 +129,8 @@ function FiltroDeFecha({
             <div className="grid gap-3">
               <div className="grid gap-1">
                 <Label htmlFor="scope-start-date" className="text-xs">Fecha Inicial</Label>
-                <Input
+                <DateInput
                   id="scope-start-date"
-                  type="date"
                   value={customStartDate}
                   onChange={(e) => setCustomStartDate(e.target.value)}
                   className="h-8 text-xs"
@@ -139,9 +138,8 @@ function FiltroDeFecha({
               </div>
               <div className="grid gap-1">
                 <Label htmlFor="scope-end-date" className="text-xs">Fecha Final</Label>
-                <Input
+                <DateInput
                   id="scope-end-date"
-                  type="date"
                   value={customEndDate}
                   onChange={(e) => setCustomEndDate(e.target.value)}
                   className="h-8 text-xs"

@@ -46,6 +46,7 @@ import { format, subDays } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
 import { useBranch } from "@/lib/branch-context";
+import { DateInput } from "@/components/ui/date-input";
 
 interface Evidence {
     id: string;
@@ -476,8 +477,7 @@ export default function EvidencePage() {
                         {/* Date From */}
                         <div className="space-y-1.5">
                             <label className="text-xs font-medium text-muted-foreground">Fecha Desde</label>
-                            <Input
-                                type="date"
+                            <DateInput
                                 value={filters.dateFrom || ""}
                                 onChange={(e) => setFilters(prev => ({ ...prev, dateFrom: e.target.value || undefined }))}
                                 className="h-9 text-xs"
@@ -487,8 +487,7 @@ export default function EvidencePage() {
                         {/* Date To */}
                         <div className="space-y-1.5">
                             <label className="text-xs font-medium text-muted-foreground">Fecha Hasta</label>
-                            <Input
-                                type="date"
+                            <DateInput
                                 value={filters.dateTo || ""}
                                 onChange={(e) => setFilters(prev => ({ ...prev, dateTo: e.target.value || undefined }))}
                                 className="h-9 text-xs"

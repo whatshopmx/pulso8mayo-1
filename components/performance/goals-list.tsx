@@ -26,6 +26,7 @@ import Link from 'next/link';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { toDisplayDate } from "@/lib/business-date";
 
 interface PerformanceGoal {
   id: string;
@@ -249,7 +250,7 @@ export function GoalsList({ companyId }: GoalsListProps) {
                       <TableCell>
                         {goal.targetDate ? (
                           <span className={overdue ? 'font-medium text-destructive' : undefined}>
-                            {format(new Date(goal.targetDate), 'dd MMM yyyy', { locale: es })}
+                            {format(toDisplayDate(goal.targetDate), 'dd MMM yyyy', { locale: es })}
                           </span>
                         ) : (
                           <span className="text-muted-foreground">-</span>

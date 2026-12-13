@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Check, CalendarClock, Loader2 } from "lucide-react";
+import { DateInput } from "@/components/ui/date-input";
 
 /**
  * Acciones en línea sobre un gasto: marcarlo pagado o moverle el vencimiento.
@@ -95,8 +95,7 @@ export function ExpenseRowActions({ expenseId, status, minDate, onDone }: Props)
           </PopoverTrigger>
           <PopoverContent className="w-64 space-y-2" align="end">
             <p className="text-xs font-medium">Nueva fecha de vencimiento</p>
-            <Input
-              type="date"
+            <DateInput
               value={nuevaFecha}
               min={minDate}
               onChange={(e) => setNuevaFecha(e.target.value)}

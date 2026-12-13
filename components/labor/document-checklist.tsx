@@ -9,6 +9,7 @@ import { CheckCircle, XCircle, AlertTriangle, Upload, FileText } from 'lucide-re
 import { DocumentUpload } from './document-upload';
 import { formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { toDisplayDate } from "@/lib/business-date";
 
 interface Document {
     id: string;
@@ -255,7 +256,7 @@ export function DocumentChecklist({ employeeId, companyId }: DocumentChecklistPr
                                             {getStatusBadge(status, doc)}
                                             {doc.expirationDate && (
                                                 <span className="text-muted-foreground">
-                                                    Vence: {new Date(doc.expirationDate).toLocaleDateString('es-MX')}
+                                                    Vence: {toDisplayDate(doc.expirationDate).toLocaleDateString('es-MX')}
                                                 </span>
                                             )}
                                         </div>

@@ -34,6 +34,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog"
+import { DateInput } from "@/components/ui/date-input";
 
 interface Employee {
     id: string
@@ -624,8 +625,7 @@ export function RecurringShiftBuilder({ employees: propEmployees, branches: prop
                                         <Calendar className="h-4 w-4" />
                                         Fecha de Inicio
                                     </Label>
-                                    <Input
-                                        type="date"
+                                    <DateInput
                                         value={validFrom}
                                         onChange={(e) => setValidFrom(e.target.value)}
                                     />
@@ -635,8 +635,7 @@ export function RecurringShiftBuilder({ employees: propEmployees, branches: prop
                                         <Calendar className="h-4 w-4" />
                                         Fecha de Fin
                                     </Label>
-                                    <Input
-                                        type="date"
+                                    <DateInput
                                         value={validUntil}
                                         min={validFrom}
                                         onChange={(e) => setValidUntil(e.target.value)}

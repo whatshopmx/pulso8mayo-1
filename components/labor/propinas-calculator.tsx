@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { Coins, Plus, Loader2 } from "lucide-react";
+import { DateInput } from "@/components/ui/date-input";
 
 interface PropinasCalculatorProps {
   branches: Array<{ id: string; name: string }>;
@@ -111,9 +112,8 @@ export function PropinasCalculator({ branches, onSuccess }: PropinasCalculatorPr
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label htmlFor="propina-date">Fecha</Label>
-              <Input
+              <DateInput
                 id="propina-date"
-                type="date"
                 value={businessDate}
                 onChange={(e) => setBusinessDate(e.target.value)}
                 required

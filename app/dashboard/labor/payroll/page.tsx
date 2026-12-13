@@ -4,7 +4,6 @@ import { useEffect, useState, useCallback } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -32,6 +31,7 @@ import { formatCents } from "@/lib/utils";
 import { parseCivilDate } from "@/lib/business-date";
 import { useBranch } from "@/lib/branch-context";
 import { AguinaldoCard } from "@/components/labor/aguinaldo-card";
+import { DateInput } from "@/components/ui/date-input";
 
 interface PayrollRun {
   id: string;
@@ -123,33 +123,33 @@ export default function PayrollPage() {
     if (preset === "Q1") {
       const start = new Date(year, month, 1);
       const end = new Date(year, month, 15);
-      setStartDate(start.toISOString().split("T")[0]);
-      setEndDate(end.toISOString().split("T")[0]);
+      setStartDate(format(start, "yyyy-MM-dd"));
+      setEndDate(format(end, "yyyy-MM-dd"));
     } else if (preset === "Q2") {
       const start = new Date(year, month, 16);
       const end = endOfMonth(now);
-      setStartDate(start.toISOString().split("T")[0]);
-      setEndDate(end.toISOString().split("T")[0]);
+      setStartDate(format(start, "yyyy-MM-dd"));
+      setEndDate(format(end, "yyyy-MM-dd"));
     } else if (preset === "PREV_Q") {
       const currentDay = now.getDate();
       if (currentDay <= 15) {
         const prevMonth = subMonths(now, 1);
         const start = new Date(prevMonth.getFullYear(), prevMonth.getMonth(), 16);
         const end = endOfMonth(prevMonth);
-        setStartDate(start.toISOString().split("T")[0]);
-        setEndDate(end.toISOString().split("T")[0]);
+        setStartDate(format(start, "yyyy-MM-dd"));
+        setEndDate(format(end, "yyyy-MM-dd"));
       } else {
         const start = new Date(year, month, 1);
         const end = new Date(year, month, 15);
-        setStartDate(start.toISOString().split("T")[0]);
-        setEndDate(end.toISOString().split("T")[0]);
+        setStartDate(format(start, "yyyy-MM-dd"));
+        setEndDate(format(end, "yyyy-MM-dd"));
       }
     } else if (preset === "LAST_WEEK") {
       const end = new Date();
       const start = new Date();
       start.setDate(start.getDate() - 7);
-      setStartDate(start.toISOString().split("T")[0]);
-      setEndDate(end.toISOString().split("T")[0]);
+      setStartDate(format(start, "yyyy-MM-dd"));
+      setEndDate(format(end, "yyyy-MM-dd"));
     }
     setValidationData(null);
   };
@@ -368,26 +368,22 @@ export default function PayrollPage() {
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <Label className="text-xs font-medium text-foreground">Fecha Inicio</Label>
-                  <Input 
-                    type="date" 
-                    required 
+                  <DateInput
                     className="h-8 text-xs font-mono"
                     value={startDate}
-                    onChange={(e) => {
-                      setStartDate(e.target.value);
+                    onValueChange={(v) => {
+                      setStartDate(v);
                       setValidationData(null);
                     }}
                   />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs font-medium text-foreground">Fecha Fin</Label>
-                  <Input 
-                    type="date" 
-                    required 
+                  <DateInput
                     className="h-8 text-xs font-mono"
                     value={endDate}
-                    onChange={(e) => {
-                      setEndDate(e.target.value);
+                    onValueChange={(v) => {
+                      setEndDate(v);
                       setValidationData(null);
                     }}
                   />

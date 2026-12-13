@@ -7,6 +7,7 @@ import { Separator } from "@/components/ui/separator";
 import { FileText, Calendar, Clock, DollarSign, Eye, Download } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface ContractCardProps {
   contract: {
@@ -114,7 +115,7 @@ export function ContractCard({ contract, onView, onDownload }: ContractCardProps
               <p className="text-xs text-muted-foreground">Start Date</p>
               <p className="text-sm font-medium">
                 {contract.startDate
-                  ? format(new Date(contract.startDate), "MMM d, yyyy", { locale: es })
+                  ? format(toDisplayDate(contract.startDate), "MMM d, yyyy", { locale: es })
                   : "N/A"}
               </p>
             </div>
@@ -126,7 +127,7 @@ export function ContractCard({ contract, onView, onDownload }: ContractCardProps
               <div>
                 <p className="text-xs text-muted-foreground">End Date</p>
                 <p className="text-sm font-medium">
-                  {format(new Date(contract.endDate), "MMM d, yyyy", { locale: es })}
+                  {format(toDisplayDate(contract.endDate), "MMM d, yyyy", { locale: es })}
                 </p>
               </div>
             </div>

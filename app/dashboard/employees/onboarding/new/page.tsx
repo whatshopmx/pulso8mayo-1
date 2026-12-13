@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useSession } from "@/hooks/use-session";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -13,6 +12,8 @@ import { toast } from "sonner";
 import { ArrowLeft, UserPlus, Loader2, Calendar, Users, Workflow, Settings, Building2 } from "lucide-react";
 import Link from "next/link";
 import { TemplateViewer } from "@/components/onboarding/onboarding-template-viewer";
+import { DateInput } from "@/components/ui/date-input";
+import { businessDateIso } from "@/lib/business-date";
 
 interface Employee {
     id: string;
@@ -36,7 +37,7 @@ export default function NewOnboardingPage() {
         userId: "",
         templateId: "",
         branchId: "",
-        startDate: new Date().toISOString().split("T")[0],
+        startDate: businessDateIso(),
         targetEndDate: "",
         assignedBuddyId: "",
         assignedMentorId: "",
@@ -308,8 +309,7 @@ export default function NewOnboardingPage() {
                     <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-2">
                             <Label>Fecha de Inicio *</Label>
-                            <Input
-                                type="date"
+                            <DateInput
                                 value={form.startDate}
                                 onChange={e => setForm(f => ({ ...f, startDate: e.target.value }))}
                                 required
@@ -317,8 +317,7 @@ export default function NewOnboardingPage() {
                         </div>
                         <div className="space-y-2">
                             <Label>Fecha Estimada de Fin</Label>
-                            <Input
-                                type="date"
+                            <DateInput
                                 value={form.targetEndDate}
                                 onChange={e => setForm(f => ({ ...f, targetEndDate: e.target.value }))}
                                 min={form.startDate}

@@ -20,6 +20,7 @@ import {
   canManageBlindStockCount,
   updateBlindStockCountSetting,
 } from "@/lib/inventory/blind-count-setting";
+import { toDisplayDate } from "@/lib/business-date";
 
 async function toggleBlindCountSetting(formData: FormData) {
   "use server";
@@ -99,7 +100,7 @@ export default async function StockCountPage(props: {
 
     const formatDate = (date: Date | null | undefined) => {
         if (!date) return "En progreso";
-        return new Date(date).toLocaleDateString("es-MX", {
+        return toDisplayDate(date).toLocaleDateString("es-MX", {
             year: "numeric",
             month: "short",
             day: "numeric",

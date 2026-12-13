@@ -7,6 +7,7 @@ import type { ExecutionActor } from '@/lib/workflows/execution-access';
 import { resolveBranchScope } from '@/lib/branch-scope';
 import { assignmentGroup, normalizeAssignment } from '@/lib/workflows/assignment-state';
 import { localDateString } from '@/lib/workflows/today';
+import { toDisplayDate } from "@/lib/business-date";
 
 /** Error tipado para el caso "no hay destinatario elegible" (plan 5.2): el cron
  * lo detecta por identidad y avisa al gerente de la sucursal. */
@@ -145,7 +146,7 @@ export class WorkflowAssignmentService {
             );
 
             const formattedDueDate = config.dueDate
-                ? new Date(config.dueDate).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })
+                ? toDisplayDate(config.dueDate).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })
                 : 'Sin fecha límite';
 
             const workflowName = template?.name || 'Workflow';

@@ -10,6 +10,7 @@ import { formatCents } from "@/lib/utils";
 import { computeCashVariance, cashVarianceToneClass } from "@/lib/sales/cash-variance";
 import { Loader2, Upload, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { DateInput } from "@/components/ui/date-input";
 
 function pesosToCents(raw: string): number | null {
   if (raw.trim() === "") return null;
@@ -228,8 +229,7 @@ export function SalesCutUploadPageClient({ branches }: Props) {
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="date">Fecha Operativa</Label>
-          <Input
-            type="date"
+          <DateInput
             id="date"
             value={businessDate}
             onChange={(e) => setBusinessDate(e.target.value)}

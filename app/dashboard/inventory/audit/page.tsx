@@ -53,6 +53,7 @@ import { DataTableSkeleton } from "@/components/shared/skeletons";
 import { useBranch } from "@/lib/branch-context";
 import { useBranches } from "@/hooks/queries/use-branches";
 import { AuditDetailDrawer, type AuditRecord } from "./audit-detail-drawer";
+import { DateInput } from "@/components/ui/date-input";
 
 interface AuditResponse {
   logs: AuditRecord[];
@@ -575,8 +576,7 @@ export default function InventoryAuditPage() {
                 <Calendar className="h-3.5 w-3.5" />
                 Desde:
               </Label>
-              <Input
-                type="date"
+              <DateInput
                 value={dateFrom}
                 onChange={(e) => {
                   setDateFrom(e.target.value);
@@ -587,8 +587,7 @@ export default function InventoryAuditPage() {
             </div>
             <div className="flex items-center gap-2">
               <Label className="text-xs text-muted-foreground">Hasta:</Label>
-              <Input
-                type="date"
+              <DateInput
                 value={dateTo}
                 onChange={(e) => {
                   setDateTo(e.target.value);

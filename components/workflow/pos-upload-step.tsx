@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { detectDelimiter, guessMapping, splitCsv, type SalesColumnMapping } from '@/lib/services/sales-ingest-pure';
+import { DateInput } from "@/components/ui/date-input";
 
 export function isPosUploadStep(step: { config?: { posUpload?: unknown }; smartLinkTarget?: unknown }) {
   return step.config?.posUpload === true || step.smartLinkTarget === '/api/workflows/smart-links/upload-pos';
@@ -99,7 +100,7 @@ export function PosUploadStep({ branchId, workflowInstanceId, disabled, savedVal
         <Input ref={input} id={`${id}-file`} type="file" accept=".csv,.txt,.xls,.xlsx,.json" onChange={event => void selectFile(event.target.files?.[0] ?? null)} className="max-w-full" />
         <p className="text-xs text-muted-foreground">Máximo 10 MiB. CSV, texto, Excel o JSON.</p></div>
       <div className="space-y-2"><Label htmlFor={`${id}-day`}>Día del corte</Label>
-        <Input id={`${id}-day`} type="date" value={day} onChange={event => { setDay(event.target.value); invalidate(!!file); }} /></div>
+        <DateInput id={`${id}-day`} value={day} onChange={event => { setDay(event.target.value); invalidate(!!file); }} /></div>
       {headers.length > 0 && <div className="space-y-3">
         <p className="text-sm text-muted-foreground">Usa el SKU estable del POS cuando sea distinto del nombre de la receta.</p>
         {columns.map(column => <div className="space-y-1" key={column.key}><Label htmlFor={`${id}-${column.key}`}>{column.label}</Label>

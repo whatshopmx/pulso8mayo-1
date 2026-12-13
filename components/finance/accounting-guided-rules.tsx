@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ledgerRequest, ledgerToday, type LedgerAccount } from "./accounting-types";
+import { DateInput } from "@/components/ui/date-input";
 
 const control = "min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const salesRoles = [
@@ -157,7 +158,7 @@ export function GuidedAccountingRules({ accounts, onDone }: { accounts: LedgerAc
         </select></div>)}
       <p className="text-sm text-muted-foreground">Si una operación contiene impuesto u otro componente sin cuenta asignada, quedará pendiente para revisión.</p>
       <label className="grid max-w-xs gap-1 text-sm">Aplicar desde
-        <input className={control} type="date" value={date} onChange={e => setDate(e.target.value)} required/></label>
+        <DateInput className={control} value={date} onChange={e => setDate(e.target.value)} required/></label>
       {previous && <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={active} onChange={e => setActive(e.target.checked)}/>
         Mantener habilitada la contabilización de esta operación desde esa fecha. Al suspenderla, los gastos y pagos operativos continúan y sus hechos contables quedan pendientes.</label>}
       <Button type="submit" disabled={busy}>{busy ? "Guardando…" : "Guardar configuración de la operación"}</Button>

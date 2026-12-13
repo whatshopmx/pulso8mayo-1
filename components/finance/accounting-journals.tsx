@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { AccountingJournalEditor } from "./accounting-journal-editor";
 import { AccountingPendingPanel } from "./accounting-pending-panel";
 import { accountingSourceMeta, ledgerMoney, ledgerRequest, ledgerToday, type JournalDetail, type JournalList } from "./accounting-types";
+import { DateInput } from "@/components/ui/date-input";
 
 const base="/api/finance/accounting/journals";
 const SOURCE_FILTER_OPTIONS=[
@@ -132,8 +133,8 @@ export function AccountingJournals({branchId,branches,initialJournalId=null}:{br
           <label className="grid gap-1 text-xs font-medium text-muted-foreground">Origen<select value={sourceType} disabled={busy} onChange={e=>{setSourceType(e.target.value);setPage(1);setSelected(null);}}
             className="min-h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             {SOURCE_FILTER_OPTIONS.map(([val,lbl])=><option key={val||"ALL"} value={val}>{lbl}</option>)}</select></label>
-          <label className="grid gap-1 text-xs font-medium text-muted-foreground">Desde<Input type="date" disabled={busy} value={fromDate} onChange={e=>{setFromDate(e.target.value);setPage(1);setSelected(null);}} className="h-10 w-36"/></label>
-          <label className="grid gap-1 text-xs font-medium text-muted-foreground">Hasta<Input type="date" disabled={busy} value={toDate} onChange={e=>{setToDate(e.target.value);setPage(1);setSelected(null);}} className="h-10 w-36"/></label>
+          <label className="grid gap-1 text-xs font-medium text-muted-foreground">Desde<DateInput disabled={busy} value={fromDate} onChange={e=>{setFromDate(e.target.value);setPage(1);setSelected(null);}} className="h-10 w-36"/></label>
+          <label className="grid gap-1 text-xs font-medium text-muted-foreground">Hasta<DateInput disabled={busy} value={toDate} onChange={e=>{setToDate(e.target.value);setPage(1);setSelected(null);}} className="h-10 w-36"/></label>
           <label className="grid gap-1 text-xs font-medium text-muted-foreground">Buscar<Input type="search" disabled={busy} value={search} placeholder="Folio o concepto…" onChange={e=>{setSearch(e.target.value);setPage(1);setSelected(null);}} className="h-10 w-44"/></label>
         </div>
         <p className="text-sm text-muted-foreground">{branchId?branchName(branchId):"Empresa · incluye partidas corporativas"} · MXN</p></div>
@@ -200,7 +201,7 @@ export function AccountingJournals({branchId,branches,initialJournalId=null}:{br
         {approval&&<form onSubmit={approve} className="space-y-4 rounded-md bg-muted p-4" aria-label="Autorizar movimiento contable">
           <h3 className="font-semibold">{approval==="PUBLISH"?"Confirmar publicación":"Confirmar reversa"}</h3>
           <p className="max-w-prose text-sm text-muted-foreground">{approval==="PUBLISH"?"La póliza publicada quedará protegida. Cualquier corrección posterior se registra con una reversa.":"Se publicará una póliza con cargos y abonos invertidos. La original se conservará."}</p>
-          {approval==="REVERSE"&&<label className="block max-w-xs space-y-1 text-sm font-medium">Fecha de la reversa<Input type="date" required disabled={busy} value={date} onChange={e=>setDate(e.target.value)}/></label>}
+          {approval==="REVERSE"&&<label className="block max-w-xs space-y-1 text-sm font-medium">Fecha de la reversa<DateInput required disabled={busy} value={date} onChange={e=>setDate(e.target.value)}/></label>}
           <label className="block space-y-1 text-sm font-medium">Motivo<textarea ref={reasonField} required minLength={5} maxLength={500} disabled={busy} value={reason} onChange={e=>setReason(e.target.value)}
             className="min-h-24 w-full rounded-md border border-input bg-background p-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"/></label>
           <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy||reason.trim().length<5}>{busy?"Registrando…":approval==="PUBLISH"?"Confirmar publicación":"Confirmar reversa"}</Button>

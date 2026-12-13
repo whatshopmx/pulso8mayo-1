@@ -20,6 +20,7 @@ import {
 import { DocumentUpload } from "@/components/labor/document-upload";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { toDisplayDate } from "@/lib/business-date";
 
 interface OnboardingTabProps {
   onboarding: any;
@@ -89,7 +90,7 @@ export function OnboardingTab({ onboarding, steps }: OnboardingTabProps) {
                 <div className="text-xs text-muted-foreground mt-1">
                   Iniciado el{" "}
                   {onboarding.startDate
-                    ? format(new Date(onboarding.startDate), "d 'de' MMM, yyyy", { locale: es })
+                    ? format(toDisplayDate(onboarding.startDate), "d 'de' MMM, yyyy", { locale: es })
                     : "N/A"}
                 </div>
               </div>
@@ -114,7 +115,7 @@ export function OnboardingTab({ onboarding, steps }: OnboardingTabProps) {
             {onboarding.targetEndDate && (
               <div className="text-sm text-muted-foreground">
                 Fecha objetivo de conclusión:{" "}
-                {format(new Date(onboarding.targetEndDate), "d 'de' MMM, yyyy", { locale: es })}
+                {format(toDisplayDate(onboarding.targetEndDate), "d 'de' MMM, yyyy", { locale: es })}
               </div>
             )}
 
@@ -214,7 +215,7 @@ export function OnboardingTab({ onboarding, steps }: OnboardingTabProps) {
                             {step.dueDate && (
                               <span>
                                 Vencimiento:{" "}
-                                {format(new Date(step.dueDate), "d 'de' MMM, yyyy", {
+                                {format(toDisplayDate(step.dueDate), "d 'de' MMM, yyyy", {
                                   locale: es,
                                 })}
                               </span>
@@ -222,7 +223,7 @@ export function OnboardingTab({ onboarding, steps }: OnboardingTabProps) {
                             {step.completedDate && (
                               <span>
                                 Completado:{" "}
-                                {format(new Date(step.completedDate), "d 'de' MMM, yyyy", {
+                                {format(toDisplayDate(step.completedDate), "d 'de' MMM, yyyy", {
                                   locale: es,
                                 })}
                               </span>

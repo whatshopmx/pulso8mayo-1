@@ -62,6 +62,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { DateInput } from "@/components/ui/date-input";
 
 interface AuditLog {
     id: string;
@@ -622,8 +623,7 @@ export default function AuditPage() {
                         {/* Date From */}
                         <div className="space-y-1.5">
                             <label className="text-xs font-medium text-muted-foreground">Fecha desde</label>
-                            <Input
-                                type="date"
+                            <DateInput
                                 value={filters.dateFrom || ""}
                                 onChange={(e) => {
                                     setFilters({ ...filters, dateFrom: e.target.value || undefined });
@@ -636,8 +636,7 @@ export default function AuditPage() {
                         {/* Date To */}
                         <div className="space-y-1.5">
                             <label className="text-xs font-medium text-muted-foreground">Fecha hasta</label>
-                            <Input
-                                type="date"
+                            <DateInput
                                 value={filters.dateTo || ""}
                                 min={filters.dateFrom}
                                 onChange={(e) => {

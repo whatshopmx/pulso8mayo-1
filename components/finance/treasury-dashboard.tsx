@@ -54,6 +54,7 @@ import { CreateRecurringContractModal } from "./create-recurring-contract-modal"
 import { useSession } from "@/hooks/use-session";
 import { useBranch } from "@/lib/branch-context";
 import { filtroDeRol } from "@/lib/treasury/disbursement-policy";
+import { toDisplayDate } from "@/lib/business-date";
 
 const STATUS_CONFIG: Record<
   string,
@@ -750,7 +751,7 @@ export function TreasuryDashboard() {
                             </TableCell>
                             <TableCell className="whitespace-nowrap">
                               <div className="text-xs font-medium">
-                                {new Date(run.runDate).toLocaleDateString("es-MX", {
+                                {toDisplayDate(run.runDate).toLocaleDateString("es-MX", {
                                   day: "2-digit",
                                   month: "short",
                                   year: "numeric",

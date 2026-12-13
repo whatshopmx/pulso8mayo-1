@@ -4,7 +4,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import {
   Select,
@@ -28,6 +27,7 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DateInput } from "@/components/ui/date-input";
 
 interface AuditTabProps {
   userId: string;
@@ -181,8 +181,7 @@ export function AuditTab({ userId }: AuditTabProps) {
 
             <div className="space-y-2">
               <Label className="text-xs text-muted-foreground">Fecha Desde</Label>
-              <Input
-                type="date"
+              <DateInput
                 value={filters.dateFrom}
                 onChange={(e) => setFilters({ ...filters, dateFrom: e.target.value })}
               />
@@ -190,8 +189,7 @@ export function AuditTab({ userId }: AuditTabProps) {
 
             <div className="space-y-2">
               <Label className="text-xs text-muted-foreground">Fecha Hasta</Label>
-              <Input
-                type="date"
+              <DateInput
                 value={filters.dateTo}
                 onChange={(e) => setFilters({ ...filters, dateTo: e.target.value })}
               />

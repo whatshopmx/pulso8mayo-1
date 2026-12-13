@@ -45,6 +45,7 @@ import { useSession } from "@/hooks/use-session";
 import { hasPermission, type Role } from "@/lib/permissions";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { toDisplayDate } from "@/lib/business-date";
 
 // ── Configuración de estados y fechas ──
 
@@ -70,7 +71,7 @@ function daysUntil(iso: string | null): number | null {
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
+  return toDisplayDate(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
 }
 
 function formatCurrency(cents: number | null | undefined): string {

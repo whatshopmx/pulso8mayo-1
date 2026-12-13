@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { Check, ExternalLink, X } from "lucide-react";
 import Link from "next/link";
 import { EvidenceImage } from "./evidence-image";
+import { toDisplayDate } from "@/lib/business-date";
 
 /**
  * Fila del historial de mermas tal como la devuelve GET /api/inventory/waste
@@ -260,7 +261,7 @@ export function WasteDetailSheet({
                 <DetailField label="Lote">{record.batch.lotNumber ?? "—"}</DetailField>
                 <DetailField label="Caducidad del lote">
                   {record.batch.expirationDate
-                    ? new Date(record.batch.expirationDate).toLocaleDateString("es-MX")
+                    ? toDisplayDate(record.batch.expirationDate).toLocaleDateString("es-MX")
                     : "—"}
                 </DetailField>
                 <DetailField label="Registró">{record.recordedByUser?.name ?? w.recordedBy}</DetailField>

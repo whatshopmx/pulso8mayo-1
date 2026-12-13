@@ -45,6 +45,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { OvertimeRequestsClient } from "@/app/dashboard/labor/overtime/requests/overtime-requests-client"
 import { toast } from "sonner"
+import { DateInput } from "@/components/ui/date-input";
 
 // Paleta institucional sobria alineada a DESIGN.md (Flat, sin gradientes, accesible en claro/oscuro)
 const CHART_COLORS = {
@@ -393,15 +394,13 @@ export function OvertimeDashboard({ branchId, userRole, initialData }: OvertimeD
                             </div>
 
                             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                                <Input
-                                    type="date"
+                                <DateInput
                                     className="h-8 w-32 text-xs bg-card"
                                     value={startDate}
                                     onChange={(e) => setStartDate(e.target.value)}
                                 />
                                 <span>a</span>
-                                <Input
-                                    type="date"
+                                <DateInput
                                     className="h-8 w-32 text-xs bg-card"
                                     value={endDate}
                                     onChange={(e) => setEndDate(e.target.value)}

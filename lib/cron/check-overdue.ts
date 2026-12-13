@@ -3,6 +3,7 @@ import { NotificationQueue } from '@/lib/notifications/notification-queue';
 import { db } from '@/lib/db';
 import { workflowAssignments, workflowInstances, workflowTemplates } from '@/lib/db/schema';
 import { and, eq, or, sql } from 'drizzle-orm';
+import { toDisplayDate } from "@/lib/business-date";
 
 /**
  * Check for overdue assignments
@@ -105,7 +106,7 @@ export async function checkOverdueAssignments() {
                     metadata: {
                         workflowName,
                         overdueTime: assignment.dueDate
-                            ? `desde ${new Date(assignment.dueDate).toLocaleDateString('es-MX')}`
+                            ? `desde ${toDisplayDate(assignment.dueDate).toLocaleDateString('es-MX')}`
                             : 'hace poco',
                         smartLinkUrl,
                         dedupeKey: `workflow-overdue:${assignment.id}`,

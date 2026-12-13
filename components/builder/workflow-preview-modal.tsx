@@ -21,6 +21,7 @@ import { WorkflowStep as BuilderWorkflowStep } from "@/components/builder/builde
 import { getStepCategory, normalizeOptions, STEP_TYPE_DISPLAY } from "@/lib/workflow-type-map";
 import { Badge } from "@/components/ui/badge";
 import { StockCountGrid } from "@/components/inventory/stock-count-grid";
+import { DateInput } from "@/components/ui/date-input";
 
 interface WorkflowPreviewModalProps {
  open: boolean;
@@ -259,7 +260,7 @@ function StepField({ step, value, onChange, evidenceUrl, onEvidenceChange, check
  return (
  <div className="space-y-2">
  <Label className="flex items-center gap-2"><Clock className="h-4 w-4" /> Fecha y hora</Label>
- <Input type="datetime-local" value={value} onChange={e => onChange(e.target.value)} />
+ <DateInput type="datetime-local" value={value} onChange={e => onChange(e.target.value)} />
  </div>
  );
  }

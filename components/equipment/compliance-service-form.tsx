@@ -29,6 +29,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTenant } from "@/hooks/use-tenant";
 import { Loader2, X } from "lucide-react";
 import { complianceServiceTypes, maintenanceFrequencies, complianceServiceAreas } from "@/lib/equipment-constants";
+import { DateInput } from "@/components/ui/date-input";
 
 interface ServiceProvider {
   id: string;
@@ -372,7 +373,7 @@ export function ComplianceServiceForm({ initialData, onSuccess }: ComplianceServ
                 <FormItem>
                   <FormLabel>Próximo Servicio</FormLabel>
                   <FormControl>
-                    <Input type="date" {...field} />
+                    <DateInput {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
