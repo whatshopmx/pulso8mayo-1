@@ -1,0 +1,18 @@
+{
+  "checkedAt": "2026-12-13T16:36:47.372Z",
+  "productionSourceHashesRecordedAt": "2026-12-13T15:55:23.709Z",
+  "project": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation",
+  "sourceHashes": {
+    "app/api/company/operating-config/route.ts": "548a98ce70c0f5376751f08b50a6d9fb38f21405801da4107d3f5ded76bf7c88",
+    "app/api/company/route.ts": "ad6863bf5fccabf278bd19e01ccaff2e176ce0ea2a384ad5a7417558ad731deb",
+    "app/dashboard/company/page.tsx": "a4de21dac92a1ea45bcfc58a9303e06ccbf381d369ee536809271a496a7c2f41",
+    "app/dashboard/company/operating-config/page.tsx": "7fa9c753ac2073df78a5ad89851fc1741583876640154b67a6772c57b416c1de",
+    "lib/services/branch-service.ts": "d0d8c257e7d58b6e70c5b9cb6862069cfdcad2dc267549d988e4fbc5c4bb8fe4",
+    "tests/unit/company/config-history.test.ts": "fd7a31495af7bbde8fc2d9d3a0f4d8ee378af247f5e309acc145e528faa78bc6",
+    "tests/unit/company/config-roundtrip.test.ts": "5623236e03aee6fc5119df9a5d77e8646efa9826e34a88437a4b08d50d7ea6e9",
+    "tests/unit/company/fiscal-params.test.ts": "6ceabec62376e964ce671241a4cb64caabaa35f3d0ddd70e372463c473782d34",
+    "tests/unit/company/operating-config-authority.test.ts": "692fbd6242c37874b898a420bf5161a6975e6aab85e75d351df24fb9f728e178",
+    "tests/e2e/faltantes-m01.spec.ts": "becec96c9a4467eff24746f15e8be95bf7e2cdd6461edd9f390a3b9cc7f1012a"
+  },
+  "changeSinceBuild": "Only tests/e2e/faltantes-m01.spec.ts extended with company-B configuration/history isolation; production sources unchanged."
+}
