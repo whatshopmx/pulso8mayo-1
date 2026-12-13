@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-13",
+  "kind": "Summary of observed unit-tool output, not a raw log",
+  "project": ".worktrees/af04-validation",
+  "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle tests/unit/company/ --maxWorkers=1 --pool=threads",
+  "exitCode": 0,
+  "files": 11,
+  "passed": 154,
+  "breakdown": { "existing": 130, "companyDetailsRoute": 16, "branchManagerScope": 8 },
+  "note": "The earlier 130, 146 and focused runs overlap; they are not added to this total."
+}

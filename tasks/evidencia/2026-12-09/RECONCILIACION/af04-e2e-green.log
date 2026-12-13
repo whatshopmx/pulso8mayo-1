@@ -1,0 +1,11 @@
+
+Running 2 tests using 1 worker
+
+(node:928) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 11240, http://127.0.0.1:55575
+AF-04 M01 fixture {"companies":["868d18e5-3374-479e-bd13-770c697ce4fa","8c86bf3e-2323-470a-b106-ea0ddb1f386d"],"branches":["8bba069f-521d-46bc-b87f-cc471f82d001"],"actors":[{"id":"efa14445-7837-494f-8394-88f256003dce","companyId":"868d18e5-3374-479e-bd13-770c697ce4fa","branchId":null,"role":"OWNER"},{"id":"64652e97-f38c-4be7-a066-608ccb0faabc","companyId":"868d18e5-3374-479e-bd13-770c697ce4fa","branchId":"8bba069f-521d-46bc-b87f-cc471f82d001","role":"GERENTE"},{"id":"5349b56c-e97c-4b2e-946d-11b6d176e1e4","companyId":"868d18e5-3374-479e-bd13-770c697ce4fa","branchId":"8bba069f-521d-46bc-b87f-cc471f82d001","role":"EMPLEADO"},{"id":"5615a7fd-6e54-4d1f-b09f-4e6257c5a250","companyId":"8c86bf3e-2323-470a-b106-ea0ddb1f386d","branchId":null,"role":"OWNER"},{"id":"e7a02bf8-c3b5-45e2-ba89-7df40428e624","companyId":"868d18e5-3374-479e-bd13-770c697ce4fa","branchId":null,"role":"ADMIN"}]}
+  ✓  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:235:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (33.8s)
+  ✓  2 [chromium] › tests\e2e\faltantes-m01.spec.ts:368:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B) (24.1s)
+
+  2 passed (1.4m)

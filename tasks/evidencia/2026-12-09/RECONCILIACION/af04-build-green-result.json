@@ -1,0 +1,23 @@
+{
+  "startedAt": "2026-12-13T14:25:04.141Z",
+  "finishedAt": "2026-12-13T14:34:27.298Z",
+  "exitCode": 0,
+  "signal": null,
+  "project": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation",
+  "command": "node --max-old-space-size=6144 node_modules/next/dist/bin/next build",
+  "buildId": "nsCgrNBthnejLPNv4Ud9b",
+  "sourceHashes": {
+    "app/api/company/route.ts": "ad6863bf5fccabf278bd19e01ccaff2e176ce0ea2a384ad5a7417558ad731deb",
+    "app/dashboard/company/page.tsx": "a4de21dac92a1ea45bcfc58a9303e06ccbf381d369ee536809271a496a7c2f41",
+    "app/dashboard/company/operating-config/page.tsx": "7fa9c753ac2073df78a5ad89851fc1741583876640154b67a6772c57b416c1de",
+    "lib/services/branch-service.ts": "d0d8c257e7d58b6e70c5b9cb6862069cfdcad2dc267549d988e4fbc5c4bb8fe4"
+  },
+  "sourceHashMismatches": [],
+  "mainSourceHashes": {
+    "app/api/company/route.ts": "ad6863bf5fccabf278bd19e01ccaff2e176ce0ea2a384ad5a7417558ad731deb",
+    "app/dashboard/company/page.tsx": "a4de21dac92a1ea45bcfc58a9303e06ccbf381d369ee536809271a496a7c2f41",
+    "app/dashboard/company/operating-config/page.tsx": "7fa9c753ac2073df78a5ad89851fc1741583876640154b67a6772c57b416c1de",
+    "lib/services/branch-service.ts": "d0d8c257e7d58b6e70c5b9cb6862069cfdcad2dc267549d988e4fbc5c4bb8fe4"
+  },
+  "logPath": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation\\.tmp\\af04-build-2026-12-13T14-25-04-141Z.log"
+}
