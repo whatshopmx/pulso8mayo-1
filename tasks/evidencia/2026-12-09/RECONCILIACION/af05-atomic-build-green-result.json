@@ -1,0 +1,10 @@
+{
+  "mode": "build",
+  "startedAt": "2026-12-13T21:02:03.059Z",
+  "finishedAt": "2026-12-13T21:11:20.655Z",
+  "exitCode": 0,
+  "signal": null,
+  "command": "node --max-old-space-size=6144 node_modules/next/dist/bin/next build",
+  "buildId": "eL-90phhdyc33N_hXEOGc",
+  "logPath": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation\\.tmp\\af05-atomic-build-2026-12-13T21-02-03-059Z.log"
+}

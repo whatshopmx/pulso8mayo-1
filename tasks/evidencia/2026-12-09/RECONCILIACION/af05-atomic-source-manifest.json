@@ -1,0 +1,18 @@
+{
+  "checkedAt": "2026-12-13T17:09:17.907Z",
+  "project": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation",
+  "sourceHashes": {
+    "app/api/company/operating-config/route.ts": "3545999398325e657892340ecc164033aef4cba74247f346a88de4dcb5e5d85b",
+    "lib/services/tenant-config-service.ts": "5ae8140b8cc8cab8f6d7812bf976aa4be485295f2062b506dc9a5ece8779b7ce",
+    "app/api/company/route.ts": "ad6863bf5fccabf278bd19e01ccaff2e176ce0ea2a384ad5a7417558ad731deb",
+    "app/dashboard/company/page.tsx": "a4de21dac92a1ea45bcfc58a9303e06ccbf381d369ee536809271a496a7c2f41",
+    "app/dashboard/company/operating-config/page.tsx": "7fa9c753ac2073df78a5ad89851fc1741583876640154b67a6772c57b416c1de",
+    "lib/services/branch-service.ts": "d0d8c257e7d58b6e70c5b9cb6862069cfdcad2dc267549d988e4fbc5c4bb8fe4",
+    "tests/unit/company/config-history.test.ts": "627a39d79978ec7076c7891e1514df4e98bb50b164fd3e307d94233b33169eb2",
+    "tests/unit/company/config-roundtrip.test.ts": "e4ed869e64f70516560b14973afcbab3d8c9264909c9380c69dacf6db98482e6",
+    "tests/unit/company/fiscal-params.test.ts": "1f8447c78efbc876d8bda33b010928cb8e17eec155c892f926cf2d4448973b22",
+    "tests/unit/company/operating-config-authority.test.ts": "8837085851ef911b4afccc8c60feffcb80541d2c610b5f6b4b598ba0c427aa76",
+    "tests/unit/company/config-atomicity.test.ts": "fb8e92fcfcf9f1a8e9e09ee36288343a7fd74db246cb65f78888df0acbcf96cc",
+    "tests/e2e/faltantes-m01.spec.ts": "5ef4831ba60a098e185a3a4ca9b191e877cd359b8d382b1f70827e0bbcc8c7fe"
+  }
+}
