@@ -81,6 +81,10 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
   - [x] **AF-04.d:** Completar datos generales existentes (nombre/RFC): API de empresa actual y pantalla, permisos/aislamiento, vacío/error y persistencia; validar en checkout aislado de cambios ajenos.
   - [x] **AF-04.e:** Comprobar que managerId de sucursal pertenece a su empresa; si se reproduce aceptación cruzada, cerrar guardia de escritura y lectura sin fuga de responsable ajeno.
 - [ ] **AF-05:** Organización y configuración del grupo — 01.04, 01.05, 01.06 (depende: AF-04).
+  - [x] **AF-05.a:** Bypass funcional de operating-config reproducido 200/200 y corregido a 403/403; perfil persistido, 168/168 unitarias, M01 2/2, tipos/build/lint sin errores. Aplicación db8ec4c1. [Evidencia](evidencia/2026-12-09/RECONCILIACION/AF-05.md).
+  - [x] **AF-05.b:** Actor/campo/valores/fecha e idempotencia contrastados en SQL; motivo y atomicidad siguen ausentes. GET de workflows no acredita historial de configuración; 01.06 queda parcial.
+  - [x] **AF-05.c:** Revisión parcial registrada sólo en 01.04–01.06; columnas históricas y operación intactas, ficha y VDOC. El padre continúa por AF-05.d.
+  - [ ] **AF-05.d:** Cerrar brecha de Audit Trail de configuración antes de aceptar 01.06: motivo explícito, valores e historial en una transacción, fallo con rollback, consulta autorizada del historial de configuración; dividir en hijos de máximo cinco archivos antes de implementar.
 - [ ] **AF-06:** Workflows y ejecución operativa — 03.01, 03.02, 03.03 (depende: AF-05).
 - [ ] **CP-AF-06:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
 - [ ] **AF-07:** Workflows y ejecución operativa — 03.04, 03.05, 03.06 (depende: AF-06).
