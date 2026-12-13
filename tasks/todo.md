@@ -74,7 +74,12 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
   - [x] **AF-03.b:** Autoservicio 2/2: propio/compañero/otra sucursal/empresa, documentos vacíos, expiración/logout 401 y reautenticación; commit 9972191a.
   - [x] **AF-03.c:** Ficha e inventario sólo 19.7–19.8, ocho perfiles revisados y columnas históricas/operación intactas; VDOC 0 errores y trazabilidad 11/11.
 - [x] **CP-AF-03:** AF-01–03 revisadas: últimas corridas de 16 casos E2E distintos sobre build común, VDOC 0 errores/11 pruebas; runtime desplegado y piloto abiertos. [Límites y versiones](evidencia/2026-12-09/RECONCILIACION/AF-03.md).
-- [ ] **AF-04:** Organización y configuración del grupo — 01.01, 01.02, 01.03 (depende: AF-03).
+- [x] **AF-04:** Organización y configuración del grupo — 01.01, 01.02, 01.03 (depende: AF-03). [Aceptación técnica aislada y límites](evidencia/2026-12-09/RECONCILIACION/AF-04.md); M01 2/2, unitarias 154/154, build/tipos/lint sin errores; sin aceptación operativa.
+  - [x] **AF-04.a:** Revalidar M01 en build identificado y fixture desechable compatible, sin incorporar cambios locales ajenos.
+  - [x] **AF-04.b:** Contrastar datos generales/fiscales de empresa y ubicación/horarios/responsables de sucursal; ampliar evidencia o registrar brecha por criterio.
+  - [x] **AF-04.c:** Reutilizar acceso de usuarios AF-01–03 para 01.03; ficha/inventario por fila, VDOC y límites de versión/operación.
+  - [x] **AF-04.d:** Completar datos generales existentes (nombre/RFC): API de empresa actual y pantalla, permisos/aislamiento, vacío/error y persistencia; validar en checkout aislado de cambios ajenos.
+  - [x] **AF-04.e:** Comprobar que managerId de sucursal pertenece a su empresa; si se reproduce aceptación cruzada, cerrar guardia de escritura y lectura sin fuga de responsable ajeno.
 - [ ] **AF-05:** Organización y configuración del grupo — 01.04, 01.05, 01.06 (depende: AF-04).
 - [ ] **AF-06:** Workflows y ejecución operativa — 03.01, 03.02, 03.03 (depende: AF-05).
 - [ ] **CP-AF-06:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
