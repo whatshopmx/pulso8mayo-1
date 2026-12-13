@@ -1,0 +1,34 @@
+
+Running 2 tests using 1 worker
+
+(node:16572) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 23056, http://127.0.0.1:51422
+AF-04 M01 fixture {"companies":["acb4a5da-f13b-4a4d-8b14-eaf6e56db200","7262a60d-3d97-46ee-a800-14a8d0bde283"],"branches":["66738b5f-f84b-4059-9f5e-5f62d7d7e15e"],"actors":[{"id":"987ed637-c198-4acc-83ae-b03f0aa98c25","companyId":"acb4a5da-f13b-4a4d-8b14-eaf6e56db200","branchId":null,"role":"OWNER"},{"id":"627492df-52e7-4de5-b56b-b5da21feb059","companyId":"acb4a5da-f13b-4a4d-8b14-eaf6e56db200","branchId":"66738b5f-f84b-4059-9f5e-5f62d7d7e15e","role":"GERENTE"},{"id":"06495cf2-d709-42a2-b3dc-567cdfd990b4","companyId":"acb4a5da-f13b-4a4d-8b14-eaf6e56db200","branchId":"66738b5f-f84b-4059-9f5e-5f62d7d7e15e","role":"EMPLEADO"},{"id":"31812823-efcf-4a54-af6d-f917e4c17848","companyId":"7262a60d-3d97-46ee-a800-14a8d0bde283","branchId":null,"role":"OWNER"},{"id":"e353902d-aa65-4087-afd1-0c1c47aac851","companyId":"acb4a5da-f13b-4a4d-8b14-eaf6e56db200","branchId":null,"role":"ADMIN"}]}
+AF-05 atomic audit failure {"status":200,"config":{"purchasingStructure":"CENTRALIZADA","managerAuthLimitCents":333333,"foodCostTargetPercent":"30.00","vatRatePercent":"16.00","payrollStateTaxPercent":null},"cap":123456,"logs":0}
+  ✘  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:261:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (38.0s)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:261:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 500
+    Received: 200
+
+      299 |         };
+      300 |         console.log("AF-05 atomic audit failure", JSON.stringify({ status: failedSave.status(), ...afterFailure }));
+    > 301 |         expect(failedSave.status()).toBe(500);
+          |                                     ^
+      302 |         expect(afterFailure).toEqual({ config: initialPersistedConfig, cap: initialCap, logs: 0 });
+      303 |         const recoveredRead = await page.request.get(`${m01Env.baseURL}/api/company/operating-config`);
+      304 |         expect(recoveredRead.status()).toBe(200);
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:301:37
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-c627d-trail-01-02-Sucursales-CRUD-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:261:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+  1 did not run
+  1 error was not a part of any test, see above for details
