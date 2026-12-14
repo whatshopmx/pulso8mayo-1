@@ -1,9 +1,10 @@
 import { db } from "@/lib/db";
-import { companies, branches, users, tenantOperatingConfig } from "@/lib/db/schema";
-import { eq, desc } from "drizzle-orm";
+import { companies, branches, users, tenantOperatingConfig, configChangeLogs } from "@/lib/db/schema";
+import { eq, desc, sql } from "drizzle-orm";
 import { CreateCompanyInput, UpdateCompanyInput } from "@/lib/validations/company";
 import { ApiError } from "@/lib/api/error";
 import { HolidayCatalogService } from "./holiday-catalog";
+import { configChangeReasonSchema } from "@/lib/company/config-change-reason";
 
 export class CompanyService {
     static async createCompany(data: CreateCompanyInput, ownerUserId?: string) {
@@ -55,5 +56,32 @@ export class CompanyService {
         }).where(eq(companies.id, id)).returning();
 
         return updated[0];
+    }
+
+    /** Administrative profile edit; the caller supplies the authenticated company and actor. */
+    static async updateProfileWithAudit(
+        companyId: string,
+        data: Pick<UpdateCompanyInput, "name" | "taxId">,
+        audit: { actorId: string; reason: string },
+    ) {
+        const reason = configChangeReasonSchema.parse(audit.reason);
+        if (!audit.actorId?.trim()) throw ApiError.badRequest("Falta el autor del cambio.");
+        return db.transaction(async tx => {
+            const [previous] = await tx.select().from(companies)
+                .where(eq(companies.id, companyId)).for("update");
+            if (!previous) throw ApiError.notFound("Company not found");
+            const changes = (["name", "taxId"] as const).filter(field =>
+                data[field] !== undefined && data[field] !== previous[field]);
+            if (!changes.length) return previous;
+            const patch = Object.fromEntries(changes.map(field => [field, data[field]]));
+            const [updated] = await tx.update(companies).set({ ...patch, updatedAt: new Date() })
+                .where(eq(companies.id, companyId)).returning();
+            await tx.insert(configChangeLogs).values(changes.map(field => ({
+                companyId, userId: audit.actorId, fieldName: `company.${field}`,
+                oldValue: previous[field], newValue: data[field], reason,
+                performedAt: sql`clock_timestamp()`,
+            })));
+            return updated;
+        });
     }
 }
