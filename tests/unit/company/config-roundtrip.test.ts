@@ -70,7 +70,7 @@ const estado = (cambios: Partial<OperatingConfigFormState> = {}): OperatingConfi
   ...cambios,
 });
 
-const request = (body: unknown) => ({ json: async () => body }) as never;
+const request = (body: unknown) => ({ json: async () => ({ reason: "Validación de fixture CF-08", ...(body as object) }) }) as never;
 
 beforeEach(() => {
   vi.clearAllMocks();

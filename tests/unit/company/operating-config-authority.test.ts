@@ -34,7 +34,7 @@ beforeEach(() => {
 it.each(["FINANZAS", "COMPRAS", "RH", "INVALID", ""])("denies config read/write for functional profile %s before database effects", async functionalProfile => {
   state.user = { id: "actor-a", role: "ADMIN", companyId: "company-a", functionalProfile };
   expect((await GET()).status).toBe(403);
-  expect((await PUT({ json: async () => ({ managerAuthLimitCents: 100 }) } as never)).status).toBe(403);
+  expect((await PUT({ json: async () => ({ managerAuthLimitCents: 100, reason: "Prueba explícita de autoridad" }) } as never)).status).toBe(403);
   expect(state.read).not.toHaveBeenCalled(); expect(state.write).not.toHaveBeenCalled(); expect(state.insert).not.toHaveBeenCalled();
 });
 it.each(["OWNER", "SUPER_ADMIN", "ADMIN", "GERENTE"])("preserves config read for operational role %s", async role => {
@@ -47,6 +47,6 @@ it.each(["SUPERVISOR", "EMPLEADO"])("preserves config read denial for %s", async
 });
 it.each(["OWNER", "SUPER_ADMIN", "ADMIN"])("preserves config write for operational role %s", async role => {
   state.user = { id: "actor-a", role, companyId: "company-a" };
-  expect((await PUT({ json: async () => ({ managerAuthLimitCents: 100 }) } as never)).status).toBe(200);
+  expect((await PUT({ json: async () => ({ managerAuthLimitCents: 100, reason: "Prueba explícita de autoridad" }) } as never)).status).toBe(200);
   expect(state.write).toHaveBeenCalledWith("company-a", { managerAuthLimitCents: 100 });
 });

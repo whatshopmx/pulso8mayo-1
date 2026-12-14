@@ -46,7 +46,7 @@ const GUARDADO = {
 let fila: Record<string, unknown> = { ...GUARDADO };
 let courtesyWaste: number | null = null;
 
-const request = (body: unknown) => ({ json: async () => body }) as never;
+const request = (body: unknown) => ({ json: async () => ({ reason: "Validación de fixture CF-08", ...(body as object) }) }) as never;
 
 /**
  * Filas que el PUT intentó insertar.

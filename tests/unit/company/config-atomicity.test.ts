@@ -22,7 +22,7 @@ import { companies, tenantOperatingConfig, configChangeLogs } from "@/lib/db/sch
 import { PUT } from "@/app/api/company/operating-config/route";
 const companyId = "aaaaaaaa-0000-4000-8000-000000000001";
 const payload = { vatRatePercent: 8, courtesyWasteMonthlyCapCents: 123000 };
-const save = (data: Record<string, unknown> = payload) => PUT({ json: async () => data } as never);
+const save = (data: Record<string, unknown> = payload) => PUT({ json: async () => ({ reason: "Prueba explícita de atomicidad", ...data }) } as never);
 beforeAll(async () => {
   for (const table of [companies, tenantOperatingConfig, configChangeLogs]) {
     const config = getTableConfig(table);
