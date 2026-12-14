@@ -82,14 +82,20 @@ Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigac
   - [x] **AF-04.e:** Comprobar que managerId de sucursal pertenece a su empresa; si se reproduce aceptación cruzada, cerrar guardia de escritura y lectura sin fuga de responsable ajeno.
 - [ ] **AF-05:** Organización y configuración del grupo — 01.04, 01.05, 01.06 (depende: AF-04).
   - [x] **AF-05.a:** Bypass funcional de operating-config reproducido 200/200 y corregido a 403/403; perfil persistido, 168/168 unitarias, M01 2/2, tipos/build/lint sin errores. Aplicación db8ec4c1. [Evidencia](evidencia/2026-12-09/RECONCILIACION/AF-05.md).
-  - [x] **AF-05.b:** Actor/campo/valores/fecha e idempotencia contrastados en SQL; atomicidad cerrada después en d1–d3, motivo/consulta aún pendientes. GET de workflows no acredita historial de configuración; 01.06 queda parcial.
-  - [x] **AF-05.c:** Revisión parcial registrada sólo en 01.04–01.06; columnas históricas y operación intactas, ficha y VDOC. El padre continúa por AF-05.d.
-  - [ ] **AF-05.d:** Cerrar brecha de Audit Trail de configuración antes de aceptar 01.06: motivo explícito, valores e historial en una transacción, fallo con rollback, consulta autorizada del historial de configuración; dividir en hijos de máximo cinco archivos antes de implementar.
+  - [x] **AF-05.b:** Actor/campo/valores/fecha e idempotencia contrastados en SQL; atomicidad cerrada después en d1–d3 y motivo/consulta implementados en d4–d5. GET de workflows no acredita este historial; 01.06 queda parcial por revisión residual AF-05.e.
+  - [x] **AF-05.c:** Revisión parcial registrada sólo en 01.04–01.06; columnas históricas y operación intactas, ficha y VDOC. El padre continúa por revisión residual AF-05.e tras cerrar d.
+  - [x] **AF-05.d:** Audit Trail de este PUT validado: motivo explícito, valores e historial en una transacción, rollback y consulta autorizada por empresa. Hijos de máximo cinco archivos. 01.06 conserva revisión parcial por AF-05.e. [Cierre técnico](evidencia/2026-12-09/RECONCILIACION/AF-05-reason.md).
     - [x] **AF-05.d1:** Cuatro fixtures preparados; aplicación sin cambios, 168/168 y 14 focales solapadas. Commits d04c654b/1cb4fe11.
     - [x] **AF-05.d2:** Configuración/tope/historial en una transacción, bloqueo por empresa, caché tras commit y fecha real de inserción. Aplicación e14b7d25. [Alcance y límites](evidencia/2026-12-09/RECONCILIACION/AF-05-atomic.md).
-    - [x] **AF-05.d3:** 173/173 (incluye cinco SQL), M01 2/2 con trigger de fallo, rollback/reintento y solicitudes paralelas; build/tipos/lint sin errores y limpieza verificada. Motivo/consulta siguen pendientes.
-    - [ ] **AF-05.d4:** Definir y persistir motivo explícito con migración aditiva y preservación de históricos sin motivo; subdividir antes de implementar si supera cinco archivos.
-    - [ ] **AF-05.d5:** Capturar motivo y consultar historial autorizado por empresa desde UI/API; subdividir antes de implementar si supera cinco archivos.
+    - [x] **AF-05.d3:** 173/173 (incluye cinco SQL), M01 2/2 con trigger de fallo, rollback/reintento y solicitudes paralelas; build/tipos/lint sin errores y limpieza verificada. Motivo/consulta completados después en d4–d5.
+    - [x] **AF-05.d4:** Motivo explícito persistido; candidata aditiva preserva históricos sin motivo, subdivisión previa y validación aislada. Sin aplicación operativa.
+      - [x] **AF-05.d4a:** Candidata 0202, nullable/constraint y contrato puro; baseline TEST y SQL 21/21, cinco archivos. Journal 0190 intacto. c5bccec3.
+      - [x] **AF-05.d4b:** Cinco fixtures de empresa 2b038bb9 y fixture laboral separado be8fff8e; RBAC sin cambios. Casos inválidos conservados.
+      - [x] **AF-05.d4c:** PUT exige motivo y lo persiste en transacción; ambos formularios lo capturan, pruebas de ruta incluidas. Cinco archivos, 713162d4.
+    - [x] **AF-05.d5:** Captura y consulta reciente autorizada por empresa en UI/API, dividida antes de implementar. Build/tipos/lint sin errores, 239/239 unitarias y M01 3/3 en aislado.
+      - [x] **AF-05.d5a:** API acotada por sesión/campos/límite, prueba SQL y componente integrado en página; cuatro archivos, 94929e6b.
+      - [x] **AF-05.d5b:** M01 acredita ambos formularios/API/SQL, histórico NULL, permisos/aislamiento, texto seguro y error/recuperación; cuatro anchos, limpieza cerrada. c1558c54.
+  - [ ] **AF-05.e:** Revisar suficiencia residual de 01.06 con AUD-02: nombre/RFC, sucursales y callers legados no adoptan automáticamente el audit trail de este PUT. Delimitar operaciones críticas y brechas antes de cerrar el padre; dividir correcciones en hijos de máximo cinco archivos. [Alcance d4–d5](evidencia/2026-12-09/RECONCILIACION/AF-05-reason.md).
 - [ ] **AF-06:** Workflows y ejecución operativa — 03.01, 03.02, 03.03 (depende: AF-05).
 - [ ] **CP-AF-06:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
 - [ ] **AF-07:** Workflows y ejecución operativa — 03.04, 03.05, 03.06 (depende: AF-06).
