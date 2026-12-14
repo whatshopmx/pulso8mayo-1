@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { ApiError, isApiError } from '@/lib/api/error';
 import { requireTenant } from '@/lib/tenant-context';
 import { requireRoleApi } from '@/lib/rbac/require-role';
+import { requireRoleAuth, assertFunctionalPermission } from '@/lib/api/with-auth';
+import { hasActorPermission } from '@/lib/permissions';
 import type { UserRole } from '@/lib/rbac/permissions';
 import { ImssMovementService } from './imss-movement-service';
 import { todayInMx } from './imss-rules';
@@ -43,17 +45,16 @@ export async function imssAccess(acknowledge = false) {
  * `EMPLEADO` sigue fuera: no tiene acceso al módulo.
  */
 export async function imssConfigAccess() {
-    const context = await requireRoleApi(['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR', 'READONLY']);
-    const tenant = await requireTenant();
-    if (!tenant.id) throw ApiError.badRequest('La sesión no tiene empresa');
-    const scoped = context.userRole === 'GERENTE' || context.userRole === 'SUPERVISOR';
-    if (scoped && !context.user.branchId) throw ApiError.forbidden('La sesión no tiene sucursal asignada');
+    const { user, tenantId, branchId } = await requireRoleAuth(['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR', 'READONLY']);
+    assertFunctionalPermission(user, 'branches', 'read');
+    const scoped = user.role === 'GERENTE' || user.role === 'SUPERVISOR';
+    if (scoped && !branchId) throw ApiError.forbidden('La sesión no tiene sucursal asignada');
     return {
-        companyId: tenant.id,
-        actorId: context.user.id,
-        userRole: context.userRole,
-        branchScope: scoped ? context.user.branchId! : undefined,
-        canConfigure: canConfigureImss(context.userRole),
+        companyId: tenantId,
+        actorId: user.id,
+        userRole: user.role,
+        branchScope: scoped ? branchId! : undefined,
+        canConfigure: canConfigureImss(user.role) && hasActorPermission(user, 'branches', 'update'),
     };
 }
 

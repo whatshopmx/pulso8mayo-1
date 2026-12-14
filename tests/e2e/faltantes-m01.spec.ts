@@ -590,6 +590,13 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
         data: { managerAuthLimitCents: 999999 },
       });
       console.log("AF-05 FINANZAS config statuses", financeConfigRead.status(), financeConfigWrite.status());
+      const beforeImss=await m01Env.readBranchRow(m01Env.branchA1Id),beforeImssLogs=await m01Env.countConfigChangeLogs(m01Env.companyAId);
+      const financeImssWrite=await pageF.request.patch(`${m01Env.baseURL}/api/imss/config`,{data:{branchUpdates:[{branchId:m01Env.branchA1Id,imssRegistroPatronal:"F1234567890"}]}});
+      const afterImss=await m01Env.readBranchRow(m01Env.branchA1Id),afterImssLogs=await m01Env.countConfigChangeLogs(m01Env.companyAId);
+      console.log("AF-05 IMSS functional guard",JSON.stringify({status:financeImssWrite.status(),registrationChanged:afterImss?.imssRegistroPatronal!==beforeImss?.imssRegistroPatronal,logDelta:afterImssLogs-beforeImssLogs}));
+      expect(financeImssWrite.status()).toBe(403);expect(afterImss).toEqual(beforeImss);expect(afterImssLogs).toBe(beforeImssLogs);
+      const financeImssRead=await pageF.request.get(`${m01Env.baseURL}/api/imss/config`);expect(financeImssRead.status()).toBe(200);
+      expect(await financeImssRead.json()).toMatchObject({canConfigure:false,permissions:{canConfigure:false}});
       expect([financeConfigRead.status(), financeConfigWrite.status()]).toEqual([403, 403]);
       expect((await pageF.request.get(`${m01Env.baseURL}/api/company/operating-config/history`)).status()).toBe(403);
       expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.managerAuthLimitCents).toBe(250000);
