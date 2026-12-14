@@ -386,13 +386,71 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       await page.keyboard.press("Tab");
       await expect(page.getByLabel("RFC (opcional)", { exact: true })).toBeFocused();
       expect((await page.request.put(`${m01Env.baseURL}/api/company`, { data: {} })).status()).toBe(400);
+      const missingProfileReason = await page.request.put(`${m01Env.baseURL}/api/company`, { data: { name:"Cambio sin motivo" } });
+      console.log("AF-05 company reason guard", missingProfileReason.status());
+      expect(missingProfileReason.status()).toBe(400);
+      const emptyCompanyHistory = await page.request.get(`${m01Env.baseURL}/api/company/history`);
+      expect(emptyCompanyHistory.status()).toBe(200); expect((await emptyCompanyHistory.json()).data).toEqual([]);
       await page.getByLabel("Nombre de la empresa", { exact: true }).fill("AF04 Grupo A");
       await page.getByLabel("RFC (opcional)", { exact: true }).fill("GRA010101AB1");
       await page.getByRole("button", { name: "Guardar datos", exact: true }).click();
+      const reasonInput = page.getByLabel("Motivo del cambio de empresa", { exact:true });
+      await expect(reasonInput).toBeFocused();
+      await expect(page.getByText("Explica el motivo con al menos 4 caracteres.", {exact:true})).toBeVisible();
+      const profileReason = "Actualizar datos generales de empresa AF-05";
+      await reasonInput.fill(`  ${profileReason}  `);
+      const companyBefore = await m01Env.readCompanyRow(m01Env.companyAId);
+      const logsBefore = await m01Env.countConfigChangeLogs(m01Env.companyAId);
+      await m01Env.setAuditFailure(true);
+      try {
+        const [failed] = await Promise.all([
+          page.waitForResponse(response => response.url().endsWith("/api/company") && response.request().method()==="PUT"),
+          page.getByRole("button", {name:"Guardar datos",exact:true}).click(),
+        ]);
+        expect(failed.status()).toBe(500);
+        await expect(page.getByRole("alert").filter({hasText:/\S/}).first()).toBeVisible();
+        await expect(reasonInput).toHaveValue(`  ${profileReason}  `);
+        expect(await m01Env.readCompanyRow(m01Env.companyAId)).toEqual(companyBefore);
+        expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(logsBefore);
+      } finally { await m01Env.setAuditFailure(false); }
+      await page.getByRole("button", { name: "Guardar datos", exact: true }).click();
       await expect(page.getByRole("status").filter({ hasText: "Datos de empresa guardados." })).toBeVisible();
       expect(await m01Env.readCompanyRow(m01Env.companyAId)).toEqual({ name: "AF04 Grupo A", taxId: "GRA010101AB1" });
+      await expect(reasonInput).toHaveValue("");
+      const profileLogs = (await m01Env.readConfigChangeLogs(m01Env.companyAId)).filter(log=>log.fieldName.startsWith("company."));
+      expect(profileLogs).toHaveLength(2);
+      expect(profileLogs).toEqual(expect.arrayContaining([
+        expect.objectContaining({companyId:m01Env.companyAId,userId:m01Env.actors.ownerA.id,fieldName:"company.name",oldValue:companyBefore?.name,newValue:"AF04 Grupo A",reason:profileReason}),
+        expect.objectContaining({fieldName:"company.taxId",oldValue:companyBefore?.taxId,newValue:"GRA010101AB1",reason:profileReason}),
+      ]));
+      await expect(page.locator("#company-history li").filter({hasText:profileReason})).toHaveCount(2);
+      expect((await page.request.put(`${m01Env.baseURL}/api/company`, {data:{name:"AF04 Grupo A",taxId:"GRA010101AB1",reason:"Reintento sin cambios de datos"}})).status()).toBe(200);
+      expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(logsBefore+2);
+      const parallelProfiles = await Promise.all(["Nombre paralelo A","Nombre paralelo B"].map(name=>
+        page.request.put(`${m01Env.baseURL}/api/company`, {data:{name,reason:"Prueba de edición paralela de empresa"}})));
+      expect(parallelProfiles.map(response=>response.status())).toEqual([200,200]);
+      const parallelNames=(await m01Env.readConfigChangeLogs(m01Env.companyAId)).filter(log=>log.reason==="Prueba de edición paralela de empresa");
+      expect(parallelNames).toHaveLength(2);
+      const firstName=parallelNames.find(log=>log.oldValue==="AF04 Grupo A")!;
+      const secondName=parallelNames.find(log=>log.oldValue===firstName.newValue)!;
+      expect((await m01Env.readCompanyRow(m01Env.companyAId))?.name).toBe(secondName.newValue);
+      expect(secondName.performedAt.getTime()).toBeGreaterThanOrEqual(firstName.performedAt.getTime());
+      console.log("AF-05 concurrent company history",JSON.stringify(parallelNames));
+      expect((await page.request.put(`${m01Env.baseURL}/api/company`,{data:{name:"AF04 Grupo A",reason:"Restaurar nombre tras prueba paralela"}})).status()).toBe(200);
       await page.reload();
       await expect(page.getByLabel("RFC (opcional)", { exact: true })).toHaveValue("GRA010101AB1");
+      await expect(page.locator("#company-history li").filter({hasText:profileReason})).toHaveCount(2);
+      await page.route("**/api/company/history", route=>route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({success:false,error:{message:"Fallo sintético de historial de empresa"}})}),{times:1});
+      await page.getByRole("button",{name:"Actualizar historial",exact:true}).click();
+      await expect(page.locator("#company-history").getByRole("alert")).toContainText("Fallo sintético de historial de empresa");
+      await page.getByRole("button",{name:"Reintentar historial",exact:true}).click();
+      await expect(page.locator("#company-history li").filter({hasText:profileReason})).toHaveCount(2);
+      for(const width of [320,768,1024,1440]) {
+        await page.setViewportSize({width,height:900});
+        expect(await page.locator("#company-history").evaluate(element=>element.scrollWidth>element.clientWidth)).toBe(false);
+        await page.locator("#company-history").scrollIntoViewIfNeeded();
+        if(width===320||width===1440)await page.screenshot({path:`.tmp/af05-company-history-${width}.png`});
+      }
 
       // 01.02 — Sucursales CRUD real + error + soft-delete SQL
       expect((await page.request.post(`${m01Env.baseURL}/api/branches`, { data: {} })).status()).toBe(400);
@@ -474,6 +532,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       // GERENTE: lee operating-config y solo su sucursal sin managerInviteToken; NO escribe config ni sucursales
       const pageG = await ctxGerente.newPage();
       await loginFaltantes(pageG, m01Env.baseURL, m01Env.actors.gerenteA);
+      expect((await pageG.request.get(`${m01Env.baseURL}/api/company/history`)).status()).toBe(403);
       expect((await pageG.request.put(`${m01Env.baseURL}/api/company`, { data: { name: "Forbidden" } })).status()).toBe(403);
 
       expect((await pageG.request.get(`${m01Env.baseURL}/api/company/operating-config`)).status()).toBe(200);
@@ -508,6 +567,9 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       const financeCompanyRead = await pageF.request.get(`${m01Env.baseURL}/api/company`);
       expect(financeCompanyRead.status()).toBe(200);
       expect((await financeCompanyRead.json()).data).toMatchObject({ id: m01Env.companyAId, canEdit: false });
+      const financeCompanyHistory=await pageF.request.get(`${m01Env.baseURL}/api/company/history`);
+      expect(financeCompanyHistory.status()).toBe(200);
+      expect((await financeCompanyHistory.json()).data.every((row:{fieldName:string})=>row.fieldName.startsWith("company."))).toBe(true);
       expect((await pageF.request.put(`${m01Env.baseURL}/api/company`, { data: { name: "Forbidden Finance" } })).status()).toBe(403);
       expect((await m01Env.readCompanyRow(m01Env.companyAId))?.name).toBe("AF04 Grupo A");
       const financeConfigRead = await pageF.request.get(`${m01Env.baseURL}/api/company/operating-config`);
@@ -519,6 +581,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect((await pageF.request.get(`${m01Env.baseURL}/api/company/operating-config/history`)).status()).toBe(403);
       expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.managerAuthLimitCents).toBe(250000);
       await loginFaltantes(pageE, m01Env.baseURL, m01Env.actors.empA);
+      expect((await pageE.request.get(`${m01Env.baseURL}/api/company/history`)).status()).toBe(403);
       expect((await pageE.request.get(`${m01Env.baseURL}/api/company/operating-config`)).status()).toBe(403);
       expect((await pageE.request.get(`${m01Env.baseURL}/api/company/operating-config/history`)).status()).toBe(403);
       expect((await pageE.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: { managerAuthLimitCents: 1 } })).status()).toBe(403);
@@ -530,7 +593,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       await loginFaltantes(pageB, m01Env.baseURL, m01Env.actors.ownerB);
       expect((await (await pageB.request.get(`${m01Env.baseURL}/api/company`)).json()).data.id).toBe(m01Env.companyBId);
       expect((await pageB.request.put(`${m01Env.baseURL}/api/company`, {
-        data: { companyId: m01Env.companyAId, name: "Cross" },
+        data: { companyId: m01Env.companyAId, name: "Cross", reason:"Intento de cambio entre empresas" },
       })).status()).toBe(400);
       expect((await m01Env.readCompanyRow(m01Env.companyAId))?.name).toBe("AF04 Grupo A");
 
@@ -559,6 +622,15 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       const ownHistory = await pageB.request.get(`${m01Env.baseURL}/api/company/operating-config/history?companyId=${m01Env.companyAId}`);
       expect(ownHistory.status()).toBe(200);
       expect((await ownHistory.json()).data).toEqual([expect.objectContaining({ reason: "Actualizar límite de empresa B" })]);
+      expect((await pageB.request.put(`${m01Env.baseURL}/api/company?companyId=${m01Env.companyAId}`,{
+        data:{name:"Grupo B actualizado",reason:"Actualizar datos propios de B"},
+      })).status()).toBe(200);
+      expect((await m01Env.readCompanyRow(m01Env.companyBId))?.name).toBe("Grupo B actualizado");
+      expect((await m01Env.readCompanyRow(m01Env.companyAId))?.name).toBe("AF04 Grupo A");
+      expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(companyAHistoryCount);
+      const foreignCompanyHistory=await pageB.request.get(`${m01Env.baseURL}/api/company/history?companyId=${m01Env.companyAId}`);
+      expect(foreignCompanyHistory.status()).toBe(200);
+      expect((await foreignCompanyHistory.json()).data).toEqual([expect.objectContaining({fieldName:"company.name",userId:m01Env.actors.ownerB.id,reason:"Actualizar datos propios de B",newValue:"Grupo B actualizado"})]);
     } finally {
       await ctxGerente.close();
       await ctxEmp.close();
