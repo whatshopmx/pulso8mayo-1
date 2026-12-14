@@ -1,5 +1,7 @@
 # AF-05.e1 — Suficiencia residual de Audit Trail
 
+Actualización posterior 2026-12-13: [AF-05.e2](AF-05-company.md) completa el PUT de nombre/RFC con motivo, transacción e historial propio (275/275 unitarias, M01 3/3 y build/tipos/lint sin errores en aislado). La matriz inferior conserva el diagnóstico previo a esa corrección. El método legado updateCompany, sucursales y consulta integrada siguen en e3–e5; 01.06 y el padre permanecen parciales.
+
 Fecha local 2026-12-13. Base aa2b68a5. Responsable CF-08. Revisión de contrato y fuentes; sin cambios de aplicación, consultas a operación ni aceptación nueva. AF-05.e y 01.06 permanecen parciales.
 
 ## Criterio y resultado
