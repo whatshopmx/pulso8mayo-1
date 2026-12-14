@@ -1,0 +1,14 @@
+{
+  "mode": "red",
+  "startedAt": "2026-12-14T12:25:15.351Z",
+  "finishedAt": "2026-12-14T12:26:50.090Z",
+  "exitCode": 1,
+  "signal": null,
+  "command": "node --use-system-ca node_modules/@playwright/test/cli.js test tests/e2e/faltantes-m01.spec.ts --config=playwright.faltantes.config.ts --project=chromium --workers=1 --max-failures=1",
+  "buildId": "tBj5zve-vbRtj3JM-VP3i",
+  "logPath": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation\\.tmp\\af05-imss-access-red-2026-12-14T12-25-15-351Z.log",
+  "sourceHashes": {
+    "lib/services/compliance/imss-http.ts": "bb24dd0e4f4287ee5f65bf2dcdd48445f04a45ea763365398f9e4cd80c00b44f",
+    "tests/e2e/faltantes-m01.spec.ts": "adfef462decb489b0f0100dcc6900ea872edfe72120b7d59e2f00264beb4e39f"
+  }
+}

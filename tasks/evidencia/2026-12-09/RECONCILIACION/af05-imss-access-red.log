@@ -1,0 +1,43 @@
+
+Running 5 tests using 1 worker
+
+(node:23820) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 24264, http://127.0.0.1:61611
+AF-04 M01 fixture {"companies":["2eb3fdb6-fed5-4e65-a5e5-e1352deae896","ae2ecd8d-ce43-4d98-bd35-2884bfdedf2b"],"branches":["fdc0f90b-1f72-4ae3-b629-2538f9efd7c7"],"actors":[{"id":"bb598c6e-a925-40ba-ae32-06e521864be8","companyId":"2eb3fdb6-fed5-4e65-a5e5-e1352deae896","branchId":null,"role":"OWNER"},{"id":"ca99f85b-98b2-4c90-afaf-a49cd3266262","companyId":"2eb3fdb6-fed5-4e65-a5e5-e1352deae896","branchId":"fdc0f90b-1f72-4ae3-b629-2538f9efd7c7","role":"GERENTE"},{"id":"7d0247b5-f554-4d6d-9065-7f7c1a580e3a","companyId":"2eb3fdb6-fed5-4e65-a5e5-e1352deae896","branchId":"fdc0f90b-1f72-4ae3-b629-2538f9efd7c7","role":"EMPLEADO"},{"id":"c2603f46-b8e5-466a-b498-c588e50e153b","companyId":"ae2ecd8d-ce43-4d98-bd35-2884bfdedf2b","branchId":null,"role":"OWNER"},{"id":"8bcb9af2-6fb9-491c-889f-2a0f18ff2486","companyId":"2eb3fdb6-fed5-4e65-a5e5-e1352deae896","branchId":null,"role":"ADMIN"}]}
+AF-05 reason guard 400
+AF-05 atomic audit failure {"status":500,"config":null,"cap":null,"logs":0}
+AF-05 company reason guard 400
+AF-05 concurrent company history [{"companyId":"2eb3fdb6-fed5-4e65-a5e5-e1352deae896","userId":"bb598c6e-a925-40ba-ae32-06e521864be8","fieldName":"company.name","oldValue":"AF04 Grupo A","newValue":"Nombre paralelo A","performedAt":"2026-12-14T12:26:13.950Z","reason":"Prueba de edición paralela de empresa"},{"companyId":"2eb3fdb6-fed5-4e65-a5e5-e1352deae896","userId":"bb598c6e-a925-40ba-ae32-06e521864be8","fieldName":"company.name","oldValue":"Nombre paralelo A","newValue":"Nombre paralelo B","performedAt":"2026-12-14T12:26:14.274Z","reason":"Prueba de edición paralela de empresa"}]
+AF-05 branch reason guard 400
+AF-05 concurrent config history [{"companyId":"2eb3fdb6-fed5-4e65-a5e5-e1352deae896","userId":"bb598c6e-a925-40ba-ae32-06e521864be8","fieldName":"managerAuthLimitCents","oldValue":250000,"newValue":111111,"performedAt":"2026-12-14T12:26:31.626Z","reason":"Prueba de guardados paralelos AF-05"},{"companyId":"2eb3fdb6-fed5-4e65-a5e5-e1352deae896","userId":"bb598c6e-a925-40ba-ae32-06e521864be8","fieldName":"managerAuthLimitCents","oldValue":111111,"newValue":222222,"performedAt":"2026-12-14T12:26:32.160Z","reason":"Prueba de guardados paralelos AF-05"}]
+  ✓  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:272:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (53.6s)
+AF-05 FINANZAS config statuses 403 403
+AF-05 IMSS functional guard {"status":200,"registrationChanged":true,"logDelta":1}
+  ✘  2 [chromium] › tests\e2e\faltantes-m01.spec.ts:530:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B) (14.4s)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:530:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B)
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 403
+    Received: 200
+
+      595 |       const afterImss=await m01Env.readBranchRow(m01Env.branchA1Id),afterImssLogs=await m01Env.countConfigChangeLogs(m01Env.companyAId);
+      596 |       console.log("AF-05 IMSS functional guard",JSON.stringify({status:financeImssWrite.status(),registrationChanged:afterImss?.imssRegistroPatronal!==beforeImss?.imssRegistroPatronal,logDelta:afterImssLogs-beforeImssLogs}));
+    > 597 |       expect(financeImssWrite.status()).toBe(403);expect(afterImss).toEqual(beforeImss);expect(afterImssLogs).toBe(beforeImssLogs);
+          |                                         ^
+      598 |       const financeImssRead=await pageF.request.get(`${m01Env.baseURL}/api/imss/config`);expect(financeImssRead.status()).toBe(200);
+      599 |       expect(await financeImssRead.json()).toMatchObject({canConfigure:false,permissions:{canConfigure:false}});
+      600 |       expect([financeConfigRead.status(), financeConfigWrite.status()]).toEqual([403, 403]);
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:597:41
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-bacc7-cío-entre-empresas-OWNER-B--chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:530:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B)
+  3 did not run
+  1 passed (1.6m)
+  1 error was not a part of any test, see above for details

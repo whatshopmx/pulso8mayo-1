@@ -1,0 +1,17 @@
+{
+  "recordedAt": "2026-12-14T12:26:19.689Z",
+  "base": "e2a19bd5",
+  "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle tests/unit/company/imss-config-access.test.ts --maxWorkers=1 --pool=threads",
+  "exitCode": 1,
+  "passed": 10,
+  "failed": 10,
+  "total": 20,
+  "capture": "Complete terminal completion chunk; initial CLI/Vite banner before yield not included",
+  "scope": "Actual route handlers and functional guards; PGlite executes persisted-profile lookup after correction; auth session provider and business service mocked; no remote database",
+  "sourceHashes": {
+    "lib/services/compliance/imss-http.ts": "bb24dd0e4f4287ee5f65bf2dcdd48445f04a45ea763365398f9e4cd80c00b44f",
+    "tests/unit/company/imss-config-access.test.ts": "8503f7649584b370ead425b0dba76888015210472c505e3dcf18fea22b0beb8b",
+    "lib/rbac/functional-profiles.ts": "ebb75cfd7ee8510fae1e70cd7d4590d4e3e6b4bafb86f522e358e5d6aea0cc86",
+    "lib/api/with-auth.ts": "f89c9b2029bb2d009c1912867ab9de348c89b8790701c79f95f9157c34665cf4"
+  }
+}

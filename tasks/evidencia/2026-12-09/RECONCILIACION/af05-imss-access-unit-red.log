@@ -1,0 +1,126 @@
+ ❯ tests/unit/company/imss-config-access.test.ts (20 tests | 10 failed) 193ms
+   × keeps FINANZAS read-only for branch registration using its persisted profile 30ms
+   × keeps COMPRAS read-only for branch registration using its persisted profile 13ms
+   × keeps RH read-only for branch registration using its persisted profile 10ms
+   × fails closed for persisted profile null before reading business data 9ms
+   × fails closed for persisted profile  before reading business data 5ms
+   × fails closed for persisted profile INVALID before reading business data 5ms
+   × fails closed for persisted profile   before reading business data 4ms
+   × returns 401 without a session and 403 without a company 4ms
+   × persisted invalid profile overrides a stale valid session claim 7ms
+   × propagates profile-store failure as 500 without business reads or writes 4ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/company/imss-config-access.test.ts > keeps FINANZAS read-only for branch registration using its persisted profile
+ FAIL  tests/unit/company/imss-config-access.test.ts > keeps COMPRAS read-only for branch registration using its persisted profile
+ FAIL  tests/unit/company/imss-config-access.test.ts > keeps RH read-only for branch registration using its persisted profile
+AssertionError: expected { mode: 'POR_CONFIGURAR', …(5) } to match object { canConfigure: false, …(1) }
+(4 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "canConfigure": false,
++   "canConfigure": true,
+    "permissions": {
+-     "canConfigure": false,
++     "canConfigure": true,
+    },
+  }
+
+ ❯ tests/unit/company/imss-config-access.test.ts:39:33
+     37| it.each(["FINANZAS","COMPRAS","RH"])("keeps %s read-only for branch re…
+     38|   await profile(value);const response=await get();expect(response.stat…
+     39|   expect(await response.json()).toMatchObject({canConfigure:false,perm…
+       |                                 ^
+     40|   expect((await patch({role:"OWNER",functionalProfile:"RH"})).status).…
+     41| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  tests/unit/company/imss-config-access.test.ts > fails closed for persisted profile null before reading business data
+ FAIL  tests/unit/company/imss-config-access.test.ts > fails closed for persisted profile  before reading business data
+ FAIL  tests/unit/company/imss-config-access.test.ts > fails closed for persisted profile INVALID before reading business data
+ FAIL  tests/unit/company/imss-config-access.test.ts > fails closed for persisted profile   before reading business data
+AssertionError: expected 200 to be 403 // Object.is equality
+
+- Expected
++ Received
+
+- 403
++ 200
+
+ ❯ tests/unit/company/imss-config-access.test.ts:43:53
+     41| });
+     42| it.each([null,"","INVALID"," "])("fails closed for persisted profile %…
+     43|   await profile(value);expect((await get()).status).toBe(403);expect((…
+       |                                                     ^
+     44| });
+     45| it.each(["GERENTE","SUPERVISOR","READONLY"])("preserves %s read scope …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  tests/unit/company/imss-config-access.test.ts > returns 401 without a session and 403 without a company
+AssertionError: expected 400 to be 403 // Object.is equality
+
+- Expected
++ Received
+
+- 403
++ 400
+
+ ❯ tests/unit/company/imss-config-access.test.ts:54:78
+     52| it("returns 401 without a session and 403 without a company",async()=>{
+     53|   state.authenticated=false;expect((await get()).status).toBe(401);exp…
+     54|   state.authenticated=true;state.companyId=null;expect((await get()).s…
+       |                                                                              ^
+     55| });
+     56| it("lets the client reduce branch scope but never expand it",async()=>{
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  tests/unit/company/imss-config-access.test.ts > persisted invalid profile overrides a stale valid session claim
+AssertionError: expected 200 to be 403 // Object.is equality
+
+- Expected
++ Received
+
+- 403
++ 200
+
+ ❯ tests/unit/company/imss-config-access.test.ts:64:83
+
+ Test Files  1 failed (1)
+      Tests  10 failed | 10 passed (20)
+   Start at  12:24:11
+   Duration  16.05s (transform 2.10s, setup 0ms, import 12.17s, tests 193ms, environment 0ms)
+
+     62| });
+     63| it("persisted invalid profile overrides a stale valid session claim",a…
+     64|   state.sessionProfile="RH";await profile("UNKNOWN");expect((await get…
+       |                                                                                   ^
+     65| });
+     66| it("propagates profile-store failure as 500 without business reads or …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  tests/unit/company/imss-config-access.test.ts > propagates profile-store failure as 500 without business reads or writes
+AssertionError: expected 200 to be 500 // Object.is equality
+
+- Expected
++ Received
+
+- 500
++ 200
+
+ ❯ tests/unit/company/imss-config-access.test.ts:67:55
+     65| });
+     66| it("propagates profile-store failure as 500 without business reads or …
+     67|   state.failProfile=true;expect((await get()).status).toBe(500);expect…
+       |                                                       ^
+     68| });
+     69|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
