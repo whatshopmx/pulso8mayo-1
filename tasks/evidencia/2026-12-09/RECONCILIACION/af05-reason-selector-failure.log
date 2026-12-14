@@ -1,0 +1,46 @@
+
+Running 3 tests using 1 worker
+
+(node:15252) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 23044, http://127.0.0.1:65303
+AF-04 M01 fixture {"companies":["92db66bf-46b1-44b9-999d-14a34ae30e8d","86b34e84-1999-44c2-8976-d60fde536deb"],"branches":["e3e54d2e-2837-412e-92c9-7d1086c873c7"],"actors":[{"id":"185d27ec-78d9-4a26-8ec1-77dcfbfc257e","companyId":"92db66bf-46b1-44b9-999d-14a34ae30e8d","branchId":null,"role":"OWNER"},{"id":"cfdb12dd-0aec-48c8-b7aa-cb1b1e917510","companyId":"92db66bf-46b1-44b9-999d-14a34ae30e8d","branchId":"e3e54d2e-2837-412e-92c9-7d1086c873c7","role":"GERENTE"},{"id":"dbb870c0-6f25-490b-9083-6342e2c0e5bc","companyId":"92db66bf-46b1-44b9-999d-14a34ae30e8d","branchId":"e3e54d2e-2837-412e-92c9-7d1086c873c7","role":"EMPLEADO"},{"id":"5e3afea3-700c-4e64-8e11-7b6d54c3f66a","companyId":"86b34e84-1999-44c2-8976-d60fde536deb","branchId":null,"role":"OWNER"},{"id":"b9c235c0-23e3-463c-a7d1-e11869860ab4","companyId":"92db66bf-46b1-44b9-999d-14a34ae30e8d","branchId":null,"role":"ADMIN"}]}
+AF-05 reason guard 400
+AF-05 atomic audit failure {"status":500,"config":null,"cap":null,"logs":0}
+AF-05 concurrent config history [{"companyId":"92db66bf-46b1-44b9-999d-14a34ae30e8d","userId":"185d27ec-78d9-4a26-8ec1-77dcfbfc257e","fieldName":"managerAuthLimitCents","oldValue":250000,"newValue":111111,"performedAt":"2026-12-14T00:55:30.140Z","reason":"Prueba de guardados paralelos AF-05"},{"companyId":"92db66bf-46b1-44b9-999d-14a34ae30e8d","userId":"185d27ec-78d9-4a26-8ec1-77dcfbfc257e","fieldName":"managerAuthLimitCents","oldValue":111111,"newValue":222222,"performedAt":"2026-12-14T00:55:30.775Z","reason":"Prueba de guardados paralelos AF-05"}]
+  ✓  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:270:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (44.4s)
+AF-05 FINANZAS config statuses 403 403
+  ✓  2 [chromium] › tests\e2e\faltantes-m01.spec.ts:468:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B) (37.3s)
+  ✘  3 [chromium] › tests\e2e\faltantes-m01.spec.ts:570:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.06: motivo desde ambos formularios, histórico NULL, consulta y recuperación (26.2s)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:570:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.06: motivo desde ambos formularios, histórico NULL, consulta y recuperación
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Sin motivo registrado', { exact: true })
+    Expected: visible
+    Timeout: 20000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 20000ms
+      - waiting for getByText('Sin motivo registrado', { exact: true })
+
+
+      577 |       expect(response?.status()).toBe(200);
+      578 |       await expect(page.getByRole("heading", { name: "Historial de configuración", exact: true })).toBeVisible();
+    > 579 |       await expect(page.getByText("Sin motivo registrado", { exact: true })).toBeVisible();
+          |                                                                              ^
+      580 |       const history = page.locator("#config-history");
+      581 |       const ownHistory = await page.request.get(`${m01Env.baseURL}/api/company/operating-config/history`);
+      582 |       expect(ownHistory.status()).toBe(200);
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:579:78
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-db3c8-ULL-consulta-y-recuperación-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:570:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.06: motivo desde ambos formularios, histórico NULL, consulta y recuperación
+  2 passed (2.6m)
+  1 error was not a part of any test, see above for details
