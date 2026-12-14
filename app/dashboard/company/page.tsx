@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiErrorMessage } from "@/lib/api/error";
+import { ConfigHistory } from "@/components/company/config-history";
 
 type CompanyDetails = { name: string; taxId: string | null; canEdit: boolean };
 export default function CompanyPage() {
@@ -13,6 +14,7 @@ export default function CompanyPage() {
   const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [historyVersion, setHistoryVersion] = useState(0);
   const load = useCallback(async () => {
     setPending(true); setError("");
     try {
@@ -36,6 +38,7 @@ export default function CompanyPage() {
       const body = await response.json();
       if (!response.ok || !body.success) throw new Error(apiErrorMessage(body, "No se pudieron guardar los datos."));
       setCompany(body.data); setMessage("Datos de empresa guardados.");
+      setHistoryVersion(version => version + 1);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "No se pudieron guardar los datos."); }
     finally { setPending(false); }
   }
@@ -56,6 +59,7 @@ export default function CompanyPage() {
           <p className="text-sm text-muted-foreground">Tienes acceso de consulta.</p>}
         <p role="status" aria-live="polite" className="text-sm text-muted-foreground">{message}</p>
       </form>}
+    {company && <ConfigHistory scope="company" refreshKey={historyVersion} />}
     <nav aria-label="Configuración de empresa" className="flex flex-wrap gap-4 text-sm">
       <Link className="underline underline-offset-4" href="/dashboard/company/operating-config">Configuración operativa y fiscal</Link>
       <Link className="underline underline-offset-4" href="/dashboard/company/branches">Sucursales</Link>

@@ -8,6 +8,7 @@ import { apiErrorMessage } from "@/lib/api/error";
 type Entry = { id: string; fieldName: string; oldValue: unknown; newValue: unknown;
   reason: string | null; performedAt: string; userName: string | null };
 const labels: Record<string, string> = {
+  "company.name": "Nombre de la empresa", "company.taxId": "RFC de la empresa",
   foodCostTargetPercent: "Objetivo de costo de alimentos", foodCostWarnPercent: "Precaución de costo de alimentos",
   laborCostTargetPercent: "Objetivo de costo laboral", laborCostWarnPercent: "Precaución de costo laboral",
   healthyMarginTargetPercent: "Objetivo de margen", healthyMarginWarnPercent: "Precaución de margen",
@@ -33,7 +34,10 @@ function value(field: string, stored: unknown): string {
   return CATALOGO_OPERATIVO.find(item => item.campo === field)?.valores.find(item => item.valor === stored)?.titulo ?? String(stored);
 }
 
-export function ConfigHistory({ refreshKey }: { refreshKey: number }) {
+export function ConfigHistory({ refreshKey, scope = "config" }: { refreshKey: number; scope?: "config" | "company" }) {
+  const endpoint = scope === "company" ? "/api/company/history" : "/api/company/operating-config/history";
+  const sectionId = scope === "company" ? "company-history" : "config-history";
+  const title = scope === "company" ? "Historial de empresa" : "Historial de configuración";
   const [rows, setRows] = useState<Entry[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -41,21 +45,21 @@ export function ConfigHistory({ refreshKey }: { refreshKey: number }) {
   const load = useCallback(async () => {
     const current = ++attempt.current; setLoading(true); setError("");
     try {
-      const response = await fetch("/api/company/operating-config/history", { cache: "no-store" });
+      const response = await fetch(endpoint, { cache: "no-store" });
       const body = await response.json();
       if (!response.ok || !body.success) throw new Error(apiErrorMessage(body, "No se pudo cargar el historial."));
       if (current === attempt.current) setRows(body.data);
     } catch (cause) {
       if (current === attempt.current) { setRows(null); setError(cause instanceof Error ? cause.message : "No se pudo cargar el historial."); }
     } finally { if (current === attempt.current) setLoading(false); }
-  }, []);
+  }, [endpoint]);
   const cancelPending = useCallback(() => { attempt.current++; }, []);
   useEffect(() => { void load(); return cancelPending; }, [load, refreshKey, cancelPending]);
 
-  return <section id="config-history" aria-labelledby="config-history-title" aria-busy={loading} className="scroll-mt-24 space-y-4 rounded-lg border bg-card p-4 sm:p-6">
+  return <section id={sectionId} aria-labelledby={`${sectionId}-title`} aria-busy={loading} className="scroll-mt-24 space-y-4 rounded-lg border bg-card p-4 sm:p-6">
     <header className="flex flex-wrap items-start justify-between gap-3">
-      <div><h2 id="config-history-title" className="text-base font-semibold">Historial de configuración</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Últimos 50 cambios de parámetros del grupo.</p></div>
+      <div><h2 id={`${sectionId}-title`} className="text-base font-semibold">{title}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{scope === "company" ? "Últimos 50 cambios de nombre y RFC." : "Últimos 50 cambios de parámetros del grupo."}</p></div>
       <Button type="button" variant="outline" disabled={loading} onClick={() => void load()}>Actualizar historial</Button>
     </header>
     {loading ? <p role="status" className="text-sm text-muted-foreground">Cargando historial...</p> : error ?
@@ -68,6 +72,6 @@ export function ConfigHistory({ refreshKey }: { refreshKey: number }) {
         <dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-xs text-muted-foreground">Antes</dt><dd>{value(row.fieldName, row.oldValue)}</dd></div>
           <div><dt className="text-xs text-muted-foreground">Después</dt><dd>{value(row.fieldName, row.newValue)}</dd></div></dl>
         <p className="whitespace-pre-wrap text-sm"><span className="font-medium">Motivo: </span>{row.reason ?? "Sin motivo registrado"}</p>
-      </li>)}</ol> : <p className="text-sm text-muted-foreground">No hay cambios de configuración registrados.</p>}
+      </li>)}</ol> : <p className="text-sm text-muted-foreground">{scope === "company" ? "No hay cambios de empresa registrados." : "No hay cambios de configuración registrados."}</p>}
   </section>;
 }
