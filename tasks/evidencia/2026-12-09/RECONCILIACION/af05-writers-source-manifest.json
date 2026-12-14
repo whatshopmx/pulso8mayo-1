@@ -1,0 +1,1129 @@
+{
+  "checkedAt": "2026-12-14T11:30:46.970Z",
+  "base": "b6038cdf",
+  "scope": "Literal identifiers/method names in app/lib/scripts/tests; not exhaustive dynamic SQL or aliases; no database mutation or acceptance",
+  "counts": {
+    "directStatementsInAppLib": 20,
+    "directFilesInAppLib": 12
+  },
+  "reviewed": [
+    "app/api/join/route.ts",
+    "app/api/onboarding/route.ts",
+    "app/api/companies/route.ts",
+    "app/api/billing/route.ts",
+    "app/api/branches/invite-manager/route.ts",
+    "app/api/inventory/costing/config/route.ts",
+    "lib/services/branch-audit-service.ts",
+    "lib/services/branch-service.ts",
+    "lib/services/company-service.ts",
+    "lib/services/tenant-config-service.ts",
+    "lib/services/compliance/imss-config-service.ts",
+    "lib/services/costing-service.ts",
+    "lib/services/billing-service.ts",
+    "lib/inventory/blind-count-setting.ts",
+    "lib/whatsapp/handlers/register-handler.ts"
+  ],
+  "direct": [
+    {
+      "file": "scripts/verify-workflow-verdict.ts",
+      "line": 106,
+      "text": "    await db.insert(companies).values({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-verdict.ts",
+      "line": 111,
+      "text": "    await db.insert(branches).values({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-verdict.ts",
+      "line": 354,
+      "text": "      await db.delete(branches).where(eq(branches.id, branchId));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-verdict.ts",
+      "line": 355,
+      "text": "      await db.delete(companies).where(eq(companies.id, companyId));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-verdict.ts",
+      "line": 375,
+      "text": "          await db.delete(branches).where(inArray(branches.id, bIds));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-verdict.ts",
+      "line": 378,
+      "text": "        await db.delete(companies).where(eq(companies.id, comp.id));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/seed-15-financial-close.ts",
+      "line": 35,
+      "text": "    .insert(tenantOperatingConfig)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/backfill-manager-invite-token.ts",
+      "line": 9,
+      "text": "    .update(branches)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-step-contract.ts",
+      "line": 85,
+      "text": "        await db.delete(branches).where(inArray(branches.id, bIds));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-step-contract.ts",
+      "line": 89,
+      "text": "      await db.delete(companies).where(inArray(companies.id, pIds));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-step-contract.ts",
+      "line": 93,
+      "text": "    await db.insert(companies).values([",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-step-contract.ts",
+      "line": 96,
+      "text": "    await db.insert(branches).values([",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-step-contract.ts",
+      "line": 356,
+      "text": "    await db.delete(branches).where(eq(branches.companyId, companyId));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-step-contract.ts",
+      "line": 359,
+      "text": "    await db.delete(companies).where(eq(companies.id, companyId));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-completion-idempotency.ts",
+      "line": 65,
+      "text": "    await db.insert(companies).values({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-completion-idempotency.ts",
+      "line": 70,
+      "text": "    await db.insert(branches).values({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-completion-idempotency.ts",
+      "line": 228,
+      "text": "      await db.delete(branches).where(eq(branches.id, branchId));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-completion-idempotency.ts",
+      "line": 229,
+      "text": "      await db.delete(companies).where(eq(companies.id, companyId));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-completion-idempotency.ts",
+      "line": 252,
+      "text": "          await db.delete(branches).where(inArray(branches.id, rIds));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-completion-idempotency.ts",
+      "line": 255,
+      "text": "        await db.delete(companies).where(eq(companies.id, comp.id));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-ai-config.ts",
+      "line": 81,
+      "text": "    await db.insert(companies).values({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-ai-config.ts",
+      "line": 86,
+      "text": "    await db.insert(branches).values({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-ai-config.ts",
+      "line": 251,
+      "text": "      await db.delete(branches).where(eq(branches.id, branchId));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-workflow-ai-config.ts",
+      "line": 252,
+      "text": "      await db.delete(companies).where(eq(companies.id, companyId));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-treasury-authorization.ts",
+      "line": 84,
+      "text": "  const [empresaA] = await db.insert(companies).values({ name: `${MARCA} A ${SUFIJO}` }).returning();",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-treasury-authorization.ts",
+      "line": 85,
+      "text": "  const [empresaB] = await db.insert(companies).values({ name: `${MARCA} B ${SUFIJO}` }).returning();",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-treasury-authorization.ts",
+      "line": 88,
+      "text": "    .insert(branches)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-treasury-authorization.ts",
+      "line": 92,
+      "text": "    .insert(branches)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-treasury-authorization.ts",
+      "line": 318,
+      "text": "    await db.delete(branches).where(inArray(branches.companyId, empresas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-treasury-authorization.ts",
+      "line": 320,
+      "text": "    await db.delete(companies).where(inArray(companies.id, empresas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 64,
+      "text": "    await db.insert(companies).values([",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 249,
+      "text": "        await db.delete(branches).where(inArray(branches.id, sucursalesCreadas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 254,
+      "text": "      await db.delete(tenantOperatingConfig).where(inArray(tenantOperatingConfig.companyId, empresas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 255,
+      "text": "      await db.delete(companies).where(inArray(companies.id, empresas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-purchase-delegation.ts",
+      "line": 94,
+      "text": "    .insert(companies)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-purchase-delegation.ts",
+      "line": 98,
+      "text": "    .insert(companies)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-purchase-delegation.ts",
+      "line": 103,
+      "text": "    .insert(branches)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-purchase-delegation.ts",
+      "line": 379,
+      "text": "    await db.delete(branches).where(inArray(branches.companyId, [empresaA.id, empresaB.id]));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-purchase-delegation.ts",
+      "line": 383,
+      "text": "    await db.delete(companies).where(inArray(companies.id, [empresaA.id, empresaB.id]));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-petty-cash-limit.ts",
+      "line": 59,
+      "text": "    await db.insert(companies).values([",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-petty-cash-limit.ts",
+      "line": 90,
+      "text": "    await db.insert(branches).values([",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-petty-cash-limit.ts",
+      "line": 313,
+      "text": "    await db.delete(tenantOperatingConfig).where(inArray(tenantOperatingConfig.companyId, companiesCreadas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-petty-cash-limit.ts",
+      "line": 316,
+      "text": "    await db.delete(branches).where(inArray(branches.companyId, companiesCreadas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-petty-cash-limit.ts",
+      "line": 322,
+      "text": "    await db.delete(companies).where(inArray(companies.id, companiesCreadas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-payroll-dispersion.ts",
+      "line": 127,
+      "text": "    await db.insert(companies).values([",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-payroll-dispersion.ts",
+      "line": 136,
+      "text": "    await db.insert(branches).values([",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-payroll-dispersion.ts",
+      "line": 451,
+      "text": "        .delete(tenantOperatingConfig)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-payroll-dispersion.ts",
+      "line": 453,
+      "text": "      await db.delete(branches).where(inArray(branches.companyId, empresas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-payroll-dispersion.ts",
+      "line": 454,
+      "text": "      await db.delete(companies).where(inArray(companies.id, empresas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-payment-scheduling.ts",
+      "line": 32,
+      "text": "    await db.insert(companies).values(empresas.map((id, i) => ({ id, name: `${marca} ${i}` })));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-payment-scheduling.ts",
+      "line": 33,
+      "text": "    const [rama] = await db.insert(branches).values({ companyId: empresaA, name: marca, code: marca }).returning();",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-payment-scheduling.ts",
+      "line": 107,
+      "text": "    await db.delete(branches).where(inArray(branches.companyId, empresas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-payment-scheduling.ts",
+      "line": 109,
+      "text": "    await db.delete(companies).where(inArray(companies.id, empresas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-manager-autonomy.ts",
+      "line": 90,
+      "text": "    await db.insert(companies).values([",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-manager-autonomy.ts",
+      "line": 96,
+      "text": "      .insert(branches)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-manager-autonomy.ts",
+      "line": 101,
+      "text": "      .insert(branches)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-manager-autonomy.ts",
+      "line": 513,
+      "text": "      .delete(tenantOperatingConfig)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-manager-autonomy.ts",
+      "line": 516,
+      "text": "    await db.delete(branches).where(inArray(branches.companyId, empresas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-manager-autonomy.ts",
+      "line": 517,
+      "text": "    await db.delete(companies).where(inArray(companies.id, empresas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-food-production-scope.ts",
+      "line": 108,
+      "text": "    .insert(companies)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-food-production-scope.ts",
+      "line": 112,
+      "text": "    .insert(companies)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-food-production-scope.ts",
+      "line": 117,
+      "text": "    .insert(branches)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-food-production-scope.ts",
+      "line": 527,
+      "text": "    await db.delete(branches).where(inArray(branches.companyId, empresas));",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-food-production-scope.ts",
+      "line": 528,
+      "text": "    await db.delete(companies).where(inArray(companies.id, empresas));",
+      "matches": 1
+    },
+    {
+      "file": "lib/inventory/blind-count-setting.ts",
+      "line": 47,
+      "text": "      .update(companies)",
+      "matches": 1
+    },
+    {
+      "file": "lib/whatsapp/handlers/register-handler.ts",
+      "line": 80,
+      "text": "                    await db.update(branches)",
+      "matches": 1
+    },
+    {
+      "file": "scripts/seed-01-foundation.ts",
+      "line": 337,
+      "text": "  await db.delete(tenantOperatingConfig).where(eq(tenantOperatingConfig.companyId, COMPANY_ID)).catch(() => {});",
+      "matches": 1
+    },
+    {
+      "file": "scripts/seed-01-foundation.ts",
+      "line": 339,
+      "text": "  await db.delete(branches).where(eq(branches.companyId, COMPANY_ID)).catch(() => {});",
+      "matches": 1
+    },
+    {
+      "file": "scripts/seed-01-foundation.ts",
+      "line": 345,
+      "text": "  await db.delete(companies).where(eq(companies.id, COMPANY_ID)).catch(() => {});",
+      "matches": 1
+    },
+    {
+      "file": "scripts/seed-01-foundation.ts",
+      "line": 348,
+      "text": "  await db.insert(companies).values({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/seed-01-foundation.ts",
+      "line": 357,
+      "text": "  await db.insert(tenantOperatingConfig).values({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/seed-01-foundation.ts",
+      "line": 396,
+      "text": "  await db.insert(branches).values(branchValues);",
+      "matches": 1
+    },
+    {
+      "file": "scripts/seed-fiscalapi-test-rfcs.ts",
+      "line": 56,
+      "text": "      .update(companies)",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/compliance/imss-config-service.ts",
+      "line": 205,
+      "text": "                await tx.update(branches).set({ imssRegistroPatronal: after })",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/company-service.ts",
+      "line": 12,
+      "text": "        const newCompany = await db.insert(companies).values({",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/company-service.ts",
+      "line": 24,
+      "text": "        await db.insert(tenantOperatingConfig).values({",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/company-service.ts",
+      "line": 53,
+      "text": "        const updated = await db.update(companies).set({",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/company-service.ts",
+      "line": 77,
+      "text": "            const [updated] = await tx.update(companies).set({ ...patch, updatedAt: new Date() })",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/branch-service.ts",
+      "line": 97,
+      "text": "        const newBranch = await db.insert(branches).values({",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/branch-service.ts",
+      "line": 184,
+      "text": "        await db.update(branches).set(cambios).where(and(eq(branches.id, id), eq(branches.companyId, companyId)));",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/branch-service.ts",
+      "line": 195,
+      "text": "            .update(branches)",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/branch-audit-service.ts",
+      "line": 45,
+      "text": "    const [updated] = await tx.update(branches).set(patch)",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/branch-audit-service.ts",
+      "line": 89,
+      "text": "    const [created] = await tx.insert(branches).values({ ...normalized, id }).returning();",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/billing-service.ts",
+      "line": 86,
+      "text": "        await db.update(companies)",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/costing-service.ts",
+      "line": 75,
+      "text": "        await db.update(branches)",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/costing-service.ts",
+      "line": 81,
+      "text": "        await db.update(branches)",
+      "matches": 1
+    },
+    {
+      "file": "app/api/branches/invite-manager/route.ts",
+      "line": 38,
+      "text": "            await db.update(branches)",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/tenant-config-service.ts",
+      "line": 243,
+      "text": "        .insert(tenantOperatingConfig)",
+      "matches": 1
+    },
+    {
+      "file": "app/api/join/route.ts",
+      "line": 66,
+      "text": "                await db.update(branches).set({",
+      "matches": 1
+    },
+    {
+      "file": "app/api/join/route.ts",
+      "line": 100,
+      "text": "            await db.update(branches).set({",
+      "matches": 1
+    },
+    {
+      "file": "app/api/company/operating-config/route.ts",
+      "line": 275,
+      "text": "          .update(companies)",
+      "matches": 1
+    }
+  ],
+  "references": [
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 40,
+      "text": "  const { upsertTenantOperatingConfig } = await import(",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 92,
+      "text": "      await BranchService.createBranch({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 109,
+      "text": "      await BranchService.createBranch({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 124,
+      "text": "    const branchA1 = await BranchService.createBranch({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 133,
+      "text": "    const branchA2 = await BranchService.createBranch({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 142,
+      "text": "    const branchB1 = await BranchService.createBranch({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 150,
+      "text": "    const branchB2 = await BranchService.createBranch({",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 174,
+      "text": "      await BranchService.updateBranch(branchB1.id, { name: \"Hack\" }, empresaA);",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 180,
+      "text": "    comprobar(rechazoUpdateCross, \"BranchService.updateBranch aísla por companyId (404 al modificar sucursal ajena)\");",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 183,
+      "text": "    await upsertTenantOperatingConfig(empresaA, { tenantType: \"GRUPO_PROPIO\" });",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 184,
+      "text": "    await upsertTenantOperatingConfig(empresaB, { tenantType: \"MIXTO_FRANQUICIAS\" });",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-tenant-network.ts",
+      "line": 233,
+      "text": "    await upsertTenantOperatingConfig(empresaA, { tenantType: \"MIXTO_FRANQUICIAS\" });",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-petty-cash-limit.ts",
+      "line": 42,
+      "text": "  const { upsertTenantOperatingConfig } = await import(",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-petty-cash-limit.ts",
+      "line": 99,
+      "text": "    await upsertTenantOperatingConfig(companyAId, {",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-petty-cash-limit.ts",
+      "line": 103,
+      "text": "    await upsertTenantOperatingConfig(companyBId, {",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-petty-cash-limit.ts",
+      "line": 216,
+      "text": "    await upsertTenantOperatingConfig(companyAId, {",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-payroll-dispersion.ts",
+      "line": 58,
+      "text": "  const { upsertTenantOperatingConfig, getTenantOperatingConfig } = await import(",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-payroll-dispersion.ts",
+      "line": 143,
+      "text": "    await upsertTenantOperatingConfig(empresaA, {",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-payroll-dispersion.ts",
+      "line": 148,
+      "text": "    await upsertTenantOperatingConfig(empresaB, {",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-payroll-dispersion.ts",
+      "line": 381,
+      "text": "    await upsertTenantOperatingConfig(empresaA, {",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-manager-autonomy.ts",
+      "line": 44,
+      "text": "  const { upsertTenantOperatingConfig } = await import(",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-manager-autonomy.ts",
+      "line": 194,
+      "text": "    await upsertTenantOperatingConfig(empresaA, {",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-manager-autonomy.ts",
+      "line": 201,
+      "text": "    await upsertTenantOperatingConfig(empresaB, {",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-manager-autonomy.ts",
+      "line": 442,
+      "text": "    await upsertTenantOperatingConfig(empresaA, {",
+      "matches": 1
+    },
+    {
+      "file": "scripts/verify-manager-autonomy.ts",
+      "line": 470,
+      "text": "    await upsertTenantOperatingConfig(empresaA, {",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/rbac/misc-api-guards.test.ts",
+      "line": 42,
+      "text": "  upsertTenantOperatingConfig: vi.fn(),",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/labor/leg01-labor-overrides.test.ts",
+      "line": 8,
+      "text": "const upsertTenantOperatingConfigMock = vi.fn();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/labor/leg01-labor-overrides.test.ts",
+      "line": 42,
+      "text": "  upsertTenantOperatingConfig: (...args: unknown[]) => upsertTenantOperatingConfigMock(...args),",
+      "matches": 2
+    },
+    {
+      "file": "tests/unit/labor/leg01-labor-overrides.test.ts",
+      "line": 89,
+      "text": "    upsertTenantOperatingConfigMock.mockImplementation(",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/labor/leg01-labor-overrides.test.ts",
+      "line": 131,
+      "text": "    expect(upsertTenantOperatingConfigMock).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/labor/leg01-labor-overrides.test.ts",
+      "line": 146,
+      "text": "    expect(upsertTenantOperatingConfigMock).toHaveBeenCalledWith(",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/labor/leg01-labor-overrides.test.ts",
+      "line": 169,
+      "text": "    expect(upsertTenantOperatingConfigMock).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/operating-config-authority.test.ts",
+      "line": 22,
+      "text": "  upsertTenantOperatingConfig: (companyId: string, data: unknown) => state.write(companyId, data),",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/fiscal-params.test.ts",
+      "line": 4,
+      "text": "import { getTenantOperatingConfig, upsertTenantOperatingConfig } from \"@/lib/services/tenant-config-service\";",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/fiscal-params.test.ts",
+      "line": 37,
+      "text": "    upsertTenantOperatingConfig: vi.fn(),",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/fiscal-params.test.ts",
+      "line": 60,
+      "text": "  vi.mocked(upsertTenantOperatingConfig).mockImplementation(async (_id, data) => {",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/fiscal-params.test.ts",
+      "line": 140,
+      "text": "    expect(upsertTenantOperatingConfig).toHaveBeenCalledWith(EMPRESA_A, expect.objectContaining({",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/fiscal-params.test.ts",
+      "line": 156,
+      "text": "    expect(upsertTenantOperatingConfig).toHaveBeenCalledWith(EMPRESA_A, expect.objectContaining({",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/fiscal-params.test.ts",
+      "line": 169,
+      "text": "    expect(upsertTenantOperatingConfig).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/fiscal-params.test.ts",
+      "line": 178,
+      "text": "    expect(upsertTenantOperatingConfig).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/fiscal-params.test.ts",
+      "line": 187,
+      "text": "    expect(upsertTenantOperatingConfig).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-roundtrip.test.ts",
+      "line": 4,
+      "text": "import { getTenantOperatingConfig, upsertTenantOperatingConfig } from \"@/lib/services/tenant-config-service\";",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-roundtrip.test.ts",
+      "line": 38,
+      "text": "    upsertTenantOperatingConfig: vi.fn(),",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-roundtrip.test.ts",
+      "line": 83,
+      "text": "  vi.mocked(upsertTenantOperatingConfig).mockImplementation(async (_id, data) => {",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-roundtrip.test.ts",
+      "line": 178,
+      "text": "    expect(upsertTenantOperatingConfig).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-roundtrip.test.ts",
+      "line": 185,
+      "text": "    expect(upsertTenantOperatingConfig).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-roundtrip.test.ts",
+      "line": 191,
+      "text": "    expect(upsertTenantOperatingConfig).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-roundtrip.test.ts",
+      "line": 197,
+      "text": "    expect(upsertTenantOperatingConfig).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-roundtrip.test.ts",
+      "line": 204,
+      "text": "    expect(upsertTenantOperatingConfig).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-roundtrip.test.ts",
+      "line": 212,
+      "text": "    expect(upsertTenantOperatingConfig).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-roundtrip.test.ts",
+      "line": 220,
+      "text": "    expect(upsertTenantOperatingConfig).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-roundtrip.test.ts",
+      "line": 228,
+      "text": "    expect(upsertTenantOperatingConfig).toHaveBeenCalledWith(EMPRESA_A, expect.objectContaining({ managerAuthLimitCents: 0, emergencyPurchaseCapCents: null }), { executor: db });",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-roundtrip.test.ts",
+      "line": 248,
+      "text": "    expect(upsertTenantOperatingConfig).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-history.test.ts",
+      "line": 4,
+      "text": "import { getTenantOperatingConfig, upsertTenantOperatingConfig } from \"@/lib/services/tenant-config-service\";",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-history.test.ts",
+      "line": 33,
+      "text": "    upsertTenantOperatingConfig: vi.fn(),",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-history.test.ts",
+      "line": 65,
+      "text": "  vi.mocked(upsertTenantOperatingConfig).mockImplementation(async (_id, data) => {",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-history.test.ts",
+      "line": 184,
+      "text": "    expect(upsertTenantOperatingConfig).not.toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-history.test.ts",
+      "line": 196,
+      "text": "    expect(upsertTenantOperatingConfig).toHaveBeenCalled();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-atomicity.test.ts",
+      "line": 103,
+      "text": "  const { upsertTenantOperatingConfig } = await import(\"@/lib/services/tenant-config-service\");",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/config-atomicity.test.ts",
+      "line": 104,
+      "text": "  await upsertTenantOperatingConfig(companyId, { vatRatePercent: \"8.00\" });",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 137,
+      "text": "describe(\"BranchService.createBranch\", () => {",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 139,
+      "text": "    const error = await capturarError(() => BranchService.createBranch({ name: \"X\" }));",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 146,
+      "text": "      BranchService.createBranch({ name: \"Franquicia Norte\", companyId: \"comp-a\", ownershipType: \"FRANCHISE\" }),",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 156,
+      "text": "      BranchService.createBranch({",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 172,
+      "text": "    await BranchService.createBranch({",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 185,
+      "text": "    await BranchService.createBranch({",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 195,
+      "text": "describe(\"BranchService.updateBranch\", () => {",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 197,
+      "text": "    const error = await capturarError(() => BranchService.updateBranch(\"suc-1\", { name: \"X\" }));",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 206,
+      "text": "      BranchService.updateBranch(\"suc-ajena\", { name: \"X\" }, \"comp-a\"),",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 216,
+      "text": "      BranchService.updateBranch(\"suc-1\", { franchiseeUserId: null }, \"comp-a\"),",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 226,
+      "text": "    await BranchService.updateBranch(\"suc-1\", { ownershipType: \"OWNED\" }, \"comp-a\");",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 235,
+      "text": "    await BranchService.updateBranch(\"suc-1\", { name: \"Otro nombre\" }, \"comp-a\");",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 247,
+      "text": "    await BranchService.updateBranch(\"suc-2\", { name: \"Renombrada\" }, \"comp-a\");",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 255,
+      "text": "describe(\"BranchService.deleteBranch\", () => {",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 257,
+      "text": "    const error = await capturarError(() => BranchService.deleteBranch(\"suc-1\"));",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-ownership.test.ts",
+      "line": 268,
+      "text": "    await BranchService.deleteBranch(\"suc-1\", \"comp-a\");",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-manager-scope.test.ts",
+      "line": 25,
+      "text": "  await expect(BranchService.createBranch({ companyId: \"company-a\", name: \"Branch\", managerId: \"manager-b\", timezone: \"America/Mexico_City\" }))",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-manager-scope.test.ts",
+      "line": 30,
+      "text": "  await expect(BranchService.updateBranch(branch.id, { managerId: \"manager-b\" }, branch.companyId))",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-manager-scope.test.ts",
+      "line": 35,
+      "text": "  await expect(BranchService.createBranch({ companyId: \"company-a\", name: \"Branch\", managerId: \"manager-a\", timezone: \"America/Mexico_City\" })).resolves.toBeDefined();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-manager-scope.test.ts",
+      "line": 53,
+      "text": "  await expect(BranchService.updateBranch(branch.id, { managerId: null }, branch.companyId)).resolves.toBeDefined();",
+      "matches": 1
+    },
+    {
+      "file": "tests/unit/company/branch-manager-scope.test.ts",
+      "line": 57,
+      "text": "  await expect(BranchService.createBranch({ companyId: \"company-a\", name: \"Branch\", managerId: \"\", timezone: \"America/Mexico_City\" }))",
+      "matches": 1
+    },
+    {
+      "file": "lib/services/tenant-config-service.ts",
+      "line": 237,
+      "text": "export async function upsertTenantOperatingConfig(",
+      "matches": 1
+    },
+    {
+      "file": "app/api/onboarding/route.ts",
+      "line": 43,
+      "text": "        const branch = await BranchService.createBranch({",
+      "matches": 1
+    },
+    {
+      "file": "app/api/company/operating-config/route.ts",
+      "line": 14,
+      "text": "  upsertTenantOperatingConfig,",
+      "matches": 1
+    },
+    {
+      "file": "app/api/company/operating-config/route.ts",
+      "line": 324,
+      "text": "      const updated = await upsertTenantOperatingConfig(tenant.id, {",
+      "matches": 1
+    }
+  ],
+  "sourceHashes": {
+    "app/api/billing/route.ts": "c429a186b9268b9c2ec18dbe329f4d0c644b67547b8e82427e58cfdc5c14a437",
+    "app/api/branches/invite-manager/route.ts": "cea8b8f3d72808c6717b391f993a6342be05279e2b85d63f7eeb00a42546dc2a",
+    "app/api/companies/route.ts": "7657510fafae93c29a942e98d37a84d5e82a71f244cc91d9158e6916bb5c9113",
+    "app/api/company/operating-config/route.ts": "0d8401be8439f859dd296b48d89612109c719e470ad7fe2e46b9e54f84e71cde",
+    "app/api/inventory/costing/config/route.ts": "f8640404a42375866371f197a8c694ad64493442b33958c053c6ff5d79a99d26",
+    "app/api/join/route.ts": "959650fe4215f30fc474e365637dfc554b884c1957c9c95fe0bfaa1d1c0ddcdb",
+    "app/api/onboarding/route.ts": "875017090c6da67af3408a0cad50c7cbb4a8d4883815034d9a706612c4b524e2",
+    "lib/inventory/blind-count-setting.ts": "8923b700c20c06bc2534b38617b41853d8d962d00c48e18915237b3a093e0a61",
+    "lib/services/billing-service.ts": "e55989d9ddcc2f3e8839992f66ac9822ccfe12cd3d68b54741805eda7dffbfbf",
+    "lib/services/branch-audit-service.ts": "668a74c94eb57bdc7b4d004215976f82144b006bea4cbc263623b5620441102b",
+    "lib/services/branch-service.ts": "d0d8c257e7d58b6e70c5b9cb6862069cfdcad2dc267549d988e4fbc5c4bb8fe4",
+    "lib/services/company-service.ts": "fe431766c1348d0fbf1c9b0882cd2fd7d898a1e3ce0e8a55c96e4de2655534cf",
+    "lib/services/compliance/imss-config-service.ts": "43fed852dad64cbc70933dee31a0ac291f9ec807a22fa847527183be9b62e6b5",
+    "lib/services/costing-service.ts": "af4ce954b13110850ea21f637e318ed667e52680c8cf284f8f25a42fc5aef619",
+    "lib/services/tenant-config-service.ts": "5ae8140b8cc8cab8f6d7812bf976aa4be485295f2062b506dc9a5ece8779b7ce",
+    "lib/whatsapp/handlers/register-handler.ts": "7cf898f713520bfd78678b2d8938f3ee28332cfca2066acb2834913c8e5b384f",
+    "scripts/backfill-manager-invite-token.ts": "89686d7b379b9825229c691f268fe140264a0e5573f3fa1b979f6528c1197aa8",
+    "scripts/seed-01-foundation.ts": "8ddbdcf3b476a11c8893d1fe0e44fcf1026176efe73e613b659250005aa5f44d",
+    "scripts/seed-15-financial-close.ts": "c44597dab034673f9a3510a78a5d2f4fb457d97e4a4337b3dc9f624fc6926f79",
+    "scripts/seed-fiscalapi-test-rfcs.ts": "a2f6cfb917e9d833ae7c14f44b94e2c85cb4a649dd97d164fa4731bc767802b3",
+    "scripts/verify-food-production-scope.ts": "0d2f48c488cf09ba61604f4a9ba21dffc16ea3a8cc65fe7e3644d180e7e28bcf",
+    "scripts/verify-manager-autonomy.ts": "e5220f0360559d1aeded8e49c68b2168101277cbac9060cb065bb0cc7d3215c3",
+    "scripts/verify-payment-scheduling.ts": "5c45396fcdb10509e48d5f7eb0d79840946a282ddb05af0b3faa17cf8e3b62b2",
+    "scripts/verify-payroll-dispersion.ts": "e0a75660349dfc5b48205278dfa07f81b14ea0b66a7d5c8517699d0c7f23efd9",
+    "scripts/verify-petty-cash-limit.ts": "596deb6bb1a315ca68ec8fd1a6222c03506b977b7b622714e82054696ec57b68",
+    "scripts/verify-purchase-delegation.ts": "a983a905aa5d03eac191d03940042496c5965f1ddc8f42e778894371265c273e",
+    "scripts/verify-tenant-network.ts": "8ff4ef3287f9c70702daf4b052b8d738139dea1799af6332a73f125b63145102",
+    "scripts/verify-treasury-authorization.ts": "a5a2555f672f4f618722f8a053ef1fb94656d16d055691ddef0aa45c260a6ab8",
+    "scripts/verify-workflow-ai-config.ts": "0273a672190170c793a5c43b97d7f01cd71e6e3d40dc021d326e671f0fd2ac26",
+    "scripts/verify-workflow-completion-idempotency.ts": "0a6e3024b80bef4885bcbe284c56b477d759a80d9d16d5a95df46c392ce59e3a",
+    "scripts/verify-workflow-step-contract.ts": "53cfb060e6830b6312b5ebfae851622412afe00808696c546491f6aa1ac398af",
+    "scripts/verify-workflow-verdict.ts": "7f72d466d305df648d570b8d9d3adb277a55d5b462aaeb5756f502dad73ca68f",
+    "tests/unit/company/branch-manager-scope.test.ts": "18ac624312a10759c1dc0abe97c4b20fe2c3fc07aa46771ab246d442ea1fc75a",
+    "tests/unit/company/branch-ownership.test.ts": "3d95989290624ae1abc43203f4cd64d91b6ea7d25aac04b57c01d277d3d16e1d",
+    "tests/unit/company/config-atomicity.test.ts": "75c26daab806447c635a0679decfcca88537bdb2259c79568d8f13241470e5ba",
+    "tests/unit/company/config-history.test.ts": "0e447a47d31672ba71ba0689a6fdbf1a68aeb5e297151a3d5324cb16de5761cb",
+    "tests/unit/company/config-roundtrip.test.ts": "9e71e8f0e9f4c9aad391f236509f7541945aa5e52488c71aae5cf4f255c9d6f2",
+    "tests/unit/company/fiscal-params.test.ts": "df4fd81beea46dc46f2414f80b8ad98d23b14c3ada0e7b1cdf7f6f5da1f10a93",
+    "tests/unit/company/operating-config-authority.test.ts": "b2ef246f5b804ae609ecd58b50c6e1ec4b670d78baa58195278c78a651c18fed",
+    "tests/unit/labor/leg01-labor-overrides.test.ts": "4328beff362d402c2b58323eb4befdab14f1df7947b5e1570b7bba41ea22e02c",
+    "tests/unit/rbac/misc-api-guards.test.ts": "7d60d375536afabb74440a1a478d8bde0b38a370192bf1ab69674fa26577e5b4"
+  }
+}
