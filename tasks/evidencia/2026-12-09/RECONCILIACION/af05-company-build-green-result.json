@@ -1,0 +1,10 @@
+{
+  "mode": "build",
+  "startedAt": "2026-12-14T01:48:05.505Z",
+  "finishedAt": "2026-12-14T02:02:07.910Z",
+  "exitCode": 0,
+  "signal": null,
+  "command": "node --max-old-space-size=6144 node_modules/next/dist/bin/next build",
+  "buildId": "HTWmii4QJVCY0qPDvg-NA",
+  "logPath": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation\\.tmp\\af05-company-build-2026-12-14T01-48-05-505Z.log"
+}

@@ -1,0 +1,10 @@
+{
+  "mode": "types",
+  "startedAt": "2026-12-14T02:20:26.866Z",
+  "finishedAt": "2026-12-14T02:23:13.145Z",
+  "exitCode": 0,
+  "signal": null,
+  "command": "node --max-old-space-size=6144 node_modules/typescript/bin/tsc --noEmit --incremental false",
+  "buildId": "HTWmii4QJVCY0qPDvg-NA",
+  "logPath": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation\\.tmp\\af05-company-types-2026-12-14T02-20-26-866Z.log"
+}
