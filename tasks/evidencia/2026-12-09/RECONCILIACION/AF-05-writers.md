@@ -4,6 +4,8 @@ Fecha local 2026-12-14. Base b6038cdf, después del cierre técnico aislado de e
 
 Actualización posterior: [e4b1](AF-05-imss-atomicity.md) reproduce y corrige atomicidad/lectura bloqueada del writer IMSS, con 366/366, M01 5/5 y build/tipos/lint sin errores en aislado. La matriz y el manifest inferiores conservan el diagnóstico previo; motivo y perfiles del caller siguen en e4b2, otros writers en e4c–f y consulta integrada en e5. El estado posterior se registra en el [anexo del consolidado](../../../todo-reconciliacion-continuacion-2026-12-14.md), tras la reorganización externa de los trackers principales.
 
+Actualización e4b2a: la [guardia funcional de configuración IMSS](AF-05-imss-access.md) cierra el bypass de FINANZAS persistido (200 con mutación/evento → 403 sin efectos), con consulta de sólo lectura, 386/386, M01 5/5 y build/tipos/lint sin errores en candidato aislado. Los perfiles del catálogo no obtienen branches:update por su rol ADMIN. Motivo/consulta IMSS continúan en e4b2b–d; la matriz inferior permanece histórica.
+
 ## Recorridos y decisión
 
 | Writer/caller observado | Naturaleza y garantía en el código actual | Brecha / continuación |
