@@ -1,0 +1,16 @@
+{
+  "reviewedAt": "2026-12-14T01:27:58.449Z",
+  "head": "aa2b68a5e73a5dd3f20eed443f81141540fbc5b6",
+  "scope": "Source and contract review only; no new application execution",
+  "sourceHashes": {
+    "app/api/company/route.ts": "ad6863bf5fccabf278bd19e01ccaff2e176ce0ea2a384ad5a7417558ad731deb",
+    "lib/services/company-service.ts": "fddb07534c023f30cca316a9de10dd95e8afc49a93ee0a5465402c0ec7138fd0",
+    "app/api/branches/route.ts": "f1ac4f7454b25def450f6489c0fc88bb4056cf8416fee974483174b041625427",
+    "app/api/branches/[id]/route.ts": "6f282193d2bb8b0a4171bfd430f58b449179341251cca2a4b9a5d5d1863b80d1",
+    "lib/services/branch-service.ts": "d0d8c257e7d58b6e70c5b9cb6862069cfdcad2dc267549d988e4fbc5c4bb8fe4",
+    "lib/services/tenant-config-service.ts": "5ae8140b8cc8cab8f6d7812bf976aa4be485295f2062b506dc9a5ece8779b7ce",
+    "lib/services/audit-service.ts": "89c9b20a63d6e1798f0941ae0c25bf8ce45bdb0821a925568200324e3cb68a53",
+    "app/api/audit/logs/route.ts": "493a7ec9a9d867d07fd07a7cbc79a03df9a016192248777b515d93691332fe4d",
+    "app/api/company/operating-config/history/route.ts": "2370c37fee0a378ac26588b5d136754f7471d22b5e73c6998a3f2b247525dabf"
+  }
+}
