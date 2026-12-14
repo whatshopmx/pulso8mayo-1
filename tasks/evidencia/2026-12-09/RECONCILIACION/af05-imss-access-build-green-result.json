@@ -1,0 +1,10 @@
+{
+  "mode": "build",
+  "startedAt": "2026-12-14T16:18:27.923Z",
+  "finishedAt": "2026-12-14T16:35:12.511Z",
+  "exitCode": 0,
+  "signal": null,
+  "command": "node --max-old-space-size=6144 node_modules/next/dist/bin/next build",
+  "buildId": "aOCFD2wLwbwmMWC8OewvA",
+  "logPath": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation\\.tmp\\af05-imss-access-build-2026-12-14T16-18-27-923Z.log"
+}
