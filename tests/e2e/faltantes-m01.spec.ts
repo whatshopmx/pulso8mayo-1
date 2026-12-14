@@ -59,7 +59,7 @@ type M01Env = {
   readBranchRow: (branchId: string) => Promise<{
     name: string; active: boolean | null; companyId: string; address: string | null;
     managerId: string | null; operatingHours: unknown; location: unknown;
-    ownershipType: string; franchiseeUserId: string | null;
+    ownershipType: string; franchiseeUserId: string | null; imssRegistroPatronal: string | null;
   } | null>;
 };
 
@@ -251,7 +251,7 @@ const test = base.extend<object, { m01Env: M01Env }>({
           const rows = await database.owner
             .select({ name: branches.name, active: branches.active, companyId: branches.companyId,
               ownershipType: branches.ownershipType, franchiseeUserId: branches.franchiseeUserId,
-              address: branches.address, managerId: branches.managerId,
+              address: branches.address, managerId: branches.managerId, imssRegistroPatronal: branches.imssRegistroPatronal,
               operatingHours: branches.operatingHours, location: branches.location })
             .from(branches)
             .where(eq(branches.id, branchId));
@@ -804,5 +804,42 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
         await history.scrollIntoViewIfNeeded();if(width===320||width===1440)await page.screenshot({path:`.tmp/af05-branch-history-${width}.png`});
       }
     }finally{await context.close().catch(()=>{});}
+  });
+
+  test("AF-05.e4b1: captura IMSS revierte ante fallo de historial y serializa ambos canales de edición", async ({browser,m01Env}) => {
+    const context=await browser.newContext({baseURL:m01Env.baseURL});
+    try {
+      const page=await context.newPage();await loginFaltantes(page,m01Env.baseURL,m01Env.actors.ownerA);
+      const creation=await page.request.post(`${m01Env.baseURL}/api/branches`,{data:{name:"Sucursal IMSS B1",reason:"Preparar segunda sucursal para captura IMSS",requestId:randomUUID()}});
+      expect(creation.status()).toBe(201);const otherId=(await creation.json()).data.id;
+      const initial=await m01Env.readBranchRow(m01Env.branchA1Id),other=await m01Env.readBranchRow(otherId);
+      const initialCount=await m01Env.countConfigChangeLogs(m01Env.companyAId);
+      const input={branchUpdates:[{branchId:m01Env.branchA1Id,imssRegistroPatronal:"A1234567890"},{branchId:otherId,imssRegistroPatronal:"B1234567890"}]};
+      const patch=(data:unknown)=>page.request.patch(`${m01Env.baseURL}/api/imss/config`,{data});
+      await m01Env.setAuditFailure(true);
+      try {
+        expect((await patch(input)).status()).toBe(500);
+        expect(await m01Env.readBranchRow(m01Env.branchA1Id)).toEqual(initial);expect(await m01Env.readBranchRow(otherId)).toEqual(other);
+        expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(initialCount);
+      } finally {await m01Env.setAuditFailure(false);}
+      expect((await patch(input)).status()).toBe(200);
+      expect((await m01Env.readBranchRow(m01Env.branchA1Id))?.imssRegistroPatronal).toBe("A1234567890");
+      expect((await m01Env.readBranchRow(otherId))?.imssRegistroPatronal).toBe("B1234567890");
+      const legacy=async()=> (await m01Env.readConfigChangeLogs(m01Env.companyAId)).filter(row=>row.fieldName==="branches.imssRegistroPatronal"&&(row.newValue as {branchId:string}).branchId===m01Env.branchA1Id);
+      expect(await legacy()).toEqual([expect.objectContaining({userId:m01Env.actors.ownerA.id,oldValue:{branchId:m01Env.branchA1Id,branchName:initial!.name,registroPatronal:initial!.imssRegistroPatronal},newValue:{branchId:m01Env.branchA1Id,branchName:initial!.name,registroPatronal:"A1234567890"},reason:null})]);
+      const count=await m01Env.countConfigChangeLogs(m01Env.companyAId);expect((await patch(input)).status()).toBe(200);expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(count);
+      const beforeRace=new Set((await m01Env.readConfigChangeLogs(m01Env.companyAId)).map(row=>JSON.stringify(row)));
+      const responses=await Promise.all([
+        patch({branchUpdates:[{branchId:m01Env.branchA1Id,imssRegistroPatronal:"C1234567890"}]}),
+        page.request.patch(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`,{data:{imssRegistroPatronal:"D1234567890",reason:"Captura paralela desde administración de sucursal"}}),
+      ]);
+      expect(responses.map(response=>response.status())).toEqual([200,200]);
+      const changes=(await m01Env.readConfigChangeLogs(m01Env.companyAId)).filter(row=>!beforeRace.has(JSON.stringify(row)));
+      expect(changes).toHaveLength(2);expect(changes.map(row=>row.fieldName).sort()).toEqual([`branch:${m01Env.branchA1Id}:UPDATE`,"branches.imssRegistroPatronal"].sort());
+      const normalize=(row:typeof changes[number])=>({before:row.fieldName.startsWith("branch:")?(row.oldValue as {imssRegistroPatronal:string}).imssRegistroPatronal:(row.oldValue as {registroPatronal:string}).registroPatronal,after:row.fieldName.startsWith("branch:")?(row.newValue as {imssRegistroPatronal:string}).imssRegistroPatronal:(row.newValue as {registroPatronal:string}).registroPatronal});
+      const chain=changes.map(normalize),first=chain.find(row=>row.before==="A1234567890")!,second=chain.find(row=>row!==first)!;
+      expect(first).toBeDefined();expect(second.before).toBe(first.after);expect((await m01Env.readBranchRow(m01Env.branchA1Id))?.imssRegistroPatronal).toBe(second.after);
+      console.log("AF-05 IMSS cross-channel atomicity",JSON.stringify({rollback:true,retry:true,noOp:true,events:changes.length,consistent:true}));
+    } finally {await context.close();}
   });
 });

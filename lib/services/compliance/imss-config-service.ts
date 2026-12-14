@@ -4,6 +4,7 @@ import { branches, companies, configChangeLogs, employeeProfiles, users } from '
 import { ApiError } from '@/lib/api/error';
 import { isRegistroPatronal } from './imss-registro';
 import { IMSS_EXCLUDED_PROFILE_STATUSES, IMSS_REGISTRABLE_ROLES } from './imss-rules';
+import type { DbExecutor } from '../fefo-allocator';
 
 /**
  * Configuración IMSS de la empresa: modo de operación, responsable y registro
@@ -140,9 +141,9 @@ export class ImssConfigService {
      * con actor, valor anterior y valor nuevo: es el dato que decide a qué
      * registro se manda cada archivo, y el plan exige poder auditarlo.
      *
-     * Los cambios se aplican en una transacción; la auditoría es best-effort
-     * (igual que `operating-config`): perder una fila de rastro no debe
-     * convertir un guardado correcto en "no se pudo guardar".
+     * Lectura bloqueada, cambios e historial comparten transacción. Si falla
+     * la auditoría se revierte todo el lote. La empresa se bloquea antes de
+     * las sucursales, igual que la edición administrativa de sucursal.
      */
     static async updateConfig(
         companyId: string,
@@ -159,45 +160,49 @@ export class ImssConfigService {
             // mapa evita escribir dos veces la misma fila y auditar un no-cambio.
             requested.set(update.branchId, update.imssRegistroPatronal ?? null);
         }
-        if (!requested.size && input.imssRegistroPatronal !== undefined) {
-            const targets = await this.resolveSingleBranch(companyId, branchScope);
-            requested.set(targets, input.imssRegistroPatronal ?? null);
-        }
-        if (!requested.size) throw ApiError.badRequest('Indica al menos una sucursal con su registro patronal');
-
-        const ids = [...requested.keys()];
-        const existing = await db
-            .select({
-                id: branches.id,
-                name: branches.name,
-                imssRegistroPatronal: branches.imssRegistroPatronal,
-            })
-            .from(branches)
-            .where(and(eq(branches.companyId, companyId), inArray(branches.id, ids)));
-
-        if (existing.length !== ids.length) {
-            throw ApiError.badRequest('Alguna de las sucursales no pertenece a esta empresa');
-        }
-        if (branchScope && existing.some(branch => branch.id !== branchScope)) {
-            throw ApiError.forbidden('Sólo puedes configurar tu sucursal');
-        }
-
-        // Validación de dominio, además del contrato Zod: el servicio también
-        // se llama sin pasar por la ruta (y T20 abrirá otra entrada).
-        for (const value of requested.values()) {
-            if (value !== null && !isRegistroPatronal(value)) {
-                throw ApiError.badRequest('Registro patronal: 11 caracteres, primero letra o número y después 10 dígitos');
+        return db.transaction(async tx => {
+            const [company] = await tx.select({ id: companies.id }).from(companies)
+                .where(eq(companies.id, companyId)).for('update');
+            if (!company) throw ApiError.notFound('Empresa no encontrada');
+            if (!requested.size && input.imssRegistroPatronal !== undefined) {
+                const targets = await this.resolveSingleBranch(companyId, branchScope, tx);
+                requested.set(targets, input.imssRegistroPatronal ?? null);
             }
-        }
+            if (!requested.size) throw ApiError.badRequest('Indica al menos una sucursal con su registro patronal');
 
-        const changes: Array<{
-            branchId: string;
-            branchName: string;
-            before: string | null;
-            after: string | null;
-        }> = [];
+            const ids = [...requested.keys()];
+            const existing = await tx
+                .select({
+                    id: branches.id,
+                    name: branches.name,
+                    imssRegistroPatronal: branches.imssRegistroPatronal,
+                })
+                .from(branches)
+                .where(and(eq(branches.companyId, companyId), inArray(branches.id, ids)))
+                .orderBy(asc(branches.id)).for('update');
 
-        await db.transaction(async tx => {
+            if (existing.length !== ids.length) {
+                throw ApiError.badRequest('Alguna de las sucursales no pertenece a esta empresa');
+            }
+            if (branchScope && existing.some(branch => branch.id !== branchScope)) {
+                throw ApiError.forbidden('Sólo puedes configurar tu sucursal');
+            }
+
+            // Validación de dominio, además del contrato Zod: el servicio también
+            // se llama sin pasar por la ruta (y T20 abrirá otra entrada).
+            for (const value of requested.values()) {
+                if (value !== null && !isRegistroPatronal(value)) {
+                    throw ApiError.badRequest('Registro patronal: 11 caracteres, primero letra o número y después 10 dígitos');
+                }
+            }
+
+            const changes: Array<{
+                branchId: string;
+                branchName: string;
+                before: string | null;
+                after: string | null;
+            }> = [];
+
             for (const branch of existing) {
                 const after = requested.get(branch.id) ?? null;
                 const before = branch.imssRegistroPatronal ?? null;
@@ -206,16 +211,16 @@ export class ImssConfigService {
                     .where(and(eq(branches.id, branch.id), eq(branches.companyId, companyId)));
                 changes.push({ branchId: branch.id, branchName: branch.name, before, after });
             }
-        });
 
-        await this.recordChanges(companyId, actorId, changes);
-        return { updated: changes.length, branches: changes.map(change => change.branchId) };
+            await this.recordChanges(tx, companyId, actorId, changes);
+            return { updated: changes.length, branches: changes.map(change => change.branchId) };
+        });
     }
 
     /** Una sucursal en alcance, o error: nunca adivinar a cuál se refiere. */
-    private static async resolveSingleBranch(companyId: string, branchScope?: string): Promise<string> {
+    private static async resolveSingleBranch(companyId: string, branchScope?: string, executor: DbExecutor = db): Promise<string> {
         if (branchScope) return branchScope;
-        const rows = await db
+        const rows = await executor
             .select({ id: branches.id })
             .from(branches)
             .where(and(eq(branches.companyId, companyId), eq(branches.active, true)))
@@ -225,21 +230,19 @@ export class ImssConfigService {
     }
 
     private static async recordChanges(
+        tx: DbExecutor,
         companyId: string,
         actorId: string,
         changes: Array<{ branchId: string; branchName: string; before: string | null; after: string | null }>,
     ): Promise<void> {
         if (!changes.length) return;
-        try {
-            await db.insert(configChangeLogs).values(changes.map(change => ({
-                companyId,
-                userId: actorId,
-                fieldName: 'branches.imssRegistroPatronal',
-                oldValue: { branchId: change.branchId, branchName: change.branchName, registroPatronal: change.before },
-                newValue: { branchId: change.branchId, branchName: change.branchName, registroPatronal: change.after },
-            })));
-        } catch (error) {
-            console.error('[imss-config] No se pudo registrar el historial de cambios:', error);
-        }
+        await tx.insert(configChangeLogs).values(changes.map(change => ({
+            companyId,
+            userId: actorId,
+            fieldName: 'branches.imssRegistroPatronal',
+            oldValue: { branchId: change.branchId, branchName: change.branchName, registroPatronal: change.before },
+            newValue: { branchId: change.branchId, branchName: change.branchName, registroPatronal: change.after },
+            performedAt: sql`clock_timestamp()`,
+        })));
     }
 }
