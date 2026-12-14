@@ -59,6 +59,7 @@ type M01Env = {
   readBranchRow: (branchId: string) => Promise<{
     name: string; active: boolean | null; companyId: string; address: string | null;
     managerId: string | null; operatingHours: unknown; location: unknown;
+    ownershipType: string; franchiseeUserId: string | null;
   } | null>;
 };
 
@@ -249,6 +250,7 @@ const test = base.extend<object, { m01Env: M01Env }>({
         readBranchRow: async (branchId: string) => {
           const rows = await database.owner
             .select({ name: branches.name, active: branches.active, companyId: branches.companyId,
+              ownershipType: branches.ownershipType, franchiseeUserId: branches.franchiseeUserId,
               address: branches.address, managerId: branches.managerId,
               operatingHours: branches.operatingHours, location: branches.location })
             .from(branches)
@@ -454,15 +456,17 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
 
       // 01.02 — Sucursales CRUD real + error + soft-delete SQL
       expect((await page.request.post(`${m01Env.baseURL}/api/branches`, { data: {} })).status()).toBe(400);
+      const missingBranchReason=await page.request.post(`${m01Env.baseURL}/api/branches`,{data:{name:"Alta sin motivo"}});
+      console.log("AF-05 branch reason guard",missingBranchReason.status());expect(missingBranchReason.status()).toBe(400);
       expect((await page.request.post(`${m01Env.baseURL}/api/branches`, {
-        data: { name: "Responsable ajeno", managerId: m01Env.actors.ownerB.id },
+        data: { name: "Responsable ajeno", managerId: m01Env.actors.ownerB.id,reason:"Prueba de responsable ajeno",requestId:randomUUID() },
       })).status()).toBe(400);
       const afterInvalidManager = await page.request.get(`${m01Env.baseURL}/api/branches`);
       expect(afterInvalidManager.status()).toBe(200);
       expect((await afterInvalidManager.json()).data.map((branch: { id: string }) => branch.id)).toEqual([m01Env.branchA1Id]);
 
       const createBranch = await page.request.post(`${m01Env.baseURL}/api/branches`, {
-        data: { name: "Sucursal Polanco", code: "POL", address: "Masaryk 100",
+        data: { name: "Sucursal Polanco", code: "POL", address: "Masaryk 100", reason:"Alta de sucursal Polanco",requestId:randomUUID(),
           managerId: m01Env.actors.gerenteA.id,
           location: { latitude: 19.43, longitude: -99.13 },
           operatingHours: { monday: { open: "09:00", close: "18:00", isOpen: true } } },
@@ -481,7 +485,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect(rowCreated?.location).toEqual({ latitude: 19.43, longitude: -99.13 });
       expect(rowCreated?.operatingHours).toEqual({ monday: { open: "09:00", close: "18:00", isOpen: true } });
       const foreignManager = await page.request.patch(`${m01Env.baseURL}/api/branches/${newBranchId}`, {
-        data: { managerId: m01Env.actors.ownerB.id },
+        data: { managerId: m01Env.actors.ownerB.id,reason:"Prueba de gerente de otra empresa" },
       });
       expect([400, 403]).toContain(foreignManager.status());
       expect((await m01Env.readBranchRow(newBranchId))?.managerId).toBe(m01Env.actors.gerenteA.id);
@@ -490,14 +494,14 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       await expect(page.getByText("Sucursal Polanco", { exact: true }).first()).toBeVisible();
 
       const patchBranch = await page.request.patch(`${m01Env.baseURL}/api/branches/${newBranchId}`, {
-        data: { name: "Sucursal Polanco VIP" },
+        data: { name: "Sucursal Polanco VIP",reason:"Cambio de nombre de sucursal" },
       });
       expect(patchBranch.status()).toBe(200);
       expect((await m01Env.readBranchRow(newBranchId))?.name).toBe("Sucursal Polanco VIP");
       await page.reload();
       await expect(page.getByText("Sucursal Polanco VIP", { exact: true }).first()).toBeVisible();
 
-      const delBranch = await page.request.delete(`${m01Env.baseURL}/api/branches/${newBranchId}`);
+      const delBranch = await page.request.delete(`${m01Env.baseURL}/api/branches/${newBranchId}`,{data:{reason:"Baja lógica de sucursal Polanco"}});
       expect(delBranch.status()).toBe(200);
       expect((await m01Env.readBranchRow(newBranchId))?.active).toBe(false);
 
@@ -532,6 +536,9 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       // GERENTE: lee operating-config y solo su sucursal sin managerInviteToken; NO escribe config ni sucursales
       const pageG = await ctxGerente.newPage();
       await loginFaltantes(pageG, m01Env.baseURL, m01Env.actors.gerenteA);
+      const gDetail=await pageG.request.get(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`);
+      expect(gDetail.status()).toBe(200);expect((await gDetail.json()).data).not.toHaveProperty("managerInviteToken");
+      expect((await pageG.request.get(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}/history`)).status()).toBe(403);
       expect((await pageG.request.get(`${m01Env.baseURL}/api/company/history`)).status()).toBe(403);
       expect((await pageG.request.put(`${m01Env.baseURL}/api/company`, { data: { name: "Forbidden" } })).status()).toBe(403);
 
@@ -565,6 +572,12 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect(financeCompanyPage?.status()).toBe(403);
       await expect(pageF.getByText("403 · Acceso denegado", { exact: true })).toBeVisible();
       const financeCompanyRead = await pageF.request.get(`${m01Env.baseURL}/api/company`);
+      const fBranches=await pageF.request.get(`${m01Env.baseURL}/api/branches`);
+      expect(fBranches.status()).toBe(200);expect(JSON.stringify((await fBranches.json()).data)).not.toMatch(/inviteToken|managerInviteToken/);
+      const fBranch=await pageF.request.get(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`);
+      expect(fBranch.status()).toBe(200);expect(JSON.stringify((await fBranch.json()).data)).not.toMatch(/inviteToken|managerInviteToken/);
+      expect((await pageF.request.get(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}/history`)).status()).toBe(403);
+      expect((await pageF.request.patch(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`,{data:{name:"Forbidden",reason:"Intento desde Finanzas"}})).status()).toBe(403);
       expect(financeCompanyRead.status()).toBe(200);
       expect((await financeCompanyRead.json()).data).toMatchObject({ id: m01Env.companyAId, canEdit: false });
       const financeCompanyHistory=await pageF.request.get(`${m01Env.baseURL}/api/company/history`);
@@ -581,6 +594,9 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect((await pageF.request.get(`${m01Env.baseURL}/api/company/operating-config/history`)).status()).toBe(403);
       expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.managerAuthLimitCents).toBe(250000);
       await loginFaltantes(pageE, m01Env.baseURL, m01Env.actors.empA);
+      const eBranch=await pageE.request.get(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`);
+      expect(eBranch.status()).toBe(200);expect(JSON.stringify((await eBranch.json()).data)).not.toMatch(/inviteToken|managerInviteToken/);
+      expect((await pageE.request.get(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}/history`)).status()).toBe(403);
       expect((await pageE.request.get(`${m01Env.baseURL}/api/company/history`)).status()).toBe(403);
       expect((await pageE.request.get(`${m01Env.baseURL}/api/company/operating-config`)).status()).toBe(403);
       expect((await pageE.request.get(`${m01Env.baseURL}/api/company/operating-config/history`)).status()).toBe(403);
@@ -616,8 +632,9 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
 
       const crossRead = await pageB.request.get(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`);
       expect([403, 404]).toContain(crossRead.status());
-      const crossPatch = await pageB.request.patch(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`, { data: { name: "Cross" } });
+      const crossPatch = await pageB.request.patch(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`, { data: { name: "Cross",reason:"Intento sobre sucursal ajena" } });
       expect([403, 404]).toContain(crossPatch.status());
+      expect((await pageB.request.get(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}/history?companyId=${m01Env.companyAId}`)).status()).toBe(404);
       expect((await m01Env.readBranchRow(m01Env.branchA1Id))?.name).toBe("Sucursal Matriz A");
       const ownHistory = await pageB.request.get(`${m01Env.baseURL}/api/company/operating-config/history?companyId=${m01Env.companyAId}`);
       expect(ownHistory.status()).toBe(200);
@@ -695,5 +712,97 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
         if (width === 320 || width === 1440) await page.screenshot({ path: `.tmp/af05-history-${width}.png` });
       }
     } finally { await context.close(); }
+  });
+
+  test("AF-05.e3: alta recuperable, datos/horarios/gerente/propiedad y baja auditados desde UI",async({browser,m01Env})=>{
+    test.setTimeout(180_000);
+    const context=await browser.newContext({baseURL:m01Env.baseURL,viewport:{width:1440,height:900}});
+    try{
+      const page=await context.newPage();
+      page.setDefaultTimeout(20_000);
+      await page.route("**/api/whatsapp/session",route=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({session:null})}));
+      await loginFaltantes(page,m01Env.baseURL,m01Env.actors.ownerA);
+      expect((await page.goto(`${m01Env.baseURL}/dashboard/company/branches/new`))?.status()).toBe(200);
+      await expect(page.getByRole("heading",{name:"Nueva Sucursal",exact:true})).toBeVisible();
+      await page.getByLabel("Nombre *",{exact:true}).fill("Sucursal E3 UI");
+      await page.getByRole("button",{name:"Crear Sucursal",exact:true}).click();
+      const reason=page.getByLabel("Motivo del cambio de sucursal",{exact:true});await expect(reason).toBeFocused();
+      let createdId="",creationRequestId="",loseCreationResponse=true;
+      await page.route("**/api/branches",async route=>{
+        if(route.request().method()!=="POST"||!loseCreationResponse)return route.continue();
+        loseCreationResponse=false;
+        const response=await route.fetch();expect(response.status()).toBe(201);
+        createdId=(await response.json()).data.id;creationRequestId=route.request().postDataJSON().requestId;
+        // The database committed; lose only the browser response to exercise a true retry.
+        await route.abort("failed");
+      });
+      await reason.fill("Alta de sucursal desde pantalla E3");await page.getByRole("button",{name:"Crear Sucursal",exact:true}).click();
+      await expect(page.getByRole("alert").filter({hasText:"No se pudo guardar la sucursal"}).first()).toBeVisible();
+      expect(createdId).toBeTruthy();expect(creationRequestId).toBeTruthy();
+      expect((await m01Env.readBranchRow(createdId))?.name).toBe("Sucursal E3 UI");
+      await expect(reason).toHaveValue("Alta de sucursal desde pantalla E3");
+      await page.getByRole("button",{name:"Crear Sucursal",exact:true}).click();
+      await expect(page).toHaveURL(new RegExp(`/dashboard/company/branches/${createdId}$`));
+      await expect(page.getByRole("heading",{name:"Sucursal E3 UI",exact:true})).toBeVisible();
+      const logs=async()=> (await m01Env.readConfigChangeLogs(m01Env.companyAId)).filter(row=>row.fieldName.startsWith(`branch:${createdId}:`));
+      expect(await logs()).toHaveLength(1);expect((await logs())[0]).toMatchObject({userId:m01Env.actors.ownerA.id,fieldName:`branch:${createdId}:CREATE`,oldValue:null,newValue:{name:"Sucursal E3 UI"}});
+      await page.getByLabel("Nombre",{exact:true}).fill("Sucursal E3 Renombrada");await reason.fill("Renombrar sucursal con rollback");
+      const before=await m01Env.readBranchRow(createdId);
+      await m01Env.setAuditFailure(true);
+      try{
+        const [failed]=await Promise.all([page.waitForResponse(response=>response.url().endsWith(`/api/branches/${createdId}`)&&response.request().method()==="PATCH"),page.getByRole("button",{name:"Guardar Cambios",exact:true}).click()]);
+        expect(failed.status()).toBe(500);expect(await m01Env.readBranchRow(createdId)).toEqual(before);expect(await logs()).toHaveLength(1);
+        await expect(reason).toHaveValue("Renombrar sucursal con rollback");
+      }finally{await m01Env.setAuditFailure(false);}
+      await page.getByRole("button",{name:"Guardar Cambios",exact:true}).click();await expect(page.getByRole("heading",{name:"Sucursal E3 Renombrada",exact:true})).toBeVisible();
+      await expect(reason).toHaveValue("");expect(await logs()).toHaveLength(2);
+      await page.getByRole("tab",{name:"Horarios",exact:true}).click();await page.locator('input[type="time"]').first().fill("08:30");
+      await reason.fill("Actualizar apertura de lunes E3");await page.getByRole("button",{name:"Guardar Horarios",exact:true}).click();await expect(reason).toHaveValue("");
+      expect((await m01Env.readBranchRow(createdId))?.operatingHours).toMatchObject({monday:{open:"08:30"}});
+      await page.getByRole("tab",{name:"Información General",exact:true}).click();
+      const manager=page.locator('[data-slot="card"]').filter({hasText:"Gerente de Sucursal"});
+      await manager.getByRole("combobox").click();await page.getByRole("option",{name:/CF08 GERENTE/}).click();await expect(reason).toBeFocused();
+      expect((await m01Env.readBranchRow(createdId))?.managerId).toBeNull();
+      await reason.fill("Asignar gerente propio E3");await manager.getByRole("combobox").click();await page.getByRole("option",{name:/CF08 GERENTE/}).click();
+      await expect(reason).toHaveValue("");expect((await m01Env.readBranchRow(createdId))?.managerId).toBe(m01Env.actors.gerenteA.id);
+      await page.getByLabel("Propiedad de la sucursal",{exact:true}).click();await page.getByRole("option",{name:"Sucursal franchizada",exact:true}).click();
+      await page.locator("#franchiseeUserId").click();await page.getByRole("option",{name:/CF08 GERENTE/}).click();
+      await reason.fill("Capturar responsabilidad de franquicia E3");await page.getByRole("button",{name:"Guardar Cambios",exact:true}).click();await expect(reason).toHaveValue("");
+      expect(await m01Env.readBranchRow(createdId)).toMatchObject({ownershipType:"FRANCHISE",franchiseeUserId:m01Env.actors.gerenteA.id});
+      const concurrentReason="Prueba de cambios paralelos de sucursal";
+      const responses=await Promise.all([{name:"Sucursal E3 Concurrente"},{ownershipType:"OWNED"}].map(data=>page.request.patch(`${m01Env.baseURL}/api/branches/${createdId}`,{data:{...data,reason:concurrentReason}})));
+      expect(responses.map(response=>response.status())).toEqual([200,200]);
+      const parallel=(await logs()).filter(row=>row.reason===concurrentReason);expect(parallel).toHaveLength(2);
+      const first=parallel.find(row=>(row.oldValue as {name:string;ownershipType:string}).name==="Sucursal E3 Renombrada"&&(row.oldValue as {ownershipType:string}).ownershipType==="FRANCHISE")!;
+      const second=parallel.find(row=>row!==first)!;expect(second.oldValue).toEqual(first.newValue);expect(second.performedAt.getTime()).toBeGreaterThanOrEqual(first.performedAt.getTime());
+      expect(await m01Env.readBranchRow(createdId)).toMatchObject({name:"Sucursal E3 Concurrente",ownershipType:"OWNED",franchiseeUserId:null});
+      console.log("AF-05 branch concurrent chain",JSON.stringify({count:parallel.length,consistent:true}));
+      await page.getByRole("button",{name:"Desactivar sucursal",exact:true}).click();await expect(reason).toBeFocused();
+      await reason.fill("Baja lógica confirmada de sucursal E3");await page.getByRole("button",{name:"Desactivar sucursal",exact:true}).click();
+      const dialog=page.getByRole("dialog");await expect(dialog.getByRole("heading",{name:"Desactivar sucursal",exact:true})).toBeVisible();
+      const countBeforeDelete=(await logs()).length;await m01Env.setAuditFailure(true);
+      try{
+        const [failed]=await Promise.all([page.waitForResponse(response=>response.url().endsWith(`/api/branches/${createdId}`)&&response.request().method()==="DELETE"),dialog.getByRole("button",{name:"Confirmar desactivación",exact:true}).click()]);
+        expect(failed.status()).toBe(500);expect((await m01Env.readBranchRow(createdId))?.active).toBe(true);expect(await logs()).toHaveLength(countBeforeDelete);
+      }finally{await m01Env.setAuditFailure(false);}
+      await dialog.getByRole("button",{name:"Confirmar desactivación",exact:true}).click();await expect(dialog).not.toBeVisible();
+      expect((await m01Env.readBranchRow(createdId))?.active).toBe(false);await expect(reason).toHaveValue("");
+      const finalLogs=await logs();expect(finalLogs).toHaveLength(countBeforeDelete+1);expect(finalLogs.filter(row=>row.fieldName.endsWith(":DEACTIVATE"))).toHaveLength(1);
+      expect((await page.request.delete(`${m01Env.baseURL}/api/branches/${createdId}`,{data:{reason:"Repetir baja sin duplicar evento"}})).status()).toBe(200);expect(await logs()).toHaveLength(finalLogs.length);
+      const history=page.locator("#branch-history");await expect(history.locator("li")).toHaveCount(finalLogs.length);
+      const privateBranch=(await(await page.request.get(`${m01Env.baseURL}/api/branches/${createdId}`)).json()).data;
+      const historyResponse=await page.request.get(`${m01Env.baseURL}/api/branches/${createdId}/history`);expect(historyResponse.status()).toBe(200);
+      const historyText=JSON.stringify((await historyResponse.json()).data);expect([privateBranch.inviteToken,privateBranch.managerInviteToken].some(token=>historyText.includes(token))).toBe(false);expect(historyText).not.toContain("example.invalid");
+      await page.route("**/api/branches/*/history",route=>route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({success:false,error:{message:"Fallo sintético de historial de sucursal"}})}),{times:1});
+      await history.getByRole("button",{name:"Actualizar historial de sucursal",exact:true}).click();await expect(history.getByRole("alert")).toContainText("Fallo sintético de historial de sucursal");
+      await history.getByRole("button",{name:"Reintentar historial de sucursal",exact:true}).click();await expect(history.locator("li")).toHaveCount(finalLogs.length);
+      await page.reload();await expect(history.locator("li")).toHaveCount(finalLogs.length);
+      for(const width of [320,768,1024,1440]){
+        await page.setViewportSize({width,height:900});expect(await history.evaluate(element=>element.scrollWidth>element.clientWidth)).toBe(false);
+        expect(await page.locator("form").evaluate(element=>element.scrollWidth>element.clientWidth)).toBe(false);
+        expect(await page.locator("main").evaluate(element=>element.scrollWidth>element.clientWidth)).toBe(false);
+        await history.scrollIntoViewIfNeeded();if(width===320||width===1440)await page.screenshot({path:`.tmp/af05-branch-history-${width}.png`});
+      }
+    }finally{await context.close().catch(()=>{});}
   });
 });

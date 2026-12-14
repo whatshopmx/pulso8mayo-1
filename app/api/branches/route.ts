@@ -1,11 +1,12 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { BranchService } from "@/lib/services/branch-service";
 import { ApiHandler } from "@/lib/api/response";
 import { createBranchSchema } from "@/lib/validations/branch";
-import { requireTenant } from "@/lib/tenant-context";
-import { requireTenantAuth } from "@/lib/api/with-auth";
-import { requireRoleApi } from "@/lib/rbac/require-role";
-import type { UserRole } from "@/lib/rbac/permissions";
+import { requireTenantAuth, requireRoleAuth, assertFunctionalPermission } from "@/lib/api/with-auth";
+import { createAuditedBranch } from "@/lib/services/branch-audit-service";
+import { configChangeReasonSchema } from "@/lib/company/config-change-reason";
+import { hasActorPermission } from "@/lib/permissions";
 import type { Role } from "@/lib/permissions";
 import { resolveBranchScope } from "@/lib/branch-scope";
 
@@ -15,7 +16,8 @@ import { resolveBranchScope } from "@/lib/branch-scope";
  * de su alcance y nunca se exponen `inviteToken` / `managerInviteToken` a
  * roles sin permiso de invitación.
  */
-const BRANCH_WRITE_ROLES: UserRole[] = ['SUPER_ADMIN', 'OWNER', 'ADMIN'];
+const BRANCH_WRITE_ROLES = ['SUPER_ADMIN', 'OWNER', 'ADMIN'] as const;
+const createBody = createBranchSchema.safeExtend({ companyId: z.never().optional(), reason: configChangeReasonSchema, requestId: z.string().uuid() }).strict();
 const COMPANY_ADMIN_ROLES: ReadonlySet<Role> = new Set(['SUPER_ADMIN', 'OWNER', 'ADMIN']);
 
 export async function GET(_req: NextRequest) {
@@ -27,6 +29,7 @@ export async function GET(_req: NextRequest) {
         if (scope.kind === 'NONE') {
             return ApiHandler.success([]);
         }
+        assertFunctionalPermission(auth.user, "branches", "read");
 
         const branches = await BranchService.listBranches(auth.tenantId);
         const visibleBranches =
@@ -34,7 +37,7 @@ export async function GET(_req: NextRequest) {
                 ? branches.filter((b) => b.id === scope.branchId)
                 : branches;
 
-        const isCompanyAdmin = COMPANY_ADMIN_ROLES.has(role);
+        const isCompanyAdmin = COMPANY_ADMIN_ROLES.has(role) && hasActorPermission(auth.user, "branches", "update");
         const sanitized = visibleBranches.map((branch) => {
             const { inviteToken, managerInviteToken, ...safeBranch } = branch as Record<string, unknown>;
             const canSeeManagerToken = isCompanyAdmin;
@@ -55,16 +58,11 @@ export async function GET(_req: NextRequest) {
 
 export async function POST(req: NextRequest) {
     try {
-        await requireRoleApi(BRANCH_WRITE_ROLES);
-        const tenant = await requireTenant();
-        const body = await req.json();
-        const data = createBranchSchema.parse(body);
-
-        // Force companyId from tenant
-        data.companyId = tenant.id!;
-
-        const branch = await BranchService.createBranch(data);
-        return ApiHandler.success(branch, 201);
+        const auth = await requireRoleAuth([...BRANCH_WRITE_ROLES]);
+        assertFunctionalPermission(auth.user, "branches", "update");
+        const { reason, requestId, ...data } = createBody.parse(await req.json());
+        const branch = await createAuditedBranch(auth.tenantId, data, { actorId: auth.user.id, reason }, requestId);
+        return ApiHandler.success(branch, branch.replayed ? 200 : 201);
     } catch (error) {
         return ApiHandler.error(error);
     }

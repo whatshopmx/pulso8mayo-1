@@ -22,6 +22,14 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { configChangeReasonSchema } from "@/lib/company/config-change-reason";
+import { apiErrorMessage } from "@/lib/api/error";
+import { BranchHistory } from "@/components/company/branch-history";
+
+const emptyBranchForm = { name:"", address:"", imssRegistroPatronal:"", timezone:"America/Mexico_City",
+    operatingHours:undefined, managerId:null, ownershipType:"OWNED" as const, franchiseeUserId:null };
+const saveMessage = (error: unknown, fallback: string) => error instanceof Error && !(error instanceof TypeError) ? error.message : fallback;
 
 interface Branch {
     id: string;
@@ -60,6 +68,11 @@ interface FranchiseeCandidate {
     email: string;
 }
 
+const branchFormValues = (branch: Branch) => ({ name:branch.name, address:branch.address || "",
+    imssRegistroPatronal:branch.imssRegistroPatronal || "", timezone:branch.timezone || "America/Mexico_City",
+    operatingHours:branch.operatingHours ?? undefined, managerId:branch.managerId || null,
+    ownershipType:branch.ownershipType || "OWNED", franchiseeUserId:branch.franchiseeUserId || null });
+
 export default function BranchDetailsPage({ params }: { params: Promise<{ id: string }> }) {
     const resolvedParams = use(params);
     const router = useRouter();
@@ -69,6 +82,13 @@ export default function BranchDetailsPage({ params }: { params: Promise<{ id: st
     const [companyId, setCompanyId] = useState<string>("");
     const [branchLoading, setBranchLoading] = useState(true);
     const [franchiseeCandidates, setFranchiseeCandidates] = useState<FranchiseeCandidate[]>([]);
+    const [reason, setReason] = useState("");
+    const [reasonError, setReasonError] = useState("");
+    const [saveError, setSaveError] = useState("");
+    const [historyVersion, setHistoryVersion] = useState(0);
+    const [deactivateOpen, setDeactivateOpen] = useState(false);
+    const [createRequestId, setCreateRequestId] = useState(() => crypto.randomUUID());
+    useEffect(() => { if (resolvedParams?.id === "new") setCreateRequestId(crypto.randomUUID()); }, [resolvedParams?.id]);
     
     // UI State
     const [activeTab, setActiveTab] = useState("general");
@@ -79,17 +99,9 @@ export default function BranchDetailsPage({ params }: { params: Promise<{ id: st
 
     const form = useForm<z.input<typeof updateBranchSchema>, unknown, z.output<typeof updateBranchSchema>>({
         resolver: zodResolver(updateBranchSchema),
-        defaultValues: {
-            name: "",
-            address: "",
-            imssRegistroPatronal: "",
-            timezone: "America/Mexico_City",
-            operatingHours: undefined,
-            managerId: null,
-            ownershipType: "OWNED",
-            franchiseeUserId: null
-        },
+        defaultValues: emptyBranchForm,
     });
+    const { dirtyFields } = form.formState;
 
     useEffect(() => {
         async function loadBranch() {
@@ -98,6 +110,10 @@ export default function BranchDetailsPage({ params }: { params: Promise<{ id: st
                 if (!id) return;
 
                 if (id === 'new') {
+                    const response = await fetch("/api/company");
+                    const body = await response.json();
+                    if (!response.ok || !body.success) throw new Error(apiErrorMessage(body,"No se pudo cargar la empresa."));
+                    setCompanyId(body.data.id); setBranch(null); form.reset(emptyBranchForm);
                     setBranchLoading(false);
                     return;
                 }
@@ -111,16 +127,7 @@ export default function BranchDetailsPage({ params }: { params: Promise<{ id: st
                 setBranch(data);
                 setCompanyId(data.companyId);
 
-                form.reset({
-                    name: data.name,
-                    address: data.address || "",
-                    imssRegistroPatronal: data.imssRegistroPatronal || "",
-                    timezone: data.timezone || "America/Mexico_City",
-                    operatingHours: data.operatingHours,
-                    managerId: data.managerId || null,
-                    ownershipType: data.ownershipType || "OWNED",
-                    franchiseeUserId: data.franchiseeUserId || null
-                });
+                form.reset(branchFormValues(data));
             } catch (e) {
                 console.error(e);
                 toast.error("Error loading branch");
@@ -183,10 +190,24 @@ export default function BranchDetailsPage({ params }: { params: Promise<{ id: st
         }
     }, [resolvedParams]);
 
+    function readReason() {
+        setReasonError(""); setSaveError("");
+        const parsed = configChangeReasonSchema.safeParse(reason);
+        if (!parsed.success) {
+            setReasonError(parsed.error.issues[0].message);
+            requestAnimationFrame(() => document.getElementById("branch-change-reason")?.focus());
+            return null;
+        }
+        return parsed.data;
+    }
     async function onSubmit(data: z.infer<typeof updateBranchSchema>) {
-        setSaving(true);
         const id = resolvedParams?.id;
         const isNew = id === 'new';
+        const changes = isNew ? data : Object.fromEntries(Object.entries(data).filter(([field]) => dirtyFields[field as keyof typeof dirtyFields]));
+        if (!isNew && !Object.keys(changes).length) { toast.info("No hay cambios pendientes."); return; }
+        const changeReason = readReason();
+        if (!changeReason || saving) return;
+        setSaving(true);
 
         try {
             const res = await fetch(isNew ? '/api/branches' : `/api/branches/${id}`, {
@@ -194,28 +215,32 @@ export default function BranchDetailsPage({ params }: { params: Promise<{ id: st
                 headers: {
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify(data)
+                body: JSON.stringify({ ...changes, reason: changeReason, ...(isNew ? { requestId: createRequestId } : {}) })
             });
-            if (!res.ok) throw new Error("Failed");
-
             const response = await res.json();
+            if (!res.ok || !response.success) throw new Error(apiErrorMessage(response,"No se pudo guardar la sucursal."));
+            setReason(""); setHistoryVersion(value => value + 1);
 
             if (isNew) {
-                toast.success("Sucursal creada exitosamente");
+                toast.success(response.data.replayed ? "Alta de sucursal recuperada" : "Sucursal creada exitosamente");
                 router.push(`/dashboard/company/branches/${response.data.id}`);
             } else {
                 toast.success("Sucursal actualizada");
                 setBranch(response.data);
+                form.reset(branchFormValues(response.data));
             }
         } catch (e) {
-            toast.error(isNew ? "Error al crear sucursal" : "Error al guardar");
+            const message = saveMessage(e,"No se pudo guardar la sucursal. Intenta de nuevo.");
+            setSaveError(message); toast.error(message);
         } finally {
             setSaving(false);
         }
     }
 
     const handleManagerChange = async (managerId: string | null) => {
-        form.setValue("managerId", managerId);
+        if (saving) return false;
+        const changeReason = readReason();
+        if (!changeReason) return false;
         
         // Auto-save when manager changes
         if (branch && branch.id !== 'new') {
@@ -224,25 +249,46 @@ export default function BranchDetailsPage({ params }: { params: Promise<{ id: st
                 const res = await fetch(`/api/branches/${branch.id}`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ managerId })
+                    body: JSON.stringify({ managerId, reason: changeReason })
                 });
-                
-                if (!res.ok) throw new Error("Failed to update manager");
-                
                 const response = await res.json();
+                if (!res.ok || !response.success) throw new Error(apiErrorMessage(response,"No se pudo actualizar el gerente."));
                 setBranch(response.data);
+                form.setValue("managerId", response.data.managerId);
+                setReason(""); setHistoryVersion(value => value + 1);
                 toast.success("Gerente actualizado");
+                return true;
             } catch (e) {
-                console.error(e);
-                toast.error("Error al actualizar gerente");
+                const message = saveMessage(e,"No se pudo actualizar el gerente. Intenta de nuevo.");
+                setSaveError(message); toast.error(message);
+                return false;
             } finally {
                 setSaving(false);
             }
         }
+        return false;
     };
 
+    async function deactivateBranch() {
+        const changeReason = readReason();
+        if (!branch || !changeReason || saving) return;
+        setSaving(true);
+        try {
+            const response = await fetch(`/api/branches/${branch.id}`, { method:"DELETE",
+                headers:{"Content-Type":"application/json"}, body:JSON.stringify({reason:changeReason}) });
+            const body = await response.json();
+            if (!response.ok || !body.success) throw new Error(apiErrorMessage(body,"No se pudo desactivar la sucursal."));
+            setBranch(body.data.branch); form.reset(branchFormValues(body.data.branch));
+            setReason(""); setDeactivateOpen(false); setHistoryVersion(value => value + 1);
+            toast.success("Sucursal desactivada");
+        } catch (error) {
+            const message = saveMessage(error,"No se pudo desactivar la sucursal. Intenta de nuevo.");
+            setSaveError(message); toast.error(message);
+        } finally { setSaving(false); }
+    }
+
     const handleOperatingHoursChange = (value: any) => {
-        form.setValue("operatingHours", value);
+        form.setValue("operatingHours", value, { shouldDirty:true });
     };
 
     const smartLink = typeof window !== 'undefined' && branch?.inviteToken 
@@ -309,7 +355,7 @@ export default function BranchDetailsPage({ params }: { params: Promise<{ id: st
 
     return (
         <div className="space-y-6 max-w-6xl mx-auto">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h1 className="text-3xl font-bold tracking-tight">
                         {isCreating ? 'Nueva Sucursal' : branch?.name || 'Detalles de Sucursal'}
@@ -325,16 +371,38 @@ export default function BranchDetailsPage({ params }: { params: Promise<{ id: st
                         <Badge variant={branch?.active ? "default" : "secondary"}>
                             {branch?.active ? "Activa" : "Inactiva"}
                         </Badge>
+                        {branch.active && <Button type="button" variant="outline" disabled={saving}
+                            onClick={() => { if (readReason()) setDeactivateOpen(true); }}>Desactivar sucursal</Button>}
                     </div>
                 )}
             </div>
 
+            <section aria-label="Justificación de la operación" className="space-y-2 rounded-lg border bg-card p-4 sm:p-6">
+                <Label htmlFor="branch-change-reason">Motivo del cambio de sucursal</Label>
+                <Textarea id="branch-change-reason" value={reason} disabled={saving} maxLength={2000} aria-required="true"
+                    aria-invalid={Boolean(reasonError)} aria-describedby="branch-reason-help branch-reason-error"
+                    onChange={event => { setReason(event.target.value); setReasonError(""); setSaveError(""); }} />
+                <p id="branch-reason-help" className="text-xs text-muted-foreground">Explica el alta, cambio de datos, horarios, gerente o baja en 4 a 1000 caracteres.</p>
+                <p id="branch-reason-error" role={reasonError ? "alert" : undefined} className="text-sm text-destructive">{reasonError}</p>
+                {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
+            </section>
+            <Dialog open={deactivateOpen} onOpenChange={value => { if (!saving) setDeactivateOpen(value); }}>
+                <DialogContent className="shadow-none"><DialogHeader><DialogTitle>Desactivar sucursal</DialogTitle>
+                    <DialogDescription>La sucursal pasará a inactiva y dejará de aparecer en los selectores operativos.
+                        {Object.keys(dirtyFields).length > 0 && " Los cambios pendientes del formulario no se guardarán con esta baja."}</DialogDescription></DialogHeader>
+                    <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">Motivo: {reason}</p>
+                    {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
+                    <DialogFooter><Button variant="outline" disabled={saving} onClick={() => setDeactivateOpen(false)}>Cancelar</Button>
+                        <Button variant="destructive" disabled={saving} onClick={() => void deactivateBranch()}>{saving ? "Desactivando..." : "Confirmar desactivación"}</Button></DialogFooter>
+                </DialogContent>
+            </Dialog>
+
             <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-                <TabsList className="grid w-full grid-cols-4 lg:w-auto lg:inline-grid">
-                    <TabsTrigger value="general">Información General</TabsTrigger>
-                    <TabsTrigger value="hours">Horarios</TabsTrigger>
-                    <TabsTrigger value="onboarding">Onboarding</TabsTrigger>
-                    <TabsTrigger value="employees">Empleados</TabsTrigger>
+                <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 lg:w-auto">
+                    <TabsTrigger className="flex-none" value="general">Información General</TabsTrigger>
+                    <TabsTrigger className="flex-none" value="hours">Horarios</TabsTrigger>
+                    <TabsTrigger className="flex-none" value="onboarding">Onboarding</TabsTrigger>
+                    <TabsTrigger className="flex-none" value="employees">Empleados</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="general" className="space-y-4">
@@ -420,11 +488,11 @@ export default function BranchDetailsPage({ params }: { params: Promise<{ id: st
                                                                 // un dato que el filtro leería si
                                                                 // alguien la reclasifica.
                                                                 if (valor === "OWNED") {
-                                                                    form.setValue("franchiseeUserId", null);
+                                                                    form.setValue("franchiseeUserId", null, { shouldDirty:true });
                                                                 }
                                                             }}
                                                         >
-                                                            <SelectTrigger id="ownershipType">
+                                                            <SelectTrigger id="ownershipType" aria-label="Propiedad de la sucursal">
                                                                 <SelectValue />
                                                             </SelectTrigger>
                                                             <SelectContent>
@@ -487,13 +555,17 @@ export default function BranchDetailsPage({ params }: { params: Promise<{ id: st
 
                         {/* Branch Manager */}
                         {!isCreating && branch && (
+                            <fieldset disabled={saving} className="min-w-0 border-0 p-0">
                             <BranchManagerSelector
+                                key={`${branch.id}:${branch.managerId ?? "none"}`}
+                                disabled={saving}
                                 currentManagerId={branch.managerId}
                                 currentManager={branch.manager}
                                 companyId={companyId}
                                 branchId={branch.id}
                                 onChange={handleManagerChange}
                             />
+                            </fieldset>
                         )}
                     </div>
                 </TabsContent>
@@ -695,6 +767,7 @@ export default function BranchDetailsPage({ params }: { params: Promise<{ id: st
                     )}
                 </TabsContent>
             </Tabs>
+            {!isCreating && branch && <BranchHistory branchId={branch.id} refreshKey={historyVersion} />}
 
             {/* Invite Manager Dialog */}
             <Dialog open={inviteManagerOpen} onOpenChange={setInviteManagerOpen}>
