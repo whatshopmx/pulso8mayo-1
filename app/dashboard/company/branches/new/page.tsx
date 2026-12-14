@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { Textarea } from "@/components/ui/textarea";
+import { configChangeReasonSchema } from "@/lib/company/config-change-reason";
 
 interface User {
     id: string;
@@ -19,6 +21,10 @@ export default function NewBranchPage() {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
     const [users, setUsers] = useState<User[]>([]);
+    const [reason, setReason] = useState("");
+    const [reasonError, setReasonError] = useState("");
+    const [saveError, setSaveError] = useState("");
+    const [requestId] = useState(() => crypto.randomUUID());
     const [formData, setFormData] = useState({
         name: "",
         code: "",
@@ -48,12 +54,22 @@ export default function NewBranchPage() {
 
     async function handleSubmit(e: React.FormEvent) {
         e.preventDefault();
+        if (loading) return;
+        setReasonError(""); setSaveError("");
+        const parsedReason = configChangeReasonSchema.safeParse(reason);
+        if (!parsedReason.success) {
+            setReasonError(parsedReason.error.issues[0].message);
+            requestAnimationFrame(() => document.getElementById("branch-create-reason")?.focus());
+            return;
+        }
         setLoading(true);
 
         try {
             const payload = {
                 ...formData,
                 managerId: formData.managerId || null,
+                reason: parsedReason.data,
+                requestId,
             };
 
             const res = await fetch("/api/branches", {
@@ -71,11 +87,12 @@ export default function NewBranchPage() {
                 throw new Error(firstIssue || error?.error?.message || "Failed to create branch");
             }
 
-            toast.success("Sucursal creada exitosamente");
-            router.push("/dashboard/company/branches");
+            const response = await res.json();
+            toast.success(response.data.replayed ? "Alta de sucursal recuperada" : "Sucursal creada exitosamente");
+            router.push(`/dashboard/company/branches/${response.data.id}`);
         } catch (error) {
-            console.error(error);
-            toast.error(error instanceof Error ? error.message : "Error al crear la sucursal");
+            const message = error instanceof Error && !(error instanceof TypeError) ? error.message : "No se pudo guardar la sucursal. Intenta de nuevo.";
+            setSaveError(message); toast.error(message);
         } finally {
             setLoading(false);
         }
@@ -180,6 +197,15 @@ export default function NewBranchPage() {
                             </p>
                         </div>
 
+                        <div className="space-y-2">
+                            <Label htmlFor="branch-create-reason">Motivo del cambio de sucursal</Label>
+                            <Textarea id="branch-create-reason" value={reason} onChange={event => setReason(event.target.value)}
+                                maxLength={2000} disabled={loading} aria-invalid={!!reasonError}
+                                aria-describedby="branch-create-reason-help branch-create-reason-error" />
+                            <p id="branch-create-reason-help" className="text-sm text-muted-foreground">Explica por qué se da de alta esta sucursal. El motivo quedará en su historial.</p>
+                            <p id="branch-create-reason-error" className="text-sm text-destructive" role={reasonError ? "alert" : undefined}>{reasonError}</p>
+                        </div>
+                        {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
                         <div className="flex justify-end gap-2">
                             <Button
                                 type="button"
