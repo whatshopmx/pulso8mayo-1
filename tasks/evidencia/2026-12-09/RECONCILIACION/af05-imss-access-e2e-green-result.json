@@ -1,0 +1,10 @@
+{
+  "mode": "e2e",
+  "startedAt": "2026-12-14T16:36:53.088Z",
+  "finishedAt": "2026-12-14T16:41:08.818Z",
+  "exitCode": 0,
+  "signal": null,
+  "command": "node --use-system-ca node_modules/@playwright/test/cli.js test tests/e2e/faltantes-m01.spec.ts --config=playwright.faltantes.config.ts --project=chromium --workers=1 --max-failures=1",
+  "buildId": "aOCFD2wLwbwmMWC8OewvA",
+  "logPath": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation\\.tmp\\af05-imss-access-e2e-2026-12-14T16-36-53-088Z.log"
+}

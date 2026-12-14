@@ -1,0 +1,24 @@
+
+Running 5 tests using 1 worker
+
+(node:1248) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 18472, http://127.0.0.1:64594
+AF-04 M01 fixture {"companies":["d0a864cd-36c5-406b-8190-088e19b4e757","1e08ab8a-51b5-438d-9e82-b28e5493f74e"],"branches":["0d049ae1-e18f-4bc7-a8df-bb363987d022"],"actors":[{"id":"3b72ce1f-bc89-4806-aed0-0c81568b355c","companyId":"d0a864cd-36c5-406b-8190-088e19b4e757","branchId":null,"role":"OWNER"},{"id":"1534cb06-e27a-47fe-987d-ccf98e336770","companyId":"d0a864cd-36c5-406b-8190-088e19b4e757","branchId":"0d049ae1-e18f-4bc7-a8df-bb363987d022","role":"GERENTE"},{"id":"5f19e01f-d5b2-4c17-9d7f-ea549913c20d","companyId":"d0a864cd-36c5-406b-8190-088e19b4e757","branchId":"0d049ae1-e18f-4bc7-a8df-bb363987d022","role":"EMPLEADO"},{"id":"d4e0390e-363d-45c8-bbfe-4ad24c9eb898","companyId":"1e08ab8a-51b5-438d-9e82-b28e5493f74e","branchId":null,"role":"OWNER"},{"id":"88d5a67e-840d-43e9-af74-c3eec6855c30","companyId":"d0a864cd-36c5-406b-8190-088e19b4e757","branchId":null,"role":"ADMIN"}]}
+AF-05 reason guard 400
+AF-05 atomic audit failure {"status":500,"config":null,"cap":null,"logs":0}
+AF-05 company reason guard 400
+AF-05 concurrent company history [{"companyId":"d0a864cd-36c5-406b-8190-088e19b4e757","userId":"3b72ce1f-bc89-4806-aed0-0c81568b355c","fieldName":"company.name","oldValue":"AF04 Grupo A","newValue":"Nombre paralelo B","performedAt":"2026-12-14T16:38:13.264Z","reason":"Prueba de edición paralela de empresa"},{"companyId":"d0a864cd-36c5-406b-8190-088e19b4e757","userId":"3b72ce1f-bc89-4806-aed0-0c81568b355c","fieldName":"company.name","oldValue":"Nombre paralelo B","newValue":"Nombre paralelo A","performedAt":"2026-12-14T16:38:13.624Z","reason":"Prueba de edición paralela de empresa"}]
+AF-05 branch reason guard 400
+AF-05 concurrent config history [{"companyId":"d0a864cd-36c5-406b-8190-088e19b4e757","userId":"3b72ce1f-bc89-4806-aed0-0c81568b355c","fieldName":"managerAuthLimitCents","oldValue":250000,"newValue":111111,"performedAt":"2026-12-14T16:38:38.080Z","reason":"Prueba de guardados paralelos AF-05"},{"companyId":"d0a864cd-36c5-406b-8190-088e19b4e757","userId":"3b72ce1f-bc89-4806-aed0-0c81568b355c","fieldName":"managerAuthLimitCents","oldValue":111111,"newValue":222222,"performedAt":"2026-12-14T16:38:38.799Z","reason":"Prueba de guardados paralelos AF-05"}]
+  ✓  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:272:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (59.0s)
+AF-05 FINANZAS config statuses 403 403
+AF-05 IMSS functional guard {"status":403,"registrationChanged":false,"logDelta":0}
+  ✓  2 [chromium] › tests\e2e\faltantes-m01.spec.ts:530:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B) (52.2s)
+  ✓  3 [chromium] › tests\e2e\faltantes-m01.spec.ts:666:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.06: motivo desde ambos formularios, histórico NULL, consulta y recuperación (22.1s)
+AF-05 branch concurrent chain {"count":2,"consistent":true}
+  ✓  4 [chromium] › tests\e2e\faltantes-m01.spec.ts:724:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e3: alta recuperable, datos/horarios/gerente/propiedad y baja auditados desde UI (51.4s)
+AF-05 IMSS cross-channel atomicity {"rollback":true,"retry":true,"noOp":true,"events":2,"consistent":true}
+  ✓  5 [chromium] › tests\e2e\faltantes-m01.spec.ts:816:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e4b1: captura IMSS revierte ante fallo de historial y serializa ambos canales de edición (17.9s)
+
+  5 passed (4.2m)
