@@ -13,7 +13,8 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
 }));
 
-vi.mock("@/lib/api/with-auth", () => ({
+vi.mock("@/lib/api/with-auth", async original => ({
+  ...await original<typeof import("@/lib/api/with-auth")>(),
   requireTenantAuth: (...args: unknown[]) => requireTenantAuthMock(...args),
   withRoleAuth:
     (
