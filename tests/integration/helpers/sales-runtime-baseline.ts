@@ -14,5 +14,7 @@ export async function salesRuntimeBaseline0158(): Promise<string[]> {
     .split('--> statement-breakpoint').filter(statement =>
       /\bFORCE ROW LEVEL SECURITY\b|\bCREATE FUNCTION\b|\bCREATE TRIGGER\b/.test(statement));
   if (custom.length !== 5) throw new Error('Sales baseline custom SQL changed; review required');
-  return [...statements, ...custom];
+  // Additive compatibility column required by the current ORM; TEST databases only.
+  const reason = readFileSync('drizzle/0202_config_change_log_reason.sql', 'utf8');
+  return [...statements, ...custom, reason];
 }

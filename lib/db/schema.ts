@@ -3968,12 +3968,16 @@ export const configChangeLogs = pgTable("config_change_logs", {
     fieldName: text("field_name").notNull(),
     oldValue: jsonb("old_value"),
     newValue: jsonb("new_value"),
+    // NULL preserves legacy history and other writers without inventing a reason.
+    reason: text("reason"),
     performedAt: timestamp("performed_at").defaultNow().notNull(),
 }, (table) => ({
     configChangeLogsCompanyTimeIdx: index("config_change_logs_company_time_idx").on(table.companyId, table.performedAt),
     // C14.3 — la vigencia se resuelve con "el último cambio de este campo
     // anterior a esta fecha"; este índice es el que la hace barata.
     configChangeLogsParamIdx: index("config_change_logs_param_idx").on(table.companyId, table.fieldName, table.performedAt),
+    configChangeLogsReasonCheck: check("config_change_logs_reason_check", sql`${table.reason} IS NULL OR
+        (char_length(${table.reason}) BETWEEN 4 AND 1000 AND ${table.reason} !~ '^[[:space:]]|[[:space:]]$')`),
     recipePolicyAuditReader: pgPolicy("recipe_policy_audit_reader", { for: "select", to: "public",
         using: sql`${table.companyId} = nullif(current_setting('app.current_company_id', true), '')::uuid
             AND ${table.fieldName} LIKE 'recipe_consumption_policy:%'` }),
