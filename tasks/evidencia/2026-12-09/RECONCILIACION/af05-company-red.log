@@ -1,0 +1,36 @@
+
+Running 3 tests using 1 worker
+
+(node:248) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 20580, http://127.0.0.1:50539
+AF-04 M01 fixture {"companies":["9eb4f25e-a7ae-4a2c-b7ae-0596b97fbda1","41747771-d2a3-414a-b0e1-61559d15b80c"],"branches":["a9cad070-2e64-4e1a-b5b3-6d8baacfefe3"],"actors":[{"id":"74e0733a-86fb-42e4-8433-7b95b2fcd421","companyId":"9eb4f25e-a7ae-4a2c-b7ae-0596b97fbda1","branchId":null,"role":"OWNER"},{"id":"c8ab47ea-3b4b-490d-ac1e-4f4729cc2d13","companyId":"9eb4f25e-a7ae-4a2c-b7ae-0596b97fbda1","branchId":"a9cad070-2e64-4e1a-b5b3-6d8baacfefe3","role":"GERENTE"},{"id":"ed96a502-a247-4328-af3a-2aa0ac9048ef","companyId":"9eb4f25e-a7ae-4a2c-b7ae-0596b97fbda1","branchId":"a9cad070-2e64-4e1a-b5b3-6d8baacfefe3","role":"EMPLEADO"},{"id":"8cbfb018-5a30-4a84-8e67-f2d0603511ee","companyId":"41747771-d2a3-414a-b0e1-61559d15b80c","branchId":null,"role":"OWNER"},{"id":"22a99b67-0bd1-4459-af46-75759f256e6b","companyId":"9eb4f25e-a7ae-4a2c-b7ae-0596b97fbda1","branchId":null,"role":"ADMIN"}]}
+AF-05 reason guard 400
+AF-05 atomic audit failure {"status":500,"config":null,"cap":null,"logs":0}
+AF-05 company reason guard 200
+  ✘  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:270:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (37.1s)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:270:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 400
+    Received: 200
+
+      389 |       const missingProfileReason = await page.request.put(`${m01Env.baseURL}/api/company`, { data: { name:"Cambio sin motivo" } });
+      390 |       console.log("AF-05 company reason guard", missingProfileReason.status());
+    > 391 |       expect(missingProfileReason.status()).toBe(400);
+          |                                             ^
+      392 |       const emptyCompanyHistory = await page.request.get(`${m01Env.baseURL}/api/company/history`);
+      393 |       expect(emptyCompanyHistory.status()).toBe(200); expect((await emptyCompanyHistory.json()).data).toEqual([]);
+      394 |       await page.getByLabel("Nombre de la empresa", { exact: true }).fill("AF04 Grupo A");
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:391:45
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-c627d-trail-01-02-Sucursales-CRUD-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:270:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+  2 did not run
+  1 error was not a part of any test, see above for details
