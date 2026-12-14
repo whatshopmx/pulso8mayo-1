@@ -1,0 +1,10 @@
+{
+  "mode": "unit",
+  "startedAt": "2026-12-14T01:46:26.339Z",
+  "finishedAt": "2026-12-14T01:47:53.965Z",
+  "exitCode": 0,
+  "signal": null,
+  "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle tests/unit/company/ tests/unit/labor/leg01-labor-overrides.test.ts tests/unit/rbac/misc-api-guards.test.ts --maxWorkers=1 --pool=threads",
+  "logPath": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation\\.tmp\\af05-company-unit-2026-12-14T01-46-26-339Z.log",
+  "execution": "Vitest loads selected source files directly; production build not used"
+}
