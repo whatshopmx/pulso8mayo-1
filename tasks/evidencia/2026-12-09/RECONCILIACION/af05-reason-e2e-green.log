@@ -1,0 +1,16 @@
+
+Running 3 tests using 1 worker
+
+(node:11860) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 5444, http://127.0.0.1:60947
+AF-04 M01 fixture {"companies":["2c399b45-10c0-49da-af9d-5035fc470b41","b114b89d-d6e5-4d08-a833-1c09dafbe60c"],"branches":["22fb5406-2742-4eb7-b34f-b49bc3fcaaaf"],"actors":[{"id":"d4eeab41-4ae2-43e7-b3c6-7342dfba7e53","companyId":"2c399b45-10c0-49da-af9d-5035fc470b41","branchId":null,"role":"OWNER"},{"id":"ce1b4305-2f99-4efd-a89b-5b520a97723b","companyId":"2c399b45-10c0-49da-af9d-5035fc470b41","branchId":"22fb5406-2742-4eb7-b34f-b49bc3fcaaaf","role":"GERENTE"},{"id":"21819344-d55d-4438-8488-464696ea2888","companyId":"2c399b45-10c0-49da-af9d-5035fc470b41","branchId":"22fb5406-2742-4eb7-b34f-b49bc3fcaaaf","role":"EMPLEADO"},{"id":"33541890-48f3-4868-8eac-0e5d5575427b","companyId":"b114b89d-d6e5-4d08-a833-1c09dafbe60c","branchId":null,"role":"OWNER"},{"id":"22ff21c0-2bca-4b2c-aab2-768cdb0abbe9","companyId":"2c399b45-10c0-49da-af9d-5035fc470b41","branchId":null,"role":"ADMIN"}]}
+AF-05 reason guard 400
+AF-05 atomic audit failure {"status":500,"config":null,"cap":null,"logs":0}
+AF-05 concurrent config history [{"companyId":"2c399b45-10c0-49da-af9d-5035fc470b41","userId":"d4eeab41-4ae2-43e7-b3c6-7342dfba7e53","fieldName":"managerAuthLimitCents","oldValue":250000,"newValue":111111,"performedAt":"2026-12-14T01:00:01.429Z","reason":"Prueba de guardados paralelos AF-05"},{"companyId":"2c399b45-10c0-49da-af9d-5035fc470b41","userId":"d4eeab41-4ae2-43e7-b3c6-7342dfba7e53","fieldName":"managerAuthLimitCents","oldValue":111111,"newValue":222222,"performedAt":"2026-12-14T01:00:01.991Z","reason":"Prueba de guardados paralelos AF-05"}]
+  ✓  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:270:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (57.2s)
+AF-05 FINANZAS config statuses 403 403
+  ✓  2 [chromium] › tests\e2e\faltantes-m01.spec.ts:468:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B) (39.5s)
+  ✓  3 [chromium] › tests\e2e\faltantes-m01.spec.ts:570:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.06: motivo desde ambos formularios, histórico NULL, consulta y recuperación (19.8s)
+
+  3 passed (2.5m)
