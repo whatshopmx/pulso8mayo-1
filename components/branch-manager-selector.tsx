@@ -22,7 +22,8 @@ interface BranchManagerSelectorProps {
     currentManager?: User | null;
     companyId: string;
     branchId: string;
-    onChange?: (managerId: string | null) => void;
+    onChange?: (managerId: string | null) => void | boolean | Promise<void | boolean>;
+    disabled?: boolean;
 }
 
 export function BranchManagerSelector({
@@ -30,12 +31,13 @@ export function BranchManagerSelector({
     currentManager,
     companyId,
     branchId,
-    onChange
+    onChange,
+    disabled = false
 }: BranchManagerSelectorProps) {
     const [managers, setManagers] = useState<User[]>([]);
     const [loading, setLoading] = useState(true);
-    const [selectedManager, setSelectedManager] = useState<string | undefined>(
-        currentManagerId || undefined
+    const [selectedManager, setSelectedManager] = useState<string>(
+        currentManagerId || "none"
     );
 
     useEffect(() => {
@@ -44,7 +46,7 @@ export function BranchManagerSelector({
 
     useEffect(() => {
         if (currentManagerId !== undefined) {
-            setSelectedManager(currentManagerId || undefined);
+            setSelectedManager(currentManagerId || "none");
         }
     }, [currentManagerId]);
 
@@ -66,10 +68,14 @@ export function BranchManagerSelector({
         }
     }
 
-    const handleManagerChange = (value: string) => {
+    const handleManagerChange = async (value: string) => {
+        if (disabled) return;
         const managerId = value === "none" ? null : value;
-        setSelectedManager(managerId || undefined);
-        onChange?.(managerId);
+        const previous = selectedManager;
+        setSelectedManager(managerId || "none");
+        try {
+            if (await onChange?.(managerId) === false) setSelectedManager(previous);
+        } catch { setSelectedManager(previous); }
     };
 
     const getInitials = (name: string | null) => {
@@ -97,12 +103,13 @@ export function BranchManagerSelector({
             </CardHeader>
             <CardContent className="space-y-4">
                 <div className="space-y-2">
-                    <Label>Seleccionar Gerente</Label>
+                    <Label htmlFor={`branch-manager-${branchId}`}>Seleccionar Gerente</Label>
                     <Select
                         value={selectedManager}
                         onValueChange={handleManagerChange}
+                        disabled={disabled}
                     >
-                        <SelectTrigger>
+                        <SelectTrigger id={`branch-manager-${branchId}`} aria-label="Seleccionar Gerente">
                             <SelectValue placeholder="Seleccionar gerente..." />
                         </SelectTrigger>
                         <SelectContent>
@@ -130,9 +137,9 @@ export function BranchManagerSelector({
                             <AvatarImage src="" />
                             <AvatarFallback>{getInitials(currentManager.name)}</AvatarFallback>
                         </Avatar>
-                        <div className="flex-1">
-                            <p className="font-medium">{currentManager.name || "Sin nombre"}</p>
-                            <p className="text-sm text-muted-foreground">{currentManager.email}</p>
+                        <div className="min-w-0 flex-1">
+                            <p className="font-medium [overflow-wrap:anywhere]">{currentManager.name || "Sin nombre"}</p>
+                            <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{currentManager.email}</p>
                         </div>
                         <Badge>{currentManager.role}</Badge>
                     </div>
