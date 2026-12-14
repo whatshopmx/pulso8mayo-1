@@ -1,0 +1,31 @@
+{
+  "checkedAt": "2026-12-13T23:31:24.571Z",
+  "project": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation",
+  "sourceHashes": {
+    "app/api/company/operating-config/route.ts": "0d8401be8439f859dd296b48d89612109c719e470ad7fe2e46b9e54f84e71cde",
+    "app/api/company/operating-config/history/route.ts": "2370c37fee0a378ac26588b5d136754f7471d22b5e73c6998a3f2b247525dabf",
+    "app/dashboard/company/operating-config/page.tsx": "9df48d5cec3969e09986d921c988577a2dcf51cd76d77a4051bf46f5bc558334",
+    "lib/db/schema.ts": "1c2e10c7207a5d51bee527ef988976aea96427488599a23cbe1f696f5d131e08",
+    "lib/company/config-change-reason.ts": "20ef635c5fde3d92341cfde60f6a764f98bc02374397b4ccbe2aa88ca7168ab3",
+    "components/company/operating-config-form.tsx": "bc5cf238b2acd3572c37477006df50540aad193f153ea5ccd66d386ddfc645cf",
+    "components/company/labor-law-overrides-card.tsx": "160d4851038c1451a406020329e5b50cf8ec0d772c2d79d3b963509bd2678458",
+    "components/company/config-history.tsx": "940650301945e40ec021b5b16d40a6a18a7440ea043f75259689d7d8dceec3d6",
+    "drizzle/0202_config_change_log_reason.sql": "816808afa26a3fc03780e941a95fdea00e830ea3efc0fb7b34c82b98ec33118c",
+    "tests/integration/helpers/sales-runtime-baseline.ts": "70a3764adffacef7d8434a9102bee7acd2d4be72f4a04a2a9d2d0064233b8a2c",
+    "tests/unit/company/config-atomicity.test.ts": "75c26daab806447c635a0679decfcca88537bdb2259c79568d8f13241470e5ba",
+    "tests/unit/company/config-history.test.ts": "0e447a47d31672ba71ba0689a6fdbf1a68aeb5e297151a3d5324cb16de5761cb",
+    "tests/unit/company/config-roundtrip.test.ts": "9e71e8f0e9f4c9aad391f236509f7541945aa5e52488c71aae5cf4f255c9d6f2",
+    "tests/unit/company/fiscal-params.test.ts": "df4fd81beea46dc46f2414f80b8ad98d23b14c3ada0e7b1cdf7f6f5da1f10a93",
+    "tests/unit/company/operating-config-authority.test.ts": "b2ef246f5b804ae609ecd58b50c6e1ec4b670d78baa58195278c78a651c18fed",
+    "tests/unit/company/config-reason-storage.test.ts": "f8193ad1208b03ca9f1c9e7896b84d050ed8e623513cfd64c6c1bce43f3ce9e0",
+    "tests/unit/company/config-history-read.test.ts": "f72a1a62ad0c5fbb0ab8ed77126b058a303735b38e83652a09de0134268443fc",
+    "tests/unit/labor/leg01-labor-overrides.test.ts": "4328beff362d402c2b58323eb4befdab14f1df7947b5e1570b7bba41ea22e02c",
+    "tests/unit/rbac/misc-api-guards.test.ts": "7d60d375536afabb74440a1a478d8bde0b38a370192bf1ab69674fa26577e5b4",
+    "tests/e2e/faltantes-m01.spec.ts": "790cdcb265b216fdaa4ce74b00bfc057e7d33b677021bae10dfb4dcda326fac7"
+  },
+  "testOnlyRevision": {
+    "at": "2026-12-14T00:57:56.827Z",
+    "file": "tests/e2e/faltantes-m01.spec.ts",
+    "reason": "Exact locator includes visible Motivo prefix; application unchanged after build"
+  }
+}
