@@ -32,8 +32,12 @@ vi.mock("@/lib/tenant-context", () => ({
   requireTenant: () => requireTenantMock(),
   requireAuth: () => requireAuthMock(),
 }));
+vi.mock("@/lib/api/with-auth", () => ({ requireTenantAuth: async () => ({
+  tenantId: (await requireTenantMock()).id, user: (await requireAuthMock()).user,
+}) }));
 
 vi.mock("@/lib/services/tenant-config-service", () => ({
+  invalidateTenantOperatingConfig: vi.fn(),
   getTenantOperatingConfig: (...args: unknown[]) => getTenantOperatingConfigMock(...args),
   upsertTenantOperatingConfig: (...args: unknown[]) => upsertTenantOperatingConfigMock(...args),
 }));
@@ -48,6 +52,11 @@ vi.mock("@/lib/services/labor-rules-resolver", async (importOriginal) => {
 
 vi.mock("@/lib/db", () => ({
   db: {
+    transaction: async (run: (tx: unknown) => Promise<unknown>) => {
+      const { db } = await import("@/lib/db");
+      return run(db);
+    },
+    execute: async () => undefined,
     select: () => ({
       from: () => ({
         where: () => ({
@@ -109,6 +118,7 @@ describe("LEG-01 — lectura de ley por vigencia y overrides laborales en operat
       new NextRequest("http://localhost:3000/api/company/operating-config", {
         method: "PUT",
         body: JSON.stringify({
+          reason: "Prueba explícita de política laboral",
           laborOverrides: { maxWeeklyHours: 54, maxExtraHoursPerDay: 4 },
         }),
       }),
@@ -126,6 +136,7 @@ describe("LEG-01 — lectura de ley por vigencia y overrides laborales en operat
       new NextRequest("http://localhost:3000/api/company/operating-config", {
         method: "PUT",
         body: JSON.stringify({
+          reason: "Prueba explícita de política laboral",
           laborOverrides: { maxWeeklyHours: 40, maxDoubleOvertimeHours: 6 },
         }),
       }),
@@ -137,6 +148,7 @@ describe("LEG-01 — lectura de ley por vigencia y overrides laborales en operat
       expect.objectContaining({
         laborOverrides: { maxWeeklyHours: 40, maxDoubleOvertimeHours: 6 },
       }),
+      expect.objectContaining({ executor: expect.anything() }),
     );
     expect(body.data.effectiveLaborRule.maxWeeklyHours).toBe(40);
     expect(body.data.effectiveLaborRule.maxDoubleOvertimeHours).toBe(6);
