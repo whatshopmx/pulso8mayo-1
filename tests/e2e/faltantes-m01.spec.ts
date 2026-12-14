@@ -45,13 +45,15 @@ type M01Env = {
     foodCostTargetPercent: string | null;
     vatRatePercent: string | null;
     payrollStateTaxPercent: string | null;
+    laborOverrides: unknown;
   } | null>;
   countConfigChangeLogs: (companyId: string) => Promise<number>;
   readCompanyCap: (companyId: string) => Promise<number | null>;
   setAuditFailure: (enabled: boolean) => Promise<void>;
+  seedLegacyHistory: () => Promise<void>;
   readConfigChangeLogs: (companyId: string) => Promise<Array<{
     companyId: string; userId: string; fieldName: string;
-    oldValue: unknown; newValue: unknown; performedAt: Date;
+    oldValue: unknown; newValue: unknown; performedAt: Date; reason: string | null;
   }>>;
   readCompanyRow: (companyId: string) => Promise<{ name: string; taxId: string | null } | null>;
   readBranchRow: (branchId: string) => Promise<{
@@ -200,6 +202,7 @@ const test = base.extend<object, { m01Env: M01Env }>({
               foodCostTargetPercent: tenantOperatingConfig.foodCostTargetPercent,
               vatRatePercent: tenantOperatingConfig.vatRatePercent,
               payrollStateTaxPercent: tenantOperatingConfig.payrollStateTaxPercent,
+              laborOverrides: tenantOperatingConfig.laborOverrides,
             })
             .from(tenantOperatingConfig)
             .where(eq(tenantOperatingConfig.companyId, companyId));
@@ -227,10 +230,16 @@ const test = base.extend<object, { m01Env: M01Env }>({
             await database.owner.execute(sql`DROP FUNCTION IF EXISTS af05_reject_config_audit()`);
           }
         },
+        seedLegacyHistory: async () => {
+          await database.owner.insert(configChangeLogs).values({ companyId: companyAId, userId: ownerA.id,
+            fieldName: "managerAuthLimitCents", oldValue: 50000, newValue: 100000, reason: null,
+            performedAt: new Date(Date.now() - 86_400_000) });
+        },
         readConfigChangeLogs: async (companyId: string) => database.owner.select({
           companyId: configChangeLogs.companyId, userId: configChangeLogs.userId,
           fieldName: configChangeLogs.fieldName, oldValue: configChangeLogs.oldValue,
           newValue: configChangeLogs.newValue, performedAt: configChangeLogs.performedAt,
+          reason: configChangeLogs.reason,
         }).from(configChangeLogs).where(eq(configChangeLogs.companyId, companyId)),
         readCompanyRow: async (companyId: string) => {
           const rows = await database.owner.select({ name: companies.name, taxId: companies.taxId })
@@ -273,6 +282,14 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       const initialCfg = await page.request.get(`${m01Env.baseURL}/api/company/operating-config`);
       expect(initialCfg.status()).toBe(200);
       const initialConfigData = (await initialCfg.json()).data;
+      const missingReason = await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, {
+        data: { managerAuthLimitCents: 333333 },
+      });
+      console.log("AF-05 reason guard", missingReason.status());
+      expect(missingReason.status()).toBe(400);
+      const emptyHistory = await page.request.get(`${m01Env.baseURL}/api/company/operating-config/history`);
+      expect(emptyHistory.status()).toBe(200);
+      expect((await emptyHistory.json()).data).toEqual([]);
 
       // 01.05 — Errores recuperables (payload vacío y semáforo invertido) sin mutar BD
       expect((await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: {} })).status()).toBe(400);
@@ -290,7 +307,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       await m01Env.setAuditFailure(true);
       try {
         const failedSave = await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, {
-          data: { managerAuthLimitCents: 333333, courtesyWasteMonthlyCapCents: 123456 },
+          data: { managerAuthLimitCents: 333333, courtesyWasteMonthlyCapCents: 123456, reason: "Prueba de rollback ante fallo de historial" },
         });
         const afterFailure = {
           config: await m01Env.readOperatingConfig(m01Env.companyAId),
@@ -307,6 +324,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
 
       // 01.05 + 01.06 — Escritura válida, persistencia SQL y auditoría de cambios
       const validPayload = {
+        reason: "Revisión de parámetros del grupo AF-05",
         purchasingStructure: "CENTRALIZADA",
         foodCostTargetPercent: 28,
         foodCostWarnPercent: 33,
@@ -337,6 +355,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
         oldValue: initialConfigData.managerAuthLimitCents, newValue: 250000,
       });
       for (const log of configHistory) {
+        expect(log.reason).toBe(validPayload.reason);
         expect(log.userId).toBe(m01Env.actors.ownerA.id);
         expect(log.performedAt.getTime()).toBeGreaterThanOrEqual(changeStartedAt - 1000);
         expect(log.performedAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
@@ -425,7 +444,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect((await m01Env.readBranchRow(newBranchId))?.active).toBe(false);
 
       const parallelSaves = await Promise.all([111111, 222222].map(managerAuthLimitCents =>
-        page.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: { managerAuthLimitCents } })));
+        page.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: { managerAuthLimitCents, reason: "Prueba de guardados paralelos AF-05" } })));
       expect(parallelSaves.map(response => response.status())).toEqual([200, 200]);
       const parallelHistory = (await m01Env.readConfigChangeLogs(m01Env.companyAId))
         .filter(log => log.fieldName === "managerAuthLimitCents" && [111111, 222222].includes(Number(log.newValue)));
@@ -438,7 +457,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect(secondChange!.performedAt.getTime()).toBeGreaterThanOrEqual(firstChange!.performedAt.getTime());
       console.log("AF-05 concurrent config history", JSON.stringify(parallelHistory));
       expect((await page.request.put(`${m01Env.baseURL}/api/company/operating-config`, {
-        data: { managerAuthLimitCents: 250000 },
+        data: { managerAuthLimitCents: 250000, reason: "Restaurar límite tras prueba de concurrencia" },
       })).status()).toBe(200);
       expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.managerAuthLimitCents).toBe(250000);
     } finally {
@@ -458,6 +477,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect((await pageG.request.put(`${m01Env.baseURL}/api/company`, { data: { name: "Forbidden" } })).status()).toBe(403);
 
       expect((await pageG.request.get(`${m01Env.baseURL}/api/company/operating-config`)).status()).toBe(200);
+      expect((await pageG.request.get(`${m01Env.baseURL}/api/company/operating-config/history`)).status()).toBe(200);
       expect(
         (
           await pageG.request.put(`${m01Env.baseURL}/api/company/operating-config`, {
@@ -496,9 +516,11 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       });
       console.log("AF-05 FINANZAS config statuses", financeConfigRead.status(), financeConfigWrite.status());
       expect([financeConfigRead.status(), financeConfigWrite.status()]).toEqual([403, 403]);
+      expect((await pageF.request.get(`${m01Env.baseURL}/api/company/operating-config/history`)).status()).toBe(403);
       expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.managerAuthLimitCents).toBe(250000);
       await loginFaltantes(pageE, m01Env.baseURL, m01Env.actors.empA);
       expect((await pageE.request.get(`${m01Env.baseURL}/api/company/operating-config`)).status()).toBe(403);
+      expect((await pageE.request.get(`${m01Env.baseURL}/api/company/operating-config/history`)).status()).toBe(403);
       expect((await pageE.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: { managerAuthLimitCents: 1 } })).status()).toBe(403);
       expect((await pageE.request.post(`${m01Env.baseURL}/api/branches`, { data: { name: "Emp", code: "EMP" } })).status()).toBe(403);
 
@@ -515,7 +537,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       // OWNER_B (Empresa B vacía): 0 sucursales propias, bloqueado contra sucursal de Empresa A
       const companyAHistoryCount = await m01Env.countConfigChangeLogs(m01Env.companyAId);
       const ownConfigWrite = await pageB.request.put(`${m01Env.baseURL}/api/company/operating-config?companyId=${m01Env.companyAId}`, {
-        data: { companyId: m01Env.companyAId, managerAuthLimitCents: 123456 },
+        data: { companyId: m01Env.companyAId, managerAuthLimitCents: 123456, reason: "Actualizar límite de empresa B" },
       });
       expect(ownConfigWrite.status()).toBe(200);
       expect((await m01Env.readOperatingConfig(m01Env.companyBId))?.managerAuthLimitCents).toBe(123456);
@@ -534,11 +556,72 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       const crossPatch = await pageB.request.patch(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`, { data: { name: "Cross" } });
       expect([403, 404]).toContain(crossPatch.status());
       expect((await m01Env.readBranchRow(m01Env.branchA1Id))?.name).toBe("Sucursal Matriz A");
+      const ownHistory = await pageB.request.get(`${m01Env.baseURL}/api/company/operating-config/history?companyId=${m01Env.companyAId}`);
+      expect(ownHistory.status()).toBe(200);
+      expect((await ownHistory.json()).data).toEqual([expect.objectContaining({ reason: "Actualizar límite de empresa B" })]);
     } finally {
       await ctxGerente.close();
       await ctxEmp.close();
       await ctxOwnerB.close();
       await ctxFinance.close();
     }
+  });
+
+  test("01.06: motivo desde ambos formularios, histórico NULL, consulta y recuperación", async ({ browser, m01Env }) => {
+    await m01Env.seedLegacyHistory();
+    const context = await browser.newContext({ baseURL: m01Env.baseURL, viewport: { width: 1440, height: 900 } });
+    try {
+      const page = await context.newPage();
+      await loginFaltantes(page, m01Env.baseURL, m01Env.actors.ownerA);
+      const response = await page.goto(`${m01Env.baseURL}/dashboard/company/operating-config`);
+      expect(response?.status()).toBe(200);
+      await expect(page.getByRole("heading", { name: "Historial de configuración", exact: true })).toBeVisible();
+      await expect(page.getByText("Motivo: Sin motivo registrado", { exact: true })).toBeVisible();
+      const history = page.locator("#config-history");
+      const ownHistory = await page.request.get(`${m01Env.baseURL}/api/company/operating-config/history`);
+      expect(ownHistory.status()).toBe(200);
+      const initialRows = (await ownHistory.json()).data;
+      expect(initialRows.some((row: { reason: string | null }) => row.reason === null)).toBe(true);
+      expect(initialRows.some((row: { reason: string | null }) => row.reason === "Actualizar límite de empresa B")).toBe(false);
+
+      await page.getByLabel("Límite de Autonomía de Gerente", { exact: true }).fill("2600");
+      await page.getByRole("button", { name: "Guardar umbrales y parámetros", exact: true }).click();
+      await expect(page.getByLabel("Motivo del cambio", { exact: true })).toBeFocused();
+      await expect(page.getByText("Explica el motivo con al menos 4 caracteres.", { exact: true })).toBeVisible();
+      expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.managerAuthLimitCents).toBe(250000);
+      const reason = "Ajuste operativo <script>window.__auditInjected=1</script>";
+      await page.getByLabel("Motivo del cambio", { exact: true }).fill(`  ${reason}  `);
+      await page.getByRole("button", { name: "Guardar umbrales y parámetros", exact: true }).click();
+      await expect(history.locator("li").filter({ hasText: reason })).toHaveCount(1);
+      expect(await page.evaluate(() => Object.prototype.hasOwnProperty.call(window, "__auditInjected"))).toBe(false);
+      expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.managerAuthLimitCents).toBe(260000);
+      const saved = (await m01Env.readConfigChangeLogs(m01Env.companyAId)).find(row => row.reason === reason && row.fieldName === "managerAuthLimitCents");
+      expect(saved).toMatchObject({ userId: m01Env.actors.ownerA.id, oldValue: 250000, newValue: 260000 });
+      await expect(page.getByLabel("Motivo del cambio", { exact: true })).toHaveValue("");
+
+      await page.getByLabel("Tope horas extra dobles", { exact: true }).fill("0");
+      await page.getByRole("button", { name: "Guardar política laboral", exact: true }).click();
+      await expect(page.getByLabel("Motivo del cambio laboral", { exact: true })).toBeFocused();
+      await page.getByLabel("Motivo del cambio laboral", { exact: true }).fill("Prueba de política más restrictiva AF-05");
+      await page.getByRole("button", { name: "Guardar política laboral", exact: true }).click();
+      await expect(page.getByText("Política laboral guardada.", { exact: true })).toBeVisible();
+      expect((await m01Env.readOperatingConfig(m01Env.companyAId))?.laborOverrides).toEqual({ maxDoubleOvertimeHours: 0 });
+      await expect(history.locator("li").filter({ hasText: "Prueba de política más restrictiva AF-05" })).toHaveCount(1);
+
+      await page.route("**/api/company/operating-config/history", route => route.fulfill({ status: 503,
+        contentType: "application/json", body: JSON.stringify({ success: false, error: { message: "Fallo sintético de historial" } }) }), { times: 1 });
+      await history.getByRole("button", { name: "Actualizar historial", exact: true }).click();
+      await expect(history.getByRole("alert")).toContainText("Fallo sintético de historial");
+      await history.getByRole("button", { name: "Reintentar historial", exact: true }).click();
+      await expect(history.locator("li").filter({ hasText: reason })).toHaveCount(1);
+      await page.reload();
+      await expect(history.locator("li").filter({ hasText: reason })).toHaveCount(1);
+      for (const width of [320, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await history.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(false);
+        await page.getByRole("link", { name: "Historial", exact: true }).click();
+        if (width === 320 || width === 1440) await page.screenshot({ path: `.tmp/af05-history-${width}.png` });
+      }
+    } finally { await context.close(); }
   });
 });
