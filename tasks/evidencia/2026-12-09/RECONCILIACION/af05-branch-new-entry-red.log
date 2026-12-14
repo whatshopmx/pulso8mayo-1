@@ -1,0 +1,42 @@
+
+Running 4 tests using 1 worker
+
+(node:2112) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 19844, http://127.0.0.1:57201
+AF-04 M01 fixture {"companies":["6b90163e-cf37-4426-a0ab-2e9c4630cf8c","9fd57a3c-d433-4c8c-b53f-96cb900a2262"],"branches":["fa354d72-5391-48c8-81b1-940427de66e9"],"actors":[{"id":"aa323df9-e161-4087-8d14-f6358853b71b","companyId":"6b90163e-cf37-4426-a0ab-2e9c4630cf8c","branchId":null,"role":"OWNER"},{"id":"dc3897d7-b4c4-482c-8c6e-69978b39471d","companyId":"6b90163e-cf37-4426-a0ab-2e9c4630cf8c","branchId":"fa354d72-5391-48c8-81b1-940427de66e9","role":"GERENTE"},{"id":"f13c675d-f22f-4920-8034-352f47ba1596","companyId":"6b90163e-cf37-4426-a0ab-2e9c4630cf8c","branchId":"fa354d72-5391-48c8-81b1-940427de66e9","role":"EMPLEADO"},{"id":"0d1ebf99-feaa-4b05-9d83-a0745f608cd3","companyId":"9fd57a3c-d433-4c8c-b53f-96cb900a2262","branchId":null,"role":"OWNER"},{"id":"7679d8ca-95d8-426f-950d-1b5178b7a000","companyId":"6b90163e-cf37-4426-a0ab-2e9c4630cf8c","branchId":null,"role":"ADMIN"}]}
+AF-05 reason guard 400
+AF-05 atomic audit failure {"status":500,"config":null,"cap":null,"logs":0}
+AF-05 company reason guard 400
+AF-05 concurrent company history [{"companyId":"6b90163e-cf37-4426-a0ab-2e9c4630cf8c","userId":"aa323df9-e161-4087-8d14-f6358853b71b","fieldName":"company.name","oldValue":"AF04 Grupo A","newValue":"Nombre paralelo A","performedAt":"2026-12-14T03:53:59.331Z","reason":"Prueba de edición paralela de empresa"},{"companyId":"6b90163e-cf37-4426-a0ab-2e9c4630cf8c","userId":"aa323df9-e161-4087-8d14-f6358853b71b","fieldName":"company.name","oldValue":"Nombre paralelo A","newValue":"Nombre paralelo B","performedAt":"2026-12-14T03:53:59.865Z","reason":"Prueba de edición paralela de empresa"}]
+AF-05 branch reason guard 400
+AF-05 concurrent config history [{"companyId":"6b90163e-cf37-4426-a0ab-2e9c4630cf8c","userId":"aa323df9-e161-4087-8d14-f6358853b71b","fieldName":"managerAuthLimitCents","oldValue":250000,"newValue":111111,"performedAt":"2026-12-14T03:54:17.855Z","reason":"Prueba de guardados paralelos AF-05"},{"companyId":"6b90163e-cf37-4426-a0ab-2e9c4630cf8c","userId":"aa323df9-e161-4087-8d14-f6358853b71b","fieldName":"managerAuthLimitCents","oldValue":111111,"newValue":222222,"performedAt":"2026-12-14T03:54:18.356Z","reason":"Prueba de guardados paralelos AF-05"}]
+  ✓  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:272:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (48.4s)
+AF-05 FINANZAS config statuses 403 403
+  ✓  2 [chromium] › tests\e2e\faltantes-m01.spec.ts:530:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B) (35.7s)
+  ✓  3 [chromium] › tests\e2e\faltantes-m01.spec.ts:659:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.06: motivo desde ambos formularios, histórico NULL, consulta y recuperación (13.0s)
+  ✘  4 [chromium] › tests\e2e\faltantes-m01.spec.ts:717:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e3: alta recuperable, datos/horarios/gerente/propiedad y baja auditados desde UI (3.0m)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:717:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e3: alta recuperable, datos/horarios/gerente/propiedad y baja auditados desde UI
+
+    Test timeout of 180000ms exceeded.
+
+    Error: browserContext.close: Target page, context or browser has been closed
+
+      803 |         await history.scrollIntoViewIfNeeded();if(width===320||width===1440)await page.screenshot({path:`.tmp/af05-branch-history-${width}.png`});
+      804 |       }
+    > 805 |     }finally{await context.close();}
+          |              ^
+      806 |   });
+      807 | });
+      808 |
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:805:14
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-c275f-d-y-baja-auditados-desde-UI-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:717:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e3: alta recuperable, datos/horarios/gerente/propiedad y baja auditados desde UI
+  3 passed (5.0m)
+  1 error was not a part of any test, see above for details
