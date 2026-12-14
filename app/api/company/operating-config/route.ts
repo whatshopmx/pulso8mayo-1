@@ -8,6 +8,7 @@ import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { hasActorPermission } from "@/lib/permissions";
 import { diferenciasDeConfig, type ConfigChange } from "@/lib/company/config-change-log";
+import { configChangeReasonSchema } from "@/lib/company/config-change-reason";
 import {
   getTenantOperatingConfig,
   upsertTenantOperatingConfig,
@@ -227,6 +228,7 @@ export async function PUT(req: NextRequest) {
     if (Object.keys(data).length === 0) {
       throw ApiError.badRequest("No se enviaron campos para actualizar.");
     }
+    const { reason } = z.object({ reason: configChangeReasonSchema }).parse(body);
 
     // LEG-01: validar server-side que ningún override laboral sea más laxo que la LFT vigente.
     const currentLaw = await resolveLaborLawRules(new Date());
@@ -329,7 +331,7 @@ export async function PUT(req: NextRequest) {
         anterior: courtesyAnterior ?? null,
         nuevo: data.courtesyWasteMonthlyCapCents,
       });
-      await registrarCambios(tx, tenant.id, user.id, cambios);
+      await registrarCambios(tx, tenant.id, user.id, cambios, reason);
 
       // El tope de cortesías vive en `companies`, no en la fila de configuración:
       // se responde con lo que quedó, no con lo que pidió el formulario. Antes
@@ -366,7 +368,7 @@ async function leerCourtesyWaste(companyId: string, executor: Pick<typeof db, "s
 }
 
 /** A failed audit insert must abort the same transaction as its business data. */
-async function registrarCambios(executor: Pick<typeof db, "insert">, companyId: string, userId: string, cambios: ConfigChange[]): Promise<void> {
+async function registrarCambios(executor: Pick<typeof db, "insert">, companyId: string, userId: string, cambios: ConfigChange[], reason: string): Promise<void> {
   if (cambios.length === 0) return;
   await executor.insert(configChangeLogs).values(
     cambios.map((cambio) => ({
@@ -375,6 +377,7 @@ async function registrarCambios(executor: Pick<typeof db, "insert">, companyId: 
       fieldName: cambio.campo,
       oldValue: cambio.anterior,
       newValue: cambio.nuevo,
+      reason,
       // Transaction start can precede a lock wait; record the actual write time.
       performedAt: sql`clock_timestamp()`,
     }))

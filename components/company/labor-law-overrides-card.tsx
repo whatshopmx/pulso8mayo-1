@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { configChangeReasonSchema } from "@/lib/company/config-change-reason";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Scale, ExternalLink, AlertCircle, CheckCircle2 } from "lucide-react";
@@ -63,10 +65,19 @@ export function LaborLawOverridesCard({ laborLaw, initialOverrides, onSaved }: P
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
 
   if (!laborLaw) return null;
 
   async function handleSave() {
+    setSavedMsg(null);
+    setError(null);
+    const parsedReason = configChangeReasonSchema.safeParse(reason);
+    if (!parsedReason.success) {
+      setError(parsedReason.error.issues[0].message);
+      document.getElementById("labor-change-reason")?.focus();
+      return;
+    }
     setSaving(true);
     setError(null);
     setSavedMsg(null);
@@ -88,14 +99,15 @@ export function LaborLawOverridesCard({ laborLaw, initialOverrides, onSaved }: P
       const res = await fetch("/api/company/operating-config", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ laborOverrides }),
+        body: JSON.stringify({ laborOverrides, reason: parsedReason.data }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.success) {
         setError(json?.error?.message || json?.error || "No se pudo guardar el override laboral.");
         return;
       }
-      setSavedMsg("Política laboral guardada y auditada.");
+      setSavedMsg("Política laboral guardada.");
+      setReason("");
       onSaved?.();
     } catch {
       setError("Error de red al guardar los overrides laborales.");
@@ -174,7 +186,7 @@ export function LaborLawOverridesCard({ laborLaw, initialOverrides, onSaved }: P
                   />
                   <span className="shrink-0 text-xs text-muted-foreground">{field.unit}</span>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Tope LFT (solo lectura): {lawVal} {field.unit}
                 </p>
               </div>
@@ -182,8 +194,16 @@ export function LaborLawOverridesCard({ laborLaw, initialOverrides, onSaved }: P
           })}
         </div>
 
+        <div className="space-y-2">
+          <Label htmlFor="labor-change-reason">Motivo del cambio laboral</Label>
+          <Textarea id="labor-change-reason" required maxLength={2000} value={reason} disabled={saving}
+            aria-invalid={Boolean(error) && !configChangeReasonSchema.safeParse(reason).success}
+            aria-describedby={error && !configChangeReasonSchema.safeParse(reason).success ? "labor-reason-help labor-config-error" : "labor-reason-help"}
+            onChange={event => { setReason(event.target.value); setSavedMsg(null); }} />
+          <p id="labor-reason-help" className="text-xs text-muted-foreground">Explica el cambio de política, entre 4 y 1000 caracteres.</p>
+        </div>
         {error && (
-          <div role="alert" className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+          <div id="labor-config-error" role="alert" className="flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{error}</span>
           </div>

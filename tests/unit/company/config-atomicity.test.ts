@@ -105,3 +105,21 @@ it("preserves cache invalidation for existing service callers without an executo
   expect((await read()).config[0].vatRatePercent).toBe("8.00");
   expect(state.invalidate).toHaveBeenCalledOnce();
 });
+it.each([undefined, null, 42, "", "   ", "abc", "😀😀", "a".repeat(1001)])("rejects missing or invalid reason before writing", async reason => {
+  expect((await save({ vatRatePercent: 9, reason })).status).toBe(400);
+  expect(await read()).toEqual({ company: { cap: 500000 }, config: [], logs: [] });
+  expect(state.invalidate).not.toHaveBeenCalled();
+});
+it("does not accept metadata without a config field", async () => {
+  expect((await save({ reason: "Sin cambio de valores" })).status).toBe(400);
+  expect((await read()).logs).toEqual([]);
+});
+it("stores normalized reason only on actual history, not as a config field or fake diff", async () => {
+  expect((await save({ ...payload, reason: "  Cambio manual de límite  " })).status).toBe(200);
+  const stored = await read();
+  expect(stored.logs.every(row => row.reason === "Cambio manual de límite")).toBe(true);
+  expect(stored.logs.some(row => row.fieldName === "reason")).toBe(false);
+  expect("reason" in stored.config[0]).toBe(false);
+  expect((await save({ ...payload, reason: "Otro motivo sin cambio de valor" })).status).toBe(200);
+  expect((await read()).logs).toHaveLength(2);
+});

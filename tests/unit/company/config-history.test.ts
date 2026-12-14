@@ -138,10 +138,12 @@ describe("C14.2 — el PUT registra actor y cambio", () => {
     expect(porCampo.get("vatRatePercent")).toEqual({
       companyId: EMPRESA_A, userId: "admin-a", fieldName: "vatRatePercent", oldValue: 16, newValue: 8,
       performedAt: expect.anything(),
+      reason: "Validación de fixture CF-08",
     });
     expect(porCampo.get("managerAutonomy")).toEqual({
       companyId: EMPRESA_A, userId: "admin-a", fieldName: "managerAutonomy", oldValue: "MEDIA", newValue: "ALTA",
       performedAt: expect.anything(),
+      reason: "Validación de fixture CF-08",
     });
   });
 
@@ -155,7 +157,7 @@ describe("C14.2 — el PUT registra actor y cambio", () => {
     const res = await PUT(request({ vatRatePercent: null }));
     expect(res.status).toBe(200);
     expect(filas).toEqual([
-      { companyId: EMPRESA_A, userId: "admin-a", fieldName: "vatRatePercent", oldValue: 16, newValue: null, performedAt: expect.anything() },
+      { companyId: EMPRESA_A, userId: "admin-a", fieldName: "vatRatePercent", oldValue: 16, newValue: null, performedAt: expect.anything(), reason: "Validación de fixture CF-08" },
     ]);
   });
 
@@ -164,7 +166,7 @@ describe("C14.2 — el PUT registra actor y cambio", () => {
     const res = await PUT(request({ courtesyWasteMonthlyCapCents: 0 }));
     expect(res.status).toBe(200);
     expect(filas).toEqual([
-      { companyId: EMPRESA_A, userId: "admin-a", fieldName: "courtesyWasteMonthlyCapCents", oldValue: 250000, newValue: 0, performedAt: expect.anything() },
+      { companyId: EMPRESA_A, userId: "admin-a", fieldName: "courtesyWasteMonthlyCapCents", oldValue: 250000, newValue: 0, performedAt: expect.anything(), reason: "Validación de fixture CF-08" },
     ]);
   });
 

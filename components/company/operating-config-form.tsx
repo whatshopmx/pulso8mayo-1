@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { configChangeReasonSchema } from "@/lib/company/config-change-reason";
 import {
   OperatingConfigPresets,
   type OperatingPreset,
@@ -99,6 +102,7 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
   const [costTargets, setCostTargets] = useState<CostTargetsValues>(inicial.costTargets);
   const [fiscal, setFiscal] = useState(inicial.fiscal);
   const [loading, setLoading] = useState(false);
+  const [reason, setReason] = useState("");
   const [errores, setErrores] = useState<Record<string, string>>({});
 
   const estado = useMemo(
@@ -133,6 +137,7 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
   };
 
   const handleReset = () => {
+    setReason("");
     setDimensions(inicial.dimensions);
     setThresholds(inicial.thresholds);
     setCostTargets(inicial.costTargets);
@@ -252,6 +257,12 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
       enfocarPrimerInvalido();
       return;
     }
+    const parsedReason = configChangeReasonSchema.safeParse(reason);
+    if (!parsedReason.success) {
+      setErrores(prev => ({ ...prev, reason: parsedReason.error.issues[0].message }));
+      document.getElementById("config-change-reason")?.focus();
+      return;
+    }
     setLoading(true);
     setErrores({});
 
@@ -259,7 +270,7 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
       const res = await fetch("/api/company/operating-config", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(cuerpoDeConfiguracion(estado)),
+        body: JSON.stringify({ ...cuerpoDeConfiguracion(estado), reason: parsedReason.data }),
       });
 
       const data = await res.json();
@@ -267,6 +278,7 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
         const porCampo = erroresPorCampo(data?.error?.details);
         if (Object.keys(porCampo).length) {
           setErrores(porCampo);
+          if (porCampo.reason) document.getElementById("config-change-reason")?.focus();
           const primerInput = Object.keys(porCampo)
             .map((columna) => UMBRAL_POR_CAMPO[columna] ?? PORCENTAJE_POR_CAMPO[columna] ?? FISCAL_POR_CAMPO[columna])
             .find(Boolean);
@@ -284,6 +296,7 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
       toast.success("Configuración actualizada", {
         description: "Los umbrales, objetivos y parámetros del grupo se guardaron.",
       });
+      setReason("");
 
       if (onSuccess) onSuccess();
     } catch (err) {
@@ -329,6 +342,14 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
         <OperatingDimensionsSection values={dimensions} onChange={handleDimensionChange} />
       </section>
 
+      <div className="space-y-2 rounded-lg border bg-card p-4">
+        <Label htmlFor="config-change-reason">Motivo del cambio</Label>
+        <Textarea id="config-change-reason" required maxLength={2000} value={reason} disabled={loading}
+          aria-invalid={Boolean(errores.reason)} aria-describedby="config-reason-help config-reason-error"
+          onChange={event => { setReason(event.target.value); setErrores(prev => ({ ...prev, reason: "" })); }} />
+        <p id="config-reason-help" className="text-xs text-muted-foreground">Explica por qué cambias estos valores, entre 4 y 1000 caracteres.</p>
+        <p id="config-reason-error" role={errores.reason ? "alert" : undefined} className="text-sm text-destructive">{errores.reason}</p>
+      </div>
       {/* Persistent Sticky Action Bar */}
       <OperatingConfigStickyBar
         isDirty={isDirty}
