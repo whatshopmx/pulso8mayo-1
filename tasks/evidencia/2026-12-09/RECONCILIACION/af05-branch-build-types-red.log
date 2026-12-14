@@ -1,0 +1,31 @@
+⚠ Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of C:\Users\david\pulso29\pnpm-lock.yaml as the root directory.
+ To silence this warning, set `turbopack.root` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopack#root-directory for more information.
+ Detected additional lockfiles:
+   * C:\Users\david\pulso29\.worktrees\af04-validation\pnpm-lock.yaml
+
+▲ Next.js 16.1.6 (Turbopack)
+- Environments: .env
+- Experiments (use with caution):
+  · serverActions
+  ⨯ serverSourceMaps
+  ⨯ turbopackSourceMaps
+  ✓ turbopackUseSystemTlsCerts
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 3.7min
+  Running TypeScript ...
+Failed to compile.
+
+./app/api/branches/[id]/route.ts:65:59
+Type error: Argument of type '"delete"' is not assignable to parameter of type '"read" | "update"'.
+
+  63 |     try {
+  64 |         const auth = await requireRoleAuth([...BRANCH_WRITE_ROLES]);
+> 65 |         assertFunctionalPermission(auth.user, "branches", "delete");
+     |                                                           ^
+  66 |         const id = z.string().uuid().parse((await params).id);
+  67 |         const { reason } = z.object({ reason: configChangeReasonSchema }).strict().parse(await req.json());
+  68 |         const branch = await deactivateAuditedBranch(auth.tenantId, id, { actorId: auth.user.id, reason });
+Next.js build worker exited with code: 1 and signal: null
