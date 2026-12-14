@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -36,6 +36,7 @@ export function BranchManagerSelector({
 }: BranchManagerSelectorProps) {
     const [managers, setManagers] = useState<User[]>([]);
     const [loading, setLoading] = useState(true);
+    const rejectedSelection = useRef(false);
     const [selectedManager, setSelectedManager] = useState<string>(
         currentManagerId || "none"
     );
@@ -72,9 +73,13 @@ export function BranchManagerSelector({
         if (disabled) return;
         const managerId = value === "none" ? null : value;
         const previous = selectedManager;
+        rejectedSelection.current = false;
         setSelectedManager(managerId || "none");
         try {
-            if (await onChange?.(managerId) === false) setSelectedManager(previous);
+            if (await onChange?.(managerId) === false) {
+                rejectedSelection.current = true;
+                setSelectedManager(previous);
+            }
         } catch { setSelectedManager(previous); }
     };
 
@@ -112,7 +117,11 @@ export function BranchManagerSelector({
                         <SelectTrigger id={`branch-manager-${branchId}`} aria-label="Seleccionar Gerente">
                             <SelectValue placeholder="Seleccionar gerente..." />
                         </SelectTrigger>
-                        <SelectContent>
+                        <SelectContent onCloseAutoFocus={event => {
+                            // Preserve the validation target chosen by a rejected change.
+                            if (rejectedSelection.current) event.preventDefault();
+                            rejectedSelection.current = false;
+                        }}>
                             <SelectItem value="none">Sin gerente asignado</SelectItem>
                             {managers.map((manager) => (
                                 <SelectItem key={manager.id} value={manager.id}>
