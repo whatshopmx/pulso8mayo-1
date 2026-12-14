@@ -1,0 +1,16 @@
+{
+  "recordedAt": "2026-12-14T11:35:49.722Z",
+  "base": "e1f2ecfc",
+  "command": "node node_modules/vitest/vitest.mjs run --configLoader bundle tests/unit/company/imss-config-atomicity.test.ts --maxWorkers=1 --pool=threads",
+  "exitCode": 1,
+  "passed": 5,
+  "failed": 2,
+  "total": 7,
+  "capture": "Native process completion chunk in full; initial CLI/Vite banner before session yield is not included",
+  "database": "PGlite in memory; actual ORM queries and SQL triggers; no remote database",
+  "sourceHashes": {
+    "lib/services/compliance/imss-config-service.ts": "43fed852dad64cbc70933dee31a0ac291f9ec807a22fa847527183be9b62e6b5",
+    "tests/unit/company/imss-config-atomicity.test.ts": "273bf9f9428c6ccb6aaf77c5ae9fb1ee46779b2775d33b869101d04585f0386b"
+  },
+  "scope": "RED proves service resolves after history insertion failure and reuses stale before values for queued calls; not HTTP or multi-connection concurrency acceptance"
+}

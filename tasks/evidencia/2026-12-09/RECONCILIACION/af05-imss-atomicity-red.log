@@ -1,0 +1,126 @@
+stderr | tests/unit/company/imss-config-atomicity.test.ts > rolls back every branch when history insert fails, then permits exactly one retry
+[imss-config] No se pudo registrar el historial de cambios: DrizzleQueryError: Failed query: insert into "config_change_logs" ("id", "company_id", "user_id", "field_name", "old_value", "new_value", "reason", "performed_at") values (default, $1, $2, $3, $4, $5, default, default), (default, $6, $7, $8, $9, $10, default, default)
+params: aaaaaaaa-0000-4000-8000-000000000001,imss-atomicity-author,branches.imssRegistroPatronal,{"branchId":"cccccccc-0000-4000-8000-000000000001","branchName":"Primera","registroPatronal":"A1234567890"},{"branchId":"cccccccc-0000-4000-8000-000000000001","branchName":"Primera","registroPatronal":"B1234567890"},aaaaaaaa-0000-4000-8000-000000000001,imss-atomicity-author,branches.imssRegistroPatronal,{"branchId":"cccccccc-0000-4000-8000-000000000002","branchName":"Segunda","registroPatronal":null},{"branchId":"cccccccc-0000-4000-8000-000000000002","branchName":"Segunda","registroPatronal":"B1234567890"}
+    at PglitePreparedQuery.queryWithCache (file:///C:/Users/david/pulso29/node_modules/.pnpm/drizzle-orm@0.45.2_@electri_e81e30e41e1b6598d901e3b69fdcf04d/node_modules/drizzle-orm/pg-core/session.js:41:15)
+    at Function.recordChanges (C:/Users/david/pulso29/lib/services/compliance/imss-config-service.ts:234:13)
+    at Function.updateConfig (C:/Users/david/pulso29/lib/services/compliance/imss-config-service.ts:211:9)
+    at C:/Users/david/pulso29/tests/unit/company/imss-config-atomicity.test.ts:52:3
+    at file:///C:/Users/david/pulso29/node_modules/.pnpm/@vitest+runner@4.1.11/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20 {
+  query: 'insert into "config_change_logs" ("id", "company_id", "user_id", "field_name", "old_value", "new_value", "reason", "performed_at") values (default, $1, $2, $3, $4, $5, default, default), (default, $6, $7, $8, $9, $10, default, default)',
+  params: [
+    'aaaaaaaa-0000-4000-8000-000000000001',
+    'imss-atomicity-author',
+    'branches.imssRegistroPatronal',
+    '{"branchId":"cccccccc-0000-4000-8000-000000000001","branchName":"Primera","registroPatronal":"A1234567890"}',
+    '{"branchId":"cccccccc-0000-4000-8000-000000000001","branchName":"Primera","registroPatronal":"B1234567890"}',
+    'aaaaaaaa-0000-4000-8000-000000000001',
+    'imss-atomicity-author',
+    'branches.imssRegistroPatronal',
+    '{"branchId":"cccccccc-0000-4000-8000-000000000002","branchName":"Segunda","registroPatronal":null}',
+    '{"branchId":"cccccccc-0000-4000-8000-000000000002","branchName":"Segunda","registroPatronal":"B1234567890"}'
+  ],
+  cause: error: synthetic IMSS history failure
+      at pe.Oe (file:///C:/Users/david/pulso29/node_modules/.pnpm/@electric-sql+pglite@0.5.10/node_modules/@electric-sql/pglite/dist/chunk-3OMHRXTA.js:1:18162)
+      at pe.tt (file:///C:/Users/david/pulso29/node_modules/.pnpm/@electric-sql+pglite@0.5.10/node_modules/@electric-sql/pglite/dist/chunk-3OMHRXTA.js:1:15548)
+      at pe.parse (file:///C:/Users/david/pulso29/node_modules/.pnpm/@electric-sql+pglite@0.5.10/node_modules/@electric-sql/pglite/dist/chunk-3OMHRXTA.js:1:14222)
+      at p.D_ (file:///C:/Users/david/pulso29/node_modules/.pnpm/@electric-sql+pglite@0.5.10/node_modules/@electric-sql/pglite/dist/index.js:6:1759)
+      at file:///C:/Users/david/pulso29/node_modules/.pnpm/@electric-sql+pglite@0.5.10/node_modules/@electric-sql/pglite/dist/index.js:6:1151
+      at null.<anonymous> (wasm://wasm/0280c65e:1:5819418)
+      at null.<anonymous> (wasm://wasm/0280c65e:1:2593456)
+      at null.<anonymous> (wasm://wasm/0280c65e:1:2623419)
+      at null.<anonymous> (wasm://wasm/0280c65e:1:2623984)
+      at null.<anonymous> (wasm://wasm/0280c65e:1:5477299) {
+    length: 147,
+    severity: 'ERROR',
+    code: 'P0001',
+    detail: undefined,
+    hint: undefined,
+    position: undefined,
+    internalPosition: undefined,
+    internalQuery: undefined,
+    where: 'PL/pgSQL function reject_imss_audit() line 1 at RAISE',
+    schema: undefined,
+    table: undefined,
+    column: undefined,
+    dataType: undefined,
+    constraint: undefined,
+    file: 'pl_exec.c',
+    line: '3923',
+    routine: 'exec_stmt_raise',
+    query: 'insert into "config_change_logs" ("id", "company_id", "user_id", "field_name", "old_value", "new_value", "reason", "performed_at") values (default, $1, $2, $3, $4, $5, default, default), (default, $6, $7, $8, $9, $10, default, default)',
+    params: [
+      'aaaaaaaa-0000-4000-8000-000000000001',
+      'imss-atomicity-author',
+      'branches.imssRegistroPatronal',
+      '{"branchId":"cccccccc-0000-4000-8000-000000000001","branchName":"Primera","registroPatronal":"A1234567890"}',
+      '{"branchId":"cccccccc-0000-4000-8000-000000000001","branchName":"Primera","registroPatronal":"B1234567890"}',
+      'aaaaaaaa-0000-4000-8000-000000000001',
+      'imss-atomicity-author',
+      'branches.imssRegistroPatronal',
+      '{"branchId":"cccccccc-0000-4000-8000-000000000002","branchName":"Segunda","registroPatronal":null}',
+      '{"branchId":"cccccccc-0000-4000-8000-000000000002","branchName":"Segunda","registroPatronal":"B1234567890"}'
+    ],
+    queryOptions: { rowMode: 'object', parsers: [Object] }
+  }
+}
+
+ ❯ tests/unit/company/imss-config-atomicity.test.ts (7 tests | 2 failed) 4824ms
+   × rolls back every branch when history insert fails, then permits exactly one retry 474ms
+   × keeps a chain of before/after values for queued updates rather than reusing stale reads 32ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > rolls back every branch when history insert fails, then permits exactly one retry
+AssertionError: promise resolved "{ updated: 2, branches: [ …(2) ] }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "branches": [
++     "cccccccc-0000-4000-8000-000000000001",
++     "cccccccc-0000-4000-8000-000000000002",
++   ],
++   "updated": 2,
+  }
+
+ ❯ tests/unit/company/imss-config-atomicity.test.ts:52:71
+     50|   await db.execute(sql`CREATE OR REPLACE FUNCTION reject_imss_audit() …
+     51|   await db.execute(sql`CREATE TRIGGER reject_imss_audit BEFORE INSERT …
+     52|   await expect(ImssConfigService.updateConfig(companyA, actor, input))…
+       |                                                                       ^
+     53|   expect(await values()).toEqual([{ id: first, value: before }, { id: …
+     54|   expect(await logs()).toEqual([]);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > keeps a chain of before/after values for queued updates rather than reusing stale reads
+AssertionError: expected { …(3) } to deeply equal { …(3) }
+
+- Expected
++ Received
+
+  {
+    "branchId": "cccccccc-0000-4000-8000-000000000001",
+    "branchName": "Primera",
+-   "registroPatronal": "B1234567890",
++   "registroPatronal": "A1234567890",
+  }
+
+ ❯ tests/unit/company/imss-config-atomicity.test.ts:68:31
+     66|   const entries = await logs(); expect(entries).toHaveLength(2);
+     67|   expect(entries[0].oldValue).toMatchObject({ registroPatronal: before…
+     68|   expect(entries[1].oldValue).toEqual(entries[0].newValue);
+       |                               ^
+     69|   expect(entries[1].newValue).toMatchObject({ registroPatronal: (await…
+     70| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 5 passed (7)
+   Start at  11:35:08
+   Duration  8.56s (transform 1.06s, setup 0ms, import 2.66s, tests 4.82s, environment 0ms)
