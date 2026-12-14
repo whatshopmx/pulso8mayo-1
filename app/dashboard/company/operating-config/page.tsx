@@ -17,6 +17,7 @@ import {
 } from "@/components/company/labor-law-overrides-card";
 import { ElectronicRegistryReadinessCard } from "@/components/compliance/electronic-registry-readiness-card";
 import { Button } from "@/components/ui/button";
+import { ConfigHistory } from "@/components/company/config-history";
 import { AlertTriangle, Sliders } from "lucide-react";
 
 /**
@@ -41,6 +42,7 @@ const SECCIONES = [
   { href: "#laboral", label: "LFT y política laboral" },
   { href: "#modelo", label: "Modelo operativo" },
   { href: "#canales", label: "Compras y canales" },
+  { href: "#config-history", label: "Historial" },
 ];
 
 type LoadedOperatingConfig = OperatingConfigValues & {
@@ -51,6 +53,7 @@ type LoadedOperatingConfig = OperatingConfigValues & {
 export default function OperatingConfigPage() {
   const [config, setConfig] = useState<LoadedOperatingConfig | null>(null);
   const [loading, setLoading] = useState(true);
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
   // Ignora respuestas anteriores: un reintento lento no debe pisar una más nueva.
   const intento = useRef(0);
@@ -143,12 +146,13 @@ export default function OperatingConfigPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          <OperatingConfigForm initialConfig={config} onSuccess={() => void refrescarSilencioso()} />
+          <OperatingConfigForm initialConfig={config} onSuccess={() => { setHistoryVersion(version => version + 1); void refrescarSilencioso(); }} />
+          <ConfigHistory refreshKey={historyVersion} />
           <section id="laboral" aria-label="Parámetros laborales LFT" className="scroll-mt-24 space-y-6">
             <LaborLawOverridesCard
               laborLaw={config?.laborLaw}
               initialOverrides={config?.laborOverrides}
-              onSaved={() => void refrescarSilencioso()}
+              onSaved={() => { setHistoryVersion(version => version + 1); void refrescarSilencioso(); }}
             />
             <ElectronicRegistryReadinessCard />
           </section>
