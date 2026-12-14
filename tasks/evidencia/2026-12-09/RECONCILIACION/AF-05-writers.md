@@ -2,6 +2,8 @@
 
 Fecha local 2026-12-14. Base b6038cdf, después del cierre técnico aislado de e3. Revisión de fuentes; no acredita un bypass HTTP reproducido, operación, despliegue ni nuevos resultados de aplicación. e4/01.06/AF-05 siguen abiertos. Se aplica incremental-implementation y se subdividen correcciones antes de modificar aplicación.
 
+Actualización posterior: [e4b1](AF-05-imss-atomicity.md) reproduce y corrige atomicidad/lectura bloqueada del writer IMSS, con 366/366, M01 5/5 y build/tipos/lint sin errores en aislado. La matriz y el manifest inferiores conservan el diagnóstico previo; motivo y perfiles del caller siguen en e4b2, otros writers en e4c–f y consulta integrada en e5. El estado posterior se registra en el [anexo del consolidado](../../../todo-reconciliacion-continuacion-2026-12-14.md), tras la reorganización externa de los trackers principales.
+
 ## Recorridos y decisión
 
 | Writer/caller observado | Naturaleza y garantía en el código actual | Brecha / continuación |
