@@ -1,0 +1,10 @@
+{
+  "mode": "red",
+  "startedAt": "2026-12-13T23:26:48.924Z",
+  "finishedAt": "2026-12-13T23:28:13.651Z",
+  "exitCode": 1,
+  "signal": null,
+  "command": "node --use-system-ca node_modules/@playwright/test/cli.js test tests/e2e/faltantes-m01.spec.ts --config=playwright.faltantes.config.ts --project=chromium --workers=1 --max-failures=1",
+  "buildId": "eL-90phhdyc33N_hXEOGc",
+  "logPath": "C:\\Users\\david\\pulso29\\.worktrees\\af04-validation\\.tmp\\af05-reason-red-2026-12-13T23-26-48-924Z.log"
+}
