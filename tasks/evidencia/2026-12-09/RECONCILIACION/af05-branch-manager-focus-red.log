@@ -1,0 +1,52 @@
+
+Running 4 tests using 1 worker
+
+(node:2268) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 21840, http://127.0.0.1:59906
+AF-04 M01 fixture {"companies":["8dcdbe99-64d8-428b-ae5e-3c2e4c49c79c","175ecf15-a5bd-4228-b9f0-bb9b78145da8"],"branches":["55fbb6be-87fb-4454-a2c4-42c4d0f0366a"],"actors":[{"id":"7321dd79-5827-4ea1-9a6b-cf3b33a69937","companyId":"8dcdbe99-64d8-428b-ae5e-3c2e4c49c79c","branchId":null,"role":"OWNER"},{"id":"e3867f09-7bfe-4af9-8459-d1ccb5de45ad","companyId":"8dcdbe99-64d8-428b-ae5e-3c2e4c49c79c","branchId":"55fbb6be-87fb-4454-a2c4-42c4d0f0366a","role":"GERENTE"},{"id":"7ac87a3d-0975-4c96-bd0b-3db2bde04211","companyId":"8dcdbe99-64d8-428b-ae5e-3c2e4c49c79c","branchId":"55fbb6be-87fb-4454-a2c4-42c4d0f0366a","role":"EMPLEADO"},{"id":"4728a0f5-239e-4551-a6a6-66855551dc8c","companyId":"175ecf15-a5bd-4228-b9f0-bb9b78145da8","branchId":null,"role":"OWNER"},{"id":"bfb73eac-66c6-4598-badc-8e5af8030930","companyId":"8dcdbe99-64d8-428b-ae5e-3c2e4c49c79c","branchId":null,"role":"ADMIN"}]}
+AF-05 reason guard 400
+AF-05 atomic audit failure {"status":500,"config":null,"cap":null,"logs":0}
+AF-05 company reason guard 400
+AF-05 concurrent company history [{"companyId":"8dcdbe99-64d8-428b-ae5e-3c2e4c49c79c","userId":"7321dd79-5827-4ea1-9a6b-cf3b33a69937","fieldName":"company.name","oldValue":"AF04 Grupo A","newValue":"Nombre paralelo B","performedAt":"2026-12-14T04:21:05.959Z","reason":"Prueba de edición paralela de empresa"},{"companyId":"8dcdbe99-64d8-428b-ae5e-3c2e4c49c79c","userId":"7321dd79-5827-4ea1-9a6b-cf3b33a69937","fieldName":"company.name","oldValue":"Nombre paralelo B","newValue":"Nombre paralelo A","performedAt":"2026-12-14T04:21:06.238Z","reason":"Prueba de edición paralela de empresa"}]
+AF-05 branch reason guard 400
+AF-05 concurrent config history [{"companyId":"8dcdbe99-64d8-428b-ae5e-3c2e4c49c79c","userId":"7321dd79-5827-4ea1-9a6b-cf3b33a69937","fieldName":"managerAuthLimitCents","oldValue":250000,"newValue":222222,"performedAt":"2026-12-14T04:21:23.157Z","reason":"Prueba de guardados paralelos AF-05"},{"companyId":"8dcdbe99-64d8-428b-ae5e-3c2e4c49c79c","userId":"7321dd79-5827-4ea1-9a6b-cf3b33a69937","fieldName":"managerAuthLimitCents","oldValue":222222,"newValue":111111,"performedAt":"2026-12-14T04:21:23.779Z","reason":"Prueba de guardados paralelos AF-05"}]
+  ✓  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:272:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (46.6s)
+AF-05 FINANZAS config statuses 403 403
+  ✓  2 [chromium] › tests\e2e\faltantes-m01.spec.ts:530:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.02/01.03/01.04/01.05: Permisos negativos (GERENTE, EMPLEADO) y aislamiento/vacío entre empresas (OWNER_B) (37.8s)
+  ✓  3 [chromium] › tests\e2e\faltantes-m01.spec.ts:659:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.06: motivo desde ambos formularios, histórico NULL, consulta y recuperación (13.5s)
+  ✘  4 [chromium] › tests\e2e\faltantes-m01.spec.ts:717:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e3: alta recuperable, datos/horarios/gerente/propiedad y baja auditados desde UI (33.7s)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:717:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e3: alta recuperable, datos/horarios/gerente/propiedad y baja auditados desde UI
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByLabel('Motivo del cambio de sucursal', { exact: true })
+    Expected: focused
+    Received: inactive
+    Timeout:  20000ms
+
+    Call log:
+      - Expect "toBeFocused" with timeout 20000ms
+      - waiting for getByLabel('Motivo del cambio de sucursal', { exact: true })
+        43 × locator resolved to <textarea maxlength="2000" aria-invalid="true" data-slot="textarea" aria-required="true" id="branch-change-reason" aria-describedby="branch-reason-help branch-reason-error" class="border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:bg-input/30 flex field-sizing-content min-h-16 w-full rounded-md border bg-transparent px-3 py-2 text-base transition-[c…></textarea>
+           - unexpected value "inactive"
+
+
+      761 |       await page.getByRole("tab",{name:"Información General",exact:true}).click();
+      762 |       const manager=page.locator('[data-slot="card"]').filter({hasText:"Gerente de Sucursal"});
+    > 763 |       await manager.getByRole("combobox").click();await page.getByRole("option",{name:/CF08 GERENTE/}).click();await expect(reason).toBeFocused();
+          |                                                                                                                                     ^
+      764 |       expect((await m01Env.readBranchRow(createdId))?.managerId).toBeNull();
+      765 |       await reason.fill("Asignar gerente propio E3");await manager.getByRole("combobox").click();await page.getByRole("option",{name:/CF08 GERENTE/}).click();
+      766 |       await expect(reason).toHaveValue("");expect((await m01Env.readBranchRow(createdId))?.managerId).toBe(m01Env.actors.gerenteA.id);
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:763:133
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-c275f-d-y-baja-auditados-desde-UI-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:717:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e3: alta recuperable, datos/horarios/gerente/propiedad y baja auditados desde UI
+  3 passed (2.8m)
+  1 error was not a part of any test, see above for details
