@@ -1,5 +1,7 @@
 # AF-05.d1–d3 — Configuración e historial atómicos
 
+Actualización posterior 2026-12-13: [AF-05.d4–d5](AF-05-reason.md) añade motivo obligatorio y consulta reciente autorizada, con 239/239 unitarias, M01 3/3 y build/tipos/lint sin errores. Cierra d técnicamente para este PUT; padre AF-05 y 01.06 permanecen parciales por revisión residual AF-05.e. Candidata 0202 sólo en TEST, sin aceptación operativa. Los pendientes motivo/consulta de este corte histórico se resuelven en esa ficha, sin extrapolar a otros escritores.
+
 Fecha: 2026-12-13. Base d04985bc. Responsable CF-08. AF-05.d1–d3 completados técnicamente en e14b7d25/f9b5cdd2; padre AF-05 y fila 01.06 siguen parciales por motivo/consulta pendientes.
 
 ## Defecto y división
