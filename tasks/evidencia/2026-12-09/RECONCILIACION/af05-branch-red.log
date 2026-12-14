@@ -1,0 +1,38 @@
+
+Running 3 tests using 1 worker
+
+(node:7296) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 20800, http://127.0.0.1:49780
+AF-04 M01 fixture {"companies":["631859b8-3f3c-4e3c-a565-aa76091053fc","0eb6d461-249a-4409-9d65-4d1ffa397c4e"],"branches":["841758c7-1127-4a53-9a30-d1ef50e78dc7"],"actors":[{"id":"73e2ac9f-f6e2-477b-ad66-0c07c8f1e5aa","companyId":"631859b8-3f3c-4e3c-a565-aa76091053fc","branchId":null,"role":"OWNER"},{"id":"1182e08b-856b-4167-bd07-a02195c6b9e8","companyId":"631859b8-3f3c-4e3c-a565-aa76091053fc","branchId":"841758c7-1127-4a53-9a30-d1ef50e78dc7","role":"GERENTE"},{"id":"f1b7b733-667e-4ec6-921b-475a1a538399","companyId":"631859b8-3f3c-4e3c-a565-aa76091053fc","branchId":"841758c7-1127-4a53-9a30-d1ef50e78dc7","role":"EMPLEADO"},{"id":"f0a3b9ad-a660-4e1e-b629-bf31902a5174","companyId":"0eb6d461-249a-4409-9d65-4d1ffa397c4e","branchId":null,"role":"OWNER"},{"id":"2842692d-b853-4ae1-a866-0174c4b5f9b4","companyId":"631859b8-3f3c-4e3c-a565-aa76091053fc","branchId":null,"role":"ADMIN"}]}
+AF-05 reason guard 400
+AF-05 atomic audit failure {"status":500,"config":null,"cap":null,"logs":0}
+AF-05 company reason guard 400
+AF-05 concurrent company history [{"companyId":"631859b8-3f3c-4e3c-a565-aa76091053fc","userId":"73e2ac9f-f6e2-477b-ad66-0c07c8f1e5aa","fieldName":"company.name","oldValue":"AF04 Grupo A","newValue":"Nombre paralelo B","performedAt":"2026-12-14T03:07:52.209Z","reason":"Prueba de edición paralela de empresa"},{"companyId":"631859b8-3f3c-4e3c-a565-aa76091053fc","userId":"73e2ac9f-f6e2-477b-ad66-0c07c8f1e5aa","fieldName":"company.name","oldValue":"Nombre paralelo B","newValue":"Nombre paralelo A","performedAt":"2026-12-14T03:07:52.588Z","reason":"Prueba de edición paralela de empresa"}]
+AF-05 branch reason guard 201
+  ✘  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:272:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (57.5s)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:272:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 400
+    Received: 201
+
+      458 |       expect((await page.request.post(`${m01Env.baseURL}/api/branches`, { data: {} })).status()).toBe(400);
+      459 |       const missingBranchReason=await page.request.post(`${m01Env.baseURL}/api/branches`,{data:{name:"Alta sin motivo"}});
+    > 460 |       console.log("AF-05 branch reason guard",missingBranchReason.status());expect(missingBranchReason.status()).toBe(400);
+          |                                                                                                                  ^
+      461 |       expect((await page.request.post(`${m01Env.baseURL}/api/branches`, {
+      462 |         data: { name: "Responsable ajeno", managerId: m01Env.actors.ownerB.id,reason:"Prueba de responsable ajeno",requestId:randomUUID() },
+      463 |       })).status()).toBe(400);
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:460:114
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-c627d-trail-01-02-Sucursales-CRUD-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:272:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+  2 did not run
+  1 error was not a part of any test, see above for details
