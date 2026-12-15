@@ -17,6 +17,7 @@ import { configChangeReasonSchema } from '@/lib/company/config-change-reason';
 import { ImssSubNav } from './imss-sub-nav';
 import { ImssLoading, ImssNotice, ImssSummaryCards, useImssConfig } from './imss-status';
 import { imssJson, type ImssBranchConfig } from './imss-client';
+import { ImssConfigHistory } from './imss-config-history';
 
 /**
  * T1–T3 (`tasks/plan-imss-operacion.md`): el registro patronal se captura desde
@@ -31,6 +32,7 @@ export function ImssConfigPage() {
     const config = useImssConfig();
     const [revision, setRevision] = useState(0);
     const [announcement, setAnnouncement] = useState('');
+    const [historyBranchId, setHistoryBranchId] = useState<string | null>(null);
 
     if (config.loading) return <ImssChrome><ImssLoading /></ImssChrome>;
     if (config.error) {
@@ -42,6 +44,7 @@ export function ImssConfigPage() {
     const missing = branches.length - configuredCount;
 
     function saved(branch: ImssBranchConfig, value: string) {
+        setHistoryBranchId(branch.id);
         setAnnouncement(value
             ? `Registro patronal de ${branch.name} guardado.`
             : `Registro patronal de ${branch.name} eliminado.`);
@@ -83,6 +86,9 @@ export function ImssConfigPage() {
                         onSaved={value => saved(branch, value)} />)}
             </CardContent>
         </Card>
+
+        {canConfigure && branches.length > 0 && <ImssConfigHistory branches={branches} refreshKey={revision}
+            selectedBranchId={historyBranchId} onSelectBranch={setHistoryBranchId} />}
 
         {primaRiesgoTrabajo !== null && <Alert><CheckCircle2 className="h-4 w-4" /><AlertDescription>
             Prima de riesgo de trabajo registrada: {primaRiesgoTrabajo}. Es un dato de registro y no alimenta el cálculo de cuotas obrero-patronales.

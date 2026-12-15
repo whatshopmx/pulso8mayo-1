@@ -51,6 +51,7 @@ type M01Env = {
   readCompanyCap: (companyId: string) => Promise<number | null>;
   setAuditFailure: (enabled: boolean) => Promise<void>;
   seedLegacyHistory: () => Promise<void>;
+  seedLegacyImssHistory: () => Promise<string>;
   readConfigChangeLogs: (companyId: string) => Promise<Array<{
     companyId: string; userId: string; fieldName: string;
     oldValue: unknown; newValue: unknown; performedAt: Date; reason: string | null;
@@ -235,6 +236,12 @@ const test = base.extend<object, { m01Env: M01Env }>({
           await database.owner.insert(configChangeLogs).values({ companyId: companyAId, userId: ownerA.id,
             fieldName: "managerAuthLimitCents", oldValue: 50000, newValue: 100000, reason: null,
             performedAt: new Date(Date.now() - 86_400_000) });
+        },
+        seedLegacyImssHistory: async () => {
+          await database.owner.insert(configChangeLogs).values({companyId:companyAId,userId:ownerA.id,
+            fieldName:"branches.imssRegistroPatronal",oldValue:{},newValue:{branchId:branchA1Id,registroPatronal:null,inviteToken:"HIDDEN_HISTORY_TOKEN"},
+            reason:null,performedAt:new Date(Date.now()-86_400_000)});
+          const emptyId=randomUUID();await database.owner.insert(branches).values({id:emptyId,companyId:companyAId,name:"A Sucursal sin historial IMSS"});return emptyId;
         },
         readConfigChangeLogs: async (companyId: string) => database.owner.select({
           companyId: configChangeLogs.companyId, userId: configChangeLogs.userId,
@@ -895,5 +902,61 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       }
       console.log("AF-05 IMSS reason",JSON.stringify({invalidBodies:invalid.length+1,unchangedOnReject:true,rollback:true,retainedInput:true,retry:true,reasonStored:true,noOp:true}));
     }finally{await context.close();}
+  });
+  test("AF-05.e4b2d: historial IMSS con origen, permisos y recuperación",async({browser,m01Env})=>{
+    const context=await browser.newContext({baseURL:m01Env.baseURL,viewport:{width:1280,height:900}});
+    const finance=await browser.newContext({baseURL:m01Env.baseURL}),foreign=await browser.newContext({baseURL:m01Env.baseURL}),manager=await browser.newContext({baseURL:m01Env.baseURL});
+    try{
+      const page=await context.newPage();
+      // This case verifies history, using the real auth endpoint and its context cookies.
+      const signIn=async(target:typeof page,actor:{email:string;password:string})=>{
+        const response=await target.request.post(`${m01Env.baseURL}/api/auth/sign-in/email`,{data:{email:actor.email,password:actor.password},headers:{Origin:m01Env.baseURL}});
+        expect(response.status()).toBe(200);
+      };
+      await signIn(page,m01Env.actors.ownerA);
+      const url=`${m01Env.baseURL}/api/imss/config/history?branchId=${m01Env.branchA1Id}`;
+      const initial=await page.request.get(url);expect(initial.status()).toBe(200);
+      expect((await page.request.patch(`${m01Env.baseURL}/api/imss/config`,{data:{reason:"Preparar captura desde IMSS para consulta",branchUpdates:[{branchId:m01Env.branchA1Id,imssRegistroPatronal:"G1234567890"}]}})).status()).toBe(200);
+      expect((await page.request.patch(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`,{data:{reason:"Preparar captura desde Sucursales para consulta",imssRegistroPatronal:"H1234567890"}})).status()).toBe(200);
+      const emptyId=await m01Env.seedLegacyImssHistory();
+      const rows=await(await page.request.get(url)).json();expect(rows.entries.some((row:{source:string})=>row.source==="IMSS")).toBe(true);
+      expect(rows.entries.some((row:{source:string})=>row.source==="BRANCHES")).toBe(true);
+      expect(rows.entries.some((row:{reason:string|null;before:{recorded:boolean}})=>row.reason===null&&!row.before.recorded)).toBe(true);
+      expect(JSON.stringify(rows)).not.toMatch(/HIDDEN_HISTORY_TOKEN|inviteToken|managerInviteToken|email|operatingHours/);
+      const pageF=await finance.newPage();await signIn(pageF,m01Env.actors.finanzasA);
+      expect((await pageF.request.get(url)).status()).toBe(403);
+      const pageB=await foreign.newPage();await signIn(pageB,m01Env.actors.ownerB);
+      expect((await pageB.request.get(url+`&companyId=${m01Env.companyAId}`)).status()).toBe(404);
+      const financePage=await pageF.goto(`${m01Env.baseURL}/dashboard/compliance/imss/configuracion`);expect(financePage?.status()).toBe(403);
+      await expect(pageF.getByText("403 · Acceso denegado",{exact:true})).toBeVisible();await expect(pageF.locator("#imss-config-history")).toHaveCount(0);
+      let fail=true;
+      await page.route("**/api/imss/config/history?**",async route=>{if(fail){fail=false;await route.fulfill({status:500,contentType:"application/json",body:JSON.stringify({error:"No se pudo cargar el historial IMSS"})});}else await route.continue();});
+      await page.goto(`${m01Env.baseURL}/dashboard/compliance/imss/configuracion`);const history=page.locator("#imss-config-history");
+      await expect(history.getByRole("alert")).toBeVisible();await history.getByRole("button",{name:"Reintentar historial",exact:true}).click();
+      await history.getByLabel("Sucursal del historial",{exact:true}).selectOption(m01Env.branchA1Id);
+      await expect(history.locator("li")).toHaveCount(rows.entries.length);
+      await expect(history).toContainText("Configuración IMSS");await expect(history).toContainText("Administración de sucursales");
+      await expect(history).toContainText("Sin motivo registrado");await expect(history).toContainText("Dato no disponible en el historial");
+      await expect(history).toContainText(m01Env.actors.ownerA.id);
+      await history.getByLabel("Sucursal del historial",{exact:true}).selectOption(emptyId);await expect(history).toContainText("No hay cambios del registro patronal");
+      await history.getByLabel("Sucursal del historial",{exact:true}).selectOption(m01Env.branchA1Id);await expect(history.locator("li")).toHaveCount(rows.entries.length);
+      const form=page.locator("form").filter({has:page.locator(`#imss-registro-${m01Env.branchA1Id}`)});
+      await history.getByLabel("Sucursal del historial",{exact:true}).selectOption(emptyId);await expect(history).toContainText("No hay cambios del registro patronal");
+      await form.locator(`#imss-registro-${m01Env.branchA1Id}`).fill("J1234567890");
+      const uiReason="Verificar actualización del historial tras guardar esta sucursal";
+      await form.getByLabel("Motivo del cambio",{exact:true}).fill(uiReason);
+      const [saved]=await Promise.all([page.waitForResponse(r=>r.url().endsWith("/api/imss/config")&&r.request().method()==="PATCH"),form.getByRole("button",{name:"Guardar",exact:true}).click()]);
+      expect(saved.status()).toBe(200);await expect(history).toContainText(uiReason);
+      await expect(history.getByLabel("Sucursal del historial",{exact:true})).toHaveValue(m01Env.branchA1Id);
+      await expect(history.locator("li")).toHaveCount(rows.entries.length+1);
+      const pageG=await manager.newPage();await pageG.waitForTimeout(10_500);await signIn(pageG,m01Env.actors.gerenteA);expect((await pageG.request.get(url)).status()).toBe(403);
+      await pageG.goto(`${m01Env.baseURL}/dashboard/compliance/imss/configuracion`);await expect(pageG.getByText("Esta pantalla es de consulta",{exact:false})).toBeVisible();await expect(pageG.locator("#imss-config-history")).toHaveCount(0);
+      for(const width of [320,768,1024,1440]){
+        await page.setViewportSize({width,height:900});expect(await history.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(false);
+        expect(await page.locator("main").evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(false);
+        if(width===320||width===1440)await history.screenshot({path:`.tmp/af05-imss-history-${width}.png`});
+      }
+      console.log("AF-05 IMSS history",JSON.stringify({sources:2,legacyUnknown:true,finance:403,foreign:404,recovery:true,projectionSafe:true,refreshAfterSave:true}));
+    }finally{await context.close();await finance.close();await foreign.close();await manager.close();}
   });
 });
