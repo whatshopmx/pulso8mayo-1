@@ -38,49 +38,52 @@ beforeEach(async () => {
 });
 const values = async () => (await db.select({ id: branches.id, value: branches.imssRegistroPatronal }).from(branches).orderBy(asc(branches.id)));
 const logs = () => db.select().from(configChangeLogs).orderBy(asc(configChangeLogs.performedAt));
+// Business fixtures supply a reason; missing/invalid reason coverage belongs to e4b2c.
+const write = (companyId: string, actorId: string, input: Omit<Parameters<typeof ImssConfigService.updateConfig>[2], "reason">, scope?: string) =>
+  ImssConfigService.updateConfig(companyId, actorId, { ...input, ...{ reason: "Actualización de registro en fixture de atomicidad" } }, scope);
 const input = { branchUpdates: [{ branchId: first, imssRegistroPatronal: after }, { branchId: second, imssRegistroPatronal: after }] };
 it("records actor, subject and before/after for a multi-branch change; repeats create no events", async () => {
-  expect(await ImssConfigService.updateConfig(companyA, actor, input)).toEqual({ updated: 2, branches: [first, second] });
+  expect(await write(companyA, actor, input)).toEqual({ updated: 2, branches: [first, second] });
   const entries = await logs(); expect(entries).toHaveLength(2);
   expect(entries).toContainEqual(expect.objectContaining({ companyId: companyA, userId: actor, fieldName: "branches.imssRegistroPatronal", oldValue: { branchId: first, branchName: "Primera", registroPatronal: before }, newValue: { branchId: first, branchName: "Primera", registroPatronal: after } }));
-  expect(await ImssConfigService.updateConfig(companyA, actor, input)).toEqual({ updated: 0, branches: [] });
+  expect(await write(companyA, actor, input)).toEqual({ updated: 0, branches: [] });
   expect(await logs()).toHaveLength(2); expect((await values())[2].value).toBeNull();
 });
 it("rolls back every branch when history insert fails, then permits exactly one retry", async () => {
   await db.execute(sql`CREATE OR REPLACE FUNCTION reject_imss_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic IMSS history failure'; END $$`);
   await db.execute(sql`CREATE TRIGGER reject_imss_audit BEFORE INSERT ON config_change_logs FOR EACH ROW EXECUTE FUNCTION reject_imss_audit()`);
-  await expect(ImssConfigService.updateConfig(companyA, actor, input)).rejects.toThrow();
+  await expect(write(companyA, actor, input)).rejects.toThrow();
   expect(await values()).toEqual([{ id: first, value: before }, { id: second, value: null }, { id: foreign, value: null }]);
   expect(await logs()).toEqual([]);
   await db.execute(sql`DROP TRIGGER reject_imss_audit ON config_change_logs`);
-  await ImssConfigService.updateConfig(companyA, actor, input); expect(await logs()).toHaveLength(2);
+  await write(companyA, actor, input); expect(await logs()).toHaveLength(2);
 });
 it("rolls back both branches and all events when a later branch write fails", async () => {
   await db.execute(sql.raw(`CREATE OR REPLACE FUNCTION reject_second_branch() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id='${second}' THEN RAISE EXCEPTION 'synthetic second branch failure'; END IF; RETURN NEW; END $$`));
   await db.execute(sql`CREATE TRIGGER reject_second_branch BEFORE UPDATE ON branches FOR EACH ROW EXECUTE FUNCTION reject_second_branch()`);
-  await expect(ImssConfigService.updateConfig(companyA, actor, input)).rejects.toThrow();
+  await expect(write(companyA, actor, input)).rejects.toThrow();
   expect((await values()).map(row => row.value)).toEqual([before, null, null]); expect(await logs()).toEqual([]);
 });
 it("keeps a chain of before/after values for queued updates rather than reusing stale reads", async () => {
-  await Promise.all([after, "C1234567890"].map(value => ImssConfigService.updateConfig(companyA, actor, { branchUpdates: [{ branchId: first, imssRegistroPatronal: value }] })));
+  await Promise.all([after, "C1234567890"].map(value => write(companyA, actor, { branchUpdates: [{ branchId: first, imssRegistroPatronal: value }] })));
   const entries = await logs(); expect(entries).toHaveLength(2);
   expect(entries[0].oldValue).toMatchObject({ registroPatronal: before });
   expect(entries[1].oldValue).toEqual(entries[0].newValue);
   expect(entries[1].newValue).toMatchObject({ registroPatronal: (await values())[0].value });
 });
 it("rejects a mixed foreign-company set and an out-of-scope branch without partial writes", async () => {
-  await expect(ImssConfigService.updateConfig(companyA, actor, { branchUpdates: [...input.branchUpdates, { branchId: foreign, imssRegistroPatronal: after }] })).rejects.toMatchObject({ statusCode: 400 });
-  await expect(ImssConfigService.updateConfig(companyA, actor, input, first)).rejects.toMatchObject({ statusCode: 403 });
+  await expect(write(companyA, actor, { branchUpdates: [...input.branchUpdates, { branchId: foreign, imssRegistroPatronal: after }] })).rejects.toMatchObject({ statusCode: 400 });
+  await expect(write(companyA, actor, input, first)).rejects.toMatchObject({ statusCode: 403 });
   expect((await values()).map(row => row.value)).toEqual([before, null, null]); expect(await logs()).toEqual([]);
 });
 it("validates all values before changing any branch; duplicate targets use the last submitted value", async () => {
-  await expect(ImssConfigService.updateConfig(companyA, actor, { branchUpdates: [input.branchUpdates[0], { branchId: second, imssRegistroPatronal: "invalid" }] })).rejects.toMatchObject({ statusCode: 400 });
+  await expect(write(companyA, actor, { branchUpdates: [input.branchUpdates[0], { branchId: second, imssRegistroPatronal: "invalid" }] })).rejects.toMatchObject({ statusCode: 400 });
   expect((await values())[0].value).toBe(before);
-  expect(await ImssConfigService.updateConfig(companyA, actor, { branchUpdates: [{ branchId: first, imssRegistroPatronal: after }, { branchId: first, imssRegistroPatronal: null }] })).toEqual({ updated: 1, branches: [first] });
+  expect(await write(companyA, actor, { branchUpdates: [{ branchId: first, imssRegistroPatronal: after }, { branchId: first, imssRegistroPatronal: null }] })).toEqual({ updated: 1, branches: [first] });
   expect((await values())[0].value).toBeNull(); expect(await logs()).toHaveLength(1);
 });
 it("keeps shorthand scoped and rejects ambiguous shorthand", async () => {
-  await expect(ImssConfigService.updateConfig(companyA, actor, { imssRegistroPatronal: after })).rejects.toMatchObject({ statusCode: 400 });
-  expect(await ImssConfigService.updateConfig(companyA, actor, { imssRegistroPatronal: after }, first)).toEqual({ updated: 1, branches: [first] });
+  await expect(write(companyA, actor, { imssRegistroPatronal: after })).rejects.toMatchObject({ statusCode: 400 });
+  expect(await write(companyA, actor, { imssRegistroPatronal: after }, first)).toEqual({ updated: 1, branches: [first] });
   expect((await values())[1].value).toBeNull(); expect(await logs()).toHaveLength(1);
 });

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eq, inArray } from 'drizzle-orm';import { NextRequest } from 'next/server';
+import { eq, inArray } from 'drizzle-orm';
+import { NextRequest } from 'next/server';
 import { db } from '@/lib/db';
 import { branches, companies, configChangeLogs, employeeProfiles, users } from '@/lib/db/schema';
 import { GET as configGET, PATCH as configPATCH } from '@/app/api/imss/config/route';
@@ -25,6 +26,7 @@ import { PATCH as branchPATCH } from '@/app/api/branches/[id]/route';
 
 const state = vi.hoisted(() => ({
   companyId: '',
+  actorId: '',
   role: 'ADMIN' as string,
   branchId: null as string | null,
 }));
@@ -33,7 +35,7 @@ vi.mock('@/lib/auth', () => ({
   auth: {
     api: {
       getSession: vi.fn(async () => ({
-        user: { id: 'imss-config-tester', role: state.role, branchId: state.branchId },
+        user: { id: state.actorId, companyId: state.companyId, role: state.role, branchId: state.branchId },
       })),
     },
   },
@@ -44,9 +46,11 @@ vi.mock('@/lib/tenant-context', () => ({
 }));
 
 const REGISTRO = 'A1234567890';
+const REASON = 'Actualización del registro patronal en fixture IMSS';
 
 type Fixtures = {
   companyId: string;
+  actorId: string;
   otherCompanyId: string;
   branchConfiguredId: string;
   branchMissingId: string;
@@ -110,7 +114,7 @@ async function seed(companyId: string): Promise<Fixtures> {
     userId,
     employeeStatus: status,
     isActive: status === 'ACTIVE',
-    createdBy: 'imss-config-tester',
+    createdBy: userIds.adminPulso,
     ...overrides,
   });
 
@@ -124,6 +128,7 @@ async function seed(companyId: string): Promise<Fixtures> {
 
   return {
     companyId,
+    actorId: userIds.adminPulso,
     otherCompanyId,
     branchConfiguredId,
     branchMissingId,
@@ -143,8 +148,8 @@ async function cleanup(fixtures: Fixtures) {
 }
 
 const get = (path: string) => configGET(new NextRequest(`http://localhost${path}`));
-const patch = (path: string, body: unknown) => configPATCH(new NextRequest(`http://localhost${path}`, {
-  method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+const patch = (path: string, body: Record<string, unknown>) => configPATCH(new NextRequest(`http://localhost${path}`, {
+  method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: REASON, ...body }),
 }));
 
 let fixtures: Fixtures;
@@ -153,6 +158,7 @@ beforeEach(async () => {
   const companyId = randomUUID();
   fixtures = await seed(companyId);
   state.companyId = companyId;
+  state.actorId = fixtures.actorId;
   state.role = 'ADMIN';
   state.branchId = null;
 });
@@ -228,7 +234,7 @@ describe('PATCH /api/imss/config', () => {
     const audit = await db.select().from(configChangeLogs).where(eq(configChangeLogs.companyId, fixtures.companyId));
     expect(audit).toHaveLength(1);
     expect(audit[0].fieldName).toBe('branches.imssRegistroPatronal');
-    expect(audit[0].userId).toBe('imss-config-tester');
+    expect(audit[0].userId).toBe(fixtures.actorId);
     expect(audit[0].oldValue).toMatchObject({ branchId: fixtures.branchMissingId, registroPatronal: null });
     expect(audit[0].newValue).toMatchObject({ branchId: fixtures.branchMissingId, registroPatronal: 'B1234567890' });
   });
@@ -293,11 +299,11 @@ describe('PATCH /api/imss/config', () => {
 });
 
 describe('T21 — escritura de sucursales con guard de rol (H4)', () => {
-  const create = (body: unknown) => branchesPOST(new NextRequest('http://localhost/api/branches', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  const create = (body: Record<string, unknown>) => branchesPOST(new NextRequest('http://localhost/api/branches', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: REASON, requestId: randomUUID(), ...body }),
   }));
-  const update = (id: string, body: unknown) => branchPATCH(new NextRequest(`http://localhost/api/branches/${id}`, {
-    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  const update = (id: string, body: Record<string, unknown>) => branchPATCH(new NextRequest(`http://localhost/api/branches/${id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: REASON, ...body }),
   }), { params: Promise.resolve({ id }) });
 
   it('EMPLEADO y READONLY no pueden crear sucursales', async () => {

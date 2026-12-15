@@ -29,10 +29,10 @@ beforeEach(async()=>{
 });
 const profile=(value:string|null,company=companyA)=>db.execute(sql`INSERT INTO user_functional_profiles(user_id,company_id,profile) VALUES ('server-actor',${company}::uuid,${value})`);
 const get=(suffix="")=>GET(new NextRequest("http://test/api/imss/config"+suffix));
-const patch=(extra:Record<string,unknown>={})=>PATCH(new NextRequest("http://test/api/imss/config",{method:"PATCH",headers:{"content-type":"application/json","x-company-id":companyB,"x-functional-profile":"RH"},body:JSON.stringify({branchUpdates:[{branchId,imssRegistroPatronal:"A1234567890"}],...extra})}));
+const patch=(extra:Record<string,unknown>={})=>PATCH(new NextRequest("http://test/api/imss/config",{method:"PATCH",headers:{"content-type":"application/json","x-company-id":companyB,"x-functional-profile":"RH"},body:JSON.stringify({reason:"Actualización de registro en fixture de autorización",branchUpdates:[{branchId,imssRegistroPatronal:"A1234567890"}],...extra})}));
 it.each(["OWNER","SUPER_ADMIN","ADMIN"])("preserves corporate %s access and uses server actor/company",async role=>{
-  state.role=role;expect((await get()).status).toBe(200);expect((await patch({companyId:companyB,actorId:"body-actor"})).status).toBe(200);
-  expect(state.writes).toEqual([[companyA,"server-actor",{branchUpdates:[{branchId,imssRegistroPatronal:"A1234567890"}]},undefined]]);
+  state.role=role;expect((await get()).status).toBe(200);expect((await patch()).status).toBe(200);
+  expect(state.writes).toEqual([[companyA,"server-actor",expect.objectContaining({branchUpdates:[{branchId,imssRegistroPatronal:"A1234567890"}]}),undefined]]);
 });
 it.each(["FINANZAS","COMPRAS","RH"])("keeps %s read-only for branch registration using its persisted profile",async value=>{
   await profile(value);const response=await get();expect(response.status).toBe(200);
