@@ -1,0 +1,21 @@
+{
+  "mode": "e2e-red",
+  "startedAt": "2026-12-15T15:50:24.854Z",
+  "finishedAt": "2026-12-15T15:52:56.234Z",
+  "exitCode": 1,
+  "signal": null,
+  "buildId": "rVr9xtcCnwZfsAbxfR9-u",
+  "cleanup": {
+    "databaseName": "inv_sales_next_92417996ced4492684b5f04fd709abc2",
+    "roleName": "inv_sales_role_bb152d09eb074b4eb9de3144fa094142",
+    "databaseCreated": false,
+    "roleCreated": false,
+    "closed": true,
+    "baseline": "0158",
+    "posFiles": false,
+    "grants": "none"
+  },
+  "applicationSnapshot": "af05-imss-reason-source-manifest.json",
+  "applicationBuild": "rVr9xtcCnwZfsAbxfR9-u",
+  "scope": "Previous application build; only new M01 browser test copied before running. Fails at initial GET 404 before business writes or history seed."
+}

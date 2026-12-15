@@ -1,0 +1,32 @@
+
+Running 1 test using 1 worker
+
+(node:22348) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 22372, http://127.0.0.1:62832
+AF-04 M01 fixture {"companies":["f9312979-cb08-4573-b268-734355b71ad0","960b6507-4baa-4394-bcd9-a6880cad2ca1"],"branches":["b698d1e4-e6e1-438e-b3b2-71c38f0f8973"],"actors":[{"id":"f4a33081-4a73-4f1a-815a-5e946105b6cc","companyId":"f9312979-cb08-4573-b268-734355b71ad0","branchId":null,"role":"OWNER"},{"id":"49e2fa5b-5492-497c-a15a-a15d7e3edb2f","companyId":"f9312979-cb08-4573-b268-734355b71ad0","branchId":"b698d1e4-e6e1-438e-b3b2-71c38f0f8973","role":"GERENTE"},{"id":"b1562a61-5a0d-4e11-b99a-829ec5a07f78","companyId":"f9312979-cb08-4573-b268-734355b71ad0","branchId":"b698d1e4-e6e1-438e-b3b2-71c38f0f8973","role":"EMPLEADO"},{"id":"07812053-69c2-44b7-96ba-624093fcbca7","companyId":"960b6507-4baa-4394-bcd9-a6880cad2ca1","branchId":null,"role":"OWNER"},{"id":"c2a5f3e3-9abd-47df-b879-67aae0b9a72c","companyId":"f9312979-cb08-4573-b268-734355b71ad0","branchId":null,"role":"ADMIN"}]}
+  ✘  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:906:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e4b2d: historial IMSS con origen, permisos y recuperación (1.1m)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:906:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e4b2d: historial IMSS con origen, permisos y recuperación
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 404
+
+      910 |       const page=await context.newPage();await loginFaltantes(page,m01Env.baseURL,m01Env.actors.ownerA);
+      911 |       const url=`${m01Env.baseURL}/api/imss/config/history?branchId=${m01Env.branchA1Id}`;
+    > 912 |       const initial=await page.request.get(url);expect(initial.status()).toBe(200);
+          |                                                                          ^
+      913 |       expect((await page.request.patch(`${m01Env.baseURL}/api/imss/config`,{data:{reason:"Preparar captura desde IMSS para consulta",branchUpdates:[{branchId:m01Env.branchA1Id,imssRegistroPatronal:"G1234567890"}]}})).status()).toBe(200);
+      914 |       expect((await page.request.patch(`${m01Env.baseURL}/api/branches/${m01Env.branchA1Id}`,{data:{reason:"Preparar captura desde Sucursales para consulta",imssRegistroPatronal:"H1234567890"}})).status()).toBe(200);
+      915 |       const emptyId=await m01Env.seedLegacyImssHistory();
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:912:74
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-e6f31-gen-permisos-y-recuperación-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:906:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e4b2d: historial IMSS con origen, permisos y recuperación
+  1 error was not a part of any test, see above for details
