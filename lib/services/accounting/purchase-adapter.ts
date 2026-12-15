@@ -15,6 +15,7 @@ import { insertJournalLines, postInTransaction, type AccountingContext } from ".
 import { resolveRuleIn, ruleBlockerMessage } from "./mapping-service";
 import { purchasePlan, receiptValue, type PurchasePlanInput } from "./purchase-contract";
 import { proratedTaxReclassificationCents, resolveTaxRoleEntry } from "./tax-reclassification";
+import { resolveLegalEntityForBankAccountIn, resolveLegalEntityForBranchIn } from "./legal-entity-service";
 
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
 type Event = typeof accountingEvents.$inferSelect;
@@ -342,7 +343,14 @@ export async function postPurchaseEventIn(tx: Tx, event: Event) {
       }
     }
   }
-  const [draft] = await tx.insert(accountingJournals).values({ companyId: event.companyId, branchId: event.branchId,
+  const legalEntityId = await resolveLegalEntityForBranchIn(tx, event.companyId, event.branchId);
+  if (snapshot.kind === "PAYMENT" && snapshot.bankAccountId) {
+    const bankEntityId = await resolveLegalEntityForBankAccountIn(tx, event.companyId, snapshot.bankAccountId);
+    if (bankEntityId && bankEntityId !== legalEntityId) {
+      return pending("La cuenta bancaria de origen pertenece a una razón social (RFC) distinta a la sucursal de la compra.");
+    }
+  }
+  const [draft] = await tx.insert(accountingJournals).values({ companyId: event.companyId, branchId: event.branchId, legalEntityId,
     accountingDate: event.accountingDate, businessDate: event.accountingDate, description: `Compra: ${fact.documentReference}`,
     sourceType: event.sourceType, sourceId: event.sourceId, eventType: event.eventType, sourceVersion: event.sourceVersion,
     ruleId: rule.rule!.id, ruleVersion: rule.rule!.version, createdBy: event.actorId, updatedBy: event.actorId }).returning();

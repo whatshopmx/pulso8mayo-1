@@ -9,6 +9,7 @@ import { insertJournalLines, postInTransaction } from "./journal-service";
 import { resolveRuleIn, ruleBlockerMessage } from "./mapping-service";
 import { isAccountingPostingEnabled } from "./expense-adapter";
 import { resolveTaxRoleEntry, settlementPendingVatCents } from "./tax-reclassification";
+import { resolveLegalEntityForBankAccountIn, resolveLegalEntityForBranchIn } from "./legal-entity-service";
 
 /**
  * FC-12 — liquidaciones de pasarela.
@@ -153,6 +154,7 @@ function entryOf(entries: RuleEntry[], role: string) {
 
 type Ready = { deposit: { id: string; accountId: string | null; valueDate: string; amountCents: number };
   bank: { id: string; accountId: string }; link: { accountId: string; destination: string | null };
+  legalEntityId: string;
   money: { gross: number; fee: number; vat: number; net: number } };
 
 /** Motivo a motivo: un `string` es el bloqueo accionable; `Ready` significa publica. */
@@ -225,7 +227,12 @@ async function eligibility(tx: Tx, fact: Fact, source: Settlement): Promise<stri
   if (!link) {
     return `El adquirente ${source.acquirer} no tiene vínculo con una cuenta por liquidar. Decláralo en Liquidaciones antes de contabilizar.`;
   }
-  return { deposit, bank: { id: bank.id, accountId: bank.accountId }, link, money };
+  const legalEntityId = await resolveLegalEntityForBranchIn(tx, fact.companyId, source.branchId);
+  const bankEntityId = await resolveLegalEntityForBankAccountIn(tx, fact.companyId, bank.id);
+  if (bankEntityId && bankEntityId !== legalEntityId) {
+    return "La cuenta bancaria del depósito pertenece a una razón social (RFC) distinta a la sucursal de la liquidación; corrige la asignación antes de contabilizar.";
+  }
+  return { deposit, bank: { id: bank.id, accountId: bank.accountId }, link, legalEntityId, money };
 }
 
 /** Publica la liquidación o devuelve el motivo que la deja pendiente. */
@@ -237,12 +244,13 @@ async function settleIn(tx: Tx, fact: Fact, source: Settlement) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${fact.companyId}, 505))`);
   const ready = await eligibility(tx, fact, source);
   if (typeof ready === "string") return { journal: null, reason: ready };
-  const { bank, link, money } = ready;
+  const { bank, link, legalEntityId, money } = ready;
 
   const role = SETTLEMENT_DESTINATIONS[link.destination as keyof typeof SETTLEMENT_DESTINATIONS];
   if (!role) return { journal: null, reason: `El destino declarado para ${source.acquirer} no es CARD, PLATFORM ni OTHER; decláralo de nuevo.` };
   const [closed] = await tx.select({ id: financialPeriods.id }).from(financialPeriods).where(and(
-    eq(financialPeriods.companyId, fact.companyId), eq(financialPeriods.year, Number(fact.accountingDate.slice(0, 4))),
+    eq(financialPeriods.companyId, fact.companyId), eq(financialPeriods.legalEntityId, legalEntityId),
+    eq(financialPeriods.year, Number(fact.accountingDate.slice(0, 4))),
     eq(financialPeriods.month, Number(fact.accountingDate.slice(5, 7))), eq(financialPeriods.status, "CLOSED"),
   )).limit(1);
   if (closed) {
@@ -313,7 +321,7 @@ async function settleIn(tx: Tx, fact: Fact, source: Settlement) {
     ] : []),
   ];
   const [draft] = await tx.insert(accountingJournals).values({ companyId: fact.companyId,
-    accountingDate: fact.accountingDate, businessDate: source.businessDate, branchId: source.branchId,
+    accountingDate: fact.accountingDate, businessDate: source.businessDate, branchId: source.branchId, legalEntityId,
     description: `Liquidación ${source.acquirer} ${source.externalId} (${account?.code ?? role})`, currency: "MXN",
     sourceType: "GATEWAY_SETTLEMENT", sourceId: source.id, sourceVersion: 1, eventType: SETTLEMENT_RECOGNIZED,
     ruleId: preview.rule!.id, ruleVersion: preview.rule!.version, createdBy: fact.actorId, updatedBy: fact.actorId,

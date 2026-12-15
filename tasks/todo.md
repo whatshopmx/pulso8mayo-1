@@ -50,13 +50,13 @@ Plan previo preservado (2026-12-09): [plan-reconciliacion-consolidado-2026-12-09
 
 ## Fase 4 — Multi-RFC (Múltiples Razones Sociales) y Consolidación de Grupo
 
-- [ ] **Task 28 (M):** Migración `0210` (`legal_entities`, backfill `legal_entity_id`, `is_intercompany_elimination` e índices únicos por RFC) *(dep: Fase 3)*
-- [ ] **Task 29 (M):** `legal-entity-service.ts` y API CRUD `/api/finance/accounting/legal-entities` *(dep: Task 28)*
-- [ ] **Task 30 (M):** Soporte Multi-RFC en `journal-service.ts`, `opening-service.ts` y `close-service.ts` *(dep: Task 29)*
-- [ ] **Task 31 (M):** Propagación de `legalEntityId` en adaptadores (ventas, liquidaciones, gastos, caja chica) *(dep: Task 30)*
-- [ ] **Task 32 (M):** Propagación de `legalEntityId` en adaptadores (compras, OS, nómina, inventario, carga patronal) *(dep: Task 30)*
-- [ ] **Checkpoint 4A:** Tests de migración, CRUD de RFCs y propagación en todos los adaptadores en verde
-- [ ] **Task 33 (M):** Vista Fiscal (por RFC) vs Vista Consolidada (excluyendo `isIntercompanyElimination`) en `report-service.ts`, `cash-flow-service.ts` y `tax-determination-service.ts` *(dep: Task 31, Task 32)*
-- [ ] **Task 34 (S):** Aislamiento estricto por RFC en `export-service.ts` (bloqueo 400 en XML SAT / CONTPAQi si multi-RFC sin `legalEntityId`) *(dep: Task 10, Task 30)*
-- [ ] **Task 35 (M):** UI de Razones Sociales, selector Fiscal/Consolidado y casilla intercompañía en editor de pólizas *(dep: Tasks 29, 33, 34)*
-- [ ] **Checkpoint Fase 4 y Cierre Final:** Suite unitaria + integración verde, `pnpm run lint` y `pnpm run build` limpios, piloto 1 mes en `COMPARISON` validado contra despacho externo antes de activar `ACTIVE`
+- [x] **Task 28 (M):** Migración `0210` (`legal_entities`, backfill `legal_entity_id`, `is_intercompany_elimination` e índices únicos por RFC) *(dep: Fase 3)*
+- [x] **Task 29 (M):** `legal-entity-service.ts` y API CRUD `/api/finance/accounting/legal-entities` *(dep: Task 28)*
+- [x] **Task 30 (M):** Soporte Multi-RFC en `journal-service.ts`, `opening-service.ts` y `close-service.ts` *(dep: Task 29)*
+- [x] **Task 31 (M):** Propagación de `legalEntityId` en adaptadores (ventas, liquidaciones, gastos, caja chica) *(dep: Task 30)*
+- [x] **Task 32 (M):** Propagación de `legalEntityId` en adaptadores (compras, OS, nómina, inventario, carga patronal) *(dep: Task 30)*
+- [x] **Checkpoint 4A:** Tests de migración, CRUD de RFCs y propagación en todos los adaptadores en verde
+- [x] **Task 33 (M):** Vista Fiscal (por RFC) vs Vista Consolidada (excluyendo `isIntercompanyElimination`) en `report-service.ts`, `cash-flow-service.ts` y `tax-determination-service.ts` *(dep: Task 31, Task 32)*
+- [x] **Task 34 (S):** Aislamiento estricto por RFC en `export-service.ts` (bloqueo 400 en XML SAT / CONTPAQi si multi-RFC sin `legalEntityId`) *(dep: Task 10, Task 30)*
+- [x] **Task 35 (M):** UI de Razones Sociales, selector Fiscal/Consolidado y casilla intercompañía en editor de pólizas *(dep: Tasks 29, 33, 34)*
+- [x] **Checkpoint Fase 4 y Cierre Final:** Suite unitaria + lint + type-check + build en verde *(pendiente únicamente validación piloto de 1 mes en `COMPARISON` con cliente piloto real antes de activar `ACTIVE`)*

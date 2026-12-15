@@ -22,10 +22,16 @@ interface StatementsPayload {
     fiscalYearStart: string;
     branchId: string | null;
     branchName: string | null;
+    viewMode?: "FISCAL" | "CONSOLIDATED";
+    legalEntityId?: string | null;
+    legalEntityRfc?: string | null;
+    legalEntityName?: string | null;
+    eliminatedIntercompanyCount?: number;
     openingCount: number;
     latestOpeningDate: string | null;
   };
-  branches: { id: string; name: string; code: string }[];
+  legalEntities?: { id: string; rfc: string | null; razonSocial: string; isDefault: boolean }[];
+  branches: { id: string; name: string; code: string; legalEntityId?: string | null }[];
   trialBalance: {
     rows: TrialBalanceRow[];
     totals: {
@@ -109,6 +115,8 @@ export function AccountingStatements({
   const [fromDate, setFromDate] = useState(initial.fromDate);
   const [toDate, setToDate] = useState(initial.toDate);
   const [branchId, setBranchId] = useState<string>(controlledBranchId ?? "");
+  const [viewMode, setViewMode] = useState<"CONSOLIDATED" | "FISCAL">("CONSOLIDATED");
+  const [legalEntityId, setLegalEntityId] = useState<string>("");
   const [tab, setTab] = useState<"trial" | "income" | "balance" | "cashflow" | "taxes">("trial");
   const [data, setData] = useState<StatementsPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -128,8 +136,9 @@ export function AccountingStatements({
     setLoading(true);
     setError(null);
     try {
-      const qs = new URLSearchParams({ fromDate, toDate });
+      const qs = new URLSearchParams({ fromDate, toDate, viewMode });
       if (branchId) qs.set("branchId", branchId);
+      if (viewMode === "FISCAL" && legalEntityId) qs.set("legalEntityId", legalEntityId);
       const res = await fetch(`/api/finance/accounting/reports?${qs.toString()}`, {
         cache: "no-store",
       });
@@ -145,18 +154,24 @@ export function AccountingStatements({
     } finally {
       setLoading(false);
     }
-  }, [fromDate, toDate, branchId]);
+  }, [fromDate, toDate, branchId, viewMode, legalEntityId]);
 
   useEffect(() => {
     void loadStatements();
   }, [loadStatements]);
 
+  const legalEntities = data?.legalEntities ?? [];
+  const isMultiRfc = legalEntities.length > 1;
+  const effectiveTaxLegalEntityId =
+    legalEntityId || legalEntities.find((e) => e.isDefault)?.id || legalEntities[0]?.id || null;
+
   const openLedger = async (accountId: string) => {
     setLedgerLoading(true);
     setLedgerError(null);
     try {
-      const qs = new URLSearchParams({ accountId, fromDate, toDate });
+      const qs = new URLSearchParams({ accountId, fromDate, toDate, viewMode });
       if (branchId) qs.set("branchId", branchId);
+      if (viewMode === "FISCAL" && legalEntityId) qs.set("legalEntityId", legalEntityId);
       const res = await fetch(`/api/finance/accounting/reports?${qs.toString()}`, {
         cache: "no-store",
       });
@@ -201,6 +216,76 @@ export function AccountingStatements({
             className="block rounded-md border border-input bg-background px-3 py-1.5 text-sm"
           />
         </div>
+        {isMultiRfc && (
+          <>
+            <div className="space-y-1">
+              <span className="block text-xs font-medium text-muted-foreground">Alcance fiscal</span>
+              <div className="inline-flex rounded-md border bg-background p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewMode("CONSOLIDATED");
+                    setBranchId("");
+                    onBranchChange?.(null);
+                  }}
+                  className={`rounded px-2.5 py-1 font-medium transition-colors ${
+                    viewMode === "CONSOLIDATED"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Consolidado de Marca
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const defaultId =
+                      legalEntityId ||
+                      legalEntities.find((e) => e.isDefault)?.id ||
+                      legalEntities[0]?.id ||
+                      "";
+                    setLegalEntityId(defaultId);
+                    setViewMode("FISCAL");
+                    setBranchId("");
+                    onBranchChange?.(null);
+                  }}
+                  className={`rounded px-2.5 py-1 font-medium transition-colors ${
+                    viewMode === "FISCAL"
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Vista Fiscal (por RFC)
+                </button>
+              </div>
+            </div>
+            {(viewMode === "FISCAL" || tab === "taxes") && (
+              <div className="space-y-1 min-w-[220px]">
+                <label className="text-xs font-medium text-muted-foreground" htmlFor="fc17-legal-entity">
+                  Razón social (RFC)
+                </label>
+                <select
+                  id="fc17-legal-entity"
+                  value={legalEntityId || effectiveTaxLegalEntityId || ""}
+                  onChange={(e) => {
+                    setLegalEntityId(e.target.value);
+                    if (tab !== "taxes") setViewMode("FISCAL");
+                    setBranchId("");
+                    onBranchChange?.(null);
+                  }}
+                  className="block w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm"
+                >
+                  {legalEntities.map((entity) => (
+                    <option key={entity.id} value={entity.id}>
+                      {entity.rfc ? `${entity.rfc} · ` : ""}
+                      {entity.razonSocial}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </>
+        )}
         <div className="space-y-1 min-w-[200px]">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="fc17-branch">
             Sucursal
@@ -238,15 +323,26 @@ export function AccountingStatements({
 
       {data && (
         <>
-          {/* Declaración explícita de partidas corporativas */}
+          {/* Declaración explícita de partidas corporativas y consolidación */}
           <div
-            className={`rounded-lg border p-3 text-xs ${
+            className={`rounded-lg border p-3 text-xs space-y-1 ${
               data.unassignedCorporate.declared
                 ? "border-warning/40 bg-warning/10 text-warning-text"
                 : "bg-muted/40 text-muted-foreground"
             }`}
           >
             <p className="font-medium">{data.unassignedCorporate.declaration}</p>
+            {data.period.viewMode === "CONSOLIDATED" && (data.period.eliminatedIntercompanyCount ?? 0) > 0 && (
+              <p className="text-xs text-foreground">
+                Consolidado de grupo: {data.period.eliminatedIntercompanyCount} póliza(s) intercompañía excluidas automáticamente (sin alterar los libros fiscales individuales por RFC).
+              </p>
+            )}
+            {data.period.viewMode === "FISCAL" && data.period.legalEntityName && (
+              <p className="text-xs text-foreground">
+                Vista fiscal aislada: {data.period.legalEntityName}
+                {data.period.legalEntityRfc ? ` · RFC ${data.period.legalEntityRfc}` : ""}.
+              </p>
+            )}
             {data.unassignedCorporate.declared && data.unassignedCorporate.accounts.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {data.unassignedCorporate.accounts.map((acc) => (
@@ -495,6 +591,8 @@ export function AccountingStatements({
           {tab === "cashflow" && (
             <AccountingCashFlow
               branchId={branchId || null}
+              legalEntityId={viewMode === "FISCAL" ? (legalEntityId || null) : null}
+              viewMode={viewMode}
               fromDate={fromDate}
               toDate={toDate}
               hideFilters
@@ -505,6 +603,7 @@ export function AccountingStatements({
           {tab === "taxes" && (
             <AccountingTaxSummary
               branchId={branchId || null}
+              legalEntityId={isMultiRfc ? effectiveTaxLegalEntityId : (legalEntityId || null)}
               fromDate={fromDate}
               toDate={toDate}
             />

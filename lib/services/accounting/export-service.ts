@@ -27,6 +27,13 @@ import {
   formatSatCatalogoXml,
   type SatCatalogAccount,
 } from "./mexican-export-formatters";
+import {
+  listActiveLegalEntitiesIn,
+  resolveEntityScopePolicy,
+  type AccountingViewMode,
+  type LegalEntityRecord,
+  type ResolvedEntityScope,
+} from "./legal-entity-service";
 
 export interface ExportContext {
   companyId: string;
@@ -40,6 +47,8 @@ export const exportQuerySchema = z
     month: z.coerce.number().int().min(1).max(12),
     version: z.coerce.number().int().min(1).max(10000).optional(),
     branchId: z.uuid().nullable().optional(),
+    legalEntityId: z.uuid().nullable().optional(),
+    viewMode: z.enum(["FISCAL", "CONSOLIDATED"]).optional(),
     format: z
       .enum(["csv", "pdf", "contpaqi_txt", "coi_csv", "sat_catalogo_xml", "sat_balanza_xml"])
       .default("csv"),
@@ -47,6 +56,48 @@ export const exportQuerySchema = z
     fechaModBal: z.iso.date().optional(),
   })
   .strict();
+
+export type ExportFormat = z.infer<typeof exportQuerySchema>["format"];
+
+export const FISCAL_EXPORT_FORMATS = new Set<ExportFormat>([
+  "sat_catalogo_xml",
+  "sat_balanza_xml",
+  "contpaqi_txt",
+  "coi_csv",
+]);
+
+/**
+ * Pure RFC isolation guard for accounting exports:
+ * - SAT XML / CONTPAQi / COI MUST target exactly one legal entity with a valid RFC.
+ * - Managerial CSV / PDF support both per-RFC (FISCAL) and group (CONSOLIDATED) exports.
+ */
+export function resolveExportEntityScope(params: {
+  format: ExportFormat;
+  activeEntities: LegalEntityRecord[];
+  requestedLegalEntityId?: string | null;
+  requestedViewMode?: AccountingViewMode | null;
+  fallbackCompanyTaxId?: string | null;
+}): ResolvedEntityScope {
+  const isFiscalFormat = FISCAL_EXPORT_FORMATS.has(params.format);
+  const scope = resolveEntityScopePolicy({
+    activeEntities: params.activeEntities,
+    requestedViewMode: isFiscalFormat ? "FISCAL" : params.requestedViewMode,
+    requestedLegalEntityId: params.requestedLegalEntityId,
+    requireSingleEntity: isFiscalFormat,
+    singleEntityRequiredMessage: "Selecciona una razón social para exportar archivos fiscales.",
+  });
+
+  if (isFiscalFormat) {
+    const effectiveRfc = scope.legalEntityRfc ?? (params.activeEntities.length === 0 ? params.fallbackCompanyTaxId ?? null : null);
+    if (!effectiveRfc) {
+      throw ApiError.badRequest(
+        "Captura el RFC de la razón social antes de exportar archivos fiscales (SAT / CONTPAQi / COI).",
+      );
+    }
+  }
+
+  return scope;
+}
 
 export interface ExportJournalLineRow {
   journalId: string;
@@ -120,9 +171,11 @@ function formatMxn(cents: number): string {
 export async function buildCloseDossier(
   ctx: ExportContext,
   input: Omit<z.input<typeof exportQuerySchema>, "format" | "tipoEnvio" | "fechaModBal">,
+  options?: { format?: ExportFormat },
 ): Promise<CloseDossier> {
   try {
     const data = exportQuerySchema.omit({ format: true, tipoEnvio: true, fechaModBal: true }).parse(input);
+    const targetFormat: ExportFormat = options?.format ?? "csv";
     if (!hasPermission(ctx.role, "accounting", "read")) {
       throw ApiError.forbidden("No tienes permiso para exportar expedientes contables.");
     }
@@ -169,6 +222,15 @@ export async function buildCloseDossier(
         .where(eq(companies.id, principal.companyId))
         .limit(1);
 
+      const activeEntities = await listActiveLegalEntitiesIn(tx, principal.companyId);
+      const entityScope = resolveExportEntityScope({
+        format: targetFormat,
+        activeEntities,
+        requestedLegalEntityId: data.legalEntityId ?? null,
+        requestedViewMode: data.viewMode as AccountingViewMode | undefined,
+        fallbackCompanyTaxId: company?.taxId ?? null,
+      });
+
       const allAccounts = await tx
         .select({
           id: accountingAccounts.id,
@@ -205,42 +267,57 @@ export async function buildCloseDossier(
         branchName = branch.name;
       }
 
-      // Load requested or active close version
+      // Load requested or active close version (only when scoped to a single legal entity or single-RFC company)
       let closeRow: typeof accountingPeriodCloses.$inferSelect | undefined;
-      if (data.version !== undefined) {
-        const [found] = await tx
-          .select()
-          .from(accountingPeriodCloses)
-          .where(
-            and(
-              eq(accountingPeriodCloses.companyId, principal.companyId),
-              eq(accountingPeriodCloses.year, data.year),
-              eq(accountingPeriodCloses.month, data.month),
-              eq(accountingPeriodCloses.version, data.version),
-            ),
-          )
-          .limit(1);
-        if (!found) {
-          throw ApiError.notFound(`No existe la versión ${data.version} del cierre ${periodLabel}.`);
+      const canUseCloseSnapshot = entityScope.viewMode === "FISCAL" || activeEntities.length <= 1;
+      const closeEntityFilter = entityScope.legalEntityId
+        ? eq(accountingPeriodCloses.legalEntityId, entityScope.legalEntityId)
+        : undefined;
+      if (canUseCloseSnapshot) {
+        if (data.version !== undefined) {
+          const [found] = await tx
+            .select()
+            .from(accountingPeriodCloses)
+            .where(
+              and(
+                eq(accountingPeriodCloses.companyId, principal.companyId),
+                closeEntityFilter,
+                eq(accountingPeriodCloses.year, data.year),
+                eq(accountingPeriodCloses.month, data.month),
+                eq(accountingPeriodCloses.version, data.version),
+              ),
+            )
+            .limit(1);
+          if (!found) {
+            throw ApiError.notFound(`No existe la versión ${data.version} del cierre ${periodLabel}.`);
+          }
+          closeRow = found;
+        } else {
+          const [active] = await tx
+            .select()
+            .from(accountingPeriodCloses)
+            .where(
+              and(
+                eq(accountingPeriodCloses.companyId, principal.companyId),
+                closeEntityFilter,
+                eq(accountingPeriodCloses.year, data.year),
+                eq(accountingPeriodCloses.month, data.month),
+              ),
+            )
+            .orderBy(desc(accountingPeriodCloses.version))
+            .limit(1);
+          closeRow = active;
         }
-        closeRow = found;
-      } else {
-        const [active] = await tx
-          .select()
-          .from(accountingPeriodCloses)
-          .where(
-            and(
-              eq(accountingPeriodCloses.companyId, principal.companyId),
-              eq(accountingPeriodCloses.year, data.year),
-              eq(accountingPeriodCloses.month, data.month),
-            ),
-          )
-          .orderBy(desc(accountingPeriodCloses.version))
-          .limit(1);
-        closeRow = active;
       }
 
       const branchFilter = effectiveBranchId ? sql`AND j.branch_id = ${effectiveBranchId}` : sql``;
+      const entityFilter = entityScope.legalEntityId
+        ? sql`AND j.legal_entity_id = ${entityScope.legalEntityId}`
+        : sql``;
+      const intercompanyFilter = entityScope.excludeIntercompany
+        ? sql`AND coalesce(j.is_intercompany_elimination, false) = false`
+        : sql``;
+      const journalScopeFilter = sql`${branchFilter} ${entityFilter} ${intercompanyFilter}`;
       const versionNumberCap =
         closeRow && closeRow.maxJournalNumber > 0
           ? sql`AND j.number <= ${closeRow.maxJournalNumber}`
@@ -284,7 +361,7 @@ export async function buildCloseDossier(
           AND j.status = 'POSTED'
           AND j.accounting_date >= ${periodStart}
           AND j.accounting_date <= ${periodEnd}
-          ${branchFilter}
+          ${journalScopeFilter}
           ${versionNumberCap}
         ORDER BY j.accounting_date ASC, j.number ASC NULLS LAST, l.line_number ASC
       `);
@@ -358,7 +435,7 @@ export async function buildCloseDossier(
           JOIN accounting_journal_lines l ON l.company_id = a.company_id AND l.account_id = a.id
           JOIN accounting_journals j ON j.company_id = l.company_id AND j.id = l.journal_id
             AND j.status = 'POSTED' AND j.accounting_date <= ${periodEnd}
-            ${branchFilter}
+            ${journalScopeFilter}
             ${versionNumberCap}
           WHERE a.company_id = ${principal.companyId}
           GROUP BY a.id, a.code, a.name, a.kind, a.normal_balance, a.sat_group_code
@@ -394,18 +471,29 @@ export async function buildCloseDossier(
       const blockers =
         closeRow && closeRow.status === "ACTIVE"
           ? []
-          : await getPeriodCloseBlockersIn(tx, principal.companyId, data.year, data.month);
+          : await getPeriodCloseBlockersIn(
+              tx,
+              principal.companyId,
+              data.year,
+              data.month,
+              entityScope.legalEntityId,
+            );
 
       const version = closeRow?.version ?? 0;
       const versionStatus = closeRow ? closeRow.status : "OPEN";
-      const scopeLabel = effectiveBranchId ? `Sucursal: ${branchName}` : "Consolidado Empresa";
+      const entityLabel = entityScope.legalEntityId
+        ? `${entityScope.legalEntityName ?? "Razón social"}${entityScope.legalEntityRfc ? ` (${entityScope.legalEntityRfc})` : ""}`
+        : "Consolidado de Marca (Grupo)";
+      const scopeLabel = effectiveBranchId
+        ? `${entityLabel} · Sucursal: ${branchName}`
+        : entityLabel;
       const coverageSummary = closeRow
         ? `Cierre v${version} (${versionStatus}) · ${journalCount} pólizas hasta folio #${maxJournalNumber} · ${blockers.length} pendiente(s)`
         : `Preliminar abierto · ${journalCount} pólizas publicadas · ${blockers.length} pendiente(s)`;
 
       return {
-        companyName: company?.name ?? "Empresa",
-        companyTaxId: company?.taxId ?? null,
+        companyName: entityScope.legalEntityName ?? company?.name ?? "Empresa",
+        companyTaxId: entityScope.legalEntityRfc ?? (activeEntities.length === 0 ? company?.taxId ?? null : null),
         period: periodLabel,
         year: data.year,
         month: data.month,
@@ -524,7 +612,7 @@ export async function exportCloseContpaqiTxt(
   ctx: ExportContext,
   input: Omit<z.input<typeof exportQuerySchema>, "format" | "tipoEnvio" | "fechaModBal">,
 ): Promise<{ filename: string; content: string }> {
-  const d = await buildCloseDossier(ctx, input);
+  const d = await buildCloseDossier(ctx, input, { format: "contpaqi_txt" });
   return formatContpaqiTxt(d.journals, { period: d.period, version: d.version });
 }
 
@@ -532,7 +620,7 @@ export async function exportCloseCoiCsv(
   ctx: ExportContext,
   input: Omit<z.input<typeof exportQuerySchema>, "format" | "tipoEnvio" | "fechaModBal">,
 ): Promise<{ filename: string; content: string }> {
-  const d = await buildCloseDossier(ctx, input);
+  const d = await buildCloseDossier(ctx, input, { format: "coi_csv" });
   return formatCoiCsv(d.journals, { period: d.period, version: d.version });
 }
 
@@ -540,7 +628,7 @@ export async function exportSatCatalogoXml(
   ctx: ExportContext,
   input: Omit<z.input<typeof exportQuerySchema>, "format" | "tipoEnvio" | "fechaModBal">,
 ): Promise<{ filename: string; content: string }> {
-  const d = await buildCloseDossier(ctx, input);
+  const d = await buildCloseDossier(ctx, input, { format: "sat_catalogo_xml" });
   return formatSatCatalogoXml(d.catalog, {
     rfc: d.companyTaxId,
     year: d.year,
@@ -555,7 +643,7 @@ export async function exportSatBalanzaXml(
   const { tipoEnvio, fechaModBal, ...dossierInput } = exportQuerySchema
     .omit({ format: true })
     .parse(input);
-  const d = await buildCloseDossier(ctx, dossierInput);
+  const d = await buildCloseDossier(ctx, dossierInput, { format: "sat_balanza_xml" });
   return formatSatBalanzaXml(d.trialBalance, {
     rfc: d.companyTaxId,
     year: d.year,

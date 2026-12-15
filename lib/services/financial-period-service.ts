@@ -25,6 +25,7 @@ export async function isPeriodClosed(
   companyId: string,
   targetDate: string | Date,
   q: Pick<typeof db, "select"> = db,
+  legalEntityId?: string | null,
 ): Promise<boolean> {
   const dateObj = typeof targetDate === "string" ? new Date(targetDate) : targetDate;
   if (isNaN(dateObj.getTime())) return false;
@@ -38,6 +39,7 @@ export async function isPeriodClosed(
     .where(
       and(
         eq(financialPeriods.companyId, companyId),
+        legalEntityId ? eq(financialPeriods.legalEntityId, legalEntityId) : undefined,
         eq(financialPeriods.year, year),
         eq(financialPeriods.month, month)
       )

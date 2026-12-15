@@ -13,6 +13,7 @@ import { finishAccountingEventIn, recordAccountingEventIn } from "./event-store"
 import { resolveRuleIn, ruleBlockerMessage } from "./mapping-service";
 import { refundDeclarationSchema, saleDeclarationSchema, salesAmountFields, salesComponents,
   type RefundDeclaration, type SaleDeclaration } from "./sales-contract";
+import { resolveLegalEntityForBranchIn } from "./legal-entity-service";
 
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
 type Document = typeof accountingSalesDocuments.$inferSelect;
@@ -27,9 +28,11 @@ const sourceFact = (document: Document) => ({ companyId: document.companyId, bra
 async function salesLock(tx: Tx, companyId: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${companyId}, 601))`);
 }
-async function assertOpen(tx: Tx, companyId: string, date: string) {
+async function assertOpen(tx: Tx, companyId: string, date: string, legalEntityId?: string | null) {
   const [closed] = await tx.select({ id: financialPeriods.id }).from(financialPeriods).where(and(
-    eq(financialPeriods.companyId, companyId), eq(financialPeriods.year, Number(date.slice(0, 4))),
+    eq(financialPeriods.companyId, companyId),
+    legalEntityId ? eq(financialPeriods.legalEntityId, legalEntityId) : undefined,
+    eq(financialPeriods.year, Number(date.slice(0, 4))),
     eq(financialPeriods.month, Number(date.slice(5, 7))), eq(financialPeriods.status, "CLOSED"),
   )).limit(1);
   if (closed) throw ApiError.conflict(`El periodo de ${date.slice(0, 7)} está cerrado.`);
@@ -122,7 +125,8 @@ export async function postSalesEventIn(tx: Tx, event: Event) {
     )).limit(1);
     if (overlap || recognizedOverlap) return pending("Hay cortes o declaraciones solapados (TOTAL/canales/turnos). Revisa la fuente canónica antes de publicar.");
   }
-  try { await assertOpen(tx, companyId, document.businessDate); }
+  const legalEntityId = await resolveLegalEntityForBranchIn(tx, companyId, document.branchId);
+  try { await assertOpen(tx, companyId, document.businessDate, legalEntityId); }
   catch (error) { if (isApiError(error)) return pending(error.message); throw error; }
   const preview = await resolveRuleIn(tx, companyId, event.eventType, document.businessDate);
   const blocker = ruleBlockerMessage(preview);
@@ -154,7 +158,7 @@ export async function postSalesEventIn(tx: Tx, event: Event) {
     })) return pending("La regla de devolución no coincide con las cuentas o centros de la venta original.");
   }
   if (existing) return pending("Existe un borrador para esta fuente; requiere revisión antes de publicar.");
-  const [draft] = await tx.insert(accountingJournals).values({ companyId, branchId: document.branchId,
+  const [draft] = await tx.insert(accountingJournals).values({ companyId, branchId: document.branchId, legalEntityId,
     accountingDate: document.businessDate, businessDate: document.businessDate, currency: "MXN",
     description: `${document.kind === "SALE" ? "Venta" : "Devolución"}: ${document.documentReference}`,
     sourceType: event.sourceType, sourceId: event.sourceId, sourceVersion: event.sourceVersion,
@@ -198,7 +202,8 @@ export function declareSalesCut(ctx: AccountingContext, input: SaleDeclaration) 
       eq(dailySalesCuts.companyId, ctx.companyId), eq(dailySalesCuts.id, data.cutId),
     )).limit(1);
     if (!cut) throw ApiError.notFound("El corte no existe en esta empresa.");
-    await assertOpen(tx, ctx.companyId, cut.businessDate);
+    const cutLegalEntityId = await resolveLegalEntityForBranchIn(tx, ctx.companyId, cut.branchId);
+    await assertOpen(tx, ctx.companyId, cut.businessDate, cutLegalEntityId);
     const [captured] = await tx.select().from(accountingEvents).where(and(
       eq(accountingEvents.companyId, ctx.companyId), eq(accountingEvents.sourceType, "DAILY_SALES_CUT"),
       eq(accountingEvents.sourceId, cut.id), eq(accountingEvents.sourceVersion, data.version),

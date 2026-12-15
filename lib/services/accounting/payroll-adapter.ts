@@ -14,6 +14,7 @@ import { attachJournalCfdisIn } from "./journal-cfdi-service";
 import { insertJournalLines, postInTransaction } from "./journal-service";
 import { resolveRuleIn, ruleBlockerMessage } from "./mapping-service";
 import { GRANULAR_DEDUCTION_ROLES, payrollNetCents, payrollPlan } from "./payroll-contract";
+import { resolveLegalEntityForBankAccountIn, resolveLegalEntityForBranchIn } from "./legal-entity-service";
 
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
 type Event = typeof accountingEvents.$inferSelect;
@@ -183,7 +184,14 @@ export async function postPayrollEventIn(tx: Tx, input: Event, posterId?: string
     }
     lines.push({ accountId, costCenterId, debitCents: line.debitCents, creditCents: line.creditCents, memo: `PAYROLL:${line.role}` });
   }
-  const [draft] = await tx.insert(accountingJournals).values({ companyId: event.companyId, branchId: event.branchId,
+  const legalEntityId = await resolveLegalEntityForBranchIn(tx, event.companyId, event.branchId);
+  if (snapshot.kind === "PAYMENT" && snapshot.bankAccountId) {
+    const bankEntityId = await resolveLegalEntityForBankAccountIn(tx, event.companyId, snapshot.bankAccountId);
+    if (bankEntityId && bankEntityId !== legalEntityId) {
+      return pending("La cuenta bancaria de dispersión pertenece a una razón social (RFC) distinta a la sucursal de la nómina.");
+    }
+  }
+  const [draft] = await tx.insert(accountingJournals).values({ companyId: event.companyId, branchId: event.branchId, legalEntityId,
     accountingDate: event.accountingDate, businessDate: event.accountingDate, description: `Nómina ${snapshot.kind}: ${fact.payslipId}`,
     sourceType: event.sourceType, sourceId: event.sourceId, eventType: event.eventType, sourceVersion: 1,
     ruleId: rule.rule!.id, ruleVersion: rule.rule!.version, createdBy: actorId, updatedBy: actorId }).returning();

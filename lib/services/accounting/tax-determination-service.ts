@@ -5,6 +5,10 @@ import { resolveBranchScope } from "@/lib/branch-scope";
 import { accountingAccounts, branches, users } from "@/lib/db/schema";
 import { withCompanyContext } from "@/lib/db/tenant-context";
 import { hasPermission, type Role } from "@/lib/permissions";
+import {
+  listActiveLegalEntitiesIn,
+  resolveEntityScopePolicy,
+} from "./legal-entity-service";
 
 export interface TaxDeterminationContext {
   companyId: string;
@@ -19,6 +23,7 @@ export const taxSummaryQuerySchema = z
     fromDate: daySchema,
     toDate: daySchema,
     branchId: z.uuid().nullable().optional(),
+    legalEntityId: z.uuid().nullable().optional(),
   })
   .strict()
   .refine(d => d.fromDate <= d.toDate, {
@@ -52,6 +57,9 @@ export interface TaxDeterminationReport {
     toDate: string;
     branchId: string | null;
     branchName: string | null;
+    legalEntityId?: string | null;
+    legalEntityRfc?: string | null;
+    legalEntityName?: string | null;
   };
   iva: {
     trasladadoCobradoCents: number;
@@ -304,7 +312,20 @@ export async function getTaxDeterminationSummary(
         rolesByAccount.set(r.account_id, list);
       }
 
+      const activeEntities = await listActiveLegalEntitiesIn(tx, principal.companyId);
+      const entityScope = resolveEntityScopePolicy({
+        activeEntities,
+        requestedViewMode: "FISCAL",
+        requestedLegalEntityId: data.legalEntityId ?? null,
+        requireSingleEntity: true,
+        singleEntityRequiredMessage:
+          "El IVA y las retenciones se declaran por RFC ante el SAT. Selecciona una razón social específica.",
+      });
+
       const branchFilter = effectiveBranchId ? sql`AND j.branch_id = ${effectiveBranchId}` : sql``;
+      const entityFilter = entityScope.legalEntityId
+        ? sql`AND j.legal_entity_id = ${entityScope.legalEntityId}`
+        : sql``;
       const sumsRes = await tx.execute<{
         account_id: string;
         period_debit: string;
@@ -324,6 +345,7 @@ export async function getTaxDeterminationSummary(
           AND j.status = 'POSTED'
           AND j.accounting_date <= ${data.toDate}
           ${branchFilter}
+          ${entityFilter}
         GROUP BY l.account_id
       `);
       const sumsByAccount = new Map(sumsRes.rows.map(r => [r.account_id, r]));
@@ -348,6 +370,9 @@ export async function getTaxDeterminationSummary(
         toDate: data.toDate,
         branchId: effectiveBranchId,
         branchName,
+        legalEntityId: entityScope.legalEntityId,
+        legalEntityRfc: entityScope.legalEntityRfc,
+        legalEntityName: entityScope.legalEntityName,
       });
     });
   } catch (error) {

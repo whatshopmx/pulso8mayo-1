@@ -13,6 +13,7 @@ export const journalQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   status: z.enum(["DRAFT", "POSTED"]).optional(),
   branchId: z.uuid().optional(),
+  legalEntityId: z.uuid().optional(),
   fromDate: z.iso.date().optional(),
   toDate: z.iso.date().optional(),
   sourceType: z.string().trim().min(1).max(40).optional(),

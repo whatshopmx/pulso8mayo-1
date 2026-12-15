@@ -16,6 +16,10 @@ export function AccountingJournalEditor({original,correction=false,branchId,bran
   const [date,setDate]=useState(correction?ledgerToday():original?.accountingDate??ledgerToday());
   const [description,setDescription]=useState(original?.description??"");
   const [branch,setBranch]=useState(original?.branchId??branchId??"");
+  const [legalEntity,setLegalEntity]=useState(original?.legalEntityId??"");
+  const [isIntercompany,setIsIntercompany]=useState(Boolean(original?.isIntercompanyElimination));
+  const [legalEntities,setLegalEntities]=useState<{id:string;rfc:string|null;razonSocial:string;isDefault:boolean;active:boolean}[]>([]);
+  const [branchEntityMap,setBranchEntityMap]=useState<Record<string,string|null>>({});
   const [reason,setReason]=useState("");
   const [lines,setLines]=useState<Line[]>(original?.lines.map(l=>({accountId:l.accountId,side:l.debitCents?"DEBIT":"CREDIT",
     amount:ledgerDecimal(l.debitCents||l.creditCents),memo:l.memo??"",costCenterId:l.costCenterId}))??[
@@ -32,8 +36,23 @@ export function AccountingJournalEditor({original,correction=false,branchId,bran
       .then(res=>res.ok?res.json():null)
       .then(json=>{if(!controller.signal.aborted&&Array.isArray(json?.costCenters))setCostCenters(json.costCenters);})
       .catch(()=>{/* Optional metadata. */});
+    fetch("/api/finance/accounting/legal-entities",{cache:"no-store",signal:controller.signal})
+      .then(res=>res.ok?res.json():null)
+      .then(json=>{
+        if(controller.signal.aborted||!json?.success)return;
+        const activeEntities=(json.data?.items??[]).filter((e:{active:boolean})=>e.active);
+        setLegalEntities(activeEntities);
+        const map:Record<string,string|null>={};
+        for(const b of json.data?.branches??[])map[b.id]=b.legalEntityId??null;
+        setBranchEntityMap(map);
+        if(!original?.legalEntityId&&activeEntities.length>0){
+          const def=activeEntities.find((e:{isDefault:boolean})=>e.isDefault)??activeEntities[0];
+          setLegalEntity(prev=>prev||def.id);
+        }
+      })
+      .catch(()=>{/* Optional multi-RFC metadata. */});
     return()=>controller.abort();
-  },[]);
+  },[original?.legalEntityId]);
   useEffect(()=>{
     const controller=new AbortController();setLoading(true);setError("");
     ledgerRequest<{items:LedgerAccount[];hasMore:boolean}>(`/api/finance/accounting/accounts?page=${accountPage}`,{signal:controller.signal})
@@ -48,7 +67,15 @@ export function AccountingJournalEditor({original,correction=false,branchId,bran
       const parsed=lines.map(l=>({accountId:l.accountId,costCenterId:l.costCenterId,memo:l.memo||null,
         debitCents:l.side==="DEBIT"?toCents(l.amount):0,creditCents:l.side==="CREDIT"?toCents(l.amount):0}));
       if(parsed.some(l=>!l.accountId||l.debitCents+l.creditCents===0))throw new Error("Selecciona una cuenta y un importe positivo en cada renglón.");
-      const draft={accountingDate:date,businessDate:original?.businessDate??null,description,branchId:branch||null,lines:parsed};
+      const draft={
+        accountingDate:date,
+        businessDate:original?.businessDate??null,
+        description,
+        branchId:branch||null,
+        ...(legalEntity?{legalEntityId:legalEntity}:{}),
+        isIntercompanyElimination:isIntercompany,
+        lines:parsed,
+      };
       if(correction&&original){
         const result=await ledgerRequest<{replacement:{id:string}}>(`/api/finance/accounting/journals/${original.id}`,{
           method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"REVERSE",expectedVersion:original.version,
@@ -70,9 +97,29 @@ export function AccountingJournalEditor({original,correction=false,branchId,bran
     <fieldset disabled={busy} className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1 text-sm font-medium">Fecha contable<DateInput value={date} required disabled={!!original?.replacementOfId&&!correction} onChange={e=>setDate(e.target.value)}/></label>
-        <label className="space-y-1 text-sm font-medium">Sucursal<select className={control} value={branch} disabled={correction} onChange={e=>setBranch(e.target.value)}>
+        <label className="space-y-1 text-sm font-medium">Sucursal<select className={control} value={branch} disabled={correction} onChange={e=>{
+          const nextBranch=e.target.value;
+          setBranch(nextBranch);
+          if(nextBranch&&branchEntityMap[nextBranch])setLegalEntity(branchEntityMap[nextBranch]!);
+        }}>
           <option value="">Corporativo · sin sucursal</option>{branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
       </div>
+      {legalEntities.length>1&&(
+        <div className="grid gap-4 sm:grid-cols-2 items-center">
+          <label className="space-y-1 text-sm font-medium">Razón social (RFC)
+            <select className={control} value={legalEntity} disabled={correction||Boolean(branch&&branchEntityMap[branch])} onChange={e=>setLegalEntity(e.target.value)}>
+              {legalEntities.map(le=><option key={le.id} value={le.id}>{le.rfc?`${le.rfc} · `:""}{le.razonSocial}</option>)}
+            </select>
+          </label>
+          <label className="flex items-start gap-2 rounded-md border bg-muted/30 p-3 text-xs cursor-pointer">
+            <input type="checkbox" className="mt-0.5" checked={isIntercompany} onChange={e=>setIsIntercompany(e.target.checked)}/>
+            <span>
+              <span className="block font-medium text-foreground">Póliza intercompañía (excluir del consolidado)</span>
+              <span className="text-muted-foreground">Marca solo pólizas 100% entre RFCs del grupo (ej. CEDIS → Sucursal o management fee).</span>
+            </span>
+          </label>
+        </div>
+      )}
       <label className="block space-y-1 text-sm font-medium">Concepto<Input required maxLength={500} value={description} onChange={e=>setDescription(e.target.value)}/></label>
       {correction&&<label className="block space-y-1 text-sm font-medium">Motivo de corrección<textarea className={control} minLength={5} maxLength={500} required value={reason} onChange={e=>setReason(e.target.value)}/></label>}
       <div className="space-y-3">{lines.map((line,index)=><fieldset key={index} className="rounded-md border p-3">

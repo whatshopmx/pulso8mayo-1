@@ -30,6 +30,7 @@ import {
   pettyCashPlan,
 } from "./petty-cash-contract";
 import { resolveTaxRoleEntry } from "./tax-reclassification";
+import { resolveLegalEntityForBankAccountIn, resolveLegalEntityForBranchIn } from "./legal-entity-service";
 
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
 type Event = typeof accountingEvents.$inferSelect;
@@ -528,6 +529,7 @@ export async function postPettyCashEventIn(tx: Tx, input: Event, posterId?: stri
     return pending(factReason ?? event.lastError ?? "Falta el hecho documentado de caja chica.");
   }
   const snapshot = fact.snapshot as PettyCashSnapshot;
+  const legalEntityId = await resolveLegalEntityForBranchIn(tx, event.companyId, event.branchId);
 
   const [closed] = await tx
     .select({ id: financialPeriods.id })
@@ -535,6 +537,7 @@ export async function postPettyCashEventIn(tx: Tx, input: Event, posterId?: stri
     .where(
       and(
         eq(financialPeriods.companyId, event.companyId),
+        eq(financialPeriods.legalEntityId, legalEntityId),
         eq(financialPeriods.year, Number(event.accountingDate.slice(0, 4))),
         eq(financialPeriods.month, Number(event.accountingDate.slice(5, 7))),
         eq(financialPeriods.status, "CLOSED"),
@@ -548,7 +551,12 @@ export async function postPettyCashEventIn(tx: Tx, input: Event, posterId?: stri
   const [opening] = await tx
     .select({ date: accountingOpenings.openingDate })
     .from(accountingOpenings)
-    .where(eq(accountingOpenings.companyId, event.companyId))
+    .where(
+      and(
+        eq(accountingOpenings.companyId, event.companyId),
+        eq(accountingOpenings.legalEntityId, legalEntityId),
+      ),
+    )
     .limit(1);
   if (opening && event.accountingDate <= opening.date) {
     return pending(`La fecha de caja chica debe ser posterior a la apertura del ${opening.date}.`);
@@ -611,6 +619,12 @@ export async function postPettyCashEventIn(tx: Tx, input: Event, posterId?: stri
       accountId = link.accountId;
       costCenterId = snapshot.costCenterId;
     } else if (line.role === "PAYMENT_SOURCE" && snapshot.kind === "REPLENISHMENT") {
+      if (snapshot.bankAccountId) {
+        const bankEntityId = await resolveLegalEntityForBankAccountIn(tx, event.companyId, snapshot.bankAccountId);
+        if (bankEntityId && bankEntityId !== legalEntityId) {
+          return pending("La cuenta bancaria de reposición pertenece a una razón social (RFC) distinta a la sucursal de la caja chica.");
+        }
+      }
       const [bank] = snapshot.bankAccountId
         ? await tx
             .select({ accountId: accountingSourceLinks.accountId })
@@ -674,6 +688,7 @@ export async function postPettyCashEventIn(tx: Tx, input: Event, posterId?: stri
     .values({
       companyId: event.companyId,
       branchId: event.branchId,
+      legalEntityId,
       accountingDate: event.accountingDate,
       businessDate: event.accountingDate,
       description: `Caja chica ${snapshot.kind}: ${fact.transactionId}`,

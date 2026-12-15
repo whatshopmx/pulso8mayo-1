@@ -29,10 +29,12 @@ export function AccountingTaxSummary({
   fromDate,
   toDate,
   branchId,
+  legalEntityId,
 }: {
   fromDate: string;
   toDate: string;
   branchId?: string | null;
+  legalEntityId?: string | null;
 }) {
   const [data, setData] = useState<TaxDeterminationReport | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,6 +46,7 @@ export function AccountingTaxSummary({
     try {
       const qs = new URLSearchParams({ fromDate, toDate });
       if (branchId && branchId !== "ALL") qs.set("branchId", branchId);
+      if (legalEntityId) qs.set("legalEntityId", legalEntityId);
       const res = await fetch(`/api/finance/accounting/tax-summary?${qs.toString()}`, {
         cache: "no-store",
       });
@@ -59,7 +62,7 @@ export function AccountingTaxSummary({
     } finally {
       setLoading(false);
     }
-  }, [fromDate, toDate, branchId]);
+  }, [fromDate, toDate, branchId, legalEntityId]);
 
   useEffect(() => {
     void load();

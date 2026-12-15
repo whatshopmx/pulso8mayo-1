@@ -14,6 +14,9 @@ export async function GET(req: NextRequest) {
     const fromDate = sp.get("fromDate") || defaultFrom;
     const toDate = sp.get("toDate") || defaultTo;
     const branchId = sp.get("branchId") || null;
+    const legalEntityId = sp.get("legalEntityId") || null;
+    const rawViewMode = sp.get("viewMode");
+    const viewMode = rawViewMode === "FISCAL" || rawViewMode === "CONSOLIDATED" ? rawViewMode : undefined;
     const accountId = sp.get("accountId");
 
     if (accountId) {
@@ -23,6 +26,8 @@ export async function GET(req: NextRequest) {
           fromDate,
           toDate,
           branchId,
+          legalEntityId,
+          viewMode,
         }),
       );
     }
@@ -32,6 +37,8 @@ export async function GET(req: NextRequest) {
         fromDate,
         toDate,
         branchId,
+        legalEntityId,
+        viewMode,
       }),
     );
   } catch (error) {

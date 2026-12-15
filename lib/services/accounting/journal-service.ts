@@ -15,6 +15,7 @@ import { getRoleScope } from "@/lib/rbac/resource-scope";
 import { resolveBranchScope, type BranchScope } from "@/lib/branch-scope";
 import { MAX_CENTS, totalsOf } from "./amounts";
 import { describeRuleIn, resolveRuleIn, ruleBlockerMessage } from "./mapping-service";
+import { validateBranchAndLegalEntityIn } from "./legal-entity-service";
 
 /**
  * FC-06 — pólizas de partida doble.
@@ -55,6 +56,8 @@ const draftFields = {
   businessDate: day.nullable().optional(),
   description: z.string().trim().min(1).max(500),
   branchId: z.uuid().nullable().optional(),
+  legalEntityId: z.uuid().nullable().optional(),
+  isIntercompanyElimination: z.boolean().optional(),
   source: sourceSchema.nullable().optional(),
   ruleId: z.uuid().nullable().optional(),
   lines: z.array(lineSchema).min(1).max(200),
@@ -72,6 +75,7 @@ const pageSchema = z.object({
   pageSize: z.number().int().min(1).max(100).default(25),
   status: z.enum(["DRAFT", "POSTED"]).optional(),
   branchId: z.uuid().optional(),
+  legalEntityId: z.uuid().optional(),
   fromDate: day.optional(),
   toDate: day.optional(),
   sourceType: z.string().trim().min(1).max(40).optional(),
@@ -187,13 +191,18 @@ async function draftValues(tx: Tx, companyId: string, data: z.output<typeof crea
   if (data.source && ["RECEIVING_REPORT", "PURCHASE_INVOICE", "PURCHASE_CREDIT", "INVOICE_PAYMENT"].includes(data.source.type)) {
     throw ApiError.conflict("Los hechos de compra se publican desde su documento revisado; no se capturan como pólizas manuales.");
   }
-  const rule = await ruleSelection(tx, companyId, data);
+  const [rule, legalEntityId] = await Promise.all([
+    ruleSelection(tx, companyId, data),
+    validateBranchAndLegalEntityIn(tx, companyId, data.branchId ?? null, data.legalEntityId ?? null),
+  ]);
   return {
     accountingDate: data.accountingDate,
     businessDate: data.businessDate ?? null,
     description: data.description,
     currency: "MXN" as const,
     branchId: data.branchId ?? null,
+    legalEntityId,
+    isIntercompanyElimination: Boolean(data.isIntercompanyElimination),
     sourceType: data.source?.type ?? null,
     sourceId: data.source?.id ?? null,
     sourceVersion: data.source?.version ?? null,
@@ -402,7 +411,7 @@ export function getJournal(ctx: AccountingContext, journalId: string) {
 
 export function listJournals(ctx: AccountingContext, options: z.input<typeof pageSchema> = {}) {
   return run(ctx, "read", async (tx, companyId, _actorId, scope) => {
-    const { page, pageSize, status, branchId, fromDate, toDate, sourceType, search } = pageSchema.parse(options);
+    const { page, pageSize, status, branchId, legalEntityId, fromDate, toDate, sourceType, search } = pageSchema.parse(options);
     if (scope.kind === "BRANCH" && branchId && branchId !== scope.branchId) throw ApiError.forbidden("No tienes acceso a esta sucursal.");
     const effectiveBranch = scope.kind === "BRANCH" ? scope.branchId : branchId;
     const numericSearch = search && /^\d+$/.test(search.replace(/^#/, "")) ? Number(search.replace(/^#/, "")) : null;
@@ -419,6 +428,7 @@ export function listJournals(ctx: AccountingContext, options: z.input<typeof pag
     const whereClause = and(
       eq(accountingJournals.companyId, companyId),
       effectiveBranch ? eq(accountingJournals.branchId, effectiveBranch) : undefined,
+      legalEntityId ? eq(accountingJournals.legalEntityId, legalEntityId) : undefined,
       status ? eq(accountingJournals.status, status) : undefined,
       fromDate ? gte(accountingJournals.accountingDate, fromDate) : undefined,
       toDate ? lte(accountingJournals.accountingDate, toDate) : undefined,
@@ -432,6 +442,8 @@ export function listJournals(ctx: AccountingContext, options: z.input<typeof pag
     const rows = await tx.select({ id: accountingJournals.id, number: accountingJournals.number,
       status: accountingJournals.status, description: accountingJournals.description,
       accountingDate: accountingJournals.accountingDate, branchId: accountingJournals.branchId,
+      legalEntityId: accountingJournals.legalEntityId,
+      isIntercompanyElimination: accountingJournals.isIntercompanyElimination,
       sourceType: accountingJournals.sourceType,
       version: accountingJournals.version, reversalOfId: accountingJournals.reversalOfId,
       replacementOfId: accountingJournals.replacementOfId,
@@ -476,6 +488,7 @@ export function reverseJournal(ctx: AccountingContext, journalId: string, input:
       .orderBy(asc(accountingJournalLines.lineNumber));
     const [reversalDraft] = await tx.insert(accountingJournals).values({ companyId,
       accountingDate: data.accountingDate, businessDate: original.businessDate, branchId: original.branchId,
+      legalEntityId: original.legalEntityId, isIntercompanyElimination: original.isIntercompanyElimination,
       description: `Reversa de póliza ${original.number}`, reversalOfId: id, createdBy:actorId,updatedBy:actorId,
     }).returning();
     await insertJournalLines(tx,companyId,reversalDraft.id,lines.map(line=>({ accountId:line.accountId,costCenterId:line.costCenterId,
@@ -484,8 +497,15 @@ export function reverseJournal(ctx: AccountingContext, journalId: string, input:
     let replacement: typeof original | null = null;
     if (data.replacement) {
       assertLineTotals(data.replacement.lines);
+      const replacementInput = {
+        ...data.replacement,
+        legalEntityId: data.replacement.legalEntityId ?? original.legalEntityId,
+      };
+      if (original.legalEntityId && replacementInput.legalEntityId !== original.legalEntityId) {
+        throw ApiError.badRequest("El reemplazo conserva la razón social (RFC) de la póliza original.");
+      }
       [replacement] = await tx.insert(accountingJournals).values({
-        ...await draftValues(tx, companyId, data.replacement, actorId), companyId,
+        ...await draftValues(tx, companyId, replacementInput, actorId), companyId,
         replacementOfId: id, createdBy: actorId,
       }).returning();
       await insertJournalLines(tx,companyId,replacement.id,data.replacement.lines);

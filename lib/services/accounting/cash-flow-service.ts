@@ -9,6 +9,11 @@ import {
 } from "@/lib/db/schema";
 import { withCompanyContext } from "@/lib/db/tenant-context";
 import { hasPermission, type Role } from "@/lib/permissions";
+import {
+  listActiveLegalEntitiesIn,
+  resolveEntityScopePolicy,
+  type AccountingViewMode,
+} from "./legal-entity-service";
 
 export interface CashFlowContext {
   companyId: string;
@@ -62,6 +67,10 @@ export interface RealizedCashFlowReport {
     toDate: string;
     branchId: string | null;
     branchName: string | null;
+    viewMode?: AccountingViewMode;
+    legalEntityId?: string | null;
+    legalEntityRfc?: string | null;
+    legalEntityName?: string | null;
   };
   cashAccountIds: string[];
   openingCashCents: number;
@@ -87,6 +96,8 @@ export const cashFlowQuerySchema = z
     fromDate: daySchema,
     toDate: daySchema,
     branchId: z.uuid().nullable().optional(),
+    legalEntityId: z.uuid().nullable().optional(),
+    viewMode: z.enum(["FISCAL", "CONSOLIDATED"]).optional(),
   })
   .strict()
   .refine(d => d.fromDate <= d.toDate, {
@@ -321,9 +332,25 @@ export async function getRealizedCashFlow(
         }
       };
 
+      const activeEntities = await listActiveLegalEntitiesIn(tx, principal.companyId);
+      const entityScope = resolveEntityScopePolicy({
+        activeEntities,
+        requestedViewMode: data.viewMode as AccountingViewMode | undefined,
+        requestedLegalEntityId: data.legalEntityId ?? null,
+      });
+
       if (cashAccountIds.length === 0) {
         return {
-          period: { fromDate: data.fromDate, toDate: data.toDate, branchId: effectiveBranchId, branchName },
+          period: {
+            fromDate: data.fromDate,
+            toDate: data.toDate,
+            branchId: effectiveBranchId,
+            branchName,
+            viewMode: entityScope.viewMode,
+            legalEntityId: entityScope.legalEntityId,
+            legalEntityRfc: entityScope.legalEntityRfc,
+            legalEntityName: entityScope.legalEntityName,
+          },
           cashAccountIds: [],
           openingCashCents: 0,
           closingCashCents: 0,
@@ -339,6 +366,13 @@ export async function getRealizedCashFlow(
       }
 
       const branchFilter = effectiveBranchId ? sql`AND j.branch_id = ${effectiveBranchId}` : sql``;
+      const entityFilter = entityScope.legalEntityId
+        ? sql`AND j.legal_entity_id = ${entityScope.legalEntityId}`
+        : sql``;
+      const intercompanyFilter = entityScope.excludeIntercompany
+        ? sql`AND coalesce(j.is_intercompany_elimination, false) = false`
+        : sql``;
+      const journalScopeFilter = sql`${branchFilter} ${entityFilter} ${intercompanyFilter}`;
 
       // Opening cash balance (< fromDate)
       const cashIdList = sql.join(cashAccountIds.map(id => sql`${id}`), sql`, `);
@@ -350,7 +384,7 @@ export async function getRealizedCashFlow(
           AND j.status = 'POSTED'
           AND j.accounting_date < ${data.fromDate}
           AND l.account_id IN (${cashIdList})
-          ${branchFilter}
+          ${journalScopeFilter}
       `);
       const openingCashCents = Number(openingRes.rows[0]?.net_cents ?? 0);
 
@@ -391,7 +425,7 @@ export async function getRealizedCashFlow(
           AND j.status = 'POSTED'
           AND j.accounting_date >= ${data.fromDate}
           AND j.accounting_date <= ${data.toDate}
-          ${branchFilter}
+          ${journalScopeFilter}
           AND EXISTS (
             SELECT 1 FROM accounting_journal_lines cl
             WHERE cl.company_id = j.company_id
@@ -518,12 +552,21 @@ export async function getRealizedCashFlow(
           AND j.status = 'POSTED'
           AND j.accounting_date <= ${data.toDate}
           AND l.account_id IN (${cashIdList})
-          ${branchFilter}
+          ${journalScopeFilter}
       `);
       const sqlClosingCashCents = Number(closingRes.rows[0]?.net_cents ?? 0);
 
       return {
-        period: { fromDate: data.fromDate, toDate: data.toDate, branchId: effectiveBranchId, branchName },
+        period: {
+          fromDate: data.fromDate,
+          toDate: data.toDate,
+          branchId: effectiveBranchId,
+          branchName,
+          viewMode: entityScope.viewMode,
+          legalEntityId: entityScope.legalEntityId,
+          legalEntityRfc: entityScope.legalEntityRfc,
+          legalEntityName: entityScope.legalEntityName,
+        },
         cashAccountIds,
         openingCashCents,
         closingCashCents: sqlClosingCashCents,

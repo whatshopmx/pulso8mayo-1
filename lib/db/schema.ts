@@ -13,7 +13,7 @@ import type { AppliedSaleAllocation, SaleConsumptionMovement, SaleRecipeSnapshot
 import { account, users, session, sessions, verifications, magicLinks, roleEnum } from './schema/auth';
 
 // Import core tables for foreign key references
-import { companies, branches } from './schema/core';
+import { companies, branches, legalEntities } from './schema/core';
 import { branchComplianceServices } from './schema/equipment';
 import { purchaseTypeEnum, costCenters, serviceOrders } from './schema/service-orders';
 import { recurringContracts, paymentRunItems } from './schema/treasury';
@@ -4877,6 +4877,8 @@ export const financialPeriodStatusEnum = pgEnum("financial_period_status", ['OPE
 export const financialPeriods = pgTable("financial_periods", {
     id: uuid("id").default(sql`gen_random_uuid()`).primaryKey().notNull(),
     companyId: uuid("company_id").notNull().references(() => companies.id),
+    /** Fase 4.1 — periodo financiero mensual segmentado por razón social (RFC). */
+    legalEntityId: uuid("legal_entity_id"),
     year: integer("year").notNull(),
     month: integer("month").notNull(), // 1 a 12
     status: financialPeriodStatusEnum("status").notNull().default('OPEN'),
@@ -4889,11 +4891,17 @@ export const financialPeriods = pgTable("financial_periods", {
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => ({
-    companyYearMonthUnique: uniqueIndex("financial_periods_company_year_month_unique").on(
-        table.companyId,
-        table.year,
-        table.month
-    ),
+    companyEntityYearMonthUnique: uniqueIndex("financial_periods_company_entity_year_month_unique")
+        .on(table.companyId, table.legalEntityId, table.year, table.month)
+        .where(sql`${table.legalEntityId} IS NOT NULL`),
+    companyNullEntityYearMonthUnique: uniqueIndex("financial_periods_company_null_entity_year_month_unique")
+        .on(table.companyId, table.year, table.month)
+        .where(sql`${table.legalEntityId} IS NULL`),
+    legalEntityFk: foreignKey({
+        name: "financial_periods_legal_entity_fk",
+        columns: [table.companyId, table.legalEntityId],
+        foreignColumns: [legalEntities.companyId, legalEntities.id],
+    }),
     companyIdx: index("financial_periods_company_idx").on(table.companyId),
 }));
 

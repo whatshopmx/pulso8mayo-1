@@ -7,6 +7,7 @@ import { isAccountingPostingEnabled } from "./expense-adapter";
 import { inventoryPlan, isInventoryValuationEnabled, type InventoryKind } from "./inventory-contract";
 import { insertJournalLines, postInTransaction } from "./journal-service";
 import { resolveRuleIn, ruleBlockerMessage } from "./mapping-service";
+import { resolveLegalEntityForBranchIn } from "./legal-entity-service";
 
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
 type Event = typeof accountingEvents.$inferSelect;
@@ -71,10 +72,12 @@ export async function postInventoryEventIn(tx: Tx, supplied: Event) {
   const [branch] = await tx.select({ id: branches.id }).from(branches).where(and(eq(branches.companyId, event.companyId),
     eq(branches.id, event.branchId), eq(branches.active, true), eq(branches.ownershipType, "OWNED"))).limit(1);
   if (!actor || !branch) return pending(event, "El actor o la sucursal propia ya no son elegibles en la empresa.");
+  const legalEntityId = await resolveLegalEntityForBranchIn(tx, event.companyId, event.branchId);
   const [opening] = await tx.select({ date: accountingOpenings.openingDate }).from(accountingOpenings)
-    .where(eq(accountingOpenings.companyId, event.companyId)).limit(1);
+    .where(and(eq(accountingOpenings.companyId, event.companyId), eq(accountingOpenings.legalEntityId, legalEntityId))).limit(1);
   if (!opening || fact.accountingDate <= opening.date) return pending(event, "El movimiento requiere una apertura revisada anterior a su fecha.");
   const [closed] = await tx.select({ id: financialPeriods.id }).from(financialPeriods).where(and(eq(financialPeriods.companyId, event.companyId),
+    eq(financialPeriods.legalEntityId, legalEntityId),
     eq(financialPeriods.year, Number(fact.accountingDate.slice(0, 4))), eq(financialPeriods.month, Number(fact.accountingDate.slice(5, 7))),
     eq(financialPeriods.status, "CLOSED"))).limit(1);
   if (closed) return pending(event, "El periodo del movimiento está cerrado; requiere revisión antes de publicar.");
@@ -107,7 +110,7 @@ export async function postInventoryEventIn(tx: Tx, supplied: Event) {
     }
     lines.push({ accountId: entry.accountId, costCenterId, debitCents: line.debitCents, creditCents: line.creditCents, memo: `INVENTORY:${line.role}` });
   }
-  const [draft] = await tx.insert(accountingJournals).values({ companyId: event.companyId, branchId: event.branchId,
+  const [draft] = await tx.insert(accountingJournals).values({ companyId: event.companyId, branchId: event.branchId, legalEntityId,
     accountingDate: fact.accountingDate, businessDate: fact.accountingDate, description: `Inventario ${fact.kind}: ${fact.movementId}`,
     sourceType: event.sourceType, sourceId: event.sourceId, eventType: event.eventType, sourceVersion: event.sourceVersion,
     ruleId: rule.rule!.id, ruleVersion: rule.rule!.version, createdBy: event.actorId, updatedBy: event.actorId }).returning();

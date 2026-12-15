@@ -16,6 +16,7 @@ import { getRoleScope } from "@/lib/rbac/resource-scope";
 import { MAX_CENTS } from "./amounts";
 import { monthBounds } from "./close-service";
 import { insertJournalLines, postInTransaction } from "./journal-service";
+import { resolveLegalEntityForBranchIn } from "./legal-entity-service";
 
 export const FIXED_ASSET_CATEGORIES = [
   "KITCHEN_EQUIPMENT",
@@ -327,11 +328,13 @@ export async function generateMonthlyDepreciationJournals(
           );
         }
 
+        const branchLegalEntityId = await resolveLegalEntityForBranchIn(tx, ctx.companyId, branchId);
         const [draft] = await tx
           .insert(accountingJournals)
           .values({
             companyId: ctx.companyId,
             branchId,
+            legalEntityId: branchLegalEntityId,
             accountingDate: periodEnd,
             businessDate: periodEnd,
             description: `Depreciación mensual ${input.year}-${monthStr} (${planned.length} activo(s))`,

@@ -19,6 +19,7 @@ import { monthBounds } from "./close-service";
 import { finishAccountingEventIn, recordAccountingEventIn } from "./event-store";
 import { insertJournalLines, postInTransaction } from "./journal-service";
 import { resolveRuleIn, ruleBlockerMessage } from "./mapping-service";
+import { resolveLegalEntityForBankAccountIn, resolveLegalEntityForBranchIn } from "./legal-entity-service";
 
 export const EMPLOYER_TAX_SOURCES = {
   EMPLOYER_TAX_PROVISION: "PAYROLL_EMPLOYER_PROVISION",
@@ -257,11 +258,19 @@ export async function postEmployerTaxEventIn(tx: Tx, event: EventRow) {
     });
   }
 
+  const legalEntityId = await resolveLegalEntityForBranchIn(tx, event.companyId, fact.branchId);
+  if (isPayment && fact.paymentBankAccountId) {
+    const bankEntityId = await resolveLegalEntityForBankAccountIn(tx, event.companyId, fact.paymentBankAccountId);
+    if (bankEntityId && bankEntityId !== legalEntityId) {
+      return pending("La cuenta bancaria del pago pertenece a una razón social (RFC) distinta a la sucursal de la carga patronal.");
+    }
+  }
   const [draft] = await tx
     .insert(accountingJournals)
     .values({
       companyId: event.companyId,
       branchId: fact.branchId,
+      legalEntityId,
       accountingDate: event.accountingDate,
       businessDate: event.accountingDate,
       description: `${isPayment ? "Pago carga patronal" : "Provisión carga patronal"} ${fact.year}-${String(fact.month).padStart(2, "0")} · ${fact.sourceDocumentRef}`.slice(0, 500),

@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, boolean, uuid, jsonb, uniqueIndex, foreignKey, integer, pgEnum, numeric } from "drizzle-orm/pg-core";
+import { pgTable, pgPolicy, text, timestamp, boolean, uuid, jsonb, unique, uniqueIndex, index, foreignKey, integer, pgEnum, numeric, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { users } from "./auth";
 
@@ -41,10 +41,52 @@ export const companies = pgTable("companies", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+/**
+ * Fase 4.1 — Entidades legales (razones sociales / RFCs) de un grupo.
+ * Permite operar varias S.A. / CEDIS / personas morales bajo una sola marca (`company_id`)
+ * manteniendo aislamiento fiscal estricto por RFC y vista consolidada de grupo.
+ */
+export const legalEntities = pgTable("legal_entities", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  companyId: uuid("company_id").notNull().references(() => companies.id),
+  /** RFC mexicano normalizado en mayúsculas (nullable en entidad default inicial hasta captura fiscal). */
+  rfc: text("rfc"),
+  razonSocial: text("razon_social").notNull(),
+  /** Clave de régimen fiscal SAT de 3 dígitos (ej. 601, 612, 626). */
+  regimenFiscal: text("regimen_fiscal"),
+  /** Código postal fiscal (5 dígitos). */
+  postalCode: text("postal_code"),
+  isDefault: boolean("is_default").default(false).notNull(),
+  active: boolean("active").default(true).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("legal_entities_company_id_unique").on(table.companyId, table.id),
+  uniqueIndex("legal_entities_company_rfc_unique")
+    .on(table.companyId, table.rfc)
+    .where(sql`${table.rfc} IS NOT NULL`),
+  uniqueIndex("legal_entities_company_default_unique")
+    .on(table.companyId)
+    .where(sql`${table.isDefault} = true`),
+  index("legal_entities_company_idx").on(table.companyId, table.active),
+  check("legal_entities_rfc_check", sql`${table.rfc} IS NULL OR (${table.rfc} = upper(btrim(${table.rfc})) AND ${table.rfc} ~ '^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$')`),
+  check("legal_entities_razon_social_check", sql`${table.razonSocial} = btrim(${table.razonSocial}) AND length(${table.razonSocial}) BETWEEN 1 AND 200`),
+  check("legal_entities_regimen_fiscal_check", sql`${table.regimenFiscal} IS NULL OR ${table.regimenFiscal} ~ '^[0-9]{3}$'`),
+  check("legal_entities_postal_code_check", sql`${table.postalCode} IS NULL OR ${table.postalCode} ~ '^[0-9]{5}$'`),
+  pgPolicy("legal_entities_tenant", {
+    for: "all",
+    to: "public",
+    using: sql`${table.companyId} = nullif(current_setting('app.current_company_id', true),'')::uuid`,
+    withCheck: sql`${table.companyId} = nullif(current_setting('app.current_company_id', true),'')::uuid`,
+  }),
+]).enableRLS();
+
 // Branches table - Locations within a company
 export const branches = pgTable("branches", {
   id: uuid("id").default(sql`gen_random_uuid()`).primaryKey().notNull(),
   companyId: uuid("company_id"),
+  /** Fase 4.1 — razón social (RFC) a la que pertenece esta sucursal o CEDIS. */
+  legalEntityId: uuid("legal_entity_id"),
   name: text("name").notNull(),
   // Código corto de sucursal para folios documentales (OC-CDMX01-2026-0045).
   // Catálogo maestro (finzasordenes.md §2): único por empresa, configurable por el admin.
@@ -93,6 +135,12 @@ export const branches = pgTable("branches", {
       foreignColumns: [users.id],
       name: "branches_manager_id_fkey"
     }),
+    branchesLegalEntityCompanyFk: foreignKey({
+      columns: [table.companyId, table.legalEntityId],
+      foreignColumns: [legalEntities.companyId, legalEntities.id],
+      name: "branches_legal_entity_company_fk",
+    }),
+    branchesLegalEntityIdx: index("branches_legal_entity_idx").on(table.companyId, table.legalEntityId),
   };
 });
 

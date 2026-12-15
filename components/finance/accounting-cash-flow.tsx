@@ -24,11 +24,15 @@ const CATEGORY_LABELS: Record<"FUENTE" | "FECHA" | "ESTIMACION", string> = {
 
 export function AccountingCashFlow({
   branchId,
+  legalEntityId,
+  viewMode,
   fromDate: controlledFrom,
   toDate: controlledTo,
   hideFilters = false,
 }: {
   branchId?: string | null;
+  legalEntityId?: string | null;
+  viewMode?: "FISCAL" | "CONSOLIDATED";
   fromDate?: string;
   toDate?: string;
   hideFilters?: boolean;
@@ -54,6 +58,8 @@ export function AccountingCashFlow({
     try {
       const qs = new URLSearchParams({ fromDate, toDate });
       if (branchId && branchId !== "ALL") qs.set("branchId", branchId);
+      if (viewMode) qs.set("viewMode", viewMode);
+      if (legalEntityId) qs.set("legalEntityId", legalEntityId);
       const res = await fetch(`/api/finance/accounting/cash-flow?${qs.toString()}`, {
         cache: "no-store",
       });
@@ -69,7 +75,7 @@ export function AccountingCashFlow({
     } finally {
       setLoading(false);
     }
-  }, [fromDate, toDate, branchId]);
+  }, [fromDate, toDate, branchId, legalEntityId, viewMode]);
 
   useEffect(() => {
     void loadReport();

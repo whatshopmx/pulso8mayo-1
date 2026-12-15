@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { ApiError, isApiError } from "@/lib/api/error";
 import {
@@ -8,7 +8,9 @@ import {
   accountingJournals,
   accountingOpenings,
   accountingPeriodCloses,
+  branches,
   financialPeriods,
+  legalEntities,
   pnlSnapshots,
   users,
 } from "@/lib/db/schema";
@@ -18,6 +20,7 @@ import { getRoleScope } from "@/lib/rbac/resource-scope";
 import { logDataAccess } from "@/lib/security/audit";
 import { freezePnLPeriodIn } from "@/lib/services/pnl-snapshot-service";
 import { insertJournalLines, postInTransaction } from "./journal-service";
+import { resolveDefaultLegalEntityIn, validateBranchAndLegalEntityIn } from "./legal-entity-service";
 
 export interface CloseContext {
   companyId: string;
@@ -63,6 +66,7 @@ type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
 const periodInputSchema = z.object({
   year: z.number().int().min(2000).max(2100),
   month: z.number().int().min(1).max(12),
+  legalEntityId: z.uuid().nullable().optional(),
 });
 
 const reopenInputSchema = periodInputSchema.extend({
@@ -142,9 +146,26 @@ export async function getPeriodCloseBlockersIn(
   companyId: string,
   year: number,
   month: number,
+  legalEntityId?: string | null,
 ): Promise<CloseBlocker[]> {
   const { periodStart, periodEnd } = monthBounds(year, month);
   const blockers: CloseBlocker[] = [];
+
+  let entityBranchIds: string[] | null = null;
+  let isDefaultEntity = true;
+  if (legalEntityId) {
+    const [entityRow] = await tx
+      .select({ isDefault: legalEntities.isDefault })
+      .from(legalEntities)
+      .where(and(eq(legalEntities.companyId, companyId), eq(legalEntities.id, legalEntityId)))
+      .limit(1);
+    isDefaultEntity = entityRow?.isDefault ?? false;
+    const entityBranches = await tx
+      .select({ id: branches.id })
+      .from(branches)
+      .where(and(eq(branches.companyId, companyId), eq(branches.legalEntityId, legalEntityId)));
+    entityBranchIds = entityBranches.map((b) => b.id);
+  }
 
   const draftJournals = await tx
     .select({
@@ -156,6 +177,7 @@ export async function getPeriodCloseBlockersIn(
     .where(
       and(
         eq(accountingJournals.companyId, companyId),
+        legalEntityId ? eq(accountingJournals.legalEntityId, legalEntityId) : undefined,
         eq(accountingJournals.status, "DRAFT"),
         gte(accountingJournals.accountingDate, periodStart),
         lte(accountingJournals.accountingDate, periodEnd),
@@ -178,6 +200,16 @@ export async function getPeriodCloseBlockersIn(
   }
 
   const endTimestamp = new Date(`${periodEnd}T23:59:59.999Z`);
+  const eventBranchFilter = legalEntityId
+    ? entityBranchIds && entityBranchIds.length > 0
+      ? isDefaultEntity
+        ? or(inArray(accountingEvents.branchId, entityBranchIds), isNull(accountingEvents.branchId))
+        : inArray(accountingEvents.branchId, entityBranchIds)
+      : isDefaultEntity
+        ? isNull(accountingEvents.branchId)
+        : sql`false`
+    : undefined;
+
   const pendingEvents = await tx
     .select({
       id: accountingEvents.id,
@@ -191,6 +223,7 @@ export async function getPeriodCloseBlockersIn(
       and(
         eq(accountingEvents.companyId, companyId),
         eq(accountingEvents.status, "PENDING"),
+        eventBranchFilter,
         or(
           and(
             gte(accountingEvents.accountingDate, periodStart),
@@ -216,6 +249,12 @@ export async function getPeriodCloseBlockersIn(
     });
   }
 
+  const valuationBranchFilter = legalEntityId
+    ? entityBranchIds && entityBranchIds.length > 0
+      ? inArray(accountingInventoryValuations.branchId, entityBranchIds)
+      : sql`false`
+    : undefined;
+
   const pendingValuations = await tx
     .select({
       movementId: accountingInventoryValuations.movementId,
@@ -229,6 +268,7 @@ export async function getPeriodCloseBlockersIn(
         eq(accountingInventoryValuations.companyId, companyId),
         isNull(accountingInventoryValuations.amountCents),
         lte(accountingInventoryValuations.accountingDate, periodEnd),
+        valuationBranchFilter,
       ),
     )
     .limit(20);
@@ -247,6 +287,7 @@ export async function getPeriodCloseBlockersIn(
     });
   }
 
+  const entitySqlFilter = legalEntityId ? sql`AND j.legal_entity_id = ${legalEntityId}` : sql``;
   const unbalanced = await tx.execute<{
     id: string;
     number: number | null;
@@ -262,6 +303,7 @@ export async function getPeriodCloseBlockersIn(
     WHERE j.company_id = ${companyId}
       AND j.status = 'POSTED'
       AND j.accounting_date BETWEEN ${periodStart} AND ${periodEnd}
+      ${entitySqlFilter}
     GROUP BY j.id, j.number, j.accounting_date
     HAVING coalesce(sum(l.debit_cents), 0) <> coalesce(sum(l.credit_cents), 0)
     LIMIT 10
@@ -284,7 +326,13 @@ export async function getPeriodCloseBlockersIn(
   const [opening] = await tx
     .select({ id: accountingOpenings.id, openingDate: accountingOpenings.openingDate, journalId: accountingOpenings.journalId })
     .from(accountingOpenings)
-    .where(and(eq(accountingOpenings.companyId, companyId), lte(accountingOpenings.openingDate, periodEnd)))
+    .where(
+      and(
+        eq(accountingOpenings.companyId, companyId),
+        legalEntityId ? eq(accountingOpenings.legalEntityId, legalEntityId) : undefined,
+        lte(accountingOpenings.openingDate, periodEnd),
+      ),
+    )
     .limit(1);
 
   if (opening) {
@@ -294,6 +342,7 @@ export async function getPeriodCloseBlockersIn(
       .where(
         and(
           eq(accountingJournals.companyId, companyId),
+          legalEntityId ? eq(accountingJournals.legalEntityId, legalEntityId) : undefined,
           eq(accountingJournals.status, "POSTED"),
           lte(accountingJournals.accountingDate, opening.openingDate),
           sql`${accountingJournals.id} <> ${opening.journalId}`,
@@ -323,7 +372,9 @@ async function buildTrialBalanceSnapshotIn(
   companyId: string,
   periodStart: string,
   periodEnd: string,
+  legalEntityId?: string | null,
 ) {
+  const entitySqlFilter = legalEntityId ? sql`AND j.legal_entity_id = ${legalEntityId}` : sql``;
   const summaryResult = await tx.execute<{
     journal_count: number;
     max_number: number;
@@ -340,6 +391,7 @@ async function buildTrialBalanceSnapshotIn(
     WHERE j.company_id = ${companyId}
       AND j.status = 'POSTED'
       AND j.accounting_date BETWEEN ${periodStart} AND ${periodEnd}
+      ${entitySqlFilter}
   `);
   const summary = summaryResult.rows[0] ?? {
     journal_count: 0,
@@ -365,17 +417,19 @@ async function buildTrialBalanceSnapshotIn(
       a.name,
       a.kind,
       a.normal_balance,
-      coalesce(sum(CASE WHEN j.accounting_date < ${periodStart} THEN l.debit_cents ELSE 0 END), 0)::text AS opening_debit,
-      coalesce(sum(CASE WHEN j.accounting_date < ${periodStart} THEN l.credit_cents ELSE 0 END), 0)::text AS opening_credit,
-      coalesce(sum(CASE WHEN j.accounting_date >= ${periodStart} AND j.accounting_date <= ${periodEnd} THEN l.debit_cents ELSE 0 END), 0)::text AS period_debit,
-      coalesce(sum(CASE WHEN j.accounting_date >= ${periodStart} AND j.accounting_date <= ${periodEnd} THEN l.credit_cents ELSE 0 END), 0)::text AS period_credit
+      coalesce(sum(CASE WHEN j.id IS NOT NULL AND j.accounting_date < ${periodStart} THEN l.debit_cents ELSE 0 END), 0)::text AS opening_debit,
+      coalesce(sum(CASE WHEN j.id IS NOT NULL AND j.accounting_date < ${periodStart} THEN l.credit_cents ELSE 0 END), 0)::text AS opening_credit,
+      coalesce(sum(CASE WHEN j.id IS NOT NULL AND j.accounting_date >= ${periodStart} AND j.accounting_date <= ${periodEnd} THEN l.debit_cents ELSE 0 END), 0)::text AS period_debit,
+      coalesce(sum(CASE WHEN j.id IS NOT NULL AND j.accounting_date >= ${periodStart} AND j.accounting_date <= ${periodEnd} THEN l.credit_cents ELSE 0 END), 0)::text AS period_credit
     FROM accounting_accounts a
     LEFT JOIN accounting_journal_lines l ON l.company_id = a.company_id AND l.account_id = a.id
     LEFT JOIN accounting_journals j ON j.company_id = l.company_id AND j.id = l.journal_id
       AND j.status = 'POSTED' AND j.accounting_date <= ${periodEnd}
+      ${entitySqlFilter}
     WHERE a.company_id = ${companyId}
     GROUP BY a.id, a.code, a.name, a.kind, a.normal_balance
-    HAVING coalesce(sum(l.debit_cents), 0) <> 0 OR coalesce(sum(l.credit_cents), 0) <> 0
+    HAVING coalesce(sum(CASE WHEN j.id IS NOT NULL THEN l.debit_cents ELSE 0 END), 0) <> 0
+        OR coalesce(sum(CASE WHEN j.id IS NOT NULL THEN l.credit_cents ELSE 0 END), 0) <> 0
     ORDER BY a.code ASC
   `);
 
@@ -415,11 +469,15 @@ async function buildTrialBalanceSnapshotIn(
  */
 export async function closeAccountingPeriodIn(
   tx: Tx,
-  params: { companyId: string; year: number; month: number; closedBy: string },
+  params: { companyId: string; year: number; month: number; closedBy: string; legalEntityId?: string | null },
 ) {
   const { companyId, year, month, closedBy } = params;
   // Shared lock 505 serializes period close against concurrent journal posting.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${companyId}, 505))`);
+
+  const legalEntityId = params.legalEntityId
+    ? await validateBranchAndLegalEntityIn(tx, companyId, null, params.legalEntityId)
+    : (await resolveDefaultLegalEntityIn(tx, companyId)).id;
 
   let [period] = await tx
     .select()
@@ -427,6 +485,7 @@ export async function closeAccountingPeriodIn(
     .where(
       and(
         eq(financialPeriods.companyId, companyId),
+        eq(financialPeriods.legalEntityId, legalEntityId),
         eq(financialPeriods.year, year),
         eq(financialPeriods.month, month),
       ),
@@ -437,7 +496,7 @@ export async function closeAccountingPeriodIn(
   if (!period) {
     [period] = await tx
       .insert(financialPeriods)
-      .values({ companyId, year, month, status: "OPEN", closeVersion: 0 })
+      .values({ companyId, legalEntityId, year, month, status: "OPEN", closeVersion: 0 })
       .returning();
   }
 
@@ -448,6 +507,7 @@ export async function closeAccountingPeriodIn(
       .where(
         and(
           eq(accountingPeriodCloses.companyId, companyId),
+          eq(accountingPeriodCloses.legalEntityId, legalEntityId),
           eq(accountingPeriodCloses.year, year),
           eq(accountingPeriodCloses.month, month),
           eq(accountingPeriodCloses.status, "ACTIVE"),
@@ -457,13 +517,13 @@ export async function closeAccountingPeriodIn(
     return { period, close: activeClose ?? null, alreadyClosed: true };
   }
 
-  const blockers = await getPeriodCloseBlockersIn(tx, companyId, year, month);
+  const blockers = await getPeriodCloseBlockersIn(tx, companyId, year, month, legalEntityId);
   if (blockers.length > 0) {
     throw ApiError.conflict(blockers.map(b => b.message).join(" "), { blockers });
   }
 
   const { periodStart, periodEnd } = monthBounds(year, month);
-  const tb = await buildTrialBalanceSnapshotIn(tx, companyId, periodStart, periodEnd);
+  const tb = await buildTrialBalanceSnapshotIn(tx, companyId, periodStart, periodEnd, legalEntityId);
   if (tb.totalDebitCents !== tb.totalCreditCents) {
     throw ApiError.conflict("Los cargos y abonos del periodo no cuadran; el cierre se aborta.");
   }
@@ -471,7 +531,10 @@ export async function closeAccountingPeriodIn(
   const maxRow = await tx.execute<{ max_version: number }>(sql`
     SELECT coalesce(max(version), 0)::int AS max_version
     FROM accounting_period_closes
-    WHERE company_id = ${companyId} AND year = ${year} AND month = ${month}
+    WHERE company_id = ${companyId}
+      AND legal_entity_id = ${legalEntityId}
+      AND year = ${year}
+      AND month = ${month}
   `);
   const nextVersion = Number(maxRow.rows[0]?.max_version ?? 0) + 1;
 
@@ -484,6 +547,7 @@ export async function closeAccountingPeriodIn(
     .insert(accountingPeriodCloses)
     .values({
       companyId,
+      legalEntityId,
       periodId: period.id,
       year,
       month,
@@ -527,7 +591,7 @@ export async function closeAccountingPeriodIn(
 
 export async function closeAccountingPeriod(
   ctx: CloseContext,
-  input: { year: number; month: number },
+  input: { year: number; month: number; legalEntityId?: string | null },
 ) {
   try {
     const parsed = periodInputSchema.parse(input);
@@ -538,6 +602,7 @@ export async function closeAccountingPeriod(
         year: parsed.year,
         month: parsed.month,
         closedBy: ctx.actorId,
+        legalEntityId: parsed.legalEntityId ?? null,
       });
     });
   } catch (error) {
@@ -547,10 +612,14 @@ export async function closeAccountingPeriod(
 
 export async function reopenAccountingPeriodIn(
   tx: Tx,
-  params: { companyId: string; year: number; month: number; reopenedBy: string; reason: string },
+  params: { companyId: string; year: number; month: number; reopenedBy: string; reason: string; legalEntityId?: string | null },
 ) {
   const { companyId, year, month, reopenedBy, reason } = params;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${companyId}, 505))`);
+
+  const legalEntityId = params.legalEntityId
+    ? await validateBranchAndLegalEntityIn(tx, companyId, null, params.legalEntityId)
+    : (await resolveDefaultLegalEntityIn(tx, companyId)).id;
 
   const [period] = await tx
     .select()
@@ -558,6 +627,7 @@ export async function reopenAccountingPeriodIn(
     .where(
       and(
         eq(financialPeriods.companyId, companyId),
+        eq(financialPeriods.legalEntityId, legalEntityId),
         eq(financialPeriods.year, year),
         eq(financialPeriods.month, month),
       ),
@@ -581,6 +651,7 @@ export async function reopenAccountingPeriodIn(
     .where(
       and(
         eq(accountingPeriodCloses.companyId, companyId),
+        eq(accountingPeriodCloses.legalEntityId, legalEntityId),
         eq(accountingPeriodCloses.year, year),
         eq(accountingPeriodCloses.month, month),
         eq(accountingPeriodCloses.status, "ACTIVE"),
@@ -607,7 +678,7 @@ export async function reopenAccountingPeriodIn(
 
 export async function reopenAccountingPeriod(
   ctx: CloseContext,
-  input: { year: number; month: number; reason: string },
+  input: { year: number; month: number; reason: string; legalEntityId?: string | null },
 ) {
   try {
     const parsed = reopenInputSchema.parse(input);
@@ -619,6 +690,7 @@ export async function reopenAccountingPeriod(
         month: parsed.month,
         reopenedBy: ctx.actorId,
         reason: parsed.reason,
+        legalEntityId: parsed.legalEntityId ?? null,
       });
     });
 
@@ -641,13 +713,16 @@ export async function reopenAccountingPeriod(
 
 export async function getPeriodCloseBlockers(
   ctx: CloseContext,
-  input: { year: number; month: number },
+  input: { year: number; month: number; legalEntityId?: string | null },
 ) {
   try {
     const parsed = periodInputSchema.parse(input);
     return await withCompanyContext({ companyId: ctx.companyId, actorId: ctx.actorId }, async tx => {
       await authorizeCloseActor(tx, ctx, "read");
-      return getPeriodCloseBlockersIn(tx, ctx.companyId, parsed.year, parsed.month);
+      const resolvedEntityId = parsed.legalEntityId
+        ? await validateBranchAndLegalEntityIn(tx, ctx.companyId, null, parsed.legalEntityId)
+        : (await resolveDefaultLegalEntityIn(tx, ctx.companyId)).id;
+      return getPeriodCloseBlockersIn(tx, ctx.companyId, parsed.year, parsed.month, resolvedEntityId);
     });
   } catch (error) {
     return mapCloseError(error, "No se pudieron consultar los pendientes del periodo.");
@@ -656,18 +731,22 @@ export async function getPeriodCloseBlockers(
 
 export async function listPeriodCloseVersions(
   ctx: CloseContext,
-  input: { year: number; month: number },
+  input: { year: number; month: number; legalEntityId?: string | null },
 ) {
   try {
     const parsed = periodInputSchema.parse(input);
     return await withCompanyContext({ companyId: ctx.companyId, actorId: ctx.actorId }, async tx => {
       await authorizeCloseActor(tx, ctx, "read");
+      const resolvedEntityId = parsed.legalEntityId
+        ? await validateBranchAndLegalEntityIn(tx, ctx.companyId, null, parsed.legalEntityId)
+        : (await resolveDefaultLegalEntityIn(tx, ctx.companyId)).id;
       return tx
         .select()
         .from(accountingPeriodCloses)
         .where(
           and(
             eq(accountingPeriodCloses.companyId, ctx.companyId),
+            eq(accountingPeriodCloses.legalEntityId, resolvedEntityId),
             eq(accountingPeriodCloses.year, parsed.year),
             eq(accountingPeriodCloses.month, parsed.month),
           ),
@@ -683,6 +762,7 @@ export const annualCloseInputSchema = z
   .object({
     year: z.number().int().min(2000).max(2100),
     retainedEarningsAccountId: z.uuid(),
+    legalEntityId: z.uuid().nullable().optional(),
     dryRun: z.boolean().default(false),
   })
   .strict();
@@ -789,14 +869,26 @@ export async function generateAnnualClosingJournal(
         await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${ctx.companyId}, 505))`);
       }
 
+      const resolvedLegalEntityId = await validateBranchAndLegalEntityIn(
+        tx,
+        ctx.companyId,
+        null,
+        input.legalEntityId ?? null,
+      );
+      const annualSourceId = `${input.year}:${resolvedLegalEntityId}`;
+
       const [existing] = await tx
         .select()
         .from(accountingJournals)
         .where(
           and(
             eq(accountingJournals.companyId, ctx.companyId),
+            eq(accountingJournals.legalEntityId, resolvedLegalEntityId),
             eq(accountingJournals.sourceType, "ANNUAL_CLOSE"),
-            eq(accountingJournals.sourceId, String(input.year)),
+            or(
+              eq(accountingJournals.sourceId, annualSourceId),
+              eq(accountingJournals.sourceId, String(input.year)),
+            ),
             eq(accountingJournals.status, "POSTED"),
           ),
         )
@@ -806,6 +898,7 @@ export async function generateAnnualClosingJournal(
           alreadyClosed: true,
           dryRun: input.dryRun,
           year: input.year,
+          legalEntityId: resolvedLegalEntityId,
           closingDate,
           openMonths: [] as number[],
           journal: existing,
@@ -815,13 +908,14 @@ export async function generateAnnualClosingJournal(
         };
       }
 
-      // Require all 12 monthly closes ACTIVE
+      // Require all 12 monthly closes ACTIVE for this legal entity
       const activeCloses = await tx
         .select({ month: accountingPeriodCloses.month })
         .from(accountingPeriodCloses)
         .where(
           and(
             eq(accountingPeriodCloses.companyId, ctx.companyId),
+            eq(accountingPeriodCloses.legalEntityId, resolvedLegalEntityId),
             eq(accountingPeriodCloses.year, input.year),
             eq(accountingPeriodCloses.status, "ACTIVE"),
           ),
@@ -876,6 +970,7 @@ export async function generateAnnualClosingJournal(
         JOIN accounting_journal_lines l ON l.company_id = j.company_id AND l.journal_id = j.id
         JOIN accounting_accounts a ON a.company_id = l.company_id AND a.id = l.account_id
         WHERE j.company_id = ${ctx.companyId}
+          AND j.legal_entity_id = ${resolvedLegalEntityId}
           AND j.status = 'POSTED'
           AND j.accounting_date >= ${yearStart}
           AND j.accounting_date <= ${closingDate}
@@ -909,6 +1004,7 @@ export async function generateAnnualClosingJournal(
           alreadyClosed: false,
           dryRun: true,
           year: input.year,
+          legalEntityId: resolvedLegalEntityId,
           closingDate,
           openMonths: [] as number[],
           journal: null,
@@ -922,15 +1018,16 @@ export async function generateAnnualClosingJournal(
         .insert(accountingJournals)
         .values({
           companyId: ctx.companyId,
+          legalEntityId: resolvedLegalEntityId,
           accountingDate: closingDate,
           businessDate: closingDate,
           description: `Póliza de cierre anual del ejercicio ${input.year}`,
           currency: "MXN",
           branchId: null,
           sourceType: "ANNUAL_CLOSE",
-          sourceId: String(input.year),
+          sourceId: annualSourceId,
           sourceVersion: 1,
-          eventType: "ANNUAL_CLOSE_POSTED",
+          eventType: null,
           createdBy: ctx.actorId,
           updatedBy: ctx.actorId,
         })
@@ -951,6 +1048,7 @@ export async function generateAnnualClosingJournal(
         alreadyClosed: false,
         dryRun: false,
         year: input.year,
+        legalEntityId: resolvedLegalEntityId,
         closingDate,
         openMonths: [] as number[],
         journal: posted,

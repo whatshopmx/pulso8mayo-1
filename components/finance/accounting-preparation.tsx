@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import type { readAccountingPreparation } from "@/lib/services/accounting/account-service";
 import type { previewExpenseRecognition } from "@/lib/services/accounting/expense-adapter";
 import { GuidedAccountingRules, type RulePreview } from "./accounting-guided-rules";
+import { AccountingLegalEntities } from "./accounting-legal-entities";
 import { AccountingTemplateDialog } from "./accounting-template-dialog";
 import { ledgerMoney, ledgerRequest, ledgerToday, type LedgerAccount } from "./accounting-types";
 import { DateInput } from "@/components/ui/date-input";
@@ -209,6 +210,7 @@ export function AccountingPreparation({ renderOpening }: {
         </details>
       </section>
       <div id="preparation-operations" className="scroll-mt-24"><GuidedAccountingRules accounts={data.accounts} onDone={() => reload()}/></div>
+      <AccountingLegalEntities onChanged={msg => reload(msg)} />
       <section id="preparation-opening" aria-labelledby="initial-heading" className="scroll-mt-24 space-y-3 border-t pt-6">
         <h2 id="initial-heading" className="text-xl font-semibold">Fecha de arranque y saldos iniciales</h2>
         <p className="max-w-prose text-sm text-muted-foreground">Prepara con el responsable contable los saldos de bancos, caja, obligaciones y capital, y la balanza o documento que los respalda. La apertura fija los saldos al cierre de la fecha elegida; los movimientos contables comienzan después de ese día.</p>

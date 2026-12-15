@@ -10,6 +10,11 @@ import {
 } from "@/lib/db/schema";
 import { withCompanyContext } from "@/lib/db/tenant-context";
 import { hasPermission, type Role } from "@/lib/permissions";
+import {
+  listActiveLegalEntitiesIn,
+  resolveEntityScopePolicy,
+  type AccountingViewMode,
+} from "./legal-entity-service";
 
 export interface ReportContext {
   companyId: string;
@@ -87,6 +92,8 @@ export const reportQuerySchema = z
     fromDate: daySchema,
     toDate: daySchema,
     branchId: z.uuid().nullable().optional(),
+    legalEntityId: z.uuid().nullable().optional(),
+    viewMode: z.enum(["FISCAL", "CONSOLIDATED"]).optional(),
   })
   .strict()
   .refine(d => d.fromDate <= d.toDate, {
@@ -99,6 +106,8 @@ export const ledgerQuerySchema = z
     fromDate: daySchema,
     toDate: daySchema,
     branchId: z.uuid().nullable().optional(),
+    legalEntityId: z.uuid().nullable().optional(),
+    viewMode: z.enum(["FISCAL", "CONSOLIDATED"]).optional(),
   })
   .strict()
   .refine(d => d.fromDate <= d.toDate, {
@@ -188,9 +197,36 @@ export async function getAccountingStatements(
         data.branchId ?? null,
       );
 
+      const activeEntities = await listActiveLegalEntitiesIn(tx, companyId);
+      const entityScope = resolveEntityScopePolicy({
+        activeEntities,
+        requestedViewMode: data.viewMode as AccountingViewMode | undefined,
+        requestedLegalEntityId: data.legalEntityId ?? null,
+      });
+
       const branchFilter = effectiveBranchId
         ? sql`AND j.branch_id = ${effectiveBranchId}`
         : sql``;
+      const entityFilter = entityScope.legalEntityId
+        ? sql`AND j.legal_entity_id = ${entityScope.legalEntityId}`
+        : sql``;
+      const intercompanyFilter = entityScope.excludeIntercompany
+        ? sql`AND coalesce(j.is_intercompany_elimination, false) = false`
+        : sql``;
+      const journalScopeFilter = sql`${branchFilter} ${entityFilter} ${intercompanyFilter}`;
+
+      const elimRes = entityScope.excludeIntercompany
+        ? await tx.execute<{ cnt: number }>(sql`
+            SELECT count(*)::int AS cnt
+            FROM accounting_journals j
+            WHERE j.company_id = ${companyId}
+              AND j.status = 'POSTED'
+              AND j.accounting_date <= ${data.toDate}
+              AND coalesce(j.is_intercompany_elimination, false) = true
+              ${branchFilter}
+          `)
+        : { rows: [{ cnt: 0 }] };
+      const eliminatedIntercompanyCount = Number(elimRes.rows[0]?.cnt ?? 0);
 
       // 1. Trial Balance: opening (< fromDate) + period ([fromDate, toDate]) = closing (<= toDate)
       const tbResult = await tx.execute<{
@@ -210,10 +246,10 @@ export async function getAccountingStatements(
           a.name,
           a.kind,
           a.normal_balance,
-          coalesce(sum(CASE WHEN j.accounting_date < ${data.fromDate} THEN l.debit_cents ELSE 0 END), 0)::text AS opening_debit,
-          coalesce(sum(CASE WHEN j.accounting_date < ${data.fromDate} THEN l.credit_cents ELSE 0 END), 0)::text AS opening_credit,
-          coalesce(sum(CASE WHEN j.accounting_date >= ${data.fromDate} AND j.accounting_date <= ${data.toDate} THEN l.debit_cents ELSE 0 END), 0)::text AS period_debit,
-          coalesce(sum(CASE WHEN j.accounting_date >= ${data.fromDate} AND j.accounting_date <= ${data.toDate} THEN l.credit_cents ELSE 0 END), 0)::text AS period_credit
+          coalesce(sum(CASE WHEN j.id IS NOT NULL AND j.accounting_date < ${data.fromDate} THEN l.debit_cents ELSE 0 END), 0)::text AS opening_debit,
+          coalesce(sum(CASE WHEN j.id IS NOT NULL AND j.accounting_date < ${data.fromDate} THEN l.credit_cents ELSE 0 END), 0)::text AS opening_credit,
+          coalesce(sum(CASE WHEN j.id IS NOT NULL AND j.accounting_date >= ${data.fromDate} AND j.accounting_date <= ${data.toDate} THEN l.debit_cents ELSE 0 END), 0)::text AS period_debit,
+          coalesce(sum(CASE WHEN j.id IS NOT NULL AND j.accounting_date >= ${data.fromDate} AND j.accounting_date <= ${data.toDate} THEN l.credit_cents ELSE 0 END), 0)::text AS period_credit
         FROM accounting_accounts a
         LEFT JOIN accounting_journal_lines l
           ON l.company_id = a.company_id AND l.account_id = a.id
@@ -222,7 +258,7 @@ export async function getAccountingStatements(
           AND j.id = l.journal_id
           AND j.status = 'POSTED'
           AND j.accounting_date <= ${data.toDate}
-          ${branchFilter}
+          ${journalScopeFilter}
         WHERE a.company_id = ${companyId}
         GROUP BY a.id, a.code, a.name, a.kind, a.normal_balance
         HAVING coalesce(sum(CASE WHEN j.id IS NOT NULL THEN l.debit_cents ELSE 0 END), 0) <> 0
@@ -306,7 +342,7 @@ export async function getAccountingStatements(
           AND j.accounting_date <= ${data.toDate}
           AND coalesce(j.source_type, '') <> 'ANNUAL_CLOSE'
           AND a.kind IN ('INCOME', 'EXPENSE')
-          ${branchFilter}
+          ${journalScopeFilter}
         GROUP BY a.id, a.code, a.name, a.kind, a.normal_balance
         ORDER BY a.code ASC
       `);
@@ -367,7 +403,7 @@ export async function getAccountingStatements(
           AND j.status = 'POSTED'
           AND j.accounting_date <= ${data.toDate}
           AND a.kind IN ('INCOME', 'EXPENSE')
-          ${branchFilter}
+          ${journalScopeFilter}
       `);
       const fyRow = fyResult.rows[0];
       const retainedEarningsPriorYearsCents =
@@ -408,6 +444,8 @@ export async function getAccountingStatements(
           AND j.status = 'POSTED'
           AND j.branch_id IS NULL
           AND j.accounting_date <= ${data.toDate}
+          ${entityFilter}
+          ${intercompanyFilter}
       `);
       const uRow = unassignedSummaryRes.rows[0];
       const uCount = Number(uRow?.journal_count ?? 0);
@@ -439,6 +477,8 @@ export async function getAccountingStatements(
             AND j.status = 'POSTED'
             AND j.branch_id IS NULL
             AND j.accounting_date <= ${data.toDate}
+            ${entityFilter}
+            ${intercompanyFilter}
           GROUP BY a.id, a.code, a.name, a.kind
           ORDER BY a.code ASC
         `);
@@ -465,16 +505,24 @@ export async function getAccountingStatements(
           openingDate: accountingOpenings.openingDate,
         })
         .from(accountingOpenings)
-        .where(and(eq(accountingOpenings.companyId, companyId), lte(accountingOpenings.openingDate, data.toDate)))
+        .where(
+          and(
+            eq(accountingOpenings.companyId, companyId),
+            entityScope.legalEntityId ? eq(accountingOpenings.legalEntityId, entityScope.legalEntityId) : undefined,
+            lte(accountingOpenings.openingDate, data.toDate),
+          ),
+        )
         .orderBy(asc(accountingOpenings.openingDate));
 
       const companyBranches = await tx
-        .select({ id: branches.id, name: branches.name, code: branches.code })
+        .select({ id: branches.id, name: branches.name, code: branches.code, legalEntityId: branches.legalEntityId })
         .from(branches)
         .where(
           scope.kind === "BRANCH"
             ? and(eq(branches.companyId, companyId), eq(branches.id, scope.branchId))
-            : eq(branches.companyId, companyId),
+            : entityScope.legalEntityId
+              ? and(eq(branches.companyId, companyId), eq(branches.legalEntityId, entityScope.legalEntityId))
+              : eq(branches.companyId, companyId),
         )
         .orderBy(asc(branches.name));
 
@@ -485,9 +533,20 @@ export async function getAccountingStatements(
           fiscalYearStart,
           branchId: effectiveBranchId,
           branchName,
+          viewMode: entityScope.viewMode,
+          legalEntityId: entityScope.legalEntityId,
+          legalEntityRfc: entityScope.legalEntityRfc,
+          legalEntityName: entityScope.legalEntityName,
+          eliminatedIntercompanyCount,
           openingCount: openingsMeta.length,
           latestOpeningDate: openingsMeta.length > 0 ? openingsMeta[openingsMeta.length - 1].openingDate : null,
         },
+        legalEntities: activeEntities.map((e) => ({
+          id: e.id,
+          rfc: e.rfc,
+          razonSocial: e.razonSocial,
+          isDefault: e.isDefault,
+        })),
         branches: companyBranches,
         trialBalance: {
           rows: trialBalanceRows,
@@ -558,9 +617,23 @@ export async function getAccountLedger(
         .limit(1);
       if (!account) throw ApiError.notFound("Cuenta contable no encontrada.");
 
+      const activeEntities = await listActiveLegalEntitiesIn(tx, companyId);
+      const entityScope = resolveEntityScopePolicy({
+        activeEntities,
+        requestedViewMode: data.viewMode as AccountingViewMode | undefined,
+        requestedLegalEntityId: data.legalEntityId ?? null,
+      });
+
       const branchFilter = effectiveBranchId
         ? sql`AND j.branch_id = ${effectiveBranchId}`
         : sql``;
+      const entityFilter = entityScope.legalEntityId
+        ? sql`AND j.legal_entity_id = ${entityScope.legalEntityId}`
+        : sql``;
+      const intercompanyFilter = entityScope.excludeIntercompany
+        ? sql`AND coalesce(j.is_intercompany_elimination, false) = false`
+        : sql``;
+      const journalScopeFilter = sql`${branchFilter} ${entityFilter} ${intercompanyFilter}`;
 
       const openingRes = await tx.execute<{ debit: string; credit: string }>(sql`
         SELECT
@@ -572,7 +645,7 @@ export async function getAccountLedger(
           AND j.status = 'POSTED'
           AND l.account_id = ${account.id}
           AND j.accounting_date < ${data.fromDate}
-          ${branchFilter}
+          ${journalScopeFilter}
       `);
       const openDebit = Number(openingRes.rows[0]?.debit ?? 0);
       const openCredit = Number(openingRes.rows[0]?.credit ?? 0);
@@ -615,7 +688,7 @@ export async function getAccountLedger(
           AND l.account_id = ${account.id}
           AND j.accounting_date >= ${data.fromDate}
           AND j.accounting_date <= ${data.toDate}
-          ${branchFilter}
+          ${journalScopeFilter}
         ORDER BY j.accounting_date ASC, j.number ASC NULLS LAST, l.line_number ASC
       `);
 

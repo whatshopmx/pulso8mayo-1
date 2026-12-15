@@ -104,6 +104,13 @@ export async function getPnlToCashBridge(
         .limit(1);
       const scope = resolveBranchScope(ctx.role, actor?.branchId);
       const branchFilter = effectiveBranchId ? sql`AND j.branch_id = ${effectiveBranchId}` : sql``;
+      const entityFilter = cashFlow.period.legalEntityId
+        ? sql`AND j.legal_entity_id = ${cashFlow.period.legalEntityId}`
+        : sql``;
+      const intercompanyFilter = cashFlow.period.viewMode === "CONSOLIDATED"
+        ? sql`AND coalesce(j.is_intercompany_elimination, false) = false`
+        : sql``;
+      const journalScopeFilter = sql`${branchFilter} ${entityFilter} ${intercompanyFilter}`;
 
       // All POSTED journal lines in [fromDate, toDate]
       const linesRes = await tx.execute<{
@@ -128,7 +135,7 @@ export async function getPnlToCashBridge(
           AND j.status = 'POSTED'
           AND j.accounting_date >= ${data.fromDate}
           AND j.accounting_date <= ${data.toDate}
-          ${branchFilter}
+          ${journalScopeFilter}
       `);
 
       // Group by journal to separate cash-touching vs non-cash (accrual) journals

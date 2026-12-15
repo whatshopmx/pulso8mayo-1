@@ -1,9 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ledgerToday } from "@/components/finance/accounting-types";
+
+interface ExportLegalEntity {
+  id: string;
+  rfc: string | null;
+  razonSocial: string;
+  isDefault: boolean;
+  active: boolean;
+}
+
+const FISCAL_FORMATS = new Set<ExportFormat>([
+  "contpaqi_txt",
+  "coi_csv",
+  "sat_catalogo_xml",
+  "sat_balanza_xml",
+]);
 
 type ExportFormat =
   | "csv"
@@ -29,8 +44,39 @@ export function AccountingExport({ branchId }: { branchId?: string | null }) {
   const [version, setVersion] = useState("");
   const [format, setFormat] = useState<ExportFormat>("csv");
   const [tipoEnvio, setTipoEnvio] = useState<"N" | "C">("N");
+  const [legalEntities, setLegalEntities] = useState<ExportLegalEntity[]>([]);
+  const [selectedEntity, setSelectedEntity] = useState<string>("CONSOLIDATED");
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/finance/accounting/legal-entities", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json?.success || !Array.isArray(json.data?.items)) return;
+        const activeEntities = (json.data.items as ExportLegalEntity[]).filter((e) => e.active);
+        setLegalEntities(activeEntities);
+        if (activeEntities.length === 1) {
+          setSelectedEntity(activeEntities[0].id);
+        }
+      })
+      .catch(() => {
+        /* Optional multi-RFC metadata. */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isMultiRfc = legalEntities.length > 1;
+  const isFiscalFormat = FISCAL_FORMATS.has(format);
+  const effectiveEntityId =
+    selectedEntity === "CONSOLIDATED"
+      ? isFiscalFormat
+        ? (legalEntities.find((e) => e.isDefault)?.id ?? legalEntities[0]?.id ?? "")
+        : ""
+      : selectedEntity;
 
   const downloadFile = async () => {
     setDownloading(true);
@@ -43,6 +89,12 @@ export function AccountingExport({ branchId }: { branchId?: string | null }) {
       });
       if (version.trim()) qs.set("version", version.trim());
       if (branchId) qs.set("branchId", branchId);
+      if (isFiscalFormat || (selectedEntity !== "CONSOLIDATED" && effectiveEntityId)) {
+        if (effectiveEntityId) qs.set("legalEntityId", effectiveEntityId);
+        qs.set("viewMode", "FISCAL");
+      } else {
+        qs.set("viewMode", "CONSOLIDATED");
+      }
       if (format === "sat_balanza_xml") {
         qs.set("tipoEnvio", tipoEnvio);
       }
@@ -133,6 +185,27 @@ export function AccountingExport({ branchId }: { branchId?: string | null }) {
             ))}
           </select>
         </div>
+        {isMultiRfc && (
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="fc19-legal-entity">
+              Razón social / Alcance
+            </label>
+            <select
+              id="fc19-legal-entity"
+              value={isFiscalFormat ? effectiveEntityId : selectedEntity}
+              onChange={(e) => setSelectedEntity(e.target.value)}
+              className="block min-w-56 rounded-md border border-input bg-background px-2.5 py-1.5 text-sm"
+            >
+              {!isFiscalFormat && <option value="CONSOLIDATED">Consolidado de Marca (Grupo)</option>}
+              {legalEntities.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.rfc ? `${e.rfc} · ` : "(Sin RFC) · "}
+                  {e.razonSocial}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         {format === "sat_balanza_xml" && (
           <div className="space-y-1">
             <label className="text-xs font-medium text-muted-foreground" htmlFor="fc19-tipo-envio">

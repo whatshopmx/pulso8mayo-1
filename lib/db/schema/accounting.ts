@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, date, foreignKey, index, integer, jsonb, numeric, pgPolicy, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { companies, branches } from "./core";
+import { companies, branches, legalEntities } from "./core";
 import { users } from "./auth";
 import { costCenters } from "./service-orders";
 import { companyBankAccounts } from "./treasury";
@@ -187,6 +187,10 @@ export const accountingJournals = pgTable("accounting_journals", {
   description: text("description").notNull(),
   currency: text("currency").notNull().default("MXN"),
   branchId: uuid("branch_id"),
+  /** Fase 4.1 — razón social (RFC) titular de la póliza. */
+  legalEntityId: uuid("legal_entity_id"),
+  /** Fase 4.1 — marca pólizas 100% intercompañía excluidas en la vista consolidada de grupo. */
+  isIntercompanyElimination: boolean("is_intercompany_elimination").default(false).notNull(),
   sourceType: text("source_type"),
   sourceId: text("source_id"),
   sourceVersion: integer("source_version"),
@@ -211,6 +215,9 @@ export const accountingJournals = pgTable("accounting_journals", {
     .on(table.companyId, table.sourceType, table.sourceId, table.eventType, table.sourceVersion)
     .where(sql`${table.sourceId} IS NOT NULL`),
   index("accounting_journals_business_idx").on(table.companyId, table.status, table.accountingDate),
+  index("accounting_journals_legal_entity_idx").on(table.companyId, table.legalEntityId, table.status, table.accountingDate),
+  foreignKey({ name: "accounting_journals_legal_entity_fk", columns: [table.companyId, table.legalEntityId],
+    foreignColumns: [legalEntities.companyId, legalEntities.id] }),
   foreignKey({ name: "accounting_journals_reversal_company_fk", columns: [table.companyId, table.reversalOfId],
     foreignColumns: [table.companyId, table.id] }),
   foreignKey({ name: "accounting_journals_replacement_company_fk", columns: [table.companyId, table.replacementOfId],
@@ -235,7 +242,7 @@ export const accountingJournals = pgTable("accounting_journals", {
     OR (${table.status} = 'POSTED' AND ${table.number} IS NOT NULL AND ${table.postedAt} IS NOT NULL AND ${table.postedBy} IS NOT NULL)`),
   check("accounting_journals_source_check", sql`
     num_nonnulls(${table.sourceType}, ${table.sourceId}, ${table.sourceVersion}, ${table.eventType}) IN (0, 4)
-    OR (${table.sourceType} = 'OPENING' AND ${table.sourceId} IS NOT NULL
+    OR (${table.sourceType} IN ('OPENING', 'ANNUAL_CLOSE') AND ${table.sourceId} IS NOT NULL
       AND ${table.sourceVersion} IS NOT NULL AND ${table.eventType} IS NULL)`),
   check("accounting_journals_source_version_check", sql`${table.sourceVersion} IS NULL OR ${table.sourceVersion} >= 1`),
   check("accounting_journals_rule_check", sql`num_nonnulls(${table.ruleId}, ${table.ruleVersion}) IN (0, 2)
@@ -318,6 +325,8 @@ export const accountingJournalCfdis = pgTable("accounting_journal_cfdis", {
 export const accountingOpenings = pgTable("accounting_openings", {
   id: uuid("id").defaultRandom().primaryKey(),
   companyId: uuid("company_id").notNull().references(() => companies.id),
+  /** Fase 4.1 — apertura independiente por razón social (RFC). */
+  legalEntityId: uuid("legal_entity_id"),
   journalId: uuid("journal_id").notNull(),
   openingDate: date("opening_date").notNull(),
   memo: text("memo"),
@@ -325,8 +334,13 @@ export const accountingOpenings = pgTable("accounting_openings", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, table => [
   unique("accounting_openings_company_id_unique").on(table.companyId, table.id),
-  uniqueIndex("accounting_openings_company_unique").on(table.companyId),
+  uniqueIndex("accounting_openings_company_entity_unique").on(table.companyId, table.legalEntityId)
+    .where(sql`${table.legalEntityId} IS NOT NULL`),
+  uniqueIndex("accounting_openings_company_null_entity_unique").on(table.companyId)
+    .where(sql`${table.legalEntityId} IS NULL`),
   uniqueIndex("accounting_openings_journal_unique").on(table.companyId, table.journalId),
+  foreignKey({ name: "accounting_openings_legal_entity_fk", columns: [table.companyId, table.legalEntityId],
+    foreignColumns: [legalEntities.companyId, legalEntities.id] }),
   foreignKey({ name: "accounting_openings_journal_fk", columns: [table.companyId, table.journalId],
     foreignColumns: [accountingJournals.companyId, accountingJournals.id] }),
   check("accounting_openings_memo_check", sql`${table.memo} IS NULL OR (${table.memo} = btrim(${table.memo}) AND length(${table.memo}) BETWEEN 1 AND 500)`),
@@ -530,6 +544,8 @@ export const accountingInventoryValuations = pgTable("accounting_inventory_valua
 export const accountingPeriodCloses = pgTable("accounting_period_closes", {
   id: uuid("id").defaultRandom().primaryKey(),
   companyId: uuid("company_id").notNull().references(() => companies.id),
+  /** Fase 4.1 — cierre mensual independiente por razón social (RFC). */
+  legalEntityId: uuid("legal_entity_id"),
   periodId: uuid("period_id").notNull().references(() => financialPeriods.id),
   year: integer("year").notNull(),
   month: integer("month").notNull(),
@@ -547,10 +563,17 @@ export const accountingPeriodCloses = pgTable("accounting_period_closes", {
   reopenedAt: timestamp("reopened_at", { withTimezone: true }),
   reopenReason: text("reopen_reason"),
 }, table => [
-  uniqueIndex("accounting_period_closes_version_unique").on(table.companyId, table.year, table.month, table.version),
-  uniqueIndex("accounting_period_closes_active_unique").on(table.companyId, table.year, table.month)
-    .where(sql`${table.status} = 'ACTIVE'`),
+  uniqueIndex("accounting_period_closes_version_unique").on(table.companyId, table.legalEntityId, table.year, table.month, table.version)
+    .where(sql`${table.legalEntityId} IS NOT NULL`),
+  uniqueIndex("accounting_period_closes_version_null_entity_unique").on(table.companyId, table.year, table.month, table.version)
+    .where(sql`${table.legalEntityId} IS NULL`),
+  uniqueIndex("accounting_period_closes_active_unique").on(table.companyId, table.legalEntityId, table.year, table.month)
+    .where(sql`${table.status} = 'ACTIVE' AND ${table.legalEntityId} IS NOT NULL`),
+  uniqueIndex("accounting_period_closes_active_null_entity_unique").on(table.companyId, table.year, table.month)
+    .where(sql`${table.status} = 'ACTIVE' AND ${table.legalEntityId} IS NULL`),
   index("accounting_period_closes_period_idx").on(table.companyId, table.periodId),
+  foreignKey({ name: "accounting_period_closes_legal_entity_fk", columns: [table.companyId, table.legalEntityId],
+    foreignColumns: [legalEntities.companyId, legalEntities.id] }),
   check("accounting_period_closes_period_check", sql`${table.year} BETWEEN 2000 AND 2100 AND ${table.month} BETWEEN 1 AND 12 AND ${table.version} >= 1`),
   check("accounting_period_closes_status_check", sql`(${table.status} = 'ACTIVE' AND ${table.reopenedBy} IS NULL AND ${table.reopenedAt} IS NULL AND ${table.reopenReason} IS NULL)
     OR (${table.status} = 'SUPERSEDED' AND ${table.reopenedBy} IS NOT NULL AND ${table.reopenedAt} IS NOT NULL AND ${table.reopenReason} = btrim(${table.reopenReason}) AND length(${table.reopenReason}) BETWEEN 5 AND 500)`),

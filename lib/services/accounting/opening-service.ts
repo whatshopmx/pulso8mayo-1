@@ -8,6 +8,7 @@ import { getRoleScope } from "@/lib/rbac/resource-scope";
 import { hasPermission, type Role } from "@/lib/permissions";
 import { MAX_CENTS, totalsOf } from "./amounts";
 import { insertJournalLines, postInTransaction } from "./journal-service";
+import { resolveDefaultLegalEntityIn, validateBranchAndLegalEntityIn } from "./legal-entity-service";
 
 /**
  * FC-08 — balanced opening.
@@ -38,6 +39,7 @@ const documentSchema = z.object({
 
 export const openingSchema = z.object({
   openingDate: day,
+  legalEntityId: z.uuid().nullable().optional(),
   memo: z.string().trim().min(1).max(500).nullable().optional(),
   reason: z.string().trim().min(5).max(500),
   lines: z.array(lineSchema).min(2).max(200),
@@ -95,12 +97,13 @@ export function createOpening(ctx: AccountingContext, input: z.input<typeof open
     if (!totals.balanced) {
       throw ApiError.badRequest(`La apertura debe cuadrar: cargos ${totals.debitCents} y abonos ${totals.creditCents}.`);
     }
+    const legalEntityId = await validateBranchAndLegalEntityIn(tx, companyId, null, data.legalEntityId ?? null);
     const [existing] = await tx.select({ id: accountingOpenings.id }).from(accountingOpenings)
-      .where(eq(accountingOpenings.companyId, companyId)).limit(1);
-    if (existing) throw ApiError.conflict("Esta empresa ya tiene una apertura contable; corrígela con una reversa.");
+      .where(and(eq(accountingOpenings.companyId, companyId), eq(accountingOpenings.legalEntityId, legalEntityId))).limit(1);
+    if (existing) throw ApiError.conflict("Esta razón social ya tiene una apertura contable; corrígela con una reversa.");
     const openingId = randomUUID();
     const [journal] = await tx.insert(accountingJournals).values({
-      companyId, accountingDate: data.openingDate, description: `Apertura contable al ${data.openingDate}`,
+      companyId, legalEntityId, accountingDate: data.openingDate, description: `Apertura contable al ${data.openingDate}`,
       currency: "MXN", sourceType: "OPENING", sourceId: openingId, sourceVersion: 1,
       createdBy: actorId, updatedBy: actorId,
     }).returning();
@@ -110,7 +113,7 @@ export function createOpening(ctx: AccountingContext, input: z.input<typeof open
       debitCents: line.debitCents, creditCents: line.creditCents, memo: line.memo ?? null,
     })));
     const [opening] = await tx.insert(accountingOpenings).values({
-      id: openingId, companyId, journalId: journal.id, openingDate: data.openingDate,
+      id: openingId, companyId, legalEntityId, journalId: journal.id, openingDate: data.openingDate,
       memo: data.memo ?? null, createdBy: actorId,
     }).returning();
     if (!opening) throw ApiError.internal("No se pudo registrar la apertura.");
@@ -123,10 +126,17 @@ export function createOpening(ctx: AccountingContext, input: z.input<typeof open
   });
 }
 
-export function getOpening(ctx: AccountingContext) {
+export function getOpening(ctx: AccountingContext, legalEntityId?: string | null) {
   return run(ctx, "read", async (tx, companyId) => {
-    const [opening] = await tx.select().from(accountingOpenings)
-      .where(eq(accountingOpenings.companyId, companyId)).limit(1);
+    const resolvedEntityId = legalEntityId
+      ? await validateBranchAndLegalEntityIn(tx, companyId, null, legalEntityId)
+      : (await resolveDefaultLegalEntityIn(tx, companyId)).id;
+    let [opening] = await tx.select().from(accountingOpenings)
+      .where(and(eq(accountingOpenings.companyId, companyId), eq(accountingOpenings.legalEntityId, resolvedEntityId))).limit(1);
+    if (!opening && !legalEntityId) {
+      [opening] = await tx.select().from(accountingOpenings)
+        .where(and(eq(accountingOpenings.companyId, companyId), isNull(accountingOpenings.legalEntityId))).limit(1);
+    }
     if (!opening) return null;
     const documents = await tx.select().from(accountingOpeningDocuments)
       .where(and(eq(accountingOpeningDocuments.companyId, companyId),

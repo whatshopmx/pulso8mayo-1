@@ -16,6 +16,7 @@ export async function GET(req: NextRequest) {
         fromDate: sp.get("fromDate") || defaultFrom,
         toDate: sp.get("toDate") || defaultTo,
         branchId: sp.get("branchId") || null,
+        legalEntityId: sp.get("legalEntityId") || null,
       }),
     );
   } catch (error) {

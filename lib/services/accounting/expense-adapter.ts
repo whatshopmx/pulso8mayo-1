@@ -30,6 +30,7 @@ import { normalizeAccountingVoucherKey } from "./petty-cash-contract";
 import { hasDuplicateVoucherIn, pettyCashLock } from "./petty-cash-adapter";
 import { serviceInvoiceBlocker, mirrorExpenseInvoicePaid } from "../expense-invoice-evidence";
 import { proratedTaxReclassificationCents, resolveTaxRoleEntry } from "./tax-reclassification";
+import { resolveLegalEntityForBankAccountIn, resolveLegalEntityForBranchIn } from "./legal-entity-service";
 
 /**
  * FC-09 — gasto reconocido y pagos parciales.
@@ -150,9 +151,10 @@ async function lockExpense(tx: Tx, companyId: string, expenseId: string) {
   return expense ?? null;
 }
 
-async function isPeriodClosed(tx: Tx, companyId: string, date: string) {
+async function isPeriodClosed(tx: Tx, companyId: string, date: string, legalEntityId?: string | null) {
   const [closed] = await tx.select({ id: financialPeriods.id }).from(financialPeriods).where(and(
     eq(financialPeriods.companyId, companyId),
+    legalEntityId ? eq(financialPeriods.legalEntityId, legalEntityId) : undefined,
     eq(financialPeriods.year, Number(date.slice(0, 4))),
     eq(financialPeriods.month, Number(date.slice(5, 7))),
     eq(financialPeriods.status, "CLOSED"),
@@ -278,7 +280,7 @@ async function existingJournal(tx: Tx, companyId: string, sourceType: string, so
 async function postFresh(tx: Tx, companyId: string, actorId: string, journal: JournalDraft) {
   const [draft] = await tx.insert(accountingJournals).values({
     companyId, accountingDate: journal.accountingDate, businessDate: journal.businessDate,
-    description: journal.description, currency: "MXN", branchId: journal.branchId,
+    description: journal.description, currency: "MXN", branchId: journal.branchId, legalEntityId: journal.legalEntityId,
     sourceType: journal.sourceType, sourceId: journal.sourceId, sourceVersion: 1,
     eventType: journal.eventType, ruleId: journal.ruleId, ruleVersion: journal.ruleVersion,
     createdBy: actorId, updatedBy: actorId,
@@ -290,7 +292,7 @@ async function postFresh(tx: Tx, companyId: string, actorId: string, journal: Jo
 
 interface JournalDraft {
   accountingDate: string; businessDate: string | null; description: string;
-  branchId: string | null; sourceType: string; sourceId: string; eventType: string;
+  branchId: string | null; legalEntityId: string; sourceType: string; sourceId: string; eventType: string;
   ruleId: string; ruleVersion: number;
   lines: { accountId: string; costCenterId: string | null; debitCents: number;
     creditCents: number; memo: string | null }[];
@@ -350,11 +352,11 @@ async function recognizeIn(tx: Tx, companyId: string, actorId: string, expense: 
   if (plan.reason || !plan.date || !plan.preview.rule || !plan.debit || !plan.credit) {
     return { journal: null, reason: plan.reason ?? "La configuración del gasto está incompleta." };
   }
-  const { date, preview, debit, credit } = plan;
+  const { date, preview, debit, credit, legalEntityId } = plan;
   const memo = text(`Gasto ${expense.category}: ${expense.description}`, 200);
   const journal = await postFresh(tx, companyId, actorId, {
     accountingDate: date, businessDate: date, description: text(`Gasto reconocido: ${expense.description}`, 500),
-    branchId: expense.branchId, sourceType: "OPERATING_EXPENSE", sourceId: expense.id,
+    branchId: expense.branchId, legalEntityId, sourceType: "OPERATING_EXPENSE", sourceId: expense.id,
     eventType: EXPENSE_RECOGNIZED, ruleId: preview.rule!.id, ruleVersion: preview.rule!.version,
     reason: "Reconocimiento automático del gasto aprobado.",
     lines: recognitionLines(expense, preview.entries, debit, credit, memo),
@@ -412,6 +414,7 @@ async function expenseInvoiceAccountingBlocker(tx: Tx, companyId: string, expens
 /** Shared by read-only preparation and posting, under the configuration lock. */
 async function expenseRecognitionPlanIn(tx: Tx, companyId: string, expense: ExpenseRow) {
   const date = expenseAccountingDate(expense);
+  const legalEntityId = await resolveLegalEntityForBranchIn(tx, companyId, expense.branchId);
   // Documento antes de configuración, igual que compras y pagos: invertir
   // esos cerrojos permitiría un interbloqueo entre los dos adaptadores.
   const blocked = expenseBlocker(expense, date) ?? await expenseInvoiceAccountingBlocker(tx, companyId, expense);
@@ -419,7 +422,7 @@ async function expenseRecognitionPlanIn(tx: Tx, companyId: string, expense: Expe
   const preview = await resolveRuleIn(tx, companyId, EXPENSE_RECOGNIZED, date ?? "0001-01-01");
   let debit = entryOf(preview.entries, EXPENSE_ROLES.debit);
   const credit = entryOf(preview.entries, EXPENSE_ROLES.credit);
-  if (blocked || !date) return { date, preview, debit, credit, reason: blocked ?? "Falta la fecha de negocio del gasto." };
+  if (blocked || !date) return { date, preview, debit, credit, legalEntityId, reason: blocked ?? "Falta la fecha de negocio del gasto." };
   if (expense.voucherReference) {
     await pettyCashLock(tx, companyId);
     const voucherKey = normalizeAccountingVoucherKey(expense.voucherReference);
@@ -429,6 +432,7 @@ async function expenseRecognitionPlanIn(tx: Tx, companyId: string, expense: Expe
         preview,
         debit,
         credit,
+        legalEntityId,
         reason: "El comprobante ya está registrado en caja chica u otro gasto operativo; requiere revisión para evitar duplicación.",
       };
     }
@@ -443,10 +447,10 @@ async function expenseRecognitionPlanIn(tx: Tx, companyId: string, expense: Expe
       eq(accountingAccounts.companyId, companyId), eq(accountingAccounts.id, accountingSourceLinks.accountId),
     )).innerJoin(costCenters, and(eq(costCenters.companyId, companyId), eq(costCenters.id, accountingSourceLinks.costCenterId)))
       .where(and(eq(accountingSourceLinks.companyId, companyId), eq(accountingSourceLinks.costCenterId, expense.costCenterId))).limit(1);
-    if (!link) return { date, preview, debit, credit, reason: "La partida del gasto no tiene una cuenta contable vinculada. Revisa Partidas en Preparar contabilidad." };
+    if (!link) return { date, preview, debit, credit, legalEntityId, reason: "La partida del gasto no tiene una cuenta contable vinculada. Revisa Partidas en Preparar contabilidad." };
     if (!link.centerActive || !link.accountActive || !link.accountPostable || !["EXPENSE", "ASSET"].includes(link.kind)
       || link.accountValidFrom > date || (link.accountValidTo !== null && link.accountValidTo < date)) {
-      return { date, preview, debit, credit, reason: "La cuenta vinculada a la partida debe ser de gasto o activo, de movimiento, activa y vigente en la fecha del gasto; la partida debe estar activa." };
+      return { date, preview, debit, credit, legalEntityId, reason: "La cuenta vinculada a la partida debe ser de gasto o activo, de movimiento, activa y vigente en la fecha del gasto; la partida debe estar activa." };
     }
     debit = { ...link, role: EXPENSE_ROLES.debit, required: true, costCenterId: expense.costCenterId };
   }
@@ -465,9 +469,9 @@ async function expenseRecognitionPlanIn(tx: Tx, companyId: string, expense: Expe
     ...((expense.isrWithheldCents ?? 0) > 0 ? ["ISR_WITHHELD_PAYABLE"] : []),
     ...((expense.ivaWithheldCents ?? 0) > 0 ? ["IVA_WITHHELD_PAYABLE"] : []),
   ]) ?? (expense.taxAmount! > 0 && !resolvedTax ? "Falta una cuenta para IVA por acreditar o impuesto documentado del gasto. Revisa Cuentas para cada operación en Preparar contabilidad." : null);
-  const reason = ruleReason ?? rolesReason ?? (await isPeriodClosed(tx, companyId, date)
+  const reason = ruleReason ?? rolesReason ?? (await isPeriodClosed(tx, companyId, date, legalEntityId)
     ? `El periodo de ${date.slice(0, 7)} está cerrado; el gasto no se puede reconocer en esa fecha.` : null);
-  if (reason) return { date, preview, debit, credit, reason };
+  if (reason) return { date, preview, debit, credit, legalEntityId, reason };
   const used = [
     debit,
     credit,
@@ -478,11 +482,11 @@ async function expenseRecognitionPlanIn(tx: Tx, companyId: string, expense: Expe
   ];
   const invalid = used.some(entry => !entry || !entry.accountActive || !entry.accountPostable
     || entry.accountValidFrom > date || (entry.accountValidTo !== null && entry.accountValidTo < date));
-  if (invalid) return { date, preview, debit, credit,
+  if (invalid) return { date, preview, debit, credit, legalEntityId,
     reason: "Una cuenta utilizada por el gasto no está activa, no es de movimiento o no está vigente en su fecha. Revisa las cuentas de esta operación." };
   const [opening] = await tx.select({ date: accountingOpenings.openingDate }).from(accountingOpenings)
-    .where(eq(accountingOpenings.companyId, companyId)).limit(1);
-  return { date, preview, debit, credit, reason: opening && date <= opening.date
+    .where(and(eq(accountingOpenings.companyId, companyId), eq(accountingOpenings.legalEntityId, legalEntityId))).limit(1);
+  return { date, preview, debit, credit, legalEntityId, reason: opening && date <= opening.date
     ? `La fecha del gasto debe ser posterior a la apertura del ${opening.date}.` : null };
 }
 
@@ -579,12 +583,13 @@ async function postConfirmedPaymentIn(tx: Tx, companyId: string, actorId: string
   }
 
   const date = payment.paidAt;
+  const legalEntityId = await resolveLegalEntityForBranchIn(tx, companyId, payment.branchId ?? expense.branchId);
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${companyId}, 505))`);
   const preview = await resolveRuleIn(tx, companyId, EXPENSE_PAYMENT, date);
   const ruleReason = ruleBlockerMessage(preview);
   const rolesReason = missingRoles(preview.entries, [PAYMENT_ROLES.debit,
     ...(payment.source === "TREASURY" ? [] : [PAYMENT_ROLES.credit])]);
-  const reason = ruleReason ?? rolesReason ?? (await isPeriodClosed(tx, companyId, date)
+  const reason = ruleReason ?? rolesReason ?? (await isPeriodClosed(tx, companyId, date, legalEntityId)
     ? `El periodo de ${date.slice(0, 7)} está cerrado; el pago no se puede contabilizar en esa fecha.` : null);
   if (reason) return { journal: null, reason };
 
@@ -609,6 +614,9 @@ async function postConfirmedPaymentIn(tx: Tx, companyId: string, actorId: string
     )).where(eq(paymentRunItems.id, payment.paymentRunItemId!)).limit(1);
     if (!source?.bankAccountId) return { journal: null,
       reason: "La corrida no identifica una cuenta bancaria de origen del catálogo; no se infiere por su número." };
+    const bankEntityId = await resolveLegalEntityForBankAccountIn(tx, companyId, source.bankAccountId);
+    if (bankEntityId && bankEntityId !== legalEntityId) return { journal: null,
+      reason: "La cuenta bancaria de origen pertenece a una razón social (RFC) distinta a la sucursal del gasto; revisa la asignación antes de contabilizar." };
     if (!source.active || source.currency !== "MXN") return { journal: null,
       reason: "La cuenta bancaria de origen no está activa en MXN. Revisa el catálogo antes de contabilizar." };
     if (!source.accountId) return { journal: null,
@@ -702,7 +710,7 @@ async function postConfirmedPaymentIn(tx: Tx, companyId: string, actorId: string
 
   const journal = await postFresh(tx, companyId, actorId, {
     accountingDate: date, businessDate: date, description: text(`Pago de gasto: ${expense.description}`, 500),
-    branchId: payment.branchId, sourceType: "EXPENSE_PAYMENT", sourceId: payment.id,
+    branchId: payment.branchId, legalEntityId, sourceType: "EXPENSE_PAYMENT", sourceId: payment.id,
     eventType: EXPENSE_PAYMENT, ruleId: preview.rule!.id, ruleVersion: preview.rule!.version,
     reason: "Contabilización automática del pago confirmado.",
     lines: paymentLines,

@@ -1,7 +1,7 @@
 import { pgTable, text, timestamp, boolean, uuid, integer, pgEnum, unique, uniqueIndex, index, foreignKey, date, jsonb, check } from "drizzle-orm/pg-core";
 import type { PayrollPaymentSnapshot } from "@/lib/treasury/payroll-snapshot";
 import { sql } from "drizzle-orm";
-import { companies, branches } from "./core";
+import { companies, branches, legalEntities } from "./core";
 import { users } from "./auth";
 import { supplierBankAccounts, payees } from "../schema";
 
@@ -353,6 +353,8 @@ export const accountPurposeEnum = pgEnum("account_purpose", [
 export const companyBankAccounts = pgTable("company_bank_accounts", {
   id: uuid("id").default(sql`gen_random_uuid()`).primaryKey().notNull(),
   companyId: uuid("company_id").notNull().references(() => companies.id),
+  /** Fase 4.1 — razón social (RFC) titular de esta cuenta bancaria propia. */
+  legalEntityId: uuid("legal_entity_id"),
 
   /** Etiqueta legible: "BBVA · Cuenta operativa", "HSBC · Fideicomiso". */
   label: text("label").notNull(),
@@ -405,6 +407,12 @@ export const companyBankAccounts = pgTable("company_bank_accounts", {
     .where(sql`${table.active}`),
   companyIdUnique: unique("company_bank_accounts_company_id_unique").on(table.companyId, table.id),
   companyIdx: index("company_bank_accounts_company_idx").on(table.companyId),
+  legalEntityFk: foreignKey({
+    name: "company_bank_accounts_legal_entity_fk",
+    columns: [table.companyId, table.legalEntityId],
+    foreignColumns: [legalEntities.companyId, legalEntities.id],
+  }),
+  legalEntityIdx: index("company_bank_accounts_legal_entity_idx").on(table.companyId, table.legalEntityId),
 }));
 
 // ---------------------------------------------------------------------------

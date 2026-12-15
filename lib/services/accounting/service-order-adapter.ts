@@ -19,6 +19,7 @@ import { attachJournalCfdisIn } from "./journal-cfdi-service";
 import { insertJournalLines, postInTransaction } from "./journal-service";
 import { resolveRuleIn, ruleBlockerMessage } from "./mapping-service";
 import { proratedTaxReclassificationCents, resolveTaxRoleEntry } from "./tax-reclassification";
+import { resolveLegalEntityForBankAccountIn, resolveLegalEntityForBranchIn } from "./legal-entity-service";
 
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
 type EventRow = typeof accountingEvents.$inferSelect;
@@ -363,6 +364,7 @@ async function recognizeServiceOrderIn(
     return { journal: null, reason: err instanceof Error ? err.message : "Importes inválidos en CFDI de OS." };
   }
 
+  const legalEntityId = await resolveLegalEntityForBranchIn(tx, companyId, order.branchId);
   const [draft] = await tx
     .insert(accountingJournals)
     .values({
@@ -372,6 +374,7 @@ async function recognizeServiceOrderIn(
       description: `Orden de servicio reconocida: ${order.folio}`.slice(0, 500),
       currency: "MXN",
       branchId: order.branchId,
+      legalEntityId,
       sourceType: "SERVICE_ORDER",
       sourceId: order.id,
       sourceVersion: 1,
@@ -593,6 +596,16 @@ async function postServiceOrderPaymentInternal(
     }
   }
 
+  const paymentLegalEntityId = await resolveLegalEntityForBranchIn(tx, companyId, order.branchId);
+  if (run?.sourceBankAccountId) {
+    const bankEntityId = await resolveLegalEntityForBankAccountIn(tx, companyId, run.sourceBankAccountId);
+    if (bankEntityId && bankEntityId !== paymentLegalEntityId) {
+      return {
+        journal: null,
+        reason: "La cuenta bancaria de origen pertenece a una razón social (RFC) distinta a la sucursal de la orden de servicio.",
+      };
+    }
+  }
   const [draft] = await tx
     .insert(accountingJournals)
     .values({
@@ -602,6 +615,7 @@ async function postServiceOrderPaymentInternal(
       description: `Pago de orden de servicio: ${order.folio}`.slice(0, 500),
       currency: "MXN",
       branchId: order.branchId,
+      legalEntityId: paymentLegalEntityId,
       sourceType: "SERVICE_ORDER_PAYMENT",
       sourceId: item.id,
       sourceVersion: 1,

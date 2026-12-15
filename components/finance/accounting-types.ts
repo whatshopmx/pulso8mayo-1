@@ -1,6 +1,7 @@
 export interface JournalRow {
   id:string; number:number|null; status:"DRAFT"|"POSTED"; description:string; accountingDate:string;
-  branchId:string|null; sourceType?:string|null; version:number; reversalOfId:string|null; replacementOfId:string|null;
+  branchId:string|null; legalEntityId?:string|null; isIntercompanyElimination?:boolean;
+  sourceType?:string|null; version:number; reversalOfId:string|null; replacementOfId:string|null;
 }
 export interface JournalDetail extends JournalRow {
   businessDate:string|null; sourceType:string|null; sourceId:string|null;

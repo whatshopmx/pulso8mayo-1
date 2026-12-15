@@ -16,11 +16,14 @@ export async function GET(req: NextRequest) {
     const ctx = await journalPrincipal(req, "read", { requireActiveMode: true });
     const sp = req.nextUrl.searchParams;
     const now = new Date();
+    const rawViewMode = sp.get("viewMode");
     const parsed = exportQuerySchema.parse({
       year: sp.get("year") ?? now.getUTCFullYear(),
       month: sp.get("month") ?? now.getUTCMonth() + 1,
       version: sp.get("version") || undefined,
       branchId: sp.get("branchId") || null,
+      legalEntityId: sp.get("legalEntityId") || null,
+      viewMode: rawViewMode === "FISCAL" || rawViewMode === "CONSOLIDATED" ? rawViewMode : undefined,
       format: sp.get("format") || "csv",
       tipoEnvio: sp.get("tipoEnvio") || "N",
       fechaModBal: sp.get("fechaModBal") || undefined,
