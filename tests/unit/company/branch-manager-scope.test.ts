@@ -1,8 +1,14 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
-const mocks = vi.hoisted(() => ({ select: vi.fn(), insert: vi.fn(), update: vi.fn(), branch: vi.fn(), branches: vi.fn(), user: vi.fn(), users: vi.fn() }));
-vi.mock("@/lib/db", () => ({ db: { select: mocks.select, insert: mocks.insert, update: mocks.update,
-  query: { branches: { findFirst: mocks.branch, findMany: mocks.branches }, users: { findFirst: mocks.user, findMany: mocks.users } } } }));
+const mocks = vi.hoisted(() => ({ select: vi.fn(), insert: vi.fn(), update: vi.fn(), execute: vi.fn(), branch: vi.fn(), branches: vi.fn(), user: vi.fn(), users: vi.fn() }));
+vi.mock("@/lib/db", () => {
+  const mockDb = {
+    select: mocks.select, insert: mocks.insert, update: mocks.update, execute: mocks.execute,
+    query: { branches: { findFirst: mocks.branch, findMany: mocks.branches }, users: { findFirst: mocks.user, findMany: mocks.users } },
+    transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(mockDb),
+  };
+  return { db: mockDb };
+});
 import { BranchService } from "@/lib/services/branch-service";
 const dialect = new PgDialect();
 const params = (where: unknown) => dialect.sqlToQuery(where as Parameters<PgDialect["sqlToQuery"]>[0]).params;

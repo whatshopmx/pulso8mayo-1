@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { branches, users } from "@/lib/db/schema";
 import { eq, and, desc, isNull, or, sql, inArray } from "drizzle-orm";
 import { CreateBranchInput, UpdateBranchInput } from "@/lib/validations/branch";
@@ -8,32 +9,34 @@ export class BranchService {
     static async listBranches(companyId: string) {
         if (!companyId) throw ApiError.badRequest("Company ID required to list branches");
 
-        const branchList = await db.query.branches.findMany({
-            where: eq(branches.companyId, companyId),
-            orderBy: desc(branches.createdAt)
-        });
-
-        // Get all manager IDs from branches
-        const managerIds = branchList.map(b => b.managerId).filter((id): id is string => !!id);
-        
-        // Get all managers in one query
-        let managers: any[] = [];
-        if (managerIds.length > 0) {
-            managers = await db.query.users.findMany({
-                where: and(inArray(users.id, managerIds), eq(users.companyId, companyId)),
-                columns: {
-                    id: true,
-                    name: true,
-                    email: true
-                }
+        return withCompanyContext({ companyId }, async (tx) => {
+            const branchList = await tx.query.branches.findMany({
+                where: eq(branches.companyId, companyId),
+                orderBy: desc(branches.createdAt)
             });
-        }
 
-        // Attach manager info to branches
-        const managerMap = new Map(managers.map(m => [m.id, m]));
-        return branchList.map(branch => {
-            const manager = managerMap.get(branch.managerId!) || null;
-            return { ...branch, managerId: manager ? branch.managerId : null, manager };
+            // Get all manager IDs from branches
+            const managerIds = branchList.map(b => b.managerId).filter((id): id is string => !!id);
+            
+            // Get all managers in one query
+            let managers: Array<{ id: string; name: string | null; email: string }> = [];
+            if (managerIds.length > 0) {
+                managers = await tx.query.users.findMany({
+                    where: and(inArray(users.id, managerIds), eq(users.companyId, companyId)),
+                    columns: {
+                        id: true,
+                        name: true,
+                        email: true
+                    }
+                });
+            }
+
+            // Attach manager info to branches
+            const managerMap = new Map(managers.map(m => [m.id, m]));
+            return branchList.map(branch => {
+                const manager = managerMap.get(branch.managerId!) || null;
+                return { ...branch, managerId: manager ? branch.managerId : null, manager };
+            });
         });
     }
 

@@ -33,6 +33,7 @@ export const test = base.extend<object, { environment: Environment }>({
       // This Next smoke needs the current branches projection. Extend only its
       // disposable 0158 fixture; leave the historical baseline tests unchanged.
       await database.owner.execute(sql.raw(readFileSync("drizzle/0200_qsr_inv09_branch_type_cedis.sql", "utf8")));
+      await database.owner.execute(sql`ALTER TABLE "branches" ADD COLUMN IF NOT EXISTS "legal_entity_id" uuid`);
       const actors: Actor[] = [2, 1].map(count => {
         const id = randomUUID();
         return { id, accountId: randomUUID(), companyId: randomUUID(), branchIds: Array.from({ length: count }, () => randomUUID()),
@@ -59,10 +60,29 @@ export const test = base.extend<object, { environment: Environment }>({
       const external = Object.fromEntries(Object.keys(inherited).filter(key =>
         /DATABASE_URL$/.test(key) || /^(R2_|QSTASH_|UPSTASH_|WASENDER_|WHAPI_|RESEND_|FISCALAPI_|OPENAI_|ANTHROPIC_|INNGEST_)/.test(key)
       ).map(key => [key, ""]));
-      // Auth uses the isolated owner boundary, as in the current application.
-      // The sales writer gets a separate restricted LOGIN; CF-40 still owns
-      // the generic operational runtime gap. This smoke is not that rollout.
-      server = await startSalesRuntimeNextServer(database, { env: {
+      // Auth uses the isolated owner boundary by default, as in the current
+      // application. When RC12_MINIMAL_RUNTIME=1 is set, grant only the minimal
+      // Better Auth + RLS branches privileges to the NOBYPASSRLS role and boot
+      // Next with DATABASE_URL pointing to that restricted LOGIN.
+      const minimalRuntime = process.env.RC12_MINIMAL_RUNTIME === "1";
+      if (minimalRuntime) {
+        const quotedRole = `"${database.roleName.replaceAll('"', '""')}"`;
+        await database.owner.transaction(async tx => {
+          await tx.execute(sql`ALTER TABLE public.branches ENABLE ROW LEVEL SECURITY`);
+          await tx.execute(sql`DROP POLICY IF EXISTS "sec05_branches_tenant_isolation" ON public.branches`);
+          await tx.execute(sql`
+            CREATE POLICY "sec05_branches_tenant_isolation" ON public.branches
+            USING (company_id = NULLIF(current_setting('app.current_company_id', true), '')::uuid)
+            WITH CHECK (company_id = NULLIF(current_setting('app.current_company_id', true), '')::uuid)
+          `);
+          await tx.execute(sql.raw(`GRANT USAGE ON SCHEMA public TO ${quotedRole}`));
+          await tx.execute(sql.raw(`GRANT SELECT, INSERT, UPDATE ON public.users, public.account TO ${quotedRole}`));
+          await tx.execute(sql.raw(`GRANT SELECT, INSERT, UPDATE, DELETE ON public.sessions, public.verifications TO ${quotedRole}`));
+          await tx.execute(sql.raw(`GRANT SELECT ON public.branches TO ${quotedRole}`));
+        });
+      }
+      const nextDatabase = minimalRuntime ? { ...database, ownerUrl: database.runtimeUrl } : database;
+      server = await startSalesRuntimeNextServer(nextDatabase, { env: {
         ...external,
         NODE_OPTIONS: [process.env.NODE_OPTIONS, "--use-system-ca"].filter(Boolean).join(" "),
       } });
