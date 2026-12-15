@@ -1,8 +1,8 @@
 # RC-14 — Protocolo de objetivos de recuperación y carga (`CF-37` / `VAL-02`)
 
 Fecha de redacción: 2026-12-15. Base: `f4c8f6d2` (`RC-12` y `RC-13` cerrados en réplica aislada).
-Estado: **BORRADOR TÉCNICO LISTO PARA REVISIÓN — PENDIENTE DE APROBACIÓN DEL RESPONSABLE OPERATIVO.**
-Ningún umbral propuesto abajo se considera aprobado ni definitivo hasta registrar confirmación humana explícita. Este documento **no** ejecuta mediciones (`RC-15`) ni restauraciones (`RC-16`).
+Estado: **APROBADO POR RESPONSABLE OPERATIVO (2026-12-15).**
+Los umbrales de la Sección 3 quedan congelados antes de medir (`RC-15`) y restaurar (`RC-16`); no se modifican tras observar resultados. Este documento **no** ejecuta mediciones (`RC-15`) ni restauraciones (`RC-16`).
 
 ---
 
@@ -40,21 +40,19 @@ Todos los escenarios corren contra un **entorno aislado** (Next producción con 
 
 ---
 
-## 3. Umbrales propuestos (PENDIENTES DE APROBACIÓN)
+## 3. Umbrales aprobados (CONGELADOS ANTES DE MEDIR)
 
-> **Importante:** Los valores siguientes son **propuestas iniciales** para discusión con el responsable operativo; deben confirmarse o ajustarse explícitamente antes de ejecutar `RC-15` y `RC-16`.
-
-| Dimensión | Métrica | Propuesta inicial | Decisión del responsable |
+| Dimensión | Métrica | Umbral aprobado | Estado |
 | --- | --- | --- | --- |
-| **Carga — Lecturas API** | Latencia `p95` (E1 / E2 / E3) | `<= 500 ms` / `<= 800 ms` / `<= 1200 ms` | *Pendiente* |
-| **Carga — Escrituras críticas** | Latencia `p95` (E1 / E2 / E3) | `<= 1000 ms` / `<= 1500 ms` / `<= 2500 ms` | *Pendiente* |
-| **Carga — Confiabilidad** | Tasa de error `5xx` | `0%` en E1 y E2; `<= 0.5%` en E3 | *Pendiente* |
-| **Carga — Integridad** | Duplicados / fugas RLS / descuadres | `0` (estricto en todas las escalas) | *Pendiente* |
-| **Recuperación — RPO** | Pérdida máxima de datos aceptable | `<= 5 min` (PITR continuo de Neon) | *Pendiente* |
-| **Recuperación — RTO** | Tiempo máximo hasta app operativa tras restore | `<= 30 min` (crear rama PITR + reconectar + smoke) | *Pendiente* |
+| **Carga — Lecturas API** | Latencia `p95` (E1 / E2 / E3) | `<= 500 ms` / `<= 800 ms` / `<= 1200 ms` | **Aprobado (2026-12-15)** |
+| **Carga — Escrituras críticas** | Latencia `p95` (E1 / E2 / E3) | `<= 1000 ms` / `<= 1500 ms` / `<= 2500 ms` | **Aprobado (2026-12-15)** |
+| **Carga — Confiabilidad** | Tasa de error `5xx` | `0%` en E1 y E2; `<= 0.5%` en E3 | **Aprobado (2026-12-15)** |
+| **Carga — Integridad** | Duplicados / fugas RLS / descuadres | `0` (estricto en todas las escalas) | **Aprobado (2026-12-15)** |
+| **Recuperación — RPO** | Pérdida máxima de datos aceptable | `<= 5 min` (PITR continuo de Neon) | **Aprobado (2026-12-15)** |
+| **Recuperación — RTO** | Tiempo máximo hasta app operativa tras restore | `<= 30 min` (crear rama PITR + reconectar + smoke) | **Aprobado (2026-12-15)** |
 
-**Responsable operativo designado:** *Pendiente de confirmación*
-**Fecha y registro de aprobación:** *Pendiente*
+**Responsable operativo designado:** Usuario / propietario del proyecto (sesión 2026-12-15)
+**Fecha y registro de aprobación:** 2026-12-15 (confirmación explícita en sesión tras revisión de umbrales)
 
 ---
 
