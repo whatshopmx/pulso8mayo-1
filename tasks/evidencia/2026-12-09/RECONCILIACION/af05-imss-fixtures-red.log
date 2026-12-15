@@ -1,0 +1,274 @@
+[dotenv@17.2.3] injecting env (0) from .env.test -- tip: ⚙️  load multiple .env files with { path: ['.env.local', '.env'] }
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.integration.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.11 C:/Users/david/pulso29/.worktrees/af04-validation
+
+stderr | tests/integration/imss-config.test.ts > T21 — escritura de sucursales con guard de rol (H4) > ADMIN crea la sucursal con su registro patronal y sin él
+API Error: ApiError: No company assigned to your account. Please complete onboarding.
+    at Function.forbidden (C:/Users/david/pulso29/.worktrees/af04-validation/lib/api/error.ts:21:16)
+    at requireTenantAuth (C:/Users/david/pulso29/.worktrees/af04-validation/lib/api/with-auth.ts:95:20)
+    at processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at requireRoleAuth (C:/Users/david/pulso29/.worktrees/af04-validation/lib/api/with-auth.ts:180:15)
+    at Module.POST (C:/Users/david/pulso29/.worktrees/af04-validation/app/api/branches/route.ts:61:22)
+    at C:/Users/david/pulso29/.worktrees/af04-validation/tests/integration/imss-config.test.ts:315:25
+    at file:///C:/Users/david/pulso29/node_modules/.pnpm/@vitest+runner@4.1.11/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20 {
+  statusCode: 403,
+  details: undefined
+}
+
+stderr | tests/integration/imss-config.test.ts > T21 — escritura de sucursales con guard de rol (H4) > EMPLEADO no puede editar el registro patronal de una sucursal; ADMIN sí
+API Error: ApiError: No company assigned to your account. Please complete onboarding.
+    at Function.forbidden (C:/Users/david/pulso29/.worktrees/af04-validation/lib/api/error.ts:21:16)
+    at requireTenantAuth (C:/Users/david/pulso29/.worktrees/af04-validation/lib/api/with-auth.ts:95:20)
+    at processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at requireRoleAuth (C:/Users/david/pulso29/.worktrees/af04-validation/lib/api/with-auth.ts:180:15)
+    at Module.PATCH (C:/Users/david/pulso29/.worktrees/af04-validation/app/api/branches/[id]/route.ts:49:22)
+    at C:/Users/david/pulso29/.worktrees/af04-validation/tests/integration/imss-config.test.ts:327:13
+    at file:///C:/Users/david/pulso29/node_modules/.pnpm/@vitest+runner@4.1.11/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20 {
+  statusCode: 403,
+  details: undefined
+}
+
+stderr | tests/integration/imss-config.test.ts > T21 — escritura de sucursales con guard de rol (H4) > EMPLEADO no puede editar el registro patronal de una sucursal; ADMIN sí
+API Error: ApiError: No company assigned to your account. Please complete onboarding.
+    at Function.forbidden (C:/Users/david/pulso29/.worktrees/af04-validation/lib/api/error.ts:21:16)
+    at requireTenantAuth (C:/Users/david/pulso29/.worktrees/af04-validation/lib/api/with-auth.ts:95:20)
+    at processTicksAndRejections (node:internal/process/task_queues:105:5)
+    at requireRoleAuth (C:/Users/david/pulso29/.worktrees/af04-validation/lib/api/with-auth.ts:180:15)
+    at Module.PATCH (C:/Users/david/pulso29/.worktrees/af04-validation/app/api/branches/[id]/route.ts:49:22)
+    at C:/Users/david/pulso29/.worktrees/af04-validation/tests/integration/imss-config.test.ts:330:17
+    at file:///C:/Users/david/pulso29/node_modules/.pnpm/@vitest+runner@4.1.11/node_modules/@vitest/runner/dist/chunk-artifact.js:1903:20 {
+  statusCode: 403,
+  details: undefined
+}
+
+stdout | tests/integration/imss-config.test.ts
+[dotenv@17.2.3] injecting env (0) from .env.test -- tip: ⚙️  suppress all logs with { quiet: true }
+
+stderr | tests/integration/imss-config.test.ts
+[R2] Credentials not configured - R2 storage will be disabled
+
+ ❯ tests/integration/imss-config.test.ts (13 tests | 11 failed) 14553ms
+     × devuelve las sucursales de la empresa con su conteo de plantilla registrable 2032ms
+     × no filtra sucursales de otra empresa 1055ms
+     × READONLY puede consultar; EMPLEADO recibe 403 1029ms
+     × GERENTE ve sólo su sucursal y sin permiso de captura (Q2) 1024ms
+     × guarda, normaliza a mayúsculas y audita con actor y valores 980ms
+     × un string vacío limpia el registro a NULL 1061ms
+     × un valor inválido responde 400 y no toca la fila 1027ms
+     × no permite configurar la sucursal de otra empresa 988ms
+     × un cambio sin diferencia no genera fila de auditoría 1058ms
+     × ADMIN crea la sucursal con su registro patronal y sin él 1065ms
+     × EMPLEADO no puede editar el registro patronal de una sucursal; ADMIN sí 1013ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 11 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/integration/imss-config.test.ts > GET /api/imss/config > devuelve las sucursales de la empresa con su conteo de plantilla registrable
+AssertionError: expected 403 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 403
+
+ ❯ tests/integration/imss-config.test.ts:167:24
+    165|   it('devuelve las sucursales de la empresa con su conteo de plantilla…
+    166|     const res = await get('/api/imss/config');
+    167|     expect(res.status).toBe(200);
+       |                        ^
+    168|     const body = await res.json();
+    169|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/11]⎯
+
+ FAIL  tests/integration/imss-config.test.ts > GET /api/imss/config > no filtra sucursales de otra empresa
+TypeError: Cannot read properties of undefined (reading 'map')
+ ❯ tests/integration/imss-config.test.ts:186:31
+    184|   it('no filtra sucursales de otra empresa', async () => {
+    185|     const body = await (await get('/api/imss/config')).json();
+    186|     const ids = body.branches.map((branch: { id: string }) => branch.i…
+       |                               ^
+    187|     expect(ids).not.toContain(fixtures.foreignBranchId);
+    188|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/11]⎯
+
+ FAIL  tests/integration/imss-config.test.ts > GET /api/imss/config > READONLY puede consultar; EMPLEADO recibe 403
+AssertionError: expected 403 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 403
+
+ ❯ tests/integration/imss-config.test.ts:193:29
+    191|     state.role = 'READONLY';
+    192|     const readonly = await get('/api/imss/config');
+    193|     expect(readonly.status).toBe(200);
+       |                             ^
+    194|     expect((await readonly.json()).canConfigure).toBe(false);
+    195|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/11]⎯
+
+ FAIL  tests/integration/imss-config.test.ts > GET /api/imss/config > GERENTE ve sólo su sucursal y sin permiso de captura (Q2)
+AssertionError: expected 403 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 403
+
+ ❯ tests/integration/imss-config.test.ts:205:24
+    203|
+    204|     const res = await get(`/api/imss/config?branchId=${fixtures.branch…
+    205|     expect(res.status).toBe(200);
+       |                        ^
+    206|     const body = await res.json();
+    207|     expect(body.branches.map((branch: { id: string }) => branch.id)).t…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/11]⎯
+
+ FAIL  tests/integration/imss-config.test.ts > PATCH /api/imss/config > guarda, normaliza a mayúsculas y audita con actor y valores
+AssertionError: expected 403 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 403
+
+ ❯ tests/integration/imss-config.test.ts:217:24
+    215|       branchUpdates: [{ branchId: fixtures.branchMissingId, imssRegist…
+    216|     });
+    217|     expect(res.status).toBe(200);
+       |                        ^
+    218|     const body = await res.json();
+    219|     const sur = body.branches.find((branch: { id: string }) => branch.…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/11]⎯
+
+ FAIL  tests/integration/imss-config.test.ts > PATCH /api/imss/config > un string vacío limpia el registro a NULL
+AssertionError: expected 403 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 403
+
+ ❯ tests/integration/imss-config.test.ts:240:24
+    238|       branchUpdates: [{ branchId: fixtures.branchConfiguredId, imssReg…
+    239|     });
+    240|     expect(res.status).toBe(200);
+       |                        ^
+    241|     const body = await res.json();
+    242|     const norte = body.branches.find((branch: { id: string }) => branc…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/11]⎯
+
+ FAIL  tests/integration/imss-config.test.ts > PATCH /api/imss/config > un valor inválido responde 400 y no toca la fila
+AssertionError: expected 403 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 403
+
+ ❯ tests/integration/imss-config.test.ts:252:24
+    250|       branchUpdates: [{ branchId: fixtures.branchConfiguredId, imssReg…
+    251|     });
+    252|     expect(res.status).toBe(400);
+       |                        ^
+    253|     expect((await res.json()).error).toMatch(/11 caracteres/);
+    254|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/11]⎯
+
+ FAIL  tests/integration/imss-config.test.ts > PATCH /api/imss/config > no permite configurar la sucursal de otra empresa
+AssertionError: expected 403 to be 400 // Object.is equality
+
+- Expected
++ Received
+
+- 400
++ 403
+
+ ❯ tests/integration/imss-config.test.ts:264:24
+    262|       branchUpdates: [{ branchId: fixtures.foreignBranchId, imssRegist…
+    263|     });
+    264|     expect(res.status).toBe(400);
+       |                        ^
+    265|     expect((await res.json()).error).toMatch(/no pertenece/);
+    266|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/11]⎯
+
+ FAIL  tests/integration/imss-config.test.ts > PATCH /api/imss/config > un cambio sin diferencia no genera fila de auditoría
+AssertionError: expected 403 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 403
+
+ ❯ tests/integration/imss-config.test.ts:272:24
+    270|       branchUpdates: [{ branchId: fixtures.branchConfiguredId, imssReg…
+    271|     });
+    272|     expect(res.status).toBe(200);
+       |                        ^
+    273|     expect(await db.select().from(configChangeLogs).where(eq(configCha…
+    274|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/11]⎯
+
+ FAIL  tests/integration/imss-config.test.ts > T21 — escritura de sucursales con guard de rol (H4) > ADMIN crea la sucursal con su registro patronal y sin él
+AssertionError: expected 403 to be 201 // Object.is equality
+
+- Expected
++ Received
+
+- 201
++ 403
+
+ ❯ tests/integration/imss-config.test.ts:316:32
+    314|   it('ADMIN crea la sucursal con su registro patronal y sin él', async…
+    315|     const conRegistro = await create({ name: 'Sucursal con registro', …
+    316|     expect(conRegistro.status).toBe(201);
+       |                                ^
+    317|     const { data } = await conRegistro.json();
+    318|     expect(data.imssRegistroPatronal).toBe('C1234567890');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/11]⎯
+
+ FAIL  tests/integration/imss-config.test.ts > T21 — escritura de sucursales con guard de rol (H4) > EMPLEADO no puede editar el registro patronal de una sucursal; ADMIN sí
+AssertionError: expected 403 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 403
+
+ ❯ tests/integration/imss-config.test.ts:331:24
+    329|     state.role = 'ADMIN';
+    330|     const res = await update(fixtures.branchMissingId, { imssRegistroP…
+    331|     expect(res.status).toBe(200);
+       |                        ^
+    332|     expect((await res.json()).data.imssRegistroPatronal).toBe(REGISTRO…
+    333|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/11]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  11 failed | 2 passed (13)
+   Start at  14:18:16
+   Duration  26.66s (transform 3.64s, setup 324ms, import 10.50s, tests 14.55s, environment 1ms)

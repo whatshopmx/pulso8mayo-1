@@ -1,0 +1,55 @@
+{
+  "collectedAt": "2026-12-15T14:27:02.958Z",
+  "phases": {
+    "red": {
+      "phase": "red",
+      "startedAt": "2026-12-15T14:17:55.070Z",
+      "finishedAt": "2026-12-15T14:18:44.370Z",
+      "exitCode": 1,
+      "sourceFile": "tests/integration/imss-config.test.ts",
+      "sourceHash": "8845e5002069a37ed04c65cd62412f6290ce0ac67ab28953f494f809fd7939ea",
+      "cleanup": {
+        "databaseName": "inv_sales_next_66d59402003d485585dabacb03a2cadd",
+        "roleName": "inv_sales_role_c7a3964ca5f941b99453ee3667d9eea1",
+        "databaseCreated": false,
+        "roleCreated": false,
+        "closed": true,
+        "baseline": "0158",
+        "posFiles": false,
+        "grants": "none"
+      }
+    },
+    "green": {
+      "phase": "green",
+      "startedAt": "2026-12-15T14:19:36.516Z",
+      "finishedAt": "2026-12-15T14:20:29.744Z",
+      "exitCode": 0,
+      "sourceFile": "tests/integration/imss-config.test.ts",
+      "sourceHash": "f633c109cd66583fdf2466052b0ac201c07d5b43aa0d5483112a02d3acdc4509",
+      "cleanup": {
+        "databaseName": "inv_sales_next_227f892cd77c45bf9ef37bde2eaf83d7",
+        "roleName": "inv_sales_role_7b2e67c9db71402aa3e07ac7cede9955",
+        "databaseCreated": false,
+        "roleCreated": false,
+        "closed": true,
+        "baseline": "0158",
+        "posFiles": false,
+        "grants": "none"
+      }
+    },
+    "unit": {
+      "mode": "unit",
+      "startedAt": "2026-12-15T14:20:47.515Z",
+      "finishedAt": "2026-12-15T14:23:49.513Z",
+      "exitCode": 0,
+      "signal": null
+    },
+    "lint": {
+      "mode": "lint",
+      "startedAt": "2026-12-15T14:24:05.914Z",
+      "finishedAt": "2026-12-15T14:24:37.697Z",
+      "exitCode": 0,
+      "signal": null
+    }
+  }
+}
