@@ -1,0 +1,116 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.11 C:/Users/david/pulso29/.worktrees/af04-validation
+
+ ❯ tests/unit/company/imss-config-atomicity.test.ts (20 tests | 14 failed) 5946ms
+   × records actor, subject and before/after for a multi-branch change; repeats create no events 133ms
+   × rejects invalid reason 0 before any business change 42ms
+   × rejects invalid reason 1 before any business change 31ms
+   × rejects invalid reason 2 before any business change 37ms
+   × rejects invalid reason 3 before any business change 43ms
+   × rejects invalid reason 4 before any business change 31ms
+   × rejects invalid reason 5 before any business change 32ms
+   × rejects invalid reason 6 before any business change 40ms
+   × rejects invalid reason 7 before any business change 35ms
+   × persists trimmed Unicode reason at the accepted boundaries 0 39ms
+   × persists trimmed Unicode reason at the accepted boundaries 1 36ms
+   × persists trimmed Unicode reason at the accepted boundaries 2 37ms
+   × persists trimmed Unicode reason at the accepted boundaries 3 30ms
+   × requires a valid reason even for a no-op, without adding events 22ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 14 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > records actor, subject and before/after for a multi-branch change; repeats create no events
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/unit/company/imss-config-atomicity.test.ts:48:59
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/14]⎯
+
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > rejects invalid reason 0 before any business change
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > rejects invalid reason 1 before any business change
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > rejects invalid reason 2 before any business change
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > rejects invalid reason 3 before any business change
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > rejects invalid reason 4 before any business change
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > rejects invalid reason 5 before any business change
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > rejects invalid reason 6 before any business change
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > rejects invalid reason 7 before any business change
+AssertionError: promise resolved "{ updated: 2, branches: [ …(2) ] }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "branches": [
++     "cccccccc-0000-4000-8000-000000000001",
++     "cccccccc-0000-4000-8000-000000000002",
++   ],
++   "updated": 2,
+  }
+
+ ❯ tests/unit/company/imss-config-atomicity.test.ts:93:168
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/14]⎯
+
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > persists trimmed Unicode reason at the accepted boundaries 0
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > persists trimmed Unicode reason at the accepted boundaries 1
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > persists trimmed Unicode reason at the accepted boundaries 2
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > persists trimmed Unicode reason at the accepted boundaries 3
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/unit/company/imss-config-atomicity.test.ts:99:61
+     97|   await ImssConfigService.updateConfig(companyA, actor, { ...input, ..…
+     98|   const entries = await logs(); expect(entries).toHaveLength(2);
+     99|   expect(entries.every(entry => entry.reason === supplied)).toBe(true);
+       |                                                             ^
+    100| });
+    101| it("requires a valid reason even for a no-op, without adding events", …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/14]⎯
+
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > requires a valid reason even for a no-op, without adding events
+AssertionError: promise resolved "{ updated: +0, branches: [] }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "branches": [],
++   "updated": 0,
+  }
+
+ ❯ tests/unit/company/imss-config-atomicity.test.ts:102:156
+    100| });
+    101| it("requires a valid reason even for a no-op, without adding events", …
+    102|   await expect(ImssConfigService.updateConfig(companyA, actor, { branc…
+       |                                                                                                                                                            ^
+    103|   expect((await values())[0].value).toBe(before); expect(await logs())…
+    104| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/14]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  14 failed | 6 passed (20)
+   Start at  14:29:36
+   Duration  10.98s (transform 1.51s, setup 0ms, import 4.17s, tests 5.95s, environment 0ms)

@@ -1,0 +1,32 @@
+
+Running 1 test using 1 worker
+
+(node:21936) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 3652, http://127.0.0.1:55180
+AF-04 M01 fixture {"companies":["d6e6b924-c4d2-4256-8760-701cd177c135","23d4a7e9-0506-4387-8408-1303517b6687"],"branches":["642e81eb-1e97-4f43-a0ff-9285cb037b1c"],"actors":[{"id":"8d6f21d0-d4ce-44c8-90e6-b942cf5f518d","companyId":"d6e6b924-c4d2-4256-8760-701cd177c135","branchId":null,"role":"OWNER"},{"id":"f1bc7b59-6cbc-4811-8f9b-35b652f30f42","companyId":"d6e6b924-c4d2-4256-8760-701cd177c135","branchId":"642e81eb-1e97-4f43-a0ff-9285cb037b1c","role":"GERENTE"},{"id":"fdee24b0-f8a2-4c55-a66d-1dafc6b44a4f","companyId":"d6e6b924-c4d2-4256-8760-701cd177c135","branchId":"642e81eb-1e97-4f43-a0ff-9285cb037b1c","role":"EMPLEADO"},{"id":"4fb9b2fc-2c9f-4c60-a45e-b5d03ba3f70a","companyId":"23d4a7e9-0506-4387-8408-1303517b6687","branchId":null,"role":"OWNER"},{"id":"95c58ede-ab6e-4b96-baab-1c9f4ceba2e9","companyId":"d6e6b924-c4d2-4256-8760-701cd177c135","branchId":null,"role":"ADMIN"}]}
+  ✘  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:853:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e4b2c: motivo IMSS obligatorio, body estricto y recuperación del formulario (21.2s)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:853:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e4b2c: motivo IMSS obligatorio, body estricto y recuperación del formulario
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 400
+    Received: 200
+
+      861 |         {branchUpdates,reason:"Motivo válido",companyId:m01Env.companyBId},{branchUpdates,reason:"Motivo válido",actorId:"forged"},
+      862 |         {branchUpdates:[{...branchUpdates[0],reason:"Motivo anidado"}],reason:"Motivo válido"}];
+    > 863 |       for(const data of invalid){expect((await page.request.patch(`${m01Env.baseURL}/api/imss/config`,{data})).status()).toBe(400);}
+          |                                                                                                                          ^
+      864 |       expect((await page.request.patch(`${m01Env.baseURL}/api/imss/config`,{data:"{",headers:{"content-type":"application/json"}})).status()).toBe(400);
+      865 |       expect(await m01Env.readBranchRow(m01Env.branchA1Id)).toEqual(initial);expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(count);
+      866 |
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:863:122
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-69bd7-recuperación-del-formulario-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:853:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e4b2c: motivo IMSS obligatorio, body estricto y recuperación del formulario
+  1 error was not a part of any test, see above for details
