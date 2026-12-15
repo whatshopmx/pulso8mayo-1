@@ -82,6 +82,9 @@ export const serviceOrders = pgTable("service_orders", {
   supplierId: uuid("supplier_id"),
   serviceProviderId: uuid("service_provider_id").references(() => serviceProviders.id),
   amount: integer("amount"),      // Centavos
+  iepsCents: integer("ieps_cents").default(0).notNull(),
+  isrWithheldCents: integer("isr_withheld_cents").default(0).notNull(),
+  ivaWithheldCents: integer("iva_withheld_cents").default(0).notNull(),
 
   scheduledDate: timestamp("scheduled_date"),
   completedAt: timestamp("completed_at"),

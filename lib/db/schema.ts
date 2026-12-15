@@ -3418,8 +3418,11 @@ export const accountingSalesDocuments = pgTable("accounting_sales_documents", {
     platformCents: integer("platform_cents").notNull(),
     otherCents: integer("other_cents").notNull(),
     revenueCents: integer("revenue_cents").notNull(),
+    revenueZeroRateCents: integer("revenue_zero_rate_cents").default(0).notNull(),
+    revenueExemptCents: integer("revenue_exempt_cents").default(0).notNull(),
     discountCents: integer("discount_cents").notNull(),
     taxCents: integer("tax_cents").notNull(),
+    iepsCents: integer("ieps_cents").default(0).notNull(),
     tipsCents: integer("tips_cents").notNull(),
     documentReference: text("document_reference").notNull(),
     reason: text("reason").notNull(),
@@ -3439,10 +3442,12 @@ export const accountingSalesDocuments = pgTable("accounting_sales_documents", {
     check("accounting_sales_scope_check", sql`${table.shift} IN ('MATUTINO','VESPERTINO','COMPLETO')
       AND ${table.channel} IN ('TOTAL','SALON','DELIVERY','EVENTOS')`),
     check("accounting_sales_amounts_check", sql`${table.totalCents} > 0 AND ${table.cashCents} >= 0 AND ${table.cardCents} >= 0
-      AND ${table.platformCents} >= 0 AND ${table.otherCents} >= 0 AND ${table.revenueCents} >= ${table.discountCents}
-      AND ${table.discountCents} >= 0 AND ${table.taxCents} >= 0 AND ${table.tipsCents} >= 0
+      AND ${table.platformCents} >= 0 AND ${table.otherCents} >= 0 AND ${table.revenueCents} >= 0
+      AND ${table.revenueZeroRateCents} >= 0 AND ${table.revenueExemptCents} >= 0
+      AND (${table.revenueCents}::bigint + ${table.revenueZeroRateCents} + ${table.revenueExemptCents}) >= ${table.discountCents}
+      AND ${table.discountCents} >= 0 AND ${table.taxCents} >= 0 AND ${table.iepsCents} >= 0 AND ${table.tipsCents} >= 0
       AND ${table.totalCents}::bigint = ${table.cashCents}::bigint + ${table.cardCents} + ${table.platformCents} + ${table.otherCents}
-      AND ${table.totalCents}::bigint = ${table.revenueCents}::bigint - ${table.discountCents} + ${table.taxCents} + ${table.tipsCents}`),
+      AND ${table.totalCents}::bigint = ${table.revenueCents}::bigint + ${table.revenueZeroRateCents} + ${table.revenueExemptCents} - ${table.discountCents} + ${table.taxCents} + ${table.iepsCents} + ${table.tipsCents}`),
     check("accounting_sales_reference_check", sql`length(btrim(${table.documentReference})) BETWEEN 1 AND 200
       AND length(btrim(${table.reason})) BETWEEN 5 AND 500`),
     pgPolicy("accounting_sales_tenant", { for: "all", to: "public",
@@ -3583,6 +3588,9 @@ export const invoices = pgTable("invoices", {
     fecha: text("fecha").notNull(),
     subtotal: integer("subtotal").notNull(),
     taxAmount: integer("tax_amount").default(0).notNull(),
+    iepsCents: integer("ieps_cents").default(0).notNull(),
+    isrWithheldCents: integer("isr_withheld_cents").default(0).notNull(),
+    ivaWithheldCents: integer("iva_withheld_cents").default(0).notNull(),
     total: integer("total").notNull(),
     currency: text("currency").default("MXN").notNull(),
     rfcEmisor: text("rfc_emisor").notNull(),
@@ -3680,6 +3688,9 @@ export const creditNotes = pgTable("credit_notes", {
     fecha: text("fecha").notNull(),
     subtotal: integer("subtotal").notNull(),
     taxAmount: integer("tax_amount").default(0).notNull(),
+    iepsCents: integer("ieps_cents").default(0).notNull(),
+    isrWithheldCents: integer("isr_withheld_cents").default(0).notNull(),
+    ivaWithheldCents: integer("iva_withheld_cents").default(0).notNull(),
     total: integer("total").notNull(),
     currency: text("currency").default("MXN").notNull(),
     reason: text("reason"),
@@ -4230,6 +4241,12 @@ export const operatingExpenses = pgTable("operating_expenses", {
 
     /** IVA acreditable del gasto, en centavos. NULLABLE: `null` ≠ cero. */
     taxAmount: integer("tax_amount"),
+    /** IEPS documentado en el gasto (centavos). */
+    iepsCents: integer("ieps_cents").default(0).notNull(),
+    /** Retención de ISR (arrendamiento, honorarios, RESICO) en centavos. */
+    isrWithheldCents: integer("isr_withheld_cents").default(0).notNull(),
+    /** Retención de IVA (ej. 2/3 de IVA en arrendamiento/servicios) en centavos. */
+    ivaWithheldCents: integer("iva_withheld_cents").default(0).notNull(),
 
     /**
      * Quién marcó el gasto como pagado (A4.1).
@@ -4718,6 +4735,7 @@ export const payrollPayslips = pgTable("payroll_payslips", {
     bonusesCents: integer("bonuses_cents").notNull().default(0),
     isrRetenidoCents: integer("isr_retenido_cents").notNull().default(0),
     imssObreroCents: integer("imss_obrero_cents").notNull().default(0),
+    infonavitObreroCents: integer("infonavit_obrero_cents").notNull().default(0),
     loanDeductionsCents: integer("loan_deductions_cents").notNull().default(0),
     totalPercepcionesCents: integer("total_percepciones_cents").notNull().default(0),
     totalDeduccionesCents: integer("total_deducciones_cents").notNull().default(0),

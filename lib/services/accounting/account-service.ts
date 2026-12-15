@@ -10,19 +10,35 @@ import { isInventoryValuationEnabled } from "./inventory-contract";
 /** Internal principal supplied by an authenticated server boundary; no public endpoint in FC-05. */
 export interface AccountingContext { companyId: string; actorId: string; role: Role }
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
+export const SAT_GROUP_CODE_REGEX = /^\d{3}(\.\d{2})?$/;
+export const CASH_FLOW_ROLES = ["CASH", "OPERATING", "INVESTING", "FINANCING", "NONE"] as const;
+export type AccountCashFlowRole = typeof CASH_FLOW_ROLES[number];
+
 const day = z.iso.date().refine(value => value >= "0001-01-01", "Fecha inválida.");
+const satGroupCodeSchema = z.preprocess(
+  value => (typeof value === "string" && value.trim() === "" ? null : value),
+  z.string().trim().regex(SAT_GROUP_CODE_REGEX, "El código agrupador SAT debe tener formato 000 o 000.00.").nullable().optional(),
+);
+const cashFlowRoleSchema = z.preprocess(
+  value => (value === "" ? null : value),
+  z.enum(CASH_FLOW_ROLES).nullable().optional(),
+);
 const fields = {
   name: z.string().trim().min(1).max(160),
+  satGroupCode: satGroupCodeSchema,
+  cashFlowRole: cashFlowRoleSchema,
   parentId: z.uuid().nullable().optional(),
   postable: z.boolean().optional(), active: z.boolean().optional(),
   validFrom: day, validTo: day.nullable().optional(),
 };
-const createSchema = z.object({ ...fields,
+export const accountCreateSchema = z.object({ ...fields,
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9._-]{0,31}$/),
   kind: z.enum(["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"]),
   normalBalance: z.enum(["DEBIT", "CREDIT"]),
 }).strict();
-const patchSchema = z.object(fields).partial().strict().refine(value => Object.keys(value).length > 0);
+export const accountPatchSchema = z.object(fields).partial().strict().refine(value => Object.keys(value).length > 0);
+const createSchema = accountCreateSchema;
+const patchSchema = accountPatchSchema;
 const linkSchema = z.union([
   z.object({ accountId: z.uuid(), costCenterId: z.uuid() }).strict(),
   z.object({ accountId: z.uuid(), bankAccountId: z.uuid() }).strict(),
@@ -147,8 +163,10 @@ export function listGatewayLinks(ctx: AccountingContext, options: z.input<typeof
 export function readAccountingPreparation(ctx: AccountingContext) {
   return run(ctx, async (tx, companyId) => {
     const accounts = await tx.select({ id: accountingAccounts.id, code: accountingAccounts.code,
-      name: accountingAccounts.name, kind: accountingAccounts.kind, active: accountingAccounts.active,
-      postable: accountingAccounts.postable, validFrom: accountingAccounts.validFrom, validTo: accountingAccounts.validTo,
+      name: accountingAccounts.name, kind: accountingAccounts.kind, normalBalance: accountingAccounts.normalBalance,
+      satGroupCode: accountingAccounts.satGroupCode, cashFlowRole: accountingAccounts.cashFlowRole,
+      active: accountingAccounts.active, postable: accountingAccounts.postable,
+      validFrom: accountingAccounts.validFrom, validTo: accountingAccounts.validTo,
     }).from(accountingAccounts).where(eq(accountingAccounts.companyId, companyId)).orderBy(asc(accountingAccounts.code)).limit(1001);
     const centers = await tx.select({ id: costCenters.id, code: costCenters.code, name: costCenters.name,
       accountingLine: costCenters.accountingLine,

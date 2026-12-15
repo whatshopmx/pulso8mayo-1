@@ -4,6 +4,7 @@ import { z, ZodError } from "zod";
 import { ApiError, isApiError } from "@/lib/api/error";
 import { resolveBranchScope } from "@/lib/branch-scope";
 import {
+  accountingAccounts,
   accountingPeriodCloses,
   branches,
   companies,
@@ -18,6 +19,14 @@ import {
   type CloseBlocker,
   type TrialBalanceSnapshotRow,
 } from "./close-service";
+import { listJournalCfdisByJournalsIn } from "./journal-cfdi-service";
+import {
+  formatCoiCsv,
+  formatContpaqiTxt,
+  formatSatBalanzaXml,
+  formatSatCatalogoXml,
+  type SatCatalogAccount,
+} from "./mexican-export-formatters";
 
 export interface ExportContext {
   companyId: string;
@@ -31,7 +40,11 @@ export const exportQuerySchema = z
     month: z.coerce.number().int().min(1).max(12),
     version: z.coerce.number().int().min(1).max(10000).optional(),
     branchId: z.uuid().nullable().optional(),
-    format: z.enum(["csv", "pdf"]).default("csv"),
+    format: z
+      .enum(["csv", "pdf", "contpaqi_txt", "coi_csv", "sat_catalogo_xml", "sat_balanza_xml"])
+      .default("csv"),
+    tipoEnvio: z.enum(["N", "C"]).default("N"),
+    fechaModBal: z.iso.date().optional(),
   })
   .strict();
 
@@ -39,18 +52,26 @@ export interface ExportJournalLineRow {
   journalId: string;
   journalNumber: number | null;
   accountingDate: string;
+  sourceType: string | null;
   branchId: string | null;
   branchName: string | null;
   description: string;
   accountCode: string;
   accountName: string;
+  satGroupCode: string | null;
   debitCents: number;
   creditCents: number;
   memo: string | null;
+  cfdiUuids: string[];
+}
+
+export interface CloseDossierTrialBalanceRow extends TrialBalanceSnapshotRow {
+  satGroupCode: string | null;
 }
 
 export interface CloseDossier {
   companyName: string;
+  companyTaxId: string | null;
   period: string;
   year: number;
   month: number;
@@ -65,7 +86,8 @@ export interface CloseDossier {
   maxJournalNumber: number;
   totalDebitCents: number;
   totalCreditCents: number;
-  trialBalance: TrialBalanceSnapshotRow[];
+  catalog: SatCatalogAccount[];
+  trialBalance: CloseDossierTrialBalanceRow[];
   journals: ExportJournalLineRow[];
   blockers: CloseBlocker[];
 }
@@ -97,10 +119,10 @@ function formatMxn(cents: number): string {
 
 export async function buildCloseDossier(
   ctx: ExportContext,
-  input: Omit<z.input<typeof exportQuerySchema>, "format">,
+  input: Omit<z.input<typeof exportQuerySchema>, "format" | "tipoEnvio" | "fechaModBal">,
 ): Promise<CloseDossier> {
   try {
-    const data = exportQuerySchema.omit({ format: true }).parse(input);
+    const data = exportQuerySchema.omit({ format: true, tipoEnvio: true, fechaModBal: true }).parse(input);
     if (!hasPermission(ctx.role, "accounting", "read")) {
       throw ApiError.forbidden("No tienes permiso para exportar expedientes contables.");
     }
@@ -142,10 +164,35 @@ export async function buildCloseDossier(
       }
 
       const [company] = await tx
-        .select({ name: companies.name })
+        .select({ name: companies.name, taxId: companies.taxId })
         .from(companies)
         .where(eq(companies.id, principal.companyId))
         .limit(1);
+
+      const allAccounts = await tx
+        .select({
+          id: accountingAccounts.id,
+          code: accountingAccounts.code,
+          name: accountingAccounts.name,
+          normalBalance: accountingAccounts.normalBalance,
+          satGroupCode: accountingAccounts.satGroupCode,
+          parentId: accountingAccounts.parentId,
+          active: accountingAccounts.active,
+        })
+        .from(accountingAccounts)
+        .where(eq(accountingAccounts.companyId, principal.companyId));
+      const codeById = new Map(allAccounts.map(a => [a.id, a.code]));
+      const satByCode = new Map(allAccounts.map(a => [a.code, a.satGroupCode ?? null]));
+      const catalog: SatCatalogAccount[] = allAccounts
+        .filter(a => a.active)
+        .map(a => ({
+          code: a.code,
+          name: a.name,
+          normalBalance: a.normalBalance,
+          satGroupCode: a.satGroupCode ?? null,
+          parentCode: a.parentId ? (codeById.get(a.parentId) ?? null) : null,
+          active: a.active,
+        }));
 
       let branchName: string | null = null;
       if (effectiveBranchId) {
@@ -204,11 +251,13 @@ export async function buildCloseDossier(
         journal_id: string;
         journal_number: number | null;
         accounting_date: string;
+        source_type: string | null;
         branch_id: string | null;
         branch_name: string | null;
         description: string;
         account_code: string;
         account_name: string;
+        sat_group_code: string | null;
         debit_cents: string;
         credit_cents: string;
         memo: string | null;
@@ -217,11 +266,13 @@ export async function buildCloseDossier(
           j.id AS journal_id,
           j.number AS journal_number,
           j.accounting_date::text AS accounting_date,
+          j.source_type,
           j.branch_id,
           b.name AS branch_name,
           j.description,
           a.code AS account_code,
           a.name AS account_name,
+          a.sat_group_code,
           l.debit_cents::text AS debit_cents,
           l.credit_cents::text AS credit_cents,
           l.memo
@@ -238,29 +289,42 @@ export async function buildCloseDossier(
         ORDER BY j.accounting_date ASC, j.number ASC NULLS LAST, l.line_number ASC
       `);
 
+      const cfdiByJournal = await listJournalCfdisByJournalsIn(
+        tx,
+        principal.companyId,
+        linesRes.rows.map(r => r.journal_id),
+      );
+
       const journals: ExportJournalLineRow[] = linesRes.rows.map(r => ({
         journalId: r.journal_id,
         journalNumber: r.journal_number,
         accountingDate: r.accounting_date,
+        sourceType: r.source_type,
         branchId: r.branch_id,
         branchName: r.branch_name,
         description: r.description,
         accountCode: r.account_code,
         accountName: r.account_name,
+        satGroupCode: r.sat_group_code,
         debitCents: Number(r.debit_cents),
         creditCents: Number(r.credit_cents),
         memo: r.memo,
+        cfdiUuids: (cfdiByJournal.get(r.journal_id) ?? []).map(c => c.cfdiUuid),
       }));
 
-      let trialBalance: TrialBalanceSnapshotRow[] = [];
+      let trialBalance: CloseDossierTrialBalanceRow[] = [];
       let journalCount = 0;
       let maxJournalNumber = 0;
       let totalDebitCents = 0;
       let totalCreditCents = 0;
 
       if (closeRow && !effectiveBranchId) {
-        // Reproduce exact frozen company close totals and trial balance
-        trialBalance = (closeRow.trialBalance as unknown as TrialBalanceSnapshotRow[]) ?? [];
+        // Reproduce exact frozen company close totals and trial balance enriched with current SAT codes
+        const rawTb = (closeRow.trialBalance as unknown as TrialBalanceSnapshotRow[]) ?? [];
+        trialBalance = rawTb.map(row => ({
+          ...row,
+          satGroupCode: satByCode.get(row.code) ?? null,
+        }));
         journalCount = closeRow.journalCount;
         maxJournalNumber = closeRow.maxJournalNumber;
         totalDebitCents = closeRow.totalDebitCents;
@@ -273,6 +337,7 @@ export async function buildCloseDossier(
           name: string;
           kind: TrialBalanceSnapshotRow["kind"];
           normal_balance: TrialBalanceSnapshotRow["normalBalance"];
+          sat_group_code: string | null;
           opening_debit: string;
           opening_credit: string;
           period_debit: string;
@@ -284,6 +349,7 @@ export async function buildCloseDossier(
             a.name,
             a.kind,
             a.normal_balance,
+            a.sat_group_code,
             coalesce(sum(CASE WHEN j.accounting_date < ${periodStart} THEN l.debit_cents ELSE 0 END), 0)::text AS opening_debit,
             coalesce(sum(CASE WHEN j.accounting_date < ${periodStart} THEN l.credit_cents ELSE 0 END), 0)::text AS opening_credit,
             coalesce(sum(CASE WHEN j.accounting_date >= ${periodStart} AND j.accounting_date <= ${periodEnd} THEN l.debit_cents ELSE 0 END), 0)::text AS period_debit,
@@ -295,7 +361,7 @@ export async function buildCloseDossier(
             ${branchFilter}
             ${versionNumberCap}
           WHERE a.company_id = ${principal.companyId}
-          GROUP BY a.id, a.code, a.name, a.kind, a.normal_balance
+          GROUP BY a.id, a.code, a.name, a.kind, a.normal_balance, a.sat_group_code
           ORDER BY a.code ASC
         `);
         trialBalance = tbRes.rows.map(r => {
@@ -309,6 +375,7 @@ export async function buildCloseDossier(
             name: r.name,
             kind: r.kind,
             normalBalance: r.normal_balance,
+            satGroupCode: r.sat_group_code,
             openingDebitCents: od,
             openingCreditCents: oc,
             periodDebitCents: pd,
@@ -338,6 +405,7 @@ export async function buildCloseDossier(
 
       return {
         companyName: company?.name ?? "Empresa",
+        companyTaxId: company?.taxId ?? null,
         period: periodLabel,
         year: data.year,
         month: data.month,
@@ -352,6 +420,7 @@ export async function buildCloseDossier(
         maxJournalNumber,
         totalDebitCents,
         totalCreditCents,
+        catalog,
         trialBalance,
         journals,
         blockers,
@@ -380,13 +449,14 @@ export async function buildCloseDossier(
 
 export async function exportCloseCsv(
   ctx: ExportContext,
-  input: Omit<z.input<typeof exportQuerySchema>, "format">,
+  input: Omit<z.input<typeof exportQuerySchema>, "format" | "tipoEnvio" | "fechaModBal">,
 ): Promise<{ filename: string; content: string }> {
   const d = await buildCloseDossier(ctx, input);
   const lines: string[] = [];
 
   lines.push(["Campo", "Valor"].join(","));
   lines.push(["Empresa", sanitizeCsvText(d.companyName)].join(","));
+  lines.push(["RFC", sanitizeCsvText(d.companyTaxId ?? "")].join(","));
   lines.push(["Periodo", sanitizeCsvText(d.period)].join(","));
   lines.push(["Version", sanitizeCsvText(`v${d.version}`)].join(","));
   lines.push(["Estado", sanitizeCsvText(d.versionStatus)].join(","));
@@ -398,11 +468,12 @@ export async function exportCloseCsv(
   lines.push("");
 
   lines.push("[BALANZA_COMPROBACION]");
-  lines.push("Codigo,Cuenta,Naturaleza,AperturaCargos,AperturaAbonos,PeriodoCargos,PeriodoAbonos,CierreCargos,CierreAbonos");
+  lines.push("Codigo,CodigoSAT,Cuenta,Naturaleza,AperturaCargos,AperturaAbonos,PeriodoCargos,PeriodoAbonos,CierreCargos,CierreAbonos");
   for (const row of d.trialBalance) {
     lines.push(
       [
         sanitizeCsvText(row.code),
+        sanitizeCsvText(row.satGroupCode ?? ""),
         sanitizeCsvText(row.name),
         sanitizeCsvText(row.normalBalance),
         formatCentsPlain(row.openingDebitCents),
@@ -417,7 +488,7 @@ export async function exportCloseCsv(
   lines.push("");
 
   lines.push("[POLIZAS]");
-  lines.push("Folio,Fecha,Sucursal,Descripcion,Cuenta,NombreCuenta,CargoMXN,AbonoMXN,Memo");
+  lines.push("Folio,Fecha,Sucursal,Descripcion,Cuenta,CodigoSAT,NombreCuenta,CargoMXN,AbonoMXN,Memo,CfdiUUID");
   for (const j of d.journals) {
     lines.push(
       [
@@ -426,10 +497,12 @@ export async function exportCloseCsv(
         sanitizeCsvText(j.branchName ?? "Corporativo"),
         sanitizeCsvText(j.description),
         sanitizeCsvText(j.accountCode),
+        sanitizeCsvText(j.satGroupCode ?? ""),
         sanitizeCsvText(j.accountName),
         formatCentsPlain(j.debitCents),
         formatCentsPlain(j.creditCents),
         sanitizeCsvText(j.memo ?? ""),
+        sanitizeCsvText(j.cfdiUuids.join(";")),
       ].join(","),
     );
   }
@@ -447,9 +520,54 @@ export async function exportCloseCsv(
   };
 }
 
-export async function exportClosePdf(
+export async function exportCloseContpaqiTxt(
+  ctx: ExportContext,
+  input: Omit<z.input<typeof exportQuerySchema>, "format" | "tipoEnvio" | "fechaModBal">,
+): Promise<{ filename: string; content: string }> {
+  const d = await buildCloseDossier(ctx, input);
+  return formatContpaqiTxt(d.journals, { period: d.period, version: d.version });
+}
+
+export async function exportCloseCoiCsv(
+  ctx: ExportContext,
+  input: Omit<z.input<typeof exportQuerySchema>, "format" | "tipoEnvio" | "fechaModBal">,
+): Promise<{ filename: string; content: string }> {
+  const d = await buildCloseDossier(ctx, input);
+  return formatCoiCsv(d.journals, { period: d.period, version: d.version });
+}
+
+export async function exportSatCatalogoXml(
+  ctx: ExportContext,
+  input: Omit<z.input<typeof exportQuerySchema>, "format" | "tipoEnvio" | "fechaModBal">,
+): Promise<{ filename: string; content: string }> {
+  const d = await buildCloseDossier(ctx, input);
+  return formatSatCatalogoXml(d.catalog, {
+    rfc: d.companyTaxId,
+    year: d.year,
+    month: d.month,
+  });
+}
+
+export async function exportSatBalanzaXml(
   ctx: ExportContext,
   input: Omit<z.input<typeof exportQuerySchema>, "format">,
+): Promise<{ filename: string; content: string }> {
+  const { tipoEnvio, fechaModBal, ...dossierInput } = exportQuerySchema
+    .omit({ format: true })
+    .parse(input);
+  const d = await buildCloseDossier(ctx, dossierInput);
+  return formatSatBalanzaXml(d.trialBalance, {
+    rfc: d.companyTaxId,
+    year: d.year,
+    month: d.month,
+    tipoEnvio,
+    fechaModBal: fechaModBal ?? (tipoEnvio === "C" ? new Date().toISOString().slice(0, 10) : undefined),
+  });
+}
+
+export async function exportClosePdf(
+  ctx: ExportContext,
+  input: Omit<z.input<typeof exportQuerySchema>, "format" | "tipoEnvio" | "fechaModBal">,
 ): Promise<{ filename: string; buffer: Buffer }> {
   const d = await buildCloseDossier(ctx, input);
 

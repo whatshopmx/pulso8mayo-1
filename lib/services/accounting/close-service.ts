@@ -2,6 +2,7 @@ import { and, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { ApiError, isApiError } from "@/lib/api/error";
 import {
+  accountingAccounts,
   accountingEvents,
   accountingInventoryValuations,
   accountingJournals,
@@ -16,6 +17,7 @@ import { hasPermission, type Role } from "@/lib/permissions";
 import { getRoleScope } from "@/lib/rbac/resource-scope";
 import { logDataAccess } from "@/lib/security/audit";
 import { freezePnLPeriodIn } from "@/lib/services/pnl-snapshot-service";
+import { insertJournalLines, postInTransaction } from "./journal-service";
 
 export interface CloseContext {
   companyId: string;
@@ -674,5 +676,306 @@ export async function listPeriodCloseVersions(
     });
   } catch (error) {
     return mapCloseError(error, "No se pudieron consultar las versiones del cierre.");
+  }
+}
+
+export const annualCloseInputSchema = z
+  .object({
+    year: z.number().int().min(2000).max(2100),
+    retainedEarningsAccountId: z.uuid(),
+    dryRun: z.boolean().default(false),
+  })
+  .strict();
+
+export interface AnnualCloseAccountBalance {
+  accountId: string;
+  code: string;
+  name: string;
+  kind: "INCOME" | "EXPENSE";
+  debitCents: number;
+  creditCents: number;
+}
+
+export interface AnnualCloseJournalLine {
+  accountId: string;
+  costCenterId: null;
+  debitCents: number;
+  creditCents: number;
+  memo: string;
+}
+
+/**
+ * Pure builder for annual closing journal lines (`YYYY-12-31`):
+ * zeroes every INCOME and EXPENSE account balance for the fiscal year
+ * and transfers the net profit/loss to `retainedEarningsAccountId` (EQUITY).
+ */
+export function buildAnnualClosingLines(
+  balances: readonly AnnualCloseAccountBalance[],
+  retainedEarningsAccountId: string,
+  year: number,
+): { lines: AnnualCloseJournalLine[]; netIncomeCents: number } {
+  const lines: AnnualCloseJournalLine[] = [];
+  let totalDebit = 0;
+  let totalCredit = 0;
+
+  for (const row of balances) {
+    const netCredit = row.creditCents - row.debitCents;
+    if (netCredit === 0) continue;
+    const memo = `Cierre anual ${year}: cancelación ${row.code} ${row.name}`.slice(0, 200);
+    if (netCredit > 0) {
+      // Account has credit balance (e.g., INCOME) -> Debit to zero it
+      lines.push({
+        accountId: row.accountId,
+        costCenterId: null,
+        debitCents: netCredit,
+        creditCents: 0,
+        memo,
+      });
+      totalDebit += netCredit;
+    } else {
+      // Account has debit balance (e.g., EXPENSE) -> Credit to zero it
+      const amount = -netCredit;
+      lines.push({
+        accountId: row.accountId,
+        costCenterId: null,
+        debitCents: 0,
+        creditCents: amount,
+        memo,
+      });
+      totalCredit += amount;
+    }
+  }
+
+  // netIncomeCents > 0 means Income > Expense (totalDebit > totalCredit), so we Credit Equity
+  const netIncomeCents = totalDebit - totalCredit;
+  if (netIncomeCents > 0) {
+    lines.push({
+      accountId: retainedEarningsAccountId,
+      costCenterId: null,
+      debitCents: 0,
+      creditCents: netIncomeCents,
+      memo: `Cierre anual ${year}: utilidad neta del ejercicio`,
+    });
+  } else if (netIncomeCents < 0) {
+    lines.push({
+      accountId: retainedEarningsAccountId,
+      costCenterId: null,
+      debitCents: -netIncomeCents,
+      creditCents: 0,
+      memo: `Cierre anual ${year}: pérdida neta del ejercicio`,
+    });
+  }
+
+  return { lines, netIncomeCents };
+}
+
+/**
+ * Fase 3.3 — Asistente de Cierre Anual.
+ * Exige los 12 meses cerrados (ACTIVE), salda INCOME y EXPENSE al YYYY-12-31
+ * contra la cuenta de EQUITY indicada con sourceType = 'ANNUAL_CLOSE'.
+ */
+export async function generateAnnualClosingJournal(
+  ctx: CloseContext,
+  rawInput: z.input<typeof annualCloseInputSchema>,
+) {
+  try {
+    const input = annualCloseInputSchema.parse(rawInput);
+    const closingDate = `${input.year}-12-31`;
+    const yearStart = `${input.year}-01-01`;
+
+    const result = await withCompanyContext({ companyId: ctx.companyId, actorId: ctx.actorId }, async tx => {
+      await authorizeCloseActor(tx, ctx, input.dryRun ? "read" : "publish");
+      if (!input.dryRun) {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${ctx.companyId}, 505))`);
+      }
+
+      const [existing] = await tx
+        .select()
+        .from(accountingJournals)
+        .where(
+          and(
+            eq(accountingJournals.companyId, ctx.companyId),
+            eq(accountingJournals.sourceType, "ANNUAL_CLOSE"),
+            eq(accountingJournals.sourceId, String(input.year)),
+            eq(accountingJournals.status, "POSTED"),
+          ),
+        )
+        .limit(1);
+      if (existing) {
+        return {
+          alreadyClosed: true,
+          dryRun: input.dryRun,
+          year: input.year,
+          closingDate,
+          openMonths: [] as number[],
+          journal: existing,
+          netIncomeCents: 0,
+          lineCount: 0,
+          lines: [] as AnnualCloseJournalLine[],
+        };
+      }
+
+      // Require all 12 monthly closes ACTIVE
+      const activeCloses = await tx
+        .select({ month: accountingPeriodCloses.month })
+        .from(accountingPeriodCloses)
+        .where(
+          and(
+            eq(accountingPeriodCloses.companyId, ctx.companyId),
+            eq(accountingPeriodCloses.year, input.year),
+            eq(accountingPeriodCloses.status, "ACTIVE"),
+          ),
+        );
+      const closedMonthSet = new Set(activeCloses.map(r => r.month));
+      const openMonths = Array.from({ length: 12 }, (_, i) => i + 1).filter(m => !closedMonthSet.has(m));
+      if (openMonths.length > 0) {
+        throw ApiError.conflict(
+          `El cierre anual ${input.year} requiere los 12 meses cerrados. Meses pendientes: ${openMonths.map(m => String(m).padStart(2, "0")).join(", ")}.`,
+        );
+      }
+
+      const [equityAcc] = await tx
+        .select()
+        .from(accountingAccounts)
+        .where(
+          and(
+            eq(accountingAccounts.companyId, ctx.companyId),
+            eq(accountingAccounts.id, input.retainedEarningsAccountId),
+          ),
+        )
+        .limit(1);
+      if (
+        !equityAcc ||
+        equityAcc.kind !== "EQUITY" ||
+        !equityAcc.active ||
+        !equityAcc.postable ||
+        equityAcc.validFrom > closingDate ||
+        (equityAcc.validTo && equityAcc.validTo < closingDate)
+      ) {
+        throw ApiError.badRequest(
+          "La cuenta de resultado del ejercicio / utilidades acumuladas debe ser de tipo EQUITY, activa, afectable y vigente al 31 de diciembre.",
+        );
+      }
+
+      const balancesRes = await tx.execute<{
+        account_id: string;
+        code: string;
+        name: string;
+        kind: "INCOME" | "EXPENSE";
+        debit_cents: string;
+        credit_cents: string;
+      }>(sql`
+        SELECT
+          a.id AS account_id,
+          a.code,
+          a.name,
+          a.kind,
+          coalesce(sum(l.debit_cents), 0)::text AS debit_cents,
+          coalesce(sum(l.credit_cents), 0)::text AS credit_cents
+        FROM accounting_journals j
+        JOIN accounting_journal_lines l ON l.company_id = j.company_id AND l.journal_id = j.id
+        JOIN accounting_accounts a ON a.company_id = l.company_id AND a.id = l.account_id
+        WHERE j.company_id = ${ctx.companyId}
+          AND j.status = 'POSTED'
+          AND j.accounting_date >= ${yearStart}
+          AND j.accounting_date <= ${closingDate}
+          AND coalesce(j.source_type, '') <> 'ANNUAL_CLOSE'
+          AND a.kind IN ('INCOME', 'EXPENSE')
+        GROUP BY a.id, a.code, a.name, a.kind
+        ORDER BY a.code ASC
+      `);
+
+      const accountBalances: AnnualCloseAccountBalance[] = balancesRes.rows.map(r => ({
+        accountId: r.account_id,
+        code: r.code,
+        name: r.name,
+        kind: r.kind,
+        debitCents: Number(r.debit_cents),
+        creditCents: Number(r.credit_cents),
+      }));
+
+      const { lines, netIncomeCents } = buildAnnualClosingLines(
+        accountBalances,
+        equityAcc.id,
+        input.year,
+      );
+
+      if (lines.length === 0) {
+        throw ApiError.conflict(`No existen saldos de ingresos o gastos pendientes de saldar en ${input.year}.`);
+      }
+
+      if (input.dryRun) {
+        return {
+          alreadyClosed: false,
+          dryRun: true,
+          year: input.year,
+          closingDate,
+          openMonths: [] as number[],
+          journal: null,
+          netIncomeCents,
+          lineCount: lines.length,
+          lines,
+        };
+      }
+
+      const [draft] = await tx
+        .insert(accountingJournals)
+        .values({
+          companyId: ctx.companyId,
+          accountingDate: closingDate,
+          businessDate: closingDate,
+          description: `Póliza de cierre anual del ejercicio ${input.year}`,
+          currency: "MXN",
+          branchId: null,
+          sourceType: "ANNUAL_CLOSE",
+          sourceId: String(input.year),
+          sourceVersion: 1,
+          eventType: "ANNUAL_CLOSE_POSTED",
+          createdBy: ctx.actorId,
+          updatedBy: ctx.actorId,
+        })
+        .returning();
+      if (!draft) throw ApiError.internal("No se pudo crear la póliza de cierre anual.");
+
+      await insertJournalLines(tx, ctx.companyId, draft.id, lines);
+      const posted = await postInTransaction(
+        tx,
+        ctx.companyId,
+        ctx.actorId,
+        draft.id,
+        draft.version,
+        `Cierre anual del ejercicio ${input.year} trasladado a ${equityAcc.code} ${equityAcc.name}.`,
+      );
+
+      return {
+        alreadyClosed: false,
+        dryRun: false,
+        year: input.year,
+        closingDate,
+        openMonths: [] as number[],
+        journal: posted,
+        netIncomeCents,
+        lineCount: lines.length,
+        lines,
+      };
+    });
+
+    if (!input.dryRun && !result.alreadyClosed && result.journal) {
+      await logDataAccess({
+        userId: ctx.actorId,
+        companyId: ctx.companyId,
+        action: "UPDATE",
+        resource: "accounting_annual_close",
+        resourceId: String(input.year),
+        decision: {
+          allowed: true,
+          reason: `Cierre anual ${input.year} publicado (póliza #${result.journal.number ?? "N/A"}).`,
+        },
+      });
+    }
+
+    return result;
+  } catch (error) {
+    return mapCloseError(error, "No se pudo ejecutar el cierre anual contable.");
   }
 }

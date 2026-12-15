@@ -48,6 +48,35 @@ export function PeriodCloseDialog({
 }: PeriodCloseDialogProps) {
   const [confirmText, setConfirmText] = useState("");
   const [loading, setLoading] = useState(false);
+  const [depBusy, setDepBusy] = useState(false);
+  const [depStatus, setDepStatus] = useState<string | null>(null);
+
+  const handleGenerateDepreciation = async () => {
+    setDepBusy(true);
+    setDepStatus(null);
+    try {
+      const res = await fetch("/api/finance/accounting/fixed-assets/depreciate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ year, month, mode: "DRAFT" }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        setDepStatus(json?.error?.message ?? "No se pudieron generar las depreciaciones.");
+        return;
+      }
+      const count = json.data?.journals?.length ?? 0;
+      setDepStatus(
+        count > 0
+          ? `Se generaron ${count} póliza(s) de depreciación en borrador para ${monthName} ${year}. Revísalas y publícalas antes de cerrar.`
+          : `Sin activos pendientes de depreciar en ${monthName} ${year}.`,
+      );
+    } catch {
+      setDepStatus("Error de red al generar depreciaciones del periodo.");
+    } finally {
+      setDepBusy(false);
+    }
+  };
 
   const monthName = MONTH_NAMES[month - 1] || `Mes ${month}`;
   const actionText = isClosed ? "REABRIR" : "CERRAR";
@@ -95,6 +124,18 @@ export function PeriodCloseDialog({
                 gastos, cortes de venta ni recepciones** correspondientes a {monthName} {year}.
                 Se congelará automáticamente el P&L mensual.
               </p>
+              <div className="pt-1 flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={depBusy || loading}
+                  onClick={() => void handleGenerateDepreciation()}
+                >
+                  {depBusy ? "Generando depreciaciones..." : "Generar depreciaciones del mes"}
+                </Button>
+                {depStatus && <p className="text-[11px] text-foreground">{depStatus}</p>}
+              </div>
             </div>
           ) : (
             <div className="rounded-md border border-info/25 bg-info/10 p-3 text-info text-xs leading-relaxed">

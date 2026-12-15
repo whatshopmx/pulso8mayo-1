@@ -13,6 +13,7 @@ import { postSalesEventIn } from "./sales-adapter";
 import { postSettlementEventIn, recoverSettlementFacts } from "./settlement-adapter";
 import { postPurchaseEventIn, PURCHASE_EVENTS } from "./purchase-adapter";
 import { postPayrollEventIn, PAYROLL_SOURCES } from "./payroll-adapter";
+import { EMPLOYER_TAX_SOURCES, postEmployerTaxEventIn } from "./employer-tax-adapter";
 import { postPettyCashEventIn, PETTY_CASH_SOURCES } from "./petty-cash-adapter";
 import { postServiceOrderEventIn, SERVICE_ORDER_SOURCES } from "./service-order-adapter";
 import { isInventoryAccountingEnabled, postInventoryEventIn, recoverInventoryFacts } from "./inventory-adapter";
@@ -142,6 +143,7 @@ async function processIn(tx: Tx, companyId: string, eventId: string, posterId?: 
   if (event.sourceType === "GATEWAY_SETTLEMENT") return postSettlementEventIn(tx, event);
   if (Object.hasOwn(PURCHASE_EVENTS, event.sourceType)) return postPurchaseEventIn(tx, event);
   if (Object.hasOwn(PAYROLL_SOURCES, event.sourceType)) return postPayrollEventIn(tx, event, posterId);
+  if (Object.hasOwn(EMPLOYER_TAX_SOURCES, event.sourceType)) return postEmployerTaxEventIn(tx, event);
   if (Object.hasOwn(PETTY_CASH_SOURCES, event.sourceType)) return postPettyCashEventIn(tx, event, posterId);
   if (Object.hasOwn(SERVICE_ORDER_SOURCES, event.sourceType)) return postServiceOrderEventIn(tx, event);
   if (event.sourceType === "INVENTORY_MOVEMENT") return postInventoryEventIn(tx, event);

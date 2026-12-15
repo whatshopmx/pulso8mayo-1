@@ -17,7 +17,16 @@ export interface JournalList {
   items:JournalRow[];page:number;pageSize:number;hasMore:boolean;totalCount?:number;
   capabilities:{create:boolean;update:boolean;delete?:boolean;publish:boolean;reverse:boolean};
 }
-export interface LedgerAccount { id:string;code:string;name:string;active:boolean;postable:boolean }
+export type AccountCashFlowRole = "CASH" | "OPERATING" | "INVESTING" | "FINANCING" | "NONE";
+export interface LedgerAccount {
+  id: string;
+  code: string;
+  name: string;
+  active: boolean;
+  postable: boolean;
+  satGroupCode?: string | null;
+  cashFlowRole?: AccountCashFlowRole | null;
+}
 export function ledgerDecimal(cents:number) {
   const value=BigInt(cents),hundred=BigInt(100);
   return `${value/hundred}.${(value%hundred).toString().padStart(2,"0")}`;
@@ -47,6 +56,10 @@ export function accountingSourceMeta(sourceType: string | null | undefined, sour
     case "SERVICE_ORDER_PAYMENT": return { label: "Pago de orden de servicio", href: "/dashboard/finance/treasury" };
     case "PAYROLL_PAYSLIP": return { label: "Recibo de nómina", href: "/dashboard/labor/payroll" };
     case "PAYROLL_PAYMENT": return { label: "Dispersión de nómina", href: "/dashboard/finance/treasury" };
+    case "EMPLOYER_TAX_PROVISION": return { label: "Provisión carga patronal (SUA/ISN)", href: "/dashboard/finance/results/accounting" };
+    case "EMPLOYER_TAX_PAYMENT": return { label: "Pago carga patronal (SUA/ISN)", href: "/dashboard/finance/results/accounting" };
+    case "FIXED_ASSET_DEPRECIATION": return { label: "Depreciación mensual de activos", href: "/dashboard/finance/results/accounting" };
+    case "ANNUAL_CLOSE": return { label: "Póliza de cierre anual", href: "/dashboard/finance/results/accounting" };
     case "PETTY_CASH_OUT": return { label: "Egreso de caja chica", href: "/dashboard/finance/petty-cash" };
     case "PETTY_CASH_REPLENISHMENT": return { label: "Reposición de caja chica", href: "/dashboard/finance/petty-cash" };
     case "INVENTORY_MOVEMENT": return { label: "Movimiento de inventario", href: "/dashboard/inventory/movements" };

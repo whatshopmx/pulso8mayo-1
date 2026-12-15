@@ -2,9 +2,13 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { journalError, journalPrincipal } from "@/lib/services/accounting/journal-http";
 import {
+  exportCloseCoiCsv,
+  exportCloseContpaqiTxt,
   exportCloseCsv,
   exportClosePdf,
   exportQuerySchema,
+  exportSatBalanzaXml,
+  exportSatCatalogoXml,
 } from "@/lib/services/accounting/export-service";
 
 export async function GET(req: NextRequest) {
@@ -18,9 +22,11 @@ export async function GET(req: NextRequest) {
       version: sp.get("version") || undefined,
       branchId: sp.get("branchId") || null,
       format: sp.get("format") || "csv",
+      tipoEnvio: sp.get("tipoEnvio") || "N",
+      fechaModBal: sp.get("fechaModBal") || undefined,
     });
 
-    const { format, ...dossierInput } = parsed;
+    const { format, tipoEnvio, fechaModBal, ...dossierInput } = parsed;
 
     if (format === "pdf") {
       const { filename, buffer } = await exportClosePdf(ctx, dossierInput);
@@ -28,6 +34,58 @@ export async function GET(req: NextRequest) {
         status: 200,
         headers: {
           "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
+
+    if (format === "contpaqi_txt") {
+      const { filename, content } = await exportCloseContpaqiTxt(ctx, dossierInput);
+      return new NextResponse(content, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
+
+    if (format === "coi_csv") {
+      const { filename, content } = await exportCloseCoiCsv(ctx, dossierInput);
+      return new NextResponse(content, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
+
+    if (format === "sat_catalogo_xml") {
+      const { filename, content } = await exportSatCatalogoXml(ctx, dossierInput);
+      return new NextResponse(content, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/xml; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
+
+    if (format === "sat_balanza_xml") {
+      const { filename, content } = await exportSatBalanzaXml(ctx, {
+        ...dossierInput,
+        tipoEnvio,
+        fechaModBal,
+      });
+      return new NextResponse(content, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/xml; charset=utf-8",
           "Content-Disposition": `attachment; filename="${filename}"`,
           "Cache-Control": "private, no-store",
         },

@@ -1,20 +1,39 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileSpreadsheet, FileText } from "lucide-react";
+import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ledgerToday } from "@/components/finance/accounting-types";
+
+type ExportFormat =
+  | "csv"
+  | "pdf"
+  | "contpaqi_txt"
+  | "coi_csv"
+  | "sat_catalogo_xml"
+  | "sat_balanza_xml";
+
+const EXPORT_FORMATS: { value: ExportFormat; label: string; ext: string }[] = [
+  { value: "csv", label: "Expediente completo (CSV con SAT + UUID)", ext: "csv" },
+  { value: "pdf", label: "Resumen ejecutivo de cierre (PDF)", ext: "pdf" },
+  { value: "contpaqi_txt", label: "CONTPAQi Contabilidad — Pólizas (.txt)", ext: "txt" },
+  { value: "coi_csv", label: "Aspel COI — Pólizas (.csv)", ext: "csv" },
+  { value: "sat_catalogo_xml", label: "SAT Anexo 24 v1.3 — Catálogo de Cuentas (.xml)", ext: "xml" },
+  { value: "sat_balanza_xml", label: "SAT Anexo 24 v1.3 — Balanza de Comprobación (.xml)", ext: "xml" },
+];
 
 export function AccountingExport({ branchId }: { branchId?: string | null }) {
   const today = ledgerToday();
   const [year, setYear] = useState(Number(today.slice(0, 4)));
   const [month, setMonth] = useState(Number(today.slice(5, 7)));
   const [version, setVersion] = useState("");
-  const [downloading, setDownloading] = useState<"csv" | "pdf" | null>(null);
+  const [format, setFormat] = useState<ExportFormat>("csv");
+  const [tipoEnvio, setTipoEnvio] = useState<"N" | "C">("N");
+  const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const downloadFile = async (format: "csv" | "pdf") => {
-    setDownloading(format);
+  const downloadFile = async () => {
+    setDownloading(true);
     setError(null);
     try {
       const qs = new URLSearchParams({
@@ -24,6 +43,9 @@ export function AccountingExport({ branchId }: { branchId?: string | null }) {
       });
       if (version.trim()) qs.set("version", version.trim());
       if (branchId) qs.set("branchId", branchId);
+      if (format === "sat_balanza_xml") {
+        qs.set("tipoEnvio", tipoEnvio);
+      }
 
       const res = await fetch(`/api/finance/accounting/export?${qs.toString()}`, {
         cache: "no-store",
@@ -34,20 +56,25 @@ export function AccountingExport({ branchId }: { branchId?: string | null }) {
         return;
       }
 
+      const disposition = res.headers.get("Content-Disposition") ?? "";
+      const filenameMatch = /filename="([^"]+)"/.exec(disposition);
+      const selectedMeta = EXPORT_FORMATS.find(f => f.value === format);
+      const paddedMonth = String(month).padStart(2, "0");
+      const fallbackName = `expediente-cierre-${year}-${paddedMonth}${version.trim() ? `-v${version.trim()}` : ""}.${selectedMeta?.ext ?? "csv"}`;
+
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      const paddedMonth = String(month).padStart(2, "0");
-      a.download = `expediente-cierre-${year}-${paddedMonth}${version.trim() ? `-v${version.trim()}` : ""}.${format}`;
+      a.download = filenameMatch?.[1] ?? fallbackName;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
     } catch {
-      setError("Error de red al exportar el expediente del cierre.");
+      setError("Error de red al exportar el expediente contable.");
     } finally {
-      setDownloading(null);
+      setDownloading(false);
     }
   };
 
@@ -55,7 +82,7 @@ export function AccountingExport({ branchId }: { branchId?: string | null }) {
     <div className="rounded-lg border bg-card p-4 space-y-3">
       <div className="flex items-center gap-2">
         <Download className="h-4 w-4 text-primary" />
-        <h2 className="text-sm font-semibold">Exportar expediente del cierre</h2>
+        <h2 className="text-sm font-semibold">Exportar contabilidad (Despacho MX / SAT Anexo 24)</h2>
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
@@ -90,6 +117,39 @@ export function AccountingExport({ branchId }: { branchId?: string | null }) {
           </select>
         </div>
         <div className="space-y-1">
+          <label className="text-xs font-medium text-muted-foreground" htmlFor="fc19-format">
+            Formato de entrega
+          </label>
+          <select
+            id="fc19-format"
+            value={format}
+            onChange={(e) => setFormat(e.target.value as ExportFormat)}
+            className="block min-w-64 rounded-md border border-input bg-background px-2.5 py-1.5 text-sm"
+          >
+            {EXPORT_FORMATS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {format === "sat_balanza_xml" && (
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="fc19-tipo-envio">
+              Tipo de envío SAT
+            </label>
+            <select
+              id="fc19-tipo-envio"
+              value={tipoEnvio}
+              onChange={(e) => setTipoEnvio(e.target.value as "N" | "C")}
+              className="block rounded-md border border-input bg-background px-2.5 py-1.5 text-sm"
+            >
+              <option value="N">Normal (N)</option>
+              <option value="C">Complementaria (C)</option>
+            </select>
+          </div>
+        )}
+        <div className="space-y-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="fc19-version">
             Versión (opcional)
           </label>
@@ -105,26 +165,20 @@ export function AccountingExport({ branchId }: { branchId?: string | null }) {
         </div>
         <Button
           type="button"
-          variant="outline"
-          size="sm"
-          disabled={downloading !== null}
-          onClick={() => void downloadFile("csv")}
-        >
-          <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
-          {downloading === "csv" ? "Exportando CSV..." : "Descargar CSV"}
-        </Button>
-        <Button
-          type="button"
           variant="default"
           size="sm"
-          disabled={downloading !== null}
-          onClick={() => void downloadFile("pdf")}
+          disabled={downloading}
+          onClick={() => void downloadFile()}
         >
-          <FileText className="mr-1.5 h-3.5 w-3.5" />
-          {downloading === "pdf" ? "Exportando PDF..." : "Descargar PDF"}
+          <Download className="mr-1.5 h-3.5 w-3.5" />
+          {downloading ? "Generando archivo…" : "Descargar"}
         </Button>
       </div>
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

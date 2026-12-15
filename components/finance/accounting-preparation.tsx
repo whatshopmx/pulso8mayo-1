@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import type { readAccountingPreparation } from "@/lib/services/accounting/account-service";
 import type { previewExpenseRecognition } from "@/lib/services/accounting/expense-adapter";
 import { GuidedAccountingRules, type RulePreview } from "./accounting-guided-rules";
+import { AccountingTemplateDialog } from "./accounting-template-dialog";
 import { ledgerMoney, ledgerRequest, ledgerToday, type LedgerAccount } from "./accounting-types";
 import { DateInput } from "@/components/ui/date-input";
 
@@ -43,6 +44,13 @@ const MODE_LABELS: Record<ModeInfo["mode"], string> = {
   DISABLED: "Desactivado (solo operación)",
   COMPARISON: "Comparación paralela (COMPARISON)",
   ACTIVE: "Contabilidad activa (ACTIVE)",
+};
+const CASH_FLOW_ROLE_LABELS: Record<string, string> = {
+  CASH: "Efectivo / Banco",
+  OPERATING: "Operación",
+  INVESTING: "Inversión",
+  FINANCING: "Financiamiento",
+  NONE: "No aplica / Puente",
 };
 const control = "min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const usable = (account: Account | undefined, kinds: string[]) => !!account && account.active && account.postable
@@ -188,7 +196,10 @@ export function AccountingPreparation({ renderOpening }: {
         </div>
         <details id="preparation-accounts" open={showAccounts} onToggle={e => setShowAccounts(e.currentTarget.open)} className="scroll-mt-24 border-t pt-4">
           <summary className="cursor-pointer text-sm font-medium">Catálogo de cuentas contables · {data.accounts.length} cuenta(s)</summary>
-          <p className="mt-3 max-w-prose text-sm text-muted-foreground">Si ya tienes un catálogo, utiliza sus códigos y nombres. Añadir una cuenta aquí no crea otro centro de costo ni una cuenta bancaria.</p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-prose text-sm text-muted-foreground">Si ya tienes un catálogo, utiliza sus códigos y nombres. Añadir una cuenta aquí no crea otro centro de costo ni una cuenta bancaria.</p>
+            <AccountingTemplateDialog existingCount={data.accounts.length} onApplied={msg => reload(msg)} />
+          </div>
           {data.accounts.length > 0 && <ul aria-label="Cuentas del catálogo" className="mt-3 max-h-72 divide-y overflow-y-auto rounded-md border text-sm">
             {data.accounts.map(account => (
               <AccountRow key={account.id} account={account} onDone={msg => reload(msg)} />
@@ -255,10 +266,13 @@ function AccountForm({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState("");
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault(); const form = e.currentTarget, fields = new FormData(form); setBusy(true); setError("");
+    const satGroupCode = String(fields.get("satGroupCode") ?? "").trim() || null;
+    const cashFlowRole = String(fields.get("cashFlowRole") ?? "").trim() || null;
     try {
       await ledgerRequest("/api/finance/accounting/preparation", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "account", input: { code: fields.get("code"), name: fields.get("name"), kind,
-          normalBalance: fields.get("normalBalance"), validFrom: fields.get("validFrom"), active: true, postable: true } }) });
+          normalBalance: fields.get("normalBalance"), validFrom: fields.get("validFrom"),
+          satGroupCode, cashFlowRole, active: true, postable: true } }) });
       form.reset(); onDone();
     } catch (e) { setError(e instanceof Error ? e.message : "No se pudo añadir la cuenta."); }
     finally { setBusy(false); }
@@ -273,6 +287,17 @@ function AccountForm({ onDone }: { onDone: () => void }) {
       </select></label>
       <label className="grid gap-1 text-sm">Naturaleza del saldo<select key={kind} name="normalBalance" className={control} defaultValue={["ASSET", "EXPENSE"].includes(kind) ? "DEBIT" : "CREDIT"}>
         <option value="DEBIT">Deudora</option><option value="CREDIT">Acreedora</option></select></label>
+      <label className="grid gap-1 text-sm">Código agrupador SAT (Anexo 24)
+        <Input name="satGroupCode" placeholder="Ej. 102.01 o 601.01" pattern="^\d{3}(\.\d{2})?$" maxLength={6}/></label>
+      <label className="grid gap-1 text-sm">Rol en Flujo de Efectivo
+        <select name="cashFlowRole" className={control} defaultValue="">
+          <option value="">Sin clasificar (heurística)</option>
+          <option value="CASH">Efectivo / Banco (CASH)</option>
+          <option value="OPERATING">Operación (OPERATING)</option>
+          <option value="INVESTING">Inversión (INVESTING)</option>
+          <option value="FINANCING">Financiamiento (FINANCING)</option>
+          <option value="NONE">No aplica / Puente (NONE)</option>
+        </select></label>
       <label className="grid gap-1 text-sm">Cuenta vigente desde<DateInput className={control} name="validFrom" defaultValue={ledgerToday()} required/></label>
     </div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -425,9 +450,15 @@ function GatewayMapping({ acquirer, label, defaultDestination, accounts, current
 function AccountRow({ account, onDone }: { account: Account; onDone: (message: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(account.name);
+  const [satGroupCode, setSatGroupCode] = useState(account.satGroupCode ?? "");
+  const [cashFlowRole, setCashFlowRole] = useState(account.cashFlowRole ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { setName(account.name); }, [account.name]);
+  useEffect(() => {
+    setName(account.name);
+    setSatGroupCode(account.satGroupCode ?? "");
+    setCashFlowRole(account.cashFlowRole ?? "");
+  }, [account.name, account.satGroupCode, account.cashFlowRole]);
 
   async function patchAccount(patch: Record<string, unknown>, message: string) {
     setBusy(true); setError("");
@@ -443,17 +474,40 @@ function AccountRow({ account, onDone }: { account: Account; onDone: (message: s
     finally { setBusy(false); }
   }
 
+  const normalizedSat = satGroupCode.trim() || null;
+  const normalizedRole = cashFlowRole.trim() || null;
+  const hasChanges =
+    name.trim() !== account.name ||
+    normalizedSat !== (account.satGroupCode ?? null) ||
+    normalizedRole !== (account.cashFlowRole ?? null);
+
   return (
     <li className="px-3 py-2 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="min-w-0">
-          <span className="font-mono text-xs">{account.code}</span> · {account.name}
-          {account.active ? "" : " · inactiva"}
-          {account.postable ? "" : " · acumulativa"}
+        <span className="min-w-0 flex flex-wrap items-center gap-1.5">
+          <span>
+            <span className="font-mono text-xs">{account.code}</span> · {account.name}
+            {account.active ? "" : " · inactiva"}
+            {account.postable ? "" : " · acumulativa"}
+          </span>
+          {account.satGroupCode && (
+            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+              SAT {account.satGroupCode}
+            </span>
+          )}
+          {account.cashFlowRole ? (
+            <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+              {CASH_FLOW_ROLE_LABELS[account.cashFlowRole] ?? account.cashFlowRole}
+            </span>
+          ) : (
+            <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-amber-700 dark:text-amber-400">
+              Flujo sin clasificar
+            </span>
+          )}
         </span>
         <div className="flex items-center gap-1.5">
           <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(v => !v)}>
-            {editing ? "Cancelar" : "Renombrar"}
+            {editing ? "Cancelar" : "Editar"}
           </Button>
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void patchAccount({ active: !account.active }, account.active ? `Cuenta ${account.code} desactivada.` : `Cuenta ${account.code} reactivada.`)}>
             {account.active ? "Desactivar" : "Reactivar"}
@@ -461,10 +515,38 @@ function AccountRow({ account, onDone }: { account: Account; onDone: (message: s
         </div>
       </div>
       {editing && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Input value={name} maxLength={160} disabled={busy} onChange={e => setName(e.target.value)} className="h-8 max-w-sm" />
-          <Button type="button" size="sm" disabled={busy || !name.trim() || name.trim() === account.name} onClick={() => void patchAccount({ name: name.trim() }, `Nombre de ${account.code} actualizado.`)}>
-            Guardar nombre
+        <div className="flex flex-wrap items-end gap-2 pt-1">
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Nombre
+            <Input value={name} maxLength={160} disabled={busy} onChange={e => setName(e.target.value)} className="h-8 w-56" />
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Código SAT
+            <Input value={satGroupCode} placeholder="102.01" maxLength={6} disabled={busy} onChange={e => setSatGroupCode(e.target.value)} className="h-8 w-24 font-mono" />
+          </label>
+          <label className="grid gap-1 text-xs text-muted-foreground">
+            Rol Flujo
+            <select value={cashFlowRole} disabled={busy} onChange={e => setCashFlowRole(e.target.value)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">
+              <option value="">Sin clasificar</option>
+              <option value="CASH">Efectivo / Banco</option>
+              <option value="OPERATING">Operación</option>
+              <option value="INVESTING">Inversión</option>
+              <option value="FINANCING">Financiamiento</option>
+              <option value="NONE">No aplica / Puente</option>
+            </select>
+          </label>
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy || !name.trim() || !hasChanges}
+            onClick={() =>
+              void patchAccount(
+                { name: name.trim(), satGroupCode: normalizedSat, cashFlowRole: normalizedRole },
+                `Cuenta ${account.code} actualizada.`,
+              )
+            }
+          >
+            Guardar
           </Button>
         </div>
       )}

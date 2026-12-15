@@ -10,9 +10,11 @@ import { hasPermission } from "@/lib/permissions";
 import { assertCents, sumCents } from "./amounts";
 import { finishAccountingEventIn, recordAccountingEventIn } from "./event-store";
 import { isAccountingPostingEnabled } from "./expense-adapter";
+import { attachJournalCfdisIn } from "./journal-cfdi-service";
 import { insertJournalLines, postInTransaction, type AccountingContext } from "./journal-service";
 import { resolveRuleIn, ruleBlockerMessage } from "./mapping-service";
 import { purchasePlan, receiptValue, type PurchasePlanInput } from "./purchase-contract";
+import { proratedTaxReclassificationCents, resolveTaxRoleEntry } from "./tax-reclassification";
 
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
 type Event = typeof accountingEvents.$inferSelect;
@@ -36,6 +38,7 @@ const declaration = z.object({ sourceType: z.enum(["RECEIVING_REPORT", "PURCHASE
   });
 const invoiceColumns = { id: invoices.id, companyId: invoices.companyId, branchId: invoices.branchId,
   destination: invoices.destination,
+  uuid: invoices.uuid, rfcEmisor: invoices.rfcEmisor, rfcReceptor: invoices.rfcReceptor,
   supplierId: invoices.supplierId, receivingReportId: invoices.receivingReportId, subtotal: invoices.subtotal,
   taxAmount: invoices.taxAmount, total: invoices.total, currency: invoices.currency, matchStatus: invoices.matchStatus,
   paymentStatus: invoices.paymentStatus, satStatus: invoices.satStatus, exceptionApprovedBy: invoices.exceptionApprovedBy,
@@ -247,9 +250,10 @@ export async function postPurchaseEventIn(tx: Tx, event: Event) {
   if (!fact || !event.accountingDate) return pending("Falta la declaración de valoración, aceptación y fecha contable de la compra.");
   const snapshot = fact.snapshot as Snapshot;
   const plan = purchasePlan(snapshot);
+  let sourceInvoice: Awaited<ReturnType<typeof invoiceOf>> | null = null;
   if (fact.invoiceId) {
-    const source = await invoiceOf(tx, event.companyId, fact.invoiceId);
-    const reason = invoiceBlocker(source);
+    sourceInvoice = await invoiceOf(tx, event.companyId, fact.invoiceId);
+    const reason = invoiceBlocker(sourceInvoice);
     if (reason) return pending(reason);
   }
   const receipt = snapshot.kind !== "RECEIPT" ? await original(tx, event.companyId, "RECEIVING_REPORT", fact.receivingReportId) : null;
@@ -267,7 +271,9 @@ export async function postPurchaseEventIn(tx: Tx, event: Event) {
   if (blocker) return pending(blocker);
   const lines: Parameters<typeof insertJournalLines>[3] = [];
   for (const line of plan) {
-    const entry = rule.entries.find(entry => entry.role === line.role);
+    const entry = line.role === "RECOVERABLE_TAX"
+      ? resolveTaxRoleEntry(rule.entries, "RECOVERABLE_TAX_PENDING", "RECOVERABLE_TAX").entry
+      : rule.entries.find(entry => entry.role === line.role);
     let accountId = entry?.accountId, costCenterId = entry?.costCenterId ?? null;
     if (snapshot.kind === "PAYMENT" && line.role === "PAYMENT_SOURCE") {
       const [bank] = await tx.select({ accountId: accountingSourceLinks.accountId }).from(companyBankAccounts)
@@ -295,16 +301,46 @@ export async function postPurchaseEventIn(tx: Tx, event: Event) {
     lines.push({ accountId, costCenterId, debitCents: line.debitCents, creditCents: line.creditCents, memo: `PURCHASE:${line.role}` });
   }
   // Capacity is checked before writing so an unsupported source remains PENDING.
+  let priorApplications: Awaited<ReturnType<typeof postedApplications>> | null = null;
   if (invoice && snapshot.kind !== "RECEIPT" && snapshot.kind !== "INVOICE") {
-    const used = await postedApplications(tx, event.companyId, fact.invoiceId!);
+    priorApplications = await postedApplications(tx, event.companyId, fact.invoiceId!);
     const base = invoice.snapshot;
     if (base.kind !== "INVOICE") return pending("La obligación original no tiene una valoración válida.");
     const total = snapshot.kind === "PAYMENT" ? snapshot.amountCents : snapshot.totalCents;
     const committedCash = snapshot.kind === "CREDIT" ? await confirmedInvoicePaidIn(tx, event.companyId, fact.invoiceId!) : 0;
-    if (sumCents([used.total, total]) > base.totalCents || (snapshot.kind === "CREDIT" && (
-      sumCents([committedCash, used.net, used.tax, total]) > base.totalCents ||
-      sumCents([used.net, snapshot.netCents]) > base.netCents || sumCents([used.tax, snapshot.taxCents]) > base.taxCents
-      || sumCents([used.returned, snapshot.returnedCents]) > base.receivedCents))) return pending("El pago o devolución excede la obligación original.");
+    if (sumCents([priorApplications.total, total]) > base.totalCents || (snapshot.kind === "CREDIT" && (
+      sumCents([committedCash, priorApplications.net, priorApplications.tax, total]) > base.totalCents ||
+      sumCents([priorApplications.net, snapshot.netCents]) > base.netCents || sumCents([priorApplications.tax, snapshot.taxCents]) > base.taxCents
+      || sumCents([priorApplications.returned, snapshot.returnedCents]) > base.receivedCents))) return pending("El pago o devolución excede la obligación original.");
+  }
+  // Cash-basis VAT reclassification on invoice payment: Debit RECOVERABLE_TAX_PAID / Credit RECOVERABLE_TAX_PENDING
+  if (snapshot.kind === "PAYMENT" && invoice && invoice.snapshot.kind === "INVOICE" && invoice.snapshot.taxCents > 0) {
+    const taxPaidEntry = rule.entries.find(e => e.role === "RECOVERABLE_TAX_PAID");
+    const taxPendingEntry = rule.entries.find(e => e.role === "RECOVERABLE_TAX_PENDING");
+    const origTaxLine = invoice.lines.find(l => l.memo === "PURCHASE:RECOVERABLE_TAX");
+    if (taxPaidEntry && taxPendingEntry && origTaxLine && origTaxLine.accountId === taxPendingEntry.accountId) {
+      const effectiveTotal = invoice.snapshot.totalCents - (priorApplications?.creditTotal ?? 0);
+      const effectiveTax = invoice.snapshot.taxCents - (priorApplications?.tax ?? 0);
+      const prevPaid = priorApplications?.paidTotal ?? 0;
+      const prevReclassified = priorApplications?.reclassifiedTax ?? 0;
+      if (effectiveTotal > 0 && effectiveTax > 0) {
+        const reclassifyCents = proratedTaxReclassificationCents({
+          totalPayableCents: effectiveTotal,
+          totalTaxCents: effectiveTax,
+          previouslyPaidCents: prevPaid,
+          previouslyReclassifiedTaxCents: prevReclassified,
+          paymentAmountCents: snapshot.amountCents,
+        });
+        if (reclassifyCents > 0) {
+          lines.push(
+            { accountId: taxPaidEntry.accountId, costCenterId: taxPaidEntry.costCenterId ?? null,
+              debitCents: reclassifyCents, creditCents: 0, memo: "PURCHASE:RECOVERABLE_TAX_PAID" },
+            { accountId: taxPendingEntry.accountId, costCenterId: taxPendingEntry.costCenterId ?? null,
+              debitCents: 0, creditCents: reclassifyCents, memo: "PURCHASE:RECOVERABLE_TAX_PENDING" },
+          );
+        }
+      }
+    }
   }
   const [draft] = await tx.insert(accountingJournals).values({ companyId: event.companyId, branchId: event.branchId,
     accountingDate: event.accountingDate, businessDate: event.accountingDate, description: `Compra: ${fact.documentReference}`,
@@ -312,23 +348,53 @@ export async function postPurchaseEventIn(tx: Tx, event: Event) {
     ruleId: rule.rule!.id, ruleVersion: rule.rule!.version, createdBy: event.actorId, updatedBy: event.actorId }).returning();
   await insertJournalLines(tx, event.companyId, draft.id, lines);
   const journal = await postInTransaction(tx, event.companyId, event.actorId, draft.id, draft.version, "Hecho de compra documentado y revisado.");
+  if (sourceInvoice) {
+    await attachJournalCfdisIn(tx, event.companyId, journal.id, [{
+      cfdiUuid: sourceInvoice.uuid,
+      rfcEmisor: sourceInvoice.rfcEmisor,
+      rfcReceptor: sourceInvoice.rfcReceptor,
+      totalCents: sourceInvoice.total,
+      currency: sourceInvoice.currency,
+      sourceTable: "invoices",
+      sourceRecordId: sourceInvoice.id,
+    }]);
+  }
   await finishAccountingEventIn(tx, event, { journal, reason: null });
   return { journal, reason: null };
 }
 
 async function postedApplications(tx: Tx, companyId: string, invoiceId: string) {
-  const facts = await tx.select({ snapshot: accountingPurchaseFacts.snapshot }).from(accountingPurchaseFacts)
+  const facts = await tx.select({ snapshot: accountingPurchaseFacts.snapshot, journalId: accountingEvents.journalId })
+    .from(accountingPurchaseFacts)
     .innerJoin(accountingEvents, and(eq(accountingEvents.id, accountingPurchaseFacts.eventId), eq(accountingEvents.status, "POSTED")))
     .where(and(eq(accountingPurchaseFacts.companyId, companyId), eq(accountingPurchaseFacts.invoiceId, invoiceId),
       inArray(accountingPurchaseFacts.kind, ["CREDIT", "PAYMENT"])));
-  const totals = { total: 0, net: 0, tax: 0, returned: 0 };
-  for (const { snapshot: raw } of facts) {
+  const totals = { total: 0, paidTotal: 0, creditTotal: 0, net: 0, tax: 0, returned: 0, reclassifiedTax: 0 };
+  const paymentJournalIds: string[] = [];
+  for (const { snapshot: raw, journalId } of facts) {
     const value = raw as Snapshot;
-    if (value.kind === "PAYMENT") totals.total = sumCents([totals.total, value.amountCents]);
-    if (value.kind === "CREDIT") {
-      totals.total = sumCents([totals.total, value.totalCents]); totals.net = sumCents([totals.net, value.netCents]);
-      totals.tax = sumCents([totals.tax, value.taxCents]); totals.returned = sumCents([totals.returned, value.returnedCents]);
+    if (value.kind === "PAYMENT") {
+      totals.total = sumCents([totals.total, value.amountCents]);
+      totals.paidTotal = sumCents([totals.paidTotal, value.amountCents]);
+      if (journalId) paymentJournalIds.push(journalId);
     }
+    if (value.kind === "CREDIT") {
+      totals.total = sumCents([totals.total, value.totalCents]);
+      totals.creditTotal = sumCents([totals.creditTotal, value.totalCents]);
+      totals.net = sumCents([totals.net, value.netCents]);
+      totals.tax = sumCents([totals.tax, value.taxCents]);
+      totals.returned = sumCents([totals.returned, value.returnedCents]);
+    }
+  }
+  if (paymentJournalIds.length > 0) {
+    const [reclassRow] = await tx.select({
+      cents: sql<string>`coalesce(sum(${accountingJournalLines.debitCents}), 0)::text`,
+    }).from(accountingJournalLines).where(and(
+      eq(accountingJournalLines.companyId, companyId),
+      inArray(accountingJournalLines.journalId, paymentJournalIds),
+      eq(accountingJournalLines.memo, "PURCHASE:RECOVERABLE_TAX_PAID"),
+    ));
+    totals.reclassifiedTax = Number(reclassRow?.cents ?? 0);
   }
   return totals;
 }

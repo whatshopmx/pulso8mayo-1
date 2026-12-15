@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { ApiError } from "@/lib/api/error";
 import { accountingAccounts, accountingEvents, accountingJournalLines, accountingJournals, accountingPayrollFacts,
-  accountingSourceLinks, companyBankAccounts, financialPeriods, paymentRunItems, paymentRuns, payrollPayslips, payrollRuns, users } from "@/lib/db/schema";
+  accountingSourceLinks, cfdiNominaTimbrados, companies, companyBankAccounts, financialPeriods, paymentRunItems, paymentRuns, payrollPayslips, payrollRuns, users } from "@/lib/db/schema";
 import type { withCompanyContext } from "@/lib/db/tenant-context";
 import { hasPermission } from "@/lib/permissions";
 import { loadPayrollPaymentSnapshot } from "@/lib/treasury/payroll-payment-source";
@@ -10,9 +10,10 @@ import { parsePayrollSnapshot, type PayrollPaymentSnapshot, type PayrollSnapshot
 import { sumCents } from "./amounts";
 import { recordAccountingEventIn, finishAccountingEventIn } from "./event-store";
 import { isAccountingPostingEnabled } from "./expense-adapter";
+import { attachJournalCfdisIn } from "./journal-cfdi-service";
 import { insertJournalLines, postInTransaction } from "./journal-service";
 import { resolveRuleIn, ruleBlockerMessage } from "./mapping-service";
-import { payrollNetCents, payrollPlan } from "./payroll-contract";
+import { GRANULAR_DEDUCTION_ROLES, payrollNetCents, payrollPlan } from "./payroll-contract";
 
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
 type Event = typeof accountingEvents.$inferSelect;
@@ -148,7 +149,11 @@ export async function postPayrollEventIn(tx: Tx, input: Event, posterId?: string
   if (blocker) return pending(blocker);
   const lines: Parameters<typeof insertJournalLines>[3] = [];
   for (const line of plan) {
-    const entry = rule.entries.find(entry => entry.role === line.role);
+    const entry =
+      rule.entries.find(candidate => candidate.role === line.role) ??
+      (GRANULAR_DEDUCTION_ROLES.has(line.role)
+        ? rule.entries.find(candidate => candidate.role === "PAYROLL_DEDUCTIONS")
+        : undefined);
     let accountId = entry?.accountId, costCenterId = entry?.costCenterId ?? null;
     if (line.role === "PAYMENT_SOURCE") {
       const [bank] = snapshot.bankAccountId ? await tx.select({ accountId: accountingSourceLinks.accountId }).from(companyBankAccounts)
@@ -184,6 +189,27 @@ export async function postPayrollEventIn(tx: Tx, input: Event, posterId?: string
     ruleId: rule.rule!.id, ruleVersion: rule.rule!.version, createdBy: actorId, updatedBy: actorId }).returning();
   await insertJournalLines(tx, event.companyId, draft.id, lines);
   const journal = await postInTransaction(tx, event.companyId, actorId, draft.id, draft.version, "Recibo confirmado y pago documentado sin repetir costo.");
+  if (snapshot.receipt.cfdiUuid) {
+    const [company] = await tx.select({ taxId: companies.taxId }).from(companies)
+      .where(eq(companies.id, event.companyId)).limit(1);
+    const [stamped] = await tx.select({
+      id: cfdiNominaTimbrados.id,
+      empleadoRfc: cfdiNominaTimbrados.empleadoRfc,
+    }).from(cfdiNominaTimbrados)
+      .where(and(
+        eq(cfdiNominaTimbrados.companyId, event.companyId),
+        sql`lower(${cfdiNominaTimbrados.uuid}) = ${snapshot.receipt.cfdiUuid.toLowerCase()}`,
+      )).limit(1);
+    await attachJournalCfdisIn(tx, event.companyId, journal.id, [{
+      cfdiUuid: snapshot.receipt.cfdiUuid,
+      rfcEmisor: company?.taxId ?? null,
+      rfcReceptor: stamped?.empleadoRfc ?? null,
+      totalCents: payrollNetCents(snapshot.receipt),
+      currency: "MXN",
+      sourceTable: stamped ? "cfdi_nomina_timbrados" : "payroll_payslips",
+      sourceRecordId: stamped?.id ?? fact.payslipId,
+    }]);
+  }
   await finishAccountingEventIn(tx, event, { journal, reason: null });
   return { journal, reason: null };
 }

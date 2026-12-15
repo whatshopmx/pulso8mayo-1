@@ -1,0 +1,291 @@
+# Checklist — Reconciliación del consolidado (2026-12-09)
+
+Plan: [plan.md](plan.md). Fuente: [investigación](../docs/2026-12-09-investigacion-plan-consolidado.md). Todos los criterios y verificaciones del plan se heredan por tarea. Antecedentes aceptados CF se revisan para reutilizar; ninguna casilla de este checklist acredita aceptación operativa por sí sola.
+
+## Preparación
+
+- [x] Revisión humana del plan: invocación de incremental-implementation tras su entrega (2026-12-10).
+- [x] **RC-01:** Fijar la versión revisada (depende: Ninguna). [Evidencia](evidencia/2026-12-09/RECONCILIACION/baseline.md).
+- [x] **RC-02:** Reconciliar fiscal, aguinaldo y días (depende: RC-01). [Equivalencias y brechas heredadas](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md); 94/94 focalizadas, sin cerrar AGU-03/DIA-02/AGU-04.
+- [x] **RC-03:** Reconciliar legal y reformas (depende: RC-01). [Equivalencias y pendientes propios](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [x] **CP-1:** RC-01–03 revisadas; VDOC 0 errores y 11/11; 94/94 focales adicionales; VAPP no aplica a documentación.
+- [x] **RC-04:** Reconciliar operación y finanzas (depende: RC-02, RC-03). [Equivalencias y cruce 217→239](evidencia/2026-12-09/RECONCILIACION/equivalencias-operacion.md); corregida escala de carga a sucursales.
+- [x] **RC-05:** Incorporar avances CF posteriores (depende: RC-04). [Estado CF por versión y límites M04](evidencia/2026-12-09/RECONCILIACION/estado-cf.md); investigación actualizada sin aceptación nueva.
+- [x] **RC-06:** Actualizar el inventario de pendientes (depende: RC-05). [Registro](evidencia/2026-12-09/RECONCILIACION/estado-cf.md): 239 IDs, quince columnas originales idénticas y 26 hijos complementarios; sin aceptación operativa nueva.
+- [x] **CP-2:** RC-04–06 revisadas; cruce 217/225, inventario 239/239, VDOC 0 errores/11 pruebas y diff limpio; VAPP no aplica a documentación.
+- [x] **RC-07:** Actualizar el diagnóstico de runtime (depende: RC-06). [Lectura actual READ ONLY y 6/6 aisladas](evidencia/2026-12-09/RECONCILIACION/runtime-actual.md); despliegue no identificado y cambio operativo siguen abiertos en RC-18.
+  - [x] **RC-07.a:** Reparar seed de fixture histórico incompatible con el esquema ORM actual. [RED/GREEN, 6/6 y limpieza](evidencia/2026-12-09/RECONCILIACION/runtime-fixture-fix.md).
+- [x] **RC-08:** Preparar el arnés vigente (depende: RC-06). [Cierre técnico: suite global, tipos, build y smoke con limpieza](evidencia/2026-12-09/RECONCILIACION/rc08-final.md); sin aceptación operativa.
+  - [x] **RC-08.a:** Dossier consulta tablas canónicas, con SQL/PDF reales y tres casos focales. [RED/GREEN y límite del build](evidencia/2026-12-09/RECONCILIACION/rc08-dossier-fix.md).
+  - [x] **RC-08.b:** Constancia SAT suma recibos canónicos y distingue consulta vacía/error. [RED/GREEN, 7 casos conjuntos](evidencia/2026-12-09/RECONCILIACION/rc08-sat-fix.md).
+  - [x] **RC-08.c:** Breaks con tenant de sucursal y propiedad, SQL real y total transaccional. [4 escenarios nuevos, 8/8 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-breaks-fix.md).
+  - [x] **RC-08.d:** Aprobación overtime con sucursal de empresa, efecto único y rollback. [3 casos SQL + regresión de permisos, 5/5](evidencia/2026-12-09/RECONCILIACION/rc08-overtime-fix.md).
+  - [x] **RC-08.e:** Propinas desde sesiones/sucursal de empresa; horas y centavos durables. [2 casos SQL nuevos, 5/5 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-propinas-fix.md).
+  - [x] **RC-08.f:** Consumidores de evidencia/AI usan contrato público real de workflow/verificación y evento válido, comprobados focalmente en f1/f2; proveedores reales corresponden a la aceptación individual.
+    - [x] **RC-08.f1:** WhatsApp usa veredicto normalizado, configuración del paso y revisión manual; cierre público. [4 casos nuevos, 28/28 con política](evidencia/2026-12-09/RECONCILIACION/rc08-whatsapp-verdict-fix.md).
+    - [x] **RC-08.f2:** Dashboard usa recálculo público y evento válido, con SQL real y recaptura. [3 casos nuevos, 31/31 conjuntos](evidencia/2026-12-09/RECONCILIACION/rc08-ai-dashboard-fix.md).
+  - [x] **RC-08.g:** Puente POS consume CSV/filas/resultado actuales y hace visibles fallos parciales. [4 casos nuevos, 17/17 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-pos-bridge-fix.md).
+  - [x] **RC-08.h:** Recordatorios usan estados reales de asignación. [Prueba SQL y repetición](evidencia/2026-12-09/RECONCILIACION/rc08-reminders-fix.md). [Doble del productor actualizado: 13/13](evidencia/2026-12-09/RECONCILIACION/rc08-producer-fixture-fix.md).
+  - [x] **RC-08.i:** Buzón reconoce production del contrato, conservando sus guardas. [4 casos nuevos, 8/8 dirigidas](evidencia/2026-12-09/RECONCILIACION/rc08-buzon-env-fix.md).
+  - [x] **RC-08.j:** Reporte NOM-035 devuelve estructura de recomendaciones sin encuestas. [5/5 y PDF real](evidencia/2026-12-09/RECONCILIACION/rc08-nom035-fix.md).
+  - [x] **RC-08.k:** Declaración never permite estrechar códigos/factores sin casts ni cambios fiscales. [71/71 regresiones](evidencia/2026-12-09/RECONCILIACION/rc08-cfdi-types.md); tipos globales verificados en m4e.
+  - [x] **RC-08.l:** Fixture 0158 + 0200, tipos/build limpios y smoke integrado 2/2 con limpieza fuera del sandbox. [Versión, logs y límites](evidencia/2026-12-09/RECONCILIACION/rc08-build-smoke.md).
+  - [x] **RC-08.m:** Resolver los 85 fallos globales heredados y verificar la suite completa: 4383 pasan, cero fallos, dos casos excluidos documentados.
+    - [x] **RC-08.m1:** Comparar 26 archivos con ffaa05e5: mismos 254 pasan/85 fallan, cero diferencias de casos. [Evidencia](evidencia/2026-12-09/RECONCILIACION/rc08-regression-baseline.md).
+    - [x] **RC-08.m2:** Completar fixtures SQL de contraparte, tesorería y lote terminado. [24 fallos resueltos; 109/109](evidencia/2026-12-09/RECONCILIACION/rc08-sql-fixtures-fix.md).
+    - [x] **RC-08.m3:** Revisar dobles de rutas/consultas y contratos de respuesta vigentes; casos focales completados en m3a–j.
+      - [x] **RC-08.m3a:** Fixtures de listado/captura de CFDI con auth.api y transacción vigentes. [14/14, SQL real](evidencia/2026-12-09/RECONCILIACION/rc08-inventory-auth-fixtures.md).
+      - [x] **RC-08.m3b:** Firma opcional de ubicación en expectativas de conteo. [2 fallos resueltos, 6/6](evidencia/2026-12-09/RECONCILIACION/rc08-count-signature-fix.md).
+      - [x] **RC-08.m3c:** Dobles de transacción/consultas de permisos de Compras. [3 fallos resueltos, 6/6](evidencia/2026-12-09/RECONCILIACION/rc08-purchasing-profile-fixtures.md).
+      - [x] **RC-08.m3d:** Datos obligatorios de vencimiento/comprobante en casos financieros positivos. [11 fallos resueltos, 70/70](evidencia/2026-12-09/RECONCILIACION/rc08-finance-required-inputs.md).
+      - [x] **RC-08.m3e:** Expectativa del código productivo de Buzón, manteniendo sus guardas. [1 fallo resuelto, 15/15](evidencia/2026-12-09/RECONCILIACION/rc08-buzon-response-contract.md).
+      - [x] **RC-08.m3f:** Contrato completo de fuentes de atención. [1 fallo resuelto, 3/3](evidencia/2026-12-09/RECONCILIACION/rc08-attention-response-contract.md).
+      - [x] **RC-08.m3g:** Autoría de sesión y segregación en comprobaciones de caja chica. [1 fallo resuelto, 6/6](evidencia/2026-12-09/RECONCILIACION/rc08-petty-cash-actor-contract.md).
+      - [x] **RC-08.m3h:** Fronteras vigentes de creación/captura/revisión de conteo. [8 fallos resueltos, 9/9](evidencia/2026-12-09/RECONCILIACION/rc08-count-boundary-fixtures.md).
+      - [x] **RC-08.m3i:** Fronteras HTTP de permisos funcionales y reporte P&L. [4 fallos resueltos, 5/5](evidencia/2026-12-09/RECONCILIACION/rc08-finance-http-contracts.md).
+      - [x] **RC-08.m3j:** Empresa explícita del caso positivo de ingesta POS por correo. [1 fallo resuelto, 3/3](evidencia/2026-12-09/RECONCILIACION/rc08-email-tenant-fixture.md).
+    - [x] **RC-08.m4:** Investigar reglas de turnos, seed y contención; resolver según contrato y ejecutar regresión global tras los cambios.
+      - [x] **RC-08.m4a:** Contrato vigente de activación/interruptor de transferencias según b89a15ca. [9 fallos resueltos, 23/23](evidencia/2026-12-09/RECONCILIACION/rc08-transfer-kill-switch-contract.md).
+      - [x] **RC-08.m4b:** Muestras válidas para aislar medianoche, cancelación y solapamiento. [4 fallos resueltos, 52/52](evidencia/2026-12-09/RECONCILIACION/rc08-valid-shift-fixtures.md).
+      - [x] **RC-08.m4c:** Cobertura SQL de snapshots del cierre y seed completo dos veces. [1 fallo resuelto, 1/1 integrado](evidencia/2026-12-09/RECONCILIACION/rc08-seed-snapshot-coverage.md).
+      - [x] **RC-08.m4d:** Catálogo de efectos parciales con decisiones abiertas conservadas. [Último fallo resuelto, 30/30 focales](evidencia/2026-12-09/RECONCILIACION/rc08-policy-catalog-fix.md).
+      - [x] **RC-08.m4e:** Suite global, tipos, build de 6 GiB y smoke final 2/2 con limpieza. [Gates, versión y límites](evidencia/2026-12-09/RECONCILIACION/rc08-final.md).
+- [x] **RC-09:** Permisos funcionales revalidados técnicamente en entorno aislado (depende: RC-07, RC-08). [15 casos E2E, 17 unitarios e inventario actual](evidencia/2026-12-09/RECONCILIACION/permisos.md); sin aceptación operativa.
+  - [x] **RC-09.a:** Contrato/enforcement/cobertura focales, V1 17/17. [Evidencia parcial](evidencia/2026-12-09/RECONCILIACION/permisos.md); sesiones integradas pendientes.
+  - [x] **RC-09.b:** Fixture corporativo 0158 + 0200 y sesiones reales de seis actores en dos empresas. [2/2, URL/API y limpieza](evidencia/2026-12-09/RECONCILIACION/permisos.md).
+  - [x] **RC-09.c:** Perfil persistido inválido no hereda permisos de ADMIN; identidad/ausencia comprobadas y spec corporativo 3/3. [Evidencia](evidencia/2026-12-09/RECONCILIACION/permisos.md).
+  - [x] **RC-09.d:** Escrituras, segregación y redacción de FINANZAS/COMPRAS/RH revalidadas: 9/9 con UI/API/SQL reales en TEST desechable. [Evidencia](evidencia/2026-12-09/RECONCILIACION/permisos.md).
+  - [x] **RC-09.e:** Inventario actual: 132 rutas (68 explícitas, 64 ABAC, 0 legacy); navegación escritorio/móvil 3/3 y evidencia del conjunto revisada. [Evidencia](evidencia/2026-12-09/RECONCILIACION/permisos.md).
+- [x] **CP-3:** RC-07–09 revisadas; VDOC 0 errores y 11/11; build RC-08 reutilizado sin cambios de aplicación (11 huellas coincidentes). Runtime desplegado y aceptación operativa siguen abiertos.
+
+## Aceptación individual por lotes
+
+- [x] **AF-01:** Revisión técnica aislada de vistas/permisos 19.1, 19.2, 19.3 (depende: RC-09). [Ficha por fila y límites](evidencia/2026-12-09/RECONCILIACION/AF-01.md); operación pendiente.
+  - [x] **AF-01.a:** Owner/Operaciones: datos no vacíos en UI/API, empresa ajena, vacío, error recuperable y logout con sesiones independientes; corporativos 3/3 sobre build nuevo. [Evidencia](evidencia/2026-12-09/RECONCILIACION/AF-01.md).
+    - [x] **AF-01.a1:** OWNER incluido en guardia de empleados; RED/GREEN integrado, build, tipos, ESLint y seguridad 48/48. Commit 9121296e.
+  - [x] **AF-01.b:** Supervisor: UI/API propia, otra empresa/sucursal, redacción, vacío, revocación y reautenticación; CF-06 2/2 sobre fixture 0158 + 0200. Commit 2462efd5.
+  - [x] **AF-01.c:** Ficha por 19.1/19.2/19.3 e inventario con 15 columnas históricas y estado operativo intactos; VDOC y revisión final registrados en la ficha.
+- [x] **AF-02:** Revisión técnica aislada de vistas/permisos 19.4, 19.5, 19.6 (depende: AF-01). [Ficha y límites](evidencia/2026-12-09/RECONCILIACION/AF-02.md); operación pendiente.
+  - [x] **AF-02.a:** Gerente: UI propia, vacío, escritura propia persistida y empresa ajena; sucursal 2/2 con regresión Supervisor. Commit 7ef15a09.
+  - [x] **AF-02.b:** Finanzas 3/3 y Compras 3/3: vacío real, validación sin efectos, recuperación, sesión cerrada y segregación. Commits d2478e9d/a26dd4da; URL/navegación RC-09 reutilizadas.
+  - [x] **AF-02.c:** Ficha por fila e inventario: sólo 19.4–19.6, 15 columnas históricas y estado operativo intactos; VDOC 0 errores y trazabilidad 11/11.
+- [x] **AF-03:** Revisión técnica aislada de vistas/permisos 19.7, 19.8 (depende: AF-02). [Ficha y checkpoint](evidencia/2026-12-09/RECONCILIACION/AF-03.md); operación pendiente.
+  - [x] **AF-03.a:** RH 3/3: vacío, recuperación, puesto visible tras recarga, logout y segregación/aislamiento; commit f91d4c9a.
+  - [x] **AF-03.b:** Autoservicio 2/2: propio/compañero/otra sucursal/empresa, documentos vacíos, expiración/logout 401 y reautenticación; commit 9972191a.
+  - [x] **AF-03.c:** Ficha e inventario sólo 19.7–19.8, ocho perfiles revisados y columnas históricas/operación intactas; VDOC 0 errores y trazabilidad 11/11.
+- [x] **CP-AF-03:** AF-01–03 revisadas: últimas corridas de 16 casos E2E distintos sobre build común, VDOC 0 errores/11 pruebas; runtime desplegado y piloto abiertos. [Límites y versiones](evidencia/2026-12-09/RECONCILIACION/AF-03.md).
+- [x] **AF-04:** Organización y configuración del grupo — 01.01, 01.02, 01.03 (depende: AF-03). [Aceptación técnica aislada y límites](evidencia/2026-12-09/RECONCILIACION/AF-04.md); M01 2/2, unitarias 154/154, build/tipos/lint sin errores; sin aceptación operativa.
+  - [x] **AF-04.a:** Revalidar M01 en build identificado y fixture desechable compatible, sin incorporar cambios locales ajenos.
+  - [x] **AF-04.b:** Contrastar datos generales/fiscales de empresa y ubicación/horarios/responsables de sucursal; ampliar evidencia o registrar brecha por criterio.
+  - [x] **AF-04.c:** Reutilizar acceso de usuarios AF-01–03 para 01.03; ficha/inventario por fila, VDOC y límites de versión/operación.
+  - [x] **AF-04.d:** Completar datos generales existentes (nombre/RFC): API de empresa actual y pantalla, permisos/aislamiento, vacío/error y persistencia; validar en checkout aislado de cambios ajenos.
+  - [x] **AF-04.e:** Comprobar que managerId de sucursal pertenece a su empresa; si se reproduce aceptación cruzada, cerrar guardia de escritura y lectura sin fuga de responsable ajeno.
+- [ ] **AF-05:** Organización y configuración del grupo — 01.04, 01.05, 01.06 (depende: AF-04).
+  - [x] **AF-05.a:** Bypass funcional de operating-config reproducido 200/200 y corregido a 403/403; perfil persistido, 168/168 unitarias, M01 2/2, tipos/build/lint sin errores. Aplicación db8ec4c1. [Evidencia](evidencia/2026-12-09/RECONCILIACION/AF-05.md).
+  - [x] **AF-05.b:** Actor/campo/valores/fecha e idempotencia contrastados en SQL; atomicidad cerrada después en d1–d3 y motivo/consulta implementados en d4–d5. GET de workflows no acredita este historial; 01.06 queda parcial por revisión residual AF-05.e.
+  - [x] **AF-05.c:** Revisión parcial registrada sólo en 01.04–01.06; columnas históricas y operación intactas, ficha y VDOC. El padre continúa por revisión residual AF-05.e tras cerrar d.
+  - [x] **AF-05.d:** Audit Trail de este PUT validado: motivo explícito, valores e historial en una transacción, rollback y consulta autorizada por empresa. Hijos de máximo cinco archivos. 01.06 conserva revisión parcial por AF-05.e. [Cierre técnico](evidencia/2026-12-09/RECONCILIACION/AF-05-reason.md).
+    - [x] **AF-05.d1:** Cuatro fixtures preparados; aplicación sin cambios, 168/168 y 14 focales solapadas. Commits d04c654b/1cb4fe11.
+    - [x] **AF-05.d2:** Configuración/tope/historial en una transacción, bloqueo por empresa, caché tras commit y fecha real de inserción. Aplicación e14b7d25. [Alcance y límites](evidencia/2026-12-09/RECONCILIACION/AF-05-atomic.md).
+    - [x] **AF-05.d3:** 173/173 (incluye cinco SQL), M01 2/2 con trigger de fallo, rollback/reintento y solicitudes paralelas; build/tipos/lint sin errores y limpieza verificada. Motivo/consulta completados después en d4–d5.
+    - [x] **AF-05.d4:** Motivo explícito persistido; candidata aditiva preserva históricos sin motivo, subdivisión previa y validación aislada. Sin aplicación operativa.
+      - [x] **AF-05.d4a:** Candidata 0202, nullable/constraint y contrato puro; baseline TEST y SQL 21/21, cinco archivos. Journal 0190 intacto. c5bccec3.
+      - [x] **AF-05.d4b:** Cinco fixtures de empresa 2b038bb9 y fixture laboral separado be8fff8e; RBAC sin cambios. Casos inválidos conservados.
+      - [x] **AF-05.d4c:** PUT exige motivo y lo persiste en transacción; ambos formularios lo capturan, pruebas de ruta incluidas. Cinco archivos, 713162d4.
+    - [x] **AF-05.d5:** Captura y consulta reciente autorizada por empresa en UI/API, dividida antes de implementar. Build/tipos/lint sin errores, 239/239 unitarias y M01 3/3 en aislado.
+      - [x] **AF-05.d5a:** API acotada por sesión/campos/límite, prueba SQL y componente integrado en página; cuatro archivos, 94929e6b.
+      - [x] **AF-05.d5b:** M01 acredita ambos formularios/API/SQL, histórico NULL, permisos/aislamiento, texto seguro y error/recuperación; cuatro anchos, limpieza cerrada. c1558c54.
+  - [ ] **AF-05.e:** Revisar suficiencia residual de 01.06 con AUD-02: nombre/RFC, sucursales y callers legados no adoptan automáticamente el audit trail de este PUT. Delimitar operaciones críticas y brechas antes de cerrar el padre; dividir correcciones en hijos de máximo cinco archivos. [Alcance d4–d5](evidencia/2026-12-09/RECONCILIACION/AF-05-reason.md).
+    - [x] **AF-05.e1:** Contrastar catálogo AUD-02 y H09 con rutas/servicios/lectores; matriz de garantías y brechas, sin inferir callers ausentes por el índice. [Revisión](evidencia/2026-12-09/RECONCILIACION/AF-05-residual.md).
+    - [x] **AF-05.e2:** Nombre/RFC auditados desde UI/API/SQL en aislado: motivo/actor/diff/fecha, transacción/rollback/reintento/concurrencia y consulta propia. 275/275 unitarias, M01 3/3 y build/tipos/lint sin errores. [Evidencia y límites](evidencia/2026-12-09/RECONCILIACION/AF-05-company.md). Padre/01.06 continúan parciales por e3–e5.
+      - [x] **AF-05.e2a:** Método aditivo + diez pruebas SQL; bloqueo por empresa y registros company.name/company.taxId. Dos archivos, ccbffefb; método legado no se declara auditado.
+      - [x] **AF-05.e2b:** Después de e2c, motivo/actor de sesión en PUT y formulario, prueba de ruta y M01 juntos. Cuatro archivos, d2485cf5.
+      - [x] **AF-05.e2c:** Consulta aditiva propia, SQL de permisos/aislamiento y presentación integrada antes de exigir el motivo. Cuatro archivos, 8b3934bc; permisos operativos intactos.
+      - [x] **AF-05.e2d:** M01 3/3 incluido en e2b: formulario, SQL, rollback/reintento, concurrencia y permisos/empresa. Build/tipos/lint sin errores, cuatro anchos y limpieza cerrada. No se suman corridas solapadas.
+    - [x] **AF-05.e3:** Alta, edición y baja lógica auditadas en aislado: propiedad/responsables, snapshots públicos sin tokens, rollback/reintento, concurrencia e historial autorizado. 359/359 unitarias, M01 4/4 y build/tipos/lint sin errores. [Evidencia y límites](evidencia/2026-12-09/RECONCILIACION/AF-05-branch.md). Padre/01.06 parciales por e4/e5.
+      - [x] **AF-05.e3a:** Contrato/snapshot público y petición de alta por empresa, 15/15; dos archivos, e5919070. Sin migración nueva.
+      - [x] **AF-05.e3b:** Servicio transaccional con validación/bloqueos, idempotencia y rollback, 15 pruebas SQL; dos archivos, 0253cba0. Métodos legados conservados para e4.
+      - [x] **AF-05.e3c:** Lector autorizado, prueba SQL 16/16, componente y selector aditivo; cuatro archivos, 6a6d1e2b.
+      - [x] **AF-05.e3d:** Motivo en datos/horarios/gerente/baja, dos rutas, página, prueba de rutas y M01; cinco archivos junto a e3e, d45e4ea5. Fixture RBAC preparado aparte en 1afe3a2f.
+      - [x] **AF-05.e3e:** API de alta recuperable por petición, motivos preservados ante error y lectura sin invitaciones a perfiles sin gestión; integrado en d45e4ea5. Entrada estática real corregida en e3g.
+      - [x] **AF-05.e3f:** M01 4/4 con sesiones/Postgres reales: autor/motivo/rollback/reintento/carreras/permisos/tenencia/propiedad/privacidad; 359/359 unitarias, tipos/build/lint sin errores, cuatro anchos y limpieza cerrada. Build tiA3MosDse07i6YbXc85y.
+      - [x] **AF-05.e3g:** Página estática /branches/new con motivo/petición estable/errores recuperables/navegación por identidad; un archivo, 128bc868. Ajuste del ensayo dentro del grupo de cinco d45e4ea5. Tipos/build repetidos por fuente de aplicación.
+      - [x] **AF-05.e3h:** Foco de validación conservado al rechazar gerente sin motivo; un archivo, 39e751d7. Tipos/build y aserción nativa aprobados sin retardo arbitrario.
+      - [x] **AF-05.e3i:** Nombre real de opción de propiedad en M01, esperas acotadas y diagnóstico preservado; sólo ensayo excluido de tsc, incluido en d45e4ea5. Aplicación intacta y build/tipos reutilizados con hashes comprobados.
+    - [ ] **AF-05.e4:** Caracterizar escritores directos y usos de upsertTenantOperatingConfig antes de exigir una nueva firma; distinguir inicialización de mutación administrativa. No afirmar bypass HTTP sin caller reproducido; correcciones de máximo cinco archivos.
+      - [x] **AF-05.e4a:** [Matriz de writers y límites](evidencia/2026-12-09/RECONCILIACION/AF-05-writers.md): veinte sentencias directas en doce archivos app/lib y 41 hashes, distinguiendo rutas auditadas, bootstrap, herramientas y alternativas. e4b–f abiertos; sin cambiar firmas ni inferir bypass HTTP por fuentes.
+      - [ ] **AF-05.e4b:** Captura alternativa de registro patronal desde IMSS: reproducir pérdida de auditoría y corregir atomicidad/lectura bloqueada antes de completar motivo explícito y consulta. Cada subincremento hasta cinco archivos.
+        - [ ] **AF-05.e4b1:** Servicio IMSS + prueba SQL + quinto caso M01: fallo de historial revierte todas las sucursales; antes/después leído dentro de transacción, bloqueo compatible con edición general, no-op y carrera HTTP entre ambos canales. Conservar contrato del caller; motivo explícito sigue en b2. Tres archivos antes de evidencia/gates.
+        - [ ] **AF-05.e4b2:** Motivo desde captura IMSS/API, autor de sesión y lectura con procedencia; pruebas de caller reales y UI en un grupo de hasta cinco archivos, preparar fixtures por separado si es necesario.
+      - [ ] **AF-05.e4c:** Asignación de gerente por join/WhatsApp: demostrar identidad/capacidad de invitación y actor/motivo verificables, transacción de pertenencia/asignación/auditoría y reintento; no inventar autor ni guardar tokens. Subdividir por canal antes de implementar.
+      - [ ] **AF-05.e4d:** Configuración alternativa de costeo y conteo ciego: contrastar motivo, actor, autorización, atomicidad y carreras de sus callers, con correcciones acotadas por recorrido.
+      - [ ] **AF-05.e4e:** Inicialización por onboarding/companies y llamadas legadas: contrastar usuario ya asociado, repetición y fallo parcial; separar bootstrap de edición administrativa y registrar criterios antes de cambiar firmas.
+      - [ ] **AF-05.e4f:** Delimitar suscripción simulada y emisión de invitación frente a cambios organizativos; reproducir guardias faltantes con proveedores simulados, sin mensajes/pagos reales, y enlazar el frente correspondiente.
+    - [ ] **AF-05.e5:** Integrar consulta de auditoría organizativa/configuración con procedencia y permisos; contrastar los dominios críticos de AUD-02 sin sustituirlos por workflows/incidencias. Delimitar cobertura, paginación y pruebas antes del cierre de 01.06; incrementos de máximo cinco archivos.
+- [ ] **AF-06:** Workflows y ejecución operativa — 03.01, 03.02, 03.03 (depende: AF-05).
+- [ ] **CP-AF-06:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-07:** Workflows y ejecución operativa — 03.04, 03.05, 03.06 (depende: AF-06).
+- [ ] **AF-08:** Workflows y ejecución operativa — 03.07 (depende: AF-07).
+- [ ] **AF-09:** Evidencia y verificación — 04.01, 04.02, 04.03 (depende: AF-08).
+- [ ] **CP-AF-09:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-10:** Evidencia y verificación — 04.04, 04.05, 04.06 (depende: AF-09).
+- [ ] **AF-11:** Evidencia y verificación — 04.07, 04.08 (depende: AF-10).
+- [ ] **AF-12:** Excepciones, incidentes y acciones correctivas — 05.01, 05.02, 05.03 (depende: AF-11).
+- [ ] **CP-AF-12:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-13:** Excepciones, incidentes y acciones correctivas — 05.04, 05.05, 05.06 (depende: AF-12).
+- [ ] **AF-14:** Excepciones, incidentes y acciones correctivas — 05.07, 05.08, 05.09 (depende: AF-13).
+- [ ] **AF-15:** Casos transversales de excepción — 05.C1, 05.C2, 05.C3 (depende: AF-14).
+- [ ] **CP-AF-15:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-16:** Casos transversales de excepción — 05.C4, 05.C5, 05.C6 (depende: AF-15).
+- [ ] **AF-17:** Casos transversales de excepción — 05.C7 (depende: AF-16).
+- [ ] **AF-18:** Centro de Control del Grupo — 02.01, 02.02, 02.03 (depende: AF-17).
+- [ ] **CP-AF-18:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-19:** Centro de Control del Grupo — 02.04, 02.05, 02.06 (depende: AF-18).
+- [ ] **AF-20:** Operación diaria de sucursal — 06.01, 06.02, 06.03 (depende: AF-19).
+- [ ] **AF-21:** Operación diaria de sucursal — 06.04, 06.05, 06.06 (depende: AF-20).
+- [ ] **CP-AF-21:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-22:** Operación diaria de sucursal — 06.07, 06.08, 06.09 (depende: AF-21).
+- [ ] **AF-23:** Operación diaria de sucursal — 06.10, 06.11, 06.12 (depende: AF-22).
+- [ ] **AF-24:** Food Safety, calidad y cumplimiento — 07.01, 07.02, 07.03 (depende: AF-23).
+- [ ] **CP-AF-24:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-25:** Food Safety, calidad y cumplimiento — 07.04, 07.05, 07.06 (depende: AF-24).
+- [ ] **AF-26:** Food Safety, calidad y cumplimiento — 07.07, 07.08, 07.09 (depende: AF-25).
+- [ ] **AF-27:** Food Safety, calidad y cumplimiento — 07.10, 07.11 (depende: AF-26).
+- [ ] **CP-AF-27:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-28:** Equipos y mantenimiento — 08.01, 08.02, 08.03 (depende: AF-27).
+- [ ] **AF-29:** Equipos y mantenimiento — 08.04, 08.05, 08.06 (depende: AF-28).
+- [ ] **AF-30:** Equipos y mantenimiento — 08.07, 08.08, 08.09 (depende: AF-29).
+- [ ] **CP-AF-30:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-31:** Equipos y mantenimiento — 08.10, 08.11 (depende: AF-30).
+- [ ] **AF-32:** Preguntas de mantenimiento — 08.C1, 08.C2, 08.C3 (depende: AF-31).
+- [ ] **AF-33:** Preguntas de mantenimiento — 08.C4 (depende: AF-32).
+- [ ] **CP-AF-33:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-34:** People / Workforce — 09.01, 09.02, 09.03 (depende: AF-33).
+- [ ] **AF-35:** People / Workforce — 09.04, 09.05, 09.06 (depende: AF-34).
+- [ ] **AF-36:** People / Workforce — 09.07, 09.08, 09.09 (depende: AF-35).
+- [ ] **CP-AF-36:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-37:** People / Workforce — 09.10, 09.11, 09.12 (depende: AF-36).
+- [ ] **AF-38:** People / Workforce — 09.13, 09.14, 09.15 (depende: AF-37).
+- [ ] **AF-39:** People / Workforce — 09.16 (depende: AF-38).
+- [ ] **CP-AF-39:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-40:** Nómina — 10.01, 10.02, 10.03 (depende: AF-39).
+- [ ] **AF-41:** Nómina — 10.04, 10.05, 10.06 (depende: AF-40).
+- [ ] **AF-42:** Nómina — 10.07, 10.08, 10.09 (depende: AF-41).
+- [ ] **CP-AF-42:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-43:** Nómina — 10.10, 10.11, 10.12 (depende: AF-42).
+- [ ] **AF-44:** Nómina — 10.13, 10.14 (depende: AF-43).
+- [ ] **AF-45:** Compras y proveedores — 14.01, 14.02, 14.03 (depende: AF-44).
+- [ ] **CP-AF-45:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-46:** Compras y proveedores — 14.04, 14.05, 14.06 (depende: AF-45).
+- [ ] **AF-47:** Compras y proveedores — 14.07, 14.08, 14.09 (depende: AF-46).
+- [ ] **AF-48:** Compras y proveedores — 14.10, 14.11, 14.12 (depende: AF-47).
+- [ ] **CP-AF-48:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-49:** Compras y proveedores — 14.13 (depende: AF-48).
+- [ ] **AF-50:** Recepción de mercancía — 15.01, 15.02, 15.03 (depende: AF-49).
+- [ ] **AF-51:** Recepción de mercancía — 15.04, 15.05, 15.06 (depende: AF-50).
+- [ ] **CP-AF-51:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-52:** Recepción de mercancía — 15.07, 15.08, 15.09 (depende: AF-51).
+- [ ] **AF-53:** Recepción de mercancía — 15.10, 15.11 (depende: AF-52).
+- [ ] **AF-54:** Catálogo, recetas y food cost — 11.01, 11.02, 11.03 (depende: AF-53).
+- [ ] **CP-AF-54:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-55:** Catálogo, recetas y food cost — 11.04, 11.05, 11.06 (depende: AF-54).
+- [ ] **AF-56:** Catálogo, recetas y food cost — 11.07, 11.08, 11.09 (depende: AF-55).
+- [ ] **AF-57:** Catálogo, recetas y food cost — 11.10, 11.11, 11.12 (depende: AF-56).
+- [ ] **CP-AF-57:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-58:** Catálogo, recetas y food cost — 11.13, 11.14 (depende: AF-57).
+- [ ] **AF-59:** Producción de alimentos — 12.01, 12.02, 12.03 (depende: AF-58).
+- [ ] **AF-60:** Producción de alimentos — 12.04, 12.05, 12.06 (depende: AF-59).
+- [ ] **CP-AF-60:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-61:** Producción de alimentos — 12.07, 12.08, 12.09 (depende: AF-60).
+- [ ] **AF-62:** Producción de alimentos — 12.10, 12.11, 12.12 (depende: AF-61).
+- [ ] **AF-63:** Inventarios — 13.01, 13.02, 13.03 (depende: AF-62).
+- [ ] **CP-AF-63:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-64:** Inventarios — 13.04, 13.05, 13.06 (depende: AF-63).
+- [ ] **AF-65:** Inventarios — 13.07, 13.08, 13.09 (depende: AF-64).
+- [ ] **AF-66:** Inventarios — 13.10, 13.11, 13.12 (depende: AF-65).
+- [ ] **CP-AF-66:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-67:** Inventarios — 13.13, 13.14, 13.15 (depende: AF-66).
+- [ ] **AF-68:** Administración y cuentas por pagar — 16.01, 16.02, 16.03 (depende: AF-67).
+- [ ] **AF-69:** Administración y cuentas por pagar — 16.04, 16.05, 16.06 (depende: AF-68).
+- [ ] **CP-AF-69:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-70:** Administración y cuentas por pagar — 16.07, 16.08, 16.09 (depende: AF-69).
+- [ ] **AF-71:** Administración y cuentas por pagar — 16.10, 16.11, 16.12 (depende: AF-70).
+- [ ] **AF-72:** Administración y cuentas por pagar — 16.13, 16.14, 16.15 (depende: AF-71).
+- [ ] **CP-AF-72:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-73:** Administración y cuentas por pagar — 16.16, 16.17, 16.18 (depende: AF-72).
+- [ ] **AF-74:** Fuentes de ventas — 18.F1, 18.F2, 18.F3 (depende: AF-73).
+- [ ] **AF-75:** Fuentes de ventas — 18.F4, 18.F5 (depende: AF-74).
+- [ ] **CP-AF-75:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-76:** Ventas y canales — 18.R1, 18.R2, 18.R3 (depende: AF-75).
+- [ ] **AF-77:** Ventas y canales — 18.R4, 18.R5, 18.R6 (depende: AF-76).
+- [ ] **AF-78:** Ventas y canales — 18.R7, 18.R8 (depende: AF-77).
+- [ ] **CP-AF-78:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-79:** Finanzas, tesorería y control económico — 17.01, 17.02, 17.03 (depende: AF-78).
+- [ ] **AF-80:** Finanzas, tesorería y control económico — 17.04, 17.05, 17.06 (depende: AF-79).
+- [ ] **AF-81:** Finanzas, tesorería y control económico — 17.07, 17.08, 17.09 (depende: AF-80).
+- [ ] **CP-AF-81:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-82:** Finanzas, tesorería y control económico — 17.10, 17.11, 17.12 (depende: AF-81).
+- [ ] **AF-83:** Finanzas, tesorería y control económico — 17.13, 17.14, 17.15 (depende: AF-82).
+- [ ] **AF-84:** Finanzas, tesorería y control económico — 17.16, 17.17, 17.18 (depende: AF-83).
+- [ ] **CP-AF-84:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+- [ ] **AF-85:** Finanzas, tesorería y control económico — 17.19, 17.20, 17.21 (depende: AF-84).
+- [ ] **AF-86:** Finanzas, tesorería y control económico — 17.22 (depende: AF-85).
+- [ ] **CP-AF-86:** últimas 2–3 tareas AF revisadas; evidencia por fila, regresión y VDOC.
+
+## Requisitos originales complementarios (RC-02/03/04)
+
+Son brechas de aceptación/contrato conservadas; no fallos productivos nuevos demostrados. Cada hijo hereda criterios, dependencias y verificación de su tabla de equivalencias y se divide antes de cualquier corrección que exceda cinco archivos. No inventar filas de matriz ni cerrar un padre por una aceptación de otro módulo.
+
+- [ ] **G-AGU-01.a:** Contrato de acumulados de subsidio/ISR. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md).
+- [ ] **G-AGU-01.b:** Consumidor del ajuste mensual validado. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md).
+- [ ] **G-AGU-02:** HTTP completo aguinaldo/tesorería con sesión y runtime. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md).
+- [ ] **G-AGU-03:** Job completo de recordatorio con canal de prueba. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md).
+- [ ] **G-DIA-01:** Noches/solapamientos y preview→run integrados. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md).
+- [ ] **G-AGU-04:** Pago de excedente verificable e idempotente. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-agu-dias.md).
+- [ ] **G-LEG-01:** Overrides laborales consumidos. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-LEG-02:** Readiness por sucursal. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-LEG-03:** Regresiones y ley/política/iniciativa. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REF-01:** Ley Silla persistida y autorizada. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REF-02:** Evento y selección de descanso como política. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REF-03:** Salud mental con saldo concurrente y privacidad. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REF-04:** Simulación/autorización de finiquito. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REF-05:** Baja real vinculada a snapshot autorizado. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REF-06:** Recordatorios de política recuperables. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-COM.compra:** Compra→obligación con diferencia. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-COM.servicio:** OS→obligación con conformidad. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-AUT.outbox:** Workflow→outbox→efecto durable. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-AUT.holdtime:** Job de hold-time recuperable. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-AUT.snapshots:** Job de snapshots recuperable. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-CTL.dashboard:** KPI→detalle con cobertura. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-CTL.comparacion:** Comparación con mismas fuentes/fecha. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-CTL.brief:** Brief persistido e idempotente. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-P2-INT.terminal:** Fuente terminal hasta banco. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-legal-p2.md).
+- [ ] **G-REC-TEMP:** Temperatura y excepción de recepción. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-operacion.md).
+- [ ] **G-REC-VAL:** Valor conservado al convertir recepción. Criterios, dependencias, verificación y tamaño en [ficha de equivalencias](evidencia/2026-12-09/RECONCILIACION/equivalencias-operacion.md).
+
+## Puertas externas y cierre
+
+- [ ] **RC-10:** Acreditar FiscalAPI remoto (depende: Último lote de Nómina, RC-09).
+- [ ] **RC-11:** Acreditar una muestra bancaria real (depende: Últimos lotes de Finanzas y Fuentes/Ventas).
+- [ ] **RC-12:** Probar acceso inicial con runtime mínimo (depende: RC-07, RC-08).
+- [ ] **CP-puertas-3:** revisar últimas 2–3 tareas terminadas y límites.
+- [ ] **RC-13:** Probar contexto de peticiones y jobs (depende: RC-12).
+- [ ] **RC-14:** Fijar objetivos de recuperación y carga (depende: RC-08).
+- [ ] **RC-15:** Medir carga concurrente (depende: RC-14, todos los lotes funcionales aplicables).
+- [ ] **CP-puertas-6:** revisar últimas 2–3 tareas terminadas y límites.
+- [ ] **RC-16:** Restaurar una rama real (depende: RC-14, RC-12, RC-13).
+- [ ] **RC-17:** Preparar el paquete operativo (depende: RC-12, RC-13, RC-15, RC-16).
+- [ ] **RC-18:** Comprobar el runtime operativo (depende: RC-17, autorización concreta aplicable al destino).
+- [ ] **CP-puertas-9:** revisar últimas 2–3 tareas terminadas y límites.
+- [ ] **RC-19:** Ejecutar el piloto humano (depende: RC-10, RC-11, RC-15, RC-16, RC-18, todos los lotes funcionales).
+- [ ] **RC-20:** Cerrar trazabilidad y puerta final (depende: RC-19).
+- [ ] **CP-puertas-11:** revisar últimas 2–3 tareas terminadas y límites.
+
+## Reglas de estado
+
+- [ ] Cada brecha reproducida se divide antes de implementar si supera cinco archivos o una sesión.
+- [ ] No se cierran padres CF con hijos/criterios pendientes.
+- [ ] RC-19 comprueba 20.1/20.2 y cada aceptación operativa aplicable con responsables reales.
+- [ ] No declarar 239/239 operativas sin evidencia individual y cierre de puertas aplicables.
+
+Plan y checklist ICP anteriores: [plan preservado](plan-auditoria-icp-previo-2026-12-09.md), [todo preservado](todo-auditoria-icp-previo-2026-12-09.md).

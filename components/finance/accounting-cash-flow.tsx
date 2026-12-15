@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, ArrowDownLeft, ArrowUpRight, CheckCircle2, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, AlertTriangle, ArrowDownLeft, ArrowUpRight, CheckCircle2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ledgerCurrentMonthBounds } from "@/components/finance/accounting-types";
 import type { PnlBridgeReport } from "@/lib/services/accounting/pnl-bridge-service";
@@ -116,6 +117,25 @@ export function AccountingCashFlow({
 
       {report && (
         <>
+          {report.cashFlow.warnings && report.cashFlow.warnings.length > 0 && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3.5 text-sm">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div className="space-y-1">
+                <p className="font-medium text-foreground">
+                  {report.cashFlow.warnings.length} cuenta(s) usada(s) en este periodo sin clasificación explícita de flujo de efectivo
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Se aplicó clasificación heurística legada para:{" "}
+                  {report.cashFlow.warnings.slice(0, 5).map(w => `${w.accountCode} (${w.accountName})`).join(", ")}
+                  {report.cashFlow.warnings.length > 5 ? ` y ${report.cashFlow.warnings.length - 5} más` : ""}.{" "}
+                  <Link href="/dashboard/finance/settings/accounting#preparation-accounts" className="underline underline-offset-4">
+                    Asignar rol en catálogo
+                  </Link>
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Conciliación apertura / cierre */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-lg border bg-card p-3">

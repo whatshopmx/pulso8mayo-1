@@ -17,6 +17,15 @@ export interface CashFlowContext {
 }
 
 export type CashFlowActivity = "OPERATING" | "INVESTING" | "FINANCING";
+export type CashFlowRole = "CASH" | "OPERATING" | "INVESTING" | "FINANCING" | "NONE";
+
+export interface CashFlowWarning {
+  code: "MISSING_CASH_FLOW_ROLE";
+  accountId: string;
+  accountCode: string;
+  accountName: string;
+  message: string;
+}
 
 export interface CashFlowItem {
   journalId: string;
@@ -68,6 +77,7 @@ export interface RealizedCashFlowReport {
     totalAmountCents: number;
     items: ExcludedTransferItem[];
   };
+  warnings: CashFlowWarning[];
 }
 
 const daySchema = z.iso.date().refine(v => v >= "0001-01-01", "Fecha inválida.");
@@ -85,7 +95,18 @@ export const cashFlowQuerySchema = z
 
 const CASH_RULE_ROLES = new Set(["PAYMENT_SOURCE", "PETTY_CASH", "CASH", "BANK"]);
 
-function isCashAccountCandidate(code: string, name: string, kind: string, ruleRoles: Set<string>): boolean {
+export function isCashAccountCandidate(
+  code: string,
+  name: string,
+  kind: string,
+  ruleRoles: Set<string>,
+  cashFlowRole?: CashFlowRole | null,
+  isBankLinked = false,
+): boolean {
+  if (cashFlowRole !== null && cashFlowRole !== undefined) {
+    return cashFlowRole === "CASH";
+  }
+  if (isBankLinked) return true;
   if (kind !== "ASSET") return false;
   if (ruleRoles.size > 0) {
     for (const r of ruleRoles) {
@@ -103,10 +124,40 @@ function isCashAccountCandidate(code: string, name: string, kind: string, ruleRo
   );
 }
 
-function classifyJournalActivity(
+export function classifyJournalActivity(
   sourceType: string | null,
-  counterpartLines: { kind: string; code: string; name: string; absCents: number }[],
+  counterpartLines: {
+    kind: string;
+    code: string;
+    name: string;
+    absCents: number;
+    cashFlowRole?: CashFlowRole | null;
+  }[],
 ): CashFlowActivity {
+  let explicitOperating = 0;
+  let explicitInvesting = 0;
+  let explicitFinancing = 0;
+  let hasExplicitActivity = false;
+
+  for (const line of counterpartLines) {
+    if (line.cashFlowRole === "OPERATING") {
+      explicitOperating += line.absCents;
+      hasExplicitActivity = true;
+    } else if (line.cashFlowRole === "INVESTING") {
+      explicitInvesting += line.absCents;
+      hasExplicitActivity = true;
+    } else if (line.cashFlowRole === "FINANCING") {
+      explicitFinancing += line.absCents;
+      hasExplicitActivity = true;
+    }
+  }
+
+  if (hasExplicitActivity) {
+    if (explicitFinancing > explicitOperating && explicitFinancing >= explicitInvesting) return "FINANCING";
+    if (explicitInvesting > explicitOperating && explicitInvesting > explicitFinancing) return "INVESTING";
+    return "OPERATING";
+  }
+
   if (sourceType && ["ASSET_PURCHASE", "ASSET_SALE", "CAPEX", "FIXED_ASSET"].includes(sourceType)) {
     return "INVESTING";
   }
@@ -119,6 +170,7 @@ function classifyJournalActivity(
   let operatingWeight = 0;
 
   for (const line of counterpartLines) {
+    if (line.cashFlowRole === "NONE" || line.cashFlowRole === "CASH") continue;
     const lowerName = line.name.toLowerCase();
     if (line.kind === "EQUITY") {
       financingWeight += line.absCents;
@@ -211,13 +263,14 @@ export async function getRealizedCashFlow(
         branchName = branch.name;
       }
 
-      // Resolve cash accounts from rule entries + bank links + standard cash/bank codes
+      // Resolve cash accounts: explicit cashFlowRole takes precedence over legacy heuristics
       const accounts = await tx
         .select({
           id: accountingAccounts.id,
           code: accountingAccounts.code,
           name: accountingAccounts.name,
           kind: accountingAccounts.kind,
+          cashFlowRole: accountingAccounts.cashFlowRole,
         })
         .from(accountingAccounts)
         .where(eq(accountingAccounts.companyId, principal.companyId));
@@ -242,14 +295,31 @@ export async function getRealizedCashFlow(
       `);
       const bankLinkedIds = new Set(bankLinkRes.rows.map(r => r.account_id));
 
-      const cashAccountIds = accounts
-        .filter(
-          a =>
-            bankLinkedIds.has(a.id) ||
-            isCashAccountCandidate(a.code, a.name, a.kind, rolesByAccount.get(a.id) ?? new Set()),
-        )
-        .map(a => a.id);
+      const cashAccounts = accounts.filter(a =>
+        isCashAccountCandidate(
+          a.code,
+          a.name,
+          a.kind,
+          rolesByAccount.get(a.id) ?? new Set(),
+          a.cashFlowRole as CashFlowRole | null,
+          bankLinkedIds.has(a.id),
+        ),
+      );
+      const cashAccountIds = cashAccounts.map(a => a.id);
       const cashAccountSet = new Set(cashAccountIds);
+
+      const missingRoleByAccount = new Map<string, CashFlowWarning>();
+      const warnMissingRole = (id: string, code: string, name: string) => {
+        if (!missingRoleByAccount.has(id)) {
+          missingRoleByAccount.set(id, {
+            code: "MISSING_CASH_FLOW_ROLE",
+            accountId: id,
+            accountCode: code,
+            accountName: name,
+            message: `La cuenta ${code} (${name}) no tiene rol explícito de flujo de efectivo; se clasificó mediante heurística legada.`,
+          });
+        }
+      };
 
       if (cashAccountIds.length === 0) {
         return {
@@ -264,6 +334,7 @@ export async function getRealizedCashFlow(
           investing: emptyBucket(),
           financing: emptyBucket(),
           excludedTransfers: { count: 0, totalAmountCents: 0, items: [] },
+          warnings: [],
         };
       }
 
@@ -295,6 +366,7 @@ export async function getRealizedCashFlow(
         account_code: string;
         account_name: string;
         account_kind: string;
+        account_cash_flow_role: CashFlowRole | null;
         debit_cents: string;
         credit_cents: string;
       }>(sql`
@@ -309,6 +381,7 @@ export async function getRealizedCashFlow(
           a.code AS account_code,
           a.name AS account_name,
           a.kind AS account_kind,
+          a.cash_flow_role AS account_cash_flow_role,
           l.debit_cents::text AS debit_cents,
           l.credit_cents::text AS credit_cents
         FROM accounting_journals j
@@ -341,13 +414,22 @@ export async function getRealizedCashFlow(
           cashGrossDebitCents: number;
           cashLineCount: number;
           totalLineCount: number;
-          counterparts: { kind: string; code: string; name: string; absCents: number }[];
+          counterparts: {
+            kind: string;
+            code: string;
+            name: string;
+            absCents: number;
+            cashFlowRole: CashFlowRole | null;
+          }[];
         }
       >();
 
       for (const r of linesRes.rows) {
         const debit = Number(r.debit_cents);
         const credit = Number(r.credit_cents);
+        if (!r.account_cash_flow_role) {
+          warnMissingRole(r.account_id, r.account_code, r.account_name);
+        }
         const entry = byJournal.get(r.journal_id) ?? {
           journalId: r.journal_id,
           journalNumber: r.journal_number,
@@ -372,6 +454,7 @@ export async function getRealizedCashFlow(
             code: r.account_code,
             name: r.account_name,
             absCents: Math.abs(debit - credit),
+            cashFlowRole: r.account_cash_flow_role,
           });
         }
         byJournal.set(r.journal_id, entry);
@@ -455,6 +538,7 @@ export async function getRealizedCashFlow(
           totalAmountCents: excludedTotalAmountCents,
           items: excludedItems,
         },
+        warnings: [...missingRoleByAccount.values()].sort((a, b) => a.accountCode.localeCompare(b.accountCode)),
       };
     });
   } catch (error) {

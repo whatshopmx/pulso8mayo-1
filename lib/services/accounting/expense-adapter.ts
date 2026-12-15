@@ -22,12 +22,14 @@ import {
 } from "@/lib/db/schema";
 import { withCompanyContext } from "@/lib/db/tenant-context";
 import { MAX_CENTS } from "./amounts";
+import { attachJournalCfdisIn } from "./journal-cfdi-service";
 import { insertJournalLines, postInTransaction } from "./journal-service";
 import { resolveRuleIn, ruleBlockerMessage } from "./mapping-service";
 import { recordAccountingEventIn, finishAccountingEventIn } from "./event-store";
 import { normalizeAccountingVoucherKey } from "./petty-cash-contract";
 import { hasDuplicateVoucherIn, pettyCashLock } from "./petty-cash-adapter";
 import { serviceInvoiceBlocker, mirrorExpenseInvoicePaid } from "../expense-invoice-evidence";
+import { proratedTaxReclassificationCents, resolveTaxRoleEntry } from "./tax-reclassification";
 
 /**
  * FC-09 — gasto reconocido y pagos parciales.
@@ -167,8 +169,18 @@ function expenseBlocker(expense: ExpenseRow, date: string | null): string | null
   if (!date) return "El gasto no tiene fecha de negocio explícita; no se infiere la fecha contable.";
   if (expense.amount <= 0) return "El gasto no tiene un importe positivo.";
   if (expense.taxAmount === null) return "Falta documentar el impuesto del gasto; cero debe declararse explícitamente.";
-  if (!Number.isSafeInteger(expense.taxAmount) || expense.taxAmount < 0 || expense.taxAmount >= expense.amount) {
-    return "El impuesto documentado debe ser no negativo y menor al importe bruto del gasto.";
+  const ieps = expense.iepsCents ?? 0;
+  const isrWithheld = expense.isrWithheldCents ?? 0;
+  const ivaWithheld = expense.ivaWithheldCents ?? 0;
+  if (!Number.isSafeInteger(expense.taxAmount) || expense.taxAmount < 0
+    || !Number.isSafeInteger(ieps) || ieps < 0
+    || !Number.isSafeInteger(isrWithheld) || isrWithheld < 0
+    || !Number.isSafeInteger(ivaWithheld) || ivaWithheld < 0) {
+    return "Los impuestos y retenciones documentados deben ser enteros no negativos.";
+  }
+  const subtotal = expense.amount - expense.taxAmount - ieps + isrWithheld + ivaWithheld;
+  if (subtotal <= 0) {
+    return "El subtotal del gasto (total - IVA - IEPS + retenciones) debe ser positivo.";
   }
   if (expense.voucherReference !== null && expense.voucherReference !== undefined) {
     try {
@@ -180,6 +192,63 @@ function expenseBlocker(expense: ExpenseRow, date: string | null): string | null
   return null;
 }
 
+export function buildExpenseRecognitionLines(input: {
+  totalPayableCents: number;
+  taxCents: number;
+  iepsCents?: number;
+  isrWithheldCents?: number;
+  ivaWithheldCents?: number;
+  expenseAccountId: string;
+  expenseCostCenterId: string | null;
+  payableAccountId: string;
+  payableCostCenterId: string | null;
+  taxAccountId: string | null;
+  taxCostCenterId?: string | null;
+  iepsAccountId?: string | null;
+  iepsCostCenterId?: string | null;
+  isrWithheldAccountId?: string | null;
+  isrWithheldCostCenterId?: string | null;
+  ivaWithheldAccountId?: string | null;
+  ivaWithheldCostCenterId?: string | null;
+  memo: string;
+}): JournalDraft["lines"] {
+  const totalPayable = input.totalPayableCents;
+  const tax = input.taxCents;
+  const ieps = input.iepsCents ?? 0;
+  const isrWithheld = input.isrWithheldCents ?? 0;
+  const ivaWithheld = input.ivaWithheldCents ?? 0;
+  const subtotal = totalPayable - tax - ieps + isrWithheld + ivaWithheld;
+
+  if (totalPayable <= 0 || subtotal <= 0) {
+    throw new RangeError("El subtotal y el total a pagar del gasto deben ser positivos.");
+  }
+  if (subtotal + tax + ieps - isrWithheld - ivaWithheld !== totalPayable) {
+    throw new RangeError("El desglose fiscal del gasto (subtotal + IVA + IEPS - retenciones) no cuadra con el total por pagar.");
+  }
+  if (tax > 0 && !input.taxAccountId) throw new RangeError("Falta cuenta para IVA del gasto.");
+  if (ieps > 0 && !input.iepsAccountId) throw new RangeError("Falta cuenta para IEPS del gasto.");
+  if (isrWithheld > 0 && !input.isrWithheldAccountId) throw new RangeError("Falta cuenta para retención de ISR por pagar.");
+  if (ivaWithheld > 0 && !input.ivaWithheldAccountId) throw new RangeError("Falta cuenta para retención de IVA por pagar.");
+
+  const lines: JournalDraft["lines"] = [
+    { accountId: input.expenseAccountId, costCenterId: input.expenseCostCenterId, debitCents: subtotal, creditCents: 0, memo: input.memo },
+  ];
+  if (tax > 0 && input.taxAccountId) {
+    lines.push({ accountId: input.taxAccountId, costCenterId: input.taxCostCenterId ?? null, debitCents: tax, creditCents: 0, memo: input.memo });
+  }
+  if (ieps > 0 && input.iepsAccountId) {
+    lines.push({ accountId: input.iepsAccountId, costCenterId: input.iepsCostCenterId ?? null, debitCents: ieps, creditCents: 0, memo: `IEPS · ${input.memo}`.slice(0, 200) });
+  }
+  lines.push({ accountId: input.payableAccountId, costCenterId: input.payableCostCenterId, debitCents: 0, creditCents: totalPayable, memo: input.memo });
+  if (isrWithheld > 0 && input.isrWithheldAccountId) {
+    lines.push({ accountId: input.isrWithheldAccountId, costCenterId: input.isrWithheldCostCenterId ?? null, debitCents: 0, creditCents: isrWithheld, memo: `Retención ISR · ${input.memo}`.slice(0, 200) });
+  }
+  if (ivaWithheld > 0 && input.ivaWithheldAccountId) {
+    lines.push({ accountId: input.ivaWithheldAccountId, costCenterId: input.ivaWithheldCostCenterId ?? null, debitCents: 0, creditCents: ivaWithheld, memo: `Retención IVA · ${input.memo}`.slice(0, 200) });
+  }
+  return lines;
+}
+
 function entryOf(entries: RuleEntry[], role: string) {
   return entries.find(entry => entry.role === role) ?? null;
 }
@@ -188,7 +257,9 @@ function entryOf(entries: RuleEntry[], role: string) {
 function missingRoles(entries: RuleEntry[], roles: readonly string[]) {
   const missing = roles.filter(role => !entryOf(entries, role));
   const labels: Record<string, string> = { EXPENSE: "gastos sin partida", PAYABLE: "obligaciones por pagar",
-    PAYMENT_SOURCE: "salida de pagos manuales", RECOVERABLE_TAX: "impuesto documentado del gasto" };
+    PAYMENT_SOURCE: "salida de pagos manuales", RECOVERABLE_TAX: "impuesto documentado del gasto",
+    IEPS_EXPENSE: "IEPS en gastos", ISR_WITHHELD_PAYABLE: "retención de ISR por pagar",
+    IVA_WITHHELD_PAYABLE: "retención de IVA por pagar" };
   return missing.length === 0 ? null
     : `Faltan cuentas para ${missing.map(role => labels[role] ?? "un componente de la operación").join(", ")}. Revisa Cuentas para cada operación en Preparar contabilidad.`;
 }
@@ -239,6 +310,37 @@ export async function ensureRecognitionIn(tx: Tx, companyId: string, actorId: st
   return result;
 }
 
+async function attachExpenseInvoiceCfdiIn(
+  tx: Tx,
+  companyId: string,
+  journalId: string,
+  invoiceId: string | null | undefined,
+) {
+  if (!invoiceId) return;
+  const [inv] = await tx
+    .select({
+      id: invoices.id,
+      uuid: invoices.uuid,
+      rfcEmisor: invoices.rfcEmisor,
+      rfcReceptor: invoices.rfcReceptor,
+      total: invoices.total,
+      currency: invoices.currency,
+    })
+    .from(invoices)
+    .where(and(eq(invoices.companyId, companyId), eq(invoices.id, invoiceId)))
+    .limit(1);
+  if (!inv) return;
+  await attachJournalCfdisIn(tx, companyId, journalId, [{
+    cfdiUuid: inv.uuid,
+    rfcEmisor: inv.rfcEmisor,
+    rfcReceptor: inv.rfcReceptor,
+    totalCents: inv.total,
+    currency: inv.currency,
+    sourceTable: "invoices",
+    sourceRecordId: inv.id,
+  }]);
+}
+
 async function recognizeIn(tx: Tx, companyId: string, actorId: string, expense: ExpenseRow) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${companyId}:expense:${expense.id}`}, 510))`);
   const existing = await existingJournal(tx, companyId, "OPERATING_EXPENSE", expense.id, EXPENSE_RECOGNIZED);
@@ -257,6 +359,7 @@ async function recognizeIn(tx: Tx, companyId: string, actorId: string, expense: 
     reason: "Reconocimiento automático del gasto aprobado.",
     lines: recognitionLines(expense, preview.entries, debit, credit, memo),
   });
+  await attachExpenseInvoiceCfdiIn(tx, companyId, journal.id, expense.invoiceId);
   return { journal, reason: null as string | null };
 }
 
@@ -268,15 +371,26 @@ async function expenseInvoiceAccountingBlocker(tx: Tx, companyId: string, expens
   )).for("update");
   const blocker = await serviceInvoiceBlocker(tx, companyId, expense);
   if (blocker) return blocker;
-  const [invoice] = await tx.select({ destination: invoices.destination, subtotal: invoices.subtotal,
-    taxAmount: invoices.taxAmount, total: invoices.total }).from(invoices).where(and(
+  const [invoice] = await tx.select({
+    destination: invoices.destination,
+    subtotal: invoices.subtotal,
+    taxAmount: invoices.taxAmount,
+    iepsCents: invoices.iepsCents,
+    isrWithheldCents: invoices.isrWithheldCents,
+    ivaWithheldCents: invoices.ivaWithheldCents,
+    total: invoices.total,
+  }).from(invoices).where(and(
     eq(invoices.companyId, companyId), eq(invoices.id, expense.invoiceId),
   )).limit(1);
   if (invoice.destination === "OPERATING_EXPENSE" && (
     !Number.isSafeInteger(invoice.subtotal) || invoice.subtotal <= 0
     || !Number.isSafeInteger(invoice.taxAmount) || invoice.taxAmount < 0
-    || invoice.subtotal + invoice.taxAmount !== invoice.total || expense.taxAmount !== invoice.taxAmount
-  )) return "Los importes e impuesto del CFDI operativo no coinciden con el gasto o no tienen un tratamiento contable soportado. Revisa el comprobante.";
+    || invoice.subtotal + invoice.taxAmount + invoice.iepsCents - invoice.isrWithheldCents - invoice.ivaWithheldCents !== invoice.total
+    || expense.taxAmount !== invoice.taxAmount
+    || (expense.iepsCents ?? 0) !== invoice.iepsCents
+    || (expense.isrWithheldCents ?? 0) !== invoice.isrWithheldCents
+    || (expense.ivaWithheldCents ?? 0) !== invoice.ivaWithheldCents
+  )) return "Los importes, impuestos y retenciones del CFDI operativo no coinciden con el gasto o no tienen un tratamiento contable soportado. Revisa el comprobante.";
 
   const [purchase] = await tx.select({ eventId: accountingPurchaseFacts.eventId }).from(accountingPurchaseFacts).where(and(
     eq(accountingPurchaseFacts.companyId, companyId), eq(accountingPurchaseFacts.invoiceId, expense.invoiceId),
@@ -336,13 +450,32 @@ async function expenseRecognitionPlanIn(tx: Tx, companyId: string, expense: Expe
     }
     debit = { ...link, role: EXPENSE_ROLES.debit, required: true, costCenterId: expense.costCenterId };
   }
+  const resolvedTax = expense.taxAmount! > 0
+    ? resolveTaxRoleEntry(preview.entries, "RECOVERABLE_TAX_PENDING", "RECOVERABLE_TAX").entry
+    : null;
+  const iepsEntry = (expense.iepsCents ?? 0) > 0 ? entryOf(preview.entries, "IEPS_EXPENSE") : null;
+  const isrEntry = (expense.isrWithheldCents ?? 0) > 0 ? entryOf(preview.entries, "ISR_WITHHELD_PAYABLE") : null;
+  const ivaWithheldEntry = (expense.ivaWithheldCents ?? 0) > 0 ? entryOf(preview.entries, "IVA_WITHHELD_PAYABLE") : null;
+
   const ruleReason = preview.rule ? ruleBlockerMessage(preview) : `No hay configuración contable vigente para reconocer gastos el ${date}.`;
-  const rolesReason = missingRoles(preview.entries, [...(expense.costCenterId ? [] : [EXPENSE_ROLES.debit]), EXPENSE_ROLES.credit,
-    ...(expense.taxAmount! > 0 ? ["RECOVERABLE_TAX"] : [])]);
+  const rolesReason = missingRoles(preview.entries, [
+    ...(expense.costCenterId ? [] : [EXPENSE_ROLES.debit]),
+    EXPENSE_ROLES.credit,
+    ...((expense.iepsCents ?? 0) > 0 ? ["IEPS_EXPENSE"] : []),
+    ...((expense.isrWithheldCents ?? 0) > 0 ? ["ISR_WITHHELD_PAYABLE"] : []),
+    ...((expense.ivaWithheldCents ?? 0) > 0 ? ["IVA_WITHHELD_PAYABLE"] : []),
+  ]) ?? (expense.taxAmount! > 0 && !resolvedTax ? "Falta una cuenta para IVA por acreditar o impuesto documentado del gasto. Revisa Cuentas para cada operación en Preparar contabilidad." : null);
   const reason = ruleReason ?? rolesReason ?? (await isPeriodClosed(tx, companyId, date)
     ? `El periodo de ${date.slice(0, 7)} está cerrado; el gasto no se puede reconocer en esa fecha.` : null);
   if (reason) return { date, preview, debit, credit, reason };
-  const used = [debit, credit, ...(expense.taxAmount! > 0 ? [entryOf(preview.entries, "RECOVERABLE_TAX")] : [])];
+  const used = [
+    debit,
+    credit,
+    ...(resolvedTax ? [resolvedTax] : []),
+    ...(iepsEntry ? [iepsEntry] : []),
+    ...(isrEntry ? [isrEntry] : []),
+    ...(ivaWithheldEntry ? [ivaWithheldEntry] : []),
+  ];
   const invalid = used.some(entry => !entry || !entry.accountActive || !entry.accountPostable
     || entry.accountValidFrom > date || (entry.accountValidTo !== null && entry.accountValidTo < date));
   if (invalid) return { date, preview, debit, credit,
@@ -354,15 +487,32 @@ async function expenseRecognitionPlanIn(tx: Tx, companyId: string, expense: Expe
 }
 
 function recognitionLines(expense: ExpenseRow, entries: RuleEntry[], debit: RuleEntry, credit: RuleEntry, memo: string) {
-  return [
-      { accountId: debit.accountId, costCenterId: expense.costCenterId ?? debit.costCenterId ?? null,
-        debitCents: expense.amount - expense.taxAmount!, creditCents: 0, memo },
-      ...(expense.taxAmount! > 0 ? [{ accountId: entryOf(entries, "RECOVERABLE_TAX")!.accountId,
-        costCenterId: entryOf(entries, "RECOVERABLE_TAX")!.costCenterId ?? null,
-        debitCents: expense.taxAmount!, creditCents: 0, memo }] : []),
-      { accountId: credit.accountId, costCenterId: credit.costCenterId ?? null,
-        debitCents: 0, creditCents: expense.amount, memo },
-    ];
+  const taxEntry = expense.taxAmount! > 0
+    ? resolveTaxRoleEntry(entries, "RECOVERABLE_TAX_PENDING", "RECOVERABLE_TAX").entry!
+    : null;
+  const iepsEntry = (expense.iepsCents ?? 0) > 0 ? entryOf(entries, "IEPS_EXPENSE") : null;
+  const isrEntry = (expense.isrWithheldCents ?? 0) > 0 ? entryOf(entries, "ISR_WITHHELD_PAYABLE") : null;
+  const ivaWithheldEntry = (expense.ivaWithheldCents ?? 0) > 0 ? entryOf(entries, "IVA_WITHHELD_PAYABLE") : null;
+  return buildExpenseRecognitionLines({
+    totalPayableCents: expense.amount,
+    taxCents: expense.taxAmount!,
+    iepsCents: expense.iepsCents ?? 0,
+    isrWithheldCents: expense.isrWithheldCents ?? 0,
+    ivaWithheldCents: expense.ivaWithheldCents ?? 0,
+    expenseAccountId: debit.accountId,
+    expenseCostCenterId: expense.costCenterId ?? debit.costCenterId ?? null,
+    payableAccountId: credit.accountId,
+    payableCostCenterId: credit.costCenterId ?? null,
+    taxAccountId: taxEntry?.accountId ?? null,
+    taxCostCenterId: taxEntry?.costCenterId ?? null,
+    iepsAccountId: iepsEntry?.accountId ?? null,
+    iepsCostCenterId: iepsEntry?.costCenterId ?? null,
+    isrWithheldAccountId: isrEntry?.accountId ?? null,
+    isrWithheldCostCenterId: isrEntry?.costCenterId ?? null,
+    ivaWithheldAccountId: ivaWithheldEntry?.accountId ?? null,
+    ivaWithheldCostCenterId: ivaWithheldEntry?.costCenterId ?? null,
+    memo,
+  });
 }
 
 /** Resolves the actual expense without creating events, drafts or journal lines. */
@@ -472,14 +622,15 @@ async function postConfirmedPaymentIn(tx: Tx, companyId: string, actorId: string
     creditAccountId = source.accountId;
     creditCostCenterId = null;
   }
-  // Settle the liability actually posted, rather than re-resolving the
-  // recognition rule at payment time (its account may have changed).
+  // Settle the liability actually posted (scoped to the PAYABLE account so
+  // withholding credits on the recognition journal do not confuse settlement).
   const obligations = await tx.select({
     accountId: accountingJournalLines.accountId, costCenterId: accountingJournalLines.costCenterId,
     creditCents: accountingJournalLines.creditCents,
   }).from(accountingJournalLines).where(and(
     eq(accountingJournalLines.companyId, companyId),
     eq(accountingJournalLines.journalId, recognized.journal.id),
+    eq(accountingJournalLines.accountId, debit.accountId),
     sql`${accountingJournalLines.creditCents} > 0`,
   )).limit(2);
   const obligation = obligations[0];
@@ -489,20 +640,76 @@ async function postConfirmedPaymentIn(tx: Tx, companyId: string, actorId: string
     return { journal: null, reason: "La regla de pago no coincide con la obligación original del gasto (cuenta o centro de costo). Revisa la regla antes de contabilizar el pago." };
   }
   const memo = text(`Pago de gasto: ${expense.description}`, 200);
+  const paymentLines: JournalDraft["lines"] = [
+    { accountId: obligation.accountId, costCenterId: obligation.costCenterId,
+      debitCents: payment.amountCents, creditCents: 0, memo },
+    { accountId: creditAccountId!, costCenterId: creditCostCenterId,
+      debitCents: 0, creditCents: payment.amountCents, memo },
+  ];
+
+  // Cash-basis VAT reclassification on full/partial expense payment
+  const taxPaidEntry = entryOf(preview.entries, "RECOVERABLE_TAX_PAID");
+  const taxPendingEntry = entryOf(preview.entries, "RECOVERABLE_TAX_PENDING");
+  if ((expense.taxAmount ?? 0) > 0 && taxPaidEntry && taxPendingEntry) {
+    const [origPendingLine] = await tx.select({ id: accountingJournalLines.id }).from(accountingJournalLines).where(and(
+      eq(accountingJournalLines.companyId, companyId),
+      eq(accountingJournalLines.journalId, recognized.journal.id),
+      eq(accountingJournalLines.accountId, taxPendingEntry.accountId),
+      sql`${accountingJournalLines.debitCents} > 0`,
+    )).limit(1);
+    if (origPendingLine) {
+      const priorPaidRows = await tx.select({
+        amountCents: expensePayments.amountCents,
+        journalId: expensePayments.accountingJournalId,
+      }).from(expensePayments).where(and(
+        eq(expensePayments.companyId, companyId),
+        eq(expensePayments.expenseId, expense.id),
+        eq(expensePayments.status, "CONFIRMED"),
+        sql`${expensePayments.accountingJournalId} IS NOT NULL`,
+        sql`${expensePayments.id} <> ${payment.id}`,
+      ));
+      const previouslyPaidCents = priorPaidRows.reduce((s, r) => s + r.amountCents, 0);
+      let previouslyReclassifiedTaxCents = 0;
+      const priorJournalIds = priorPaidRows.map(r => r.journalId!).filter(Boolean);
+      if (priorJournalIds.length > 0) {
+        const [reclassRow] = await tx.select({
+          cents: sql<string>`coalesce(sum(${accountingJournalLines.debitCents}), 0)::text`,
+        }).from(accountingJournalLines).where(and(
+          eq(accountingJournalLines.companyId, companyId),
+          sql`${accountingJournalLines.journalId} in (${sql.join(priorJournalIds.map(id => sql`${id}::uuid`), sql`, `)})`,
+          eq(accountingJournalLines.accountId, taxPaidEntry.accountId),
+          sql`${accountingJournalLines.memo} like 'EXPENSE:RECOVERABLE_TAX_PAID%'`,
+        ));
+        previouslyReclassifiedTaxCents = Number(reclassRow?.cents ?? 0);
+      }
+      const reclassifyCents = proratedTaxReclassificationCents({
+        totalPayableCents: expense.amount,
+        totalTaxCents: expense.taxAmount!,
+        previouslyPaidCents,
+        previouslyReclassifiedTaxCents,
+        paymentAmountCents: payment.amountCents,
+      });
+      if (reclassifyCents > 0) {
+        paymentLines.push(
+          { accountId: taxPaidEntry.accountId, costCenterId: taxPaidEntry.costCenterId ?? null,
+            debitCents: reclassifyCents, creditCents: 0, memo: "EXPENSE:RECOVERABLE_TAX_PAID" },
+          { accountId: taxPendingEntry.accountId, costCenterId: taxPendingEntry.costCenterId ?? null,
+            debitCents: 0, creditCents: reclassifyCents, memo: "EXPENSE:RECOVERABLE_TAX_PENDING" },
+        );
+      }
+    }
+  }
+
   const journal = await postFresh(tx, companyId, actorId, {
     accountingDate: date, businessDate: date, description: text(`Pago de gasto: ${expense.description}`, 500),
     branchId: payment.branchId, sourceType: "EXPENSE_PAYMENT", sourceId: payment.id,
     eventType: EXPENSE_PAYMENT, ruleId: preview.rule!.id, ruleVersion: preview.rule!.version,
     reason: "Contabilización automática del pago confirmado.",
-    lines: [
-      { accountId: obligation.accountId, costCenterId: obligation.costCenterId,
-        debitCents: payment.amountCents, creditCents: 0, memo },
-      { accountId: creditAccountId!, costCenterId: creditCostCenterId,
-        debitCents: 0, creditCents: payment.amountCents, memo },
-    ],
+    lines: paymentLines,
   });
   await tx.update(expensePayments).set({ accountingJournalId: journal.id, pendingReason: null, updatedAt: new Date() })
     .where(and(eq(expensePayments.companyId, companyId), eq(expensePayments.id, payment.id)));
+  await attachExpenseInvoiceCfdiIn(tx, companyId, journal.id, expense.invoiceId);
   return { journal, reason: null as string | null };
 }
 

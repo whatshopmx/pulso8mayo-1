@@ -1,13 +1,39 @@
 import { assertCents, sumCents, type JournalSideLine } from "./amounts";
 
 export type PayrollPlanInput =
-  | { kind: "RECOGNITION"; baseSalaryCents: number; holidayPayCents: number;
-      overtimePayCents: number; aguinaldoCents: number; propinasCents: number;
-      totalPercepcionesCents: number; totalDeduccionesCents: number }
+  | {
+      kind: "RECOGNITION";
+      baseSalaryCents: number;
+      holidayPayCents: number;
+      overtimePayCents: number;
+      aguinaldoCents: number;
+      propinasCents: number;
+      totalPercepcionesCents: number;
+      totalDeduccionesCents: number;
+      isrWithheldCents?: number;
+      imssEmployeeCents?: number;
+      infonavitEmployeeCents?: number;
+      otherDeductionsCents?: number;
+    }
   | { kind: "PAYMENT"; amountCents: number; netCents: number; paidCents: number };
 
-export type PayrollRole = "PAYROLL_EXPENSE" | "TIPS_PAYABLE" | "PAYROLL_PAYABLE"
-  | "PAYROLL_DEDUCTIONS" | "PAYMENT_SOURCE";
+export type PayrollRole =
+  | "PAYROLL_EXPENSE"
+  | "TIPS_PAYABLE"
+  | "PAYROLL_PAYABLE"
+  | "PAYROLL_DEDUCTIONS"
+  | "PAYROLL_ISR_WITHHELD"
+  | "PAYROLL_IMSS_EMPLOYEE"
+  | "PAYROLL_INFONAVIT_EMPLOYEE"
+  | "PAYROLL_OTHER_DEDUCTIONS"
+  | "PAYMENT_SOURCE";
+
+export const GRANULAR_DEDUCTION_ROLES: ReadonlySet<PayrollRole> = new Set([
+  "PAYROLL_ISR_WITHHELD",
+  "PAYROLL_IMSS_EMPLOYEE",
+  "PAYROLL_INFONAVIT_EMPLOYEE",
+  "PAYROLL_OTHER_DEDUCTIONS",
+]);
 
 /** Never infer zero deductions from an absent amount. */
 export function payrollNetCents(receipt: { totalPercepcionesCents: number; totalDeduccionesCents: number }): number {
@@ -43,6 +69,27 @@ export function payrollPlan(input: PayrollPlanInput): (JournalSideLine & { role:
   // Sales already credited this liability. Paying assigned tips must not create labor expense.
   add("TIPS_PAYABLE", tips, true);
   add("PAYROLL_PAYABLE", net, false);
-  add("PAYROLL_DEDUCTIONS", deductions, false);
+
+  const hasGranularBreakdown =
+    input.isrWithheldCents !== undefined ||
+    input.imssEmployeeCents !== undefined ||
+    input.infonavitEmployeeCents !== undefined ||
+    input.otherDeductionsCents !== undefined;
+
+  if (hasGranularBreakdown) {
+    const isr = assertCents(input.isrWithheldCents ?? 0);
+    const imss = assertCents(input.imssEmployeeCents ?? 0);
+    const infonavit = assertCents(input.infonavitEmployeeCents ?? 0);
+    const other = assertCents(input.otherDeductionsCents ?? 0);
+    if (sumCents([isr, imss, infonavit, other]) !== deductions) {
+      throw new RangeError("El desglose de deducciones (ISR + IMSS + INFONAVIT + otras) no coincide con el total de deducciones.");
+    }
+    add("PAYROLL_ISR_WITHHELD", isr, false);
+    add("PAYROLL_IMSS_EMPLOYEE", imss, false);
+    add("PAYROLL_INFONAVIT_EMPLOYEE", infonavit, false);
+    add("PAYROLL_OTHER_DEDUCTIONS", other, false);
+  } else {
+    add("PAYROLL_DEDUCTIONS", deductions, false);
+  }
   return lines;
 }

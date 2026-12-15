@@ -278,29 +278,53 @@ export async function getAccountingStatements(
         },
       );
 
-      // 2. Income Statement for [fromDate, toDate]
+      // 2. Income Statement for [fromDate, toDate], excluding ANNUAL_CLOSE cancellation entries
+      // so a closed fiscal year still reports its real revenues, expenses and net income.
+      const incomeRes = await tx.execute<{
+        account_id: string;
+        code: string;
+        name: string;
+        kind: "INCOME" | "EXPENSE";
+        normal_balance: NormalBalance;
+        period_debit: string;
+        period_credit: string;
+      }>(sql`
+        SELECT
+          a.id AS account_id,
+          a.code,
+          a.name,
+          a.kind,
+          a.normal_balance,
+          coalesce(sum(l.debit_cents), 0)::text AS period_debit,
+          coalesce(sum(l.credit_cents), 0)::text AS period_credit
+        FROM accounting_accounts a
+        JOIN accounting_journal_lines l ON l.company_id = a.company_id AND l.account_id = a.id
+        JOIN accounting_journals j ON j.company_id = l.company_id AND j.id = l.journal_id
+        WHERE a.company_id = ${companyId}
+          AND j.status = 'POSTED'
+          AND j.accounting_date >= ${data.fromDate}
+          AND j.accounting_date <= ${data.toDate}
+          AND coalesce(j.source_type, '') <> 'ANNUAL_CLOSE'
+          AND a.kind IN ('INCOME', 'EXPENSE')
+          ${branchFilter}
+        GROUP BY a.id, a.code, a.name, a.kind, a.normal_balance
+        ORDER BY a.code ASC
+      `);
       const incomeAccounts: StatementAccountRow[] = [];
       const expenseAccounts: StatementAccountRow[] = [];
-      for (const r of trialBalanceRows) {
-        if (r.kind === "INCOME" && r.periodNetCents !== 0) {
-          incomeAccounts.push({
-            accountId: r.accountId,
-            code: r.code,
-            name: r.name,
-            kind: r.kind,
-            normalBalance: r.normalBalance,
-            amountCents: r.periodNetCents,
-          });
-        } else if (r.kind === "EXPENSE" && r.periodNetCents !== 0) {
-          expenseAccounts.push({
-            accountId: r.accountId,
-            code: r.code,
-            name: r.name,
-            kind: r.kind,
-            normalBalance: r.normalBalance,
-            amountCents: r.periodNetCents,
-          });
-        }
+      for (const r of incomeRes.rows) {
+        const net = netByNormalBalance(r.normal_balance, Number(r.period_debit), Number(r.period_credit));
+        if (net === 0) continue;
+        const item: StatementAccountRow = {
+          accountId: r.account_id,
+          code: r.code,
+          name: r.name,
+          kind: r.kind,
+          normalBalance: r.normal_balance,
+          amountCents: net,
+        };
+        if (r.kind === "INCOME") incomeAccounts.push(item);
+        else expenseAccounts.push(item);
       }
       const totalIncomeCents = incomeAccounts.reduce((s, r) => s + r.amountCents, 0);
       const totalExpenseCents = expenseAccounts.reduce((s, r) => s + r.amountCents, 0);

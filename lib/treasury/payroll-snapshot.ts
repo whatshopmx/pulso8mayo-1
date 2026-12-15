@@ -10,6 +10,8 @@ const receiptSchema = z.object({
   baseSalaryCents: cents, holidayPayCents: cents, overtimePayCents: cents,
   aguinaldoCents: cents, propinasCents: cents, totalPercepcionesCents: cents,
   totalDeduccionesCents: cents,
+  isrWithheldCents: cents.optional(), imssEmployeeCents: cents.optional(),
+  infonavitEmployeeCents: cents.optional(), otherDeductionsCents: cents.optional(),
 }).strict().superRefine((receipt, ctx) => {
   try { payrollPlan({ kind: "RECOGNITION", ...receipt }); }
   catch { ctx.addIssue({ code: "custom", message: "El recibo no tiene componentes documentados consistentes." }); }

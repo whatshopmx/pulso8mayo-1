@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertCircle, BookOpen, CheckCircle2, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AccountingCashFlow } from "@/components/finance/accounting-cash-flow";
+import { AccountingTaxSummary } from "@/components/finance/accounting-tax-summary";
 import { ledgerCurrentMonthBounds } from "@/components/finance/accounting-types";
 import type {
   CorporateUnassignedRow,
@@ -108,7 +109,7 @@ export function AccountingStatements({
   const [fromDate, setFromDate] = useState(initial.fromDate);
   const [toDate, setToDate] = useState(initial.toDate);
   const [branchId, setBranchId] = useState<string>(controlledBranchId ?? "");
-  const [tab, setTab] = useState<"trial" | "income" | "balance" | "cashflow">("trial");
+  const [tab, setTab] = useState<"trial" | "income" | "balance" | "cashflow" | "taxes">("trial");
   const [data, setData] = useState<StatementsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -265,6 +266,7 @@ export function AccountingStatements({
                 { key: "income", label: "Estado de Resultados" },
                 { key: "balance", label: "Balance General" },
                 { key: "cashflow", label: "Flujo Realizado y Puente P&L" },
+                { key: "taxes", label: "IVA y Retenciones" },
               ] as const
             ).map((item) => (
               <button
@@ -496,6 +498,15 @@ export function AccountingStatements({
               fromDate={fromDate}
               toDate={toDate}
               hideFilters
+            />
+          )}
+
+          {/* IVA y Retenciones */}
+          {tab === "taxes" && (
+            <AccountingTaxSummary
+              branchId={branchId || null}
+              fromDate={fromDate}
+              toDate={toDate}
             />
           )}
         </>

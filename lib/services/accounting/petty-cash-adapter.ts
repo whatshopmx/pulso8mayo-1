@@ -29,6 +29,7 @@ import {
   normalizeAccountingVoucherKey,
   pettyCashPlan,
 } from "./petty-cash-contract";
+import { resolveTaxRoleEntry } from "./tax-reclassification";
 
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
 type Event = typeof accountingEvents.$inferSelect;
@@ -577,7 +578,9 @@ export async function postPettyCashEventIn(tx: Tx, input: Event, posterId?: stri
 
   const lines: Parameters<typeof insertJournalLines>[3] = [];
   for (const line of plan) {
-    const entry = rule.entries.find(candidate => candidate.role === line.role);
+    const entry = line.role === "RECOVERABLE_TAX"
+      ? resolveTaxRoleEntry(rule.entries, "RECOVERABLE_TAX_PAID", "RECOVERABLE_TAX").entry
+      : rule.entries.find(candidate => candidate.role === line.role);
     let accountId = entry?.accountId;
     let costCenterId = entry?.costCenterId ?? null;
 

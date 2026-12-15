@@ -15,8 +15,10 @@ import type { withCompanyContext } from "@/lib/db/tenant-context";
 import { assertCents } from "./amounts";
 import { finishAccountingEventIn, recordAccountingEventIn } from "./event-store";
 import { isAccountingPostingEnabled } from "./expense-adapter";
+import { attachJournalCfdisIn } from "./journal-cfdi-service";
 import { insertJournalLines, postInTransaction } from "./journal-service";
 import { resolveRuleIn, ruleBlockerMessage } from "./mapping-service";
+import { proratedTaxReclassificationCents, resolveTaxRoleEntry } from "./tax-reclassification";
 
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
 type EventRow = typeof accountingEvents.$inferSelect;
@@ -36,29 +38,47 @@ export interface ServiceOrderJournalLine {
 
 /**
  * Construye líneas de partida doble para el reconocimiento de una Orden de Servicio
- * cerrada y facturada: Cargo a Gasto (subtotal) + Cargo a IVA acreditable (tax) /
- * Abono a Proveedores por pagar (total).
+ * cerrada y facturada: Cargo a Gasto (subtotal) + IVA por acreditar (tax) + IEPS (si aplica) /
+ * Abono a Proveedores por pagar (total) + Retenciones ISR/IVA por pagar (si aplican).
  */
 export function buildServiceOrderRecognitionLines(input: {
   subtotalCents: number;
   taxCents: number;
+  iepsCents?: number;
+  isrWithheldCents?: number;
+  ivaWithheldCents?: number;
   totalCents: number;
   expenseAccountId: string;
   payableAccountId: string;
   taxAccountId: string | null;
+  iepsAccountId?: string | null;
+  isrWithheldAccountId?: string | null;
+  ivaWithheldAccountId?: string | null;
   costCenterId: string | null;
   memo: string;
 }): ServiceOrderJournalLine[] {
   const subtotal = assertCents(input.subtotalCents);
   const tax = assertCents(input.taxCents);
+  const ieps = assertCents(input.iepsCents ?? 0);
+  const isrWithheld = assertCents(input.isrWithheldCents ?? 0);
+  const ivaWithheld = assertCents(input.ivaWithheldCents ?? 0);
   const total = assertCents(input.totalCents);
   if (total <= 0) throw new RangeError("El total de la orden de servicio debe ser positivo.");
   if (subtotal <= 0) throw new RangeError("El subtotal de la orden de servicio debe ser positivo.");
-  if (subtotal + tax !== total) {
-    throw new RangeError("El subtotal más el IVA de la orden de servicio no coincide con el total.");
+  if (subtotal + tax + ieps - isrWithheld - ivaWithheld !== total) {
+    throw new RangeError("El desglose fiscal (subtotal + IVA + IEPS - retenciones) de la orden de servicio no coincide con el total.");
   }
   if (tax > 0 && !input.taxAccountId) {
-    throw new RangeError("Falta cuenta contable de IVA acreditable para reconocer la orden de servicio.");
+    throw new RangeError("Falta cuenta contable de IVA acreditable / por acreditar para reconocer la orden de servicio.");
+  }
+  if (ieps > 0 && !input.iepsAccountId) {
+    throw new RangeError("Falta cuenta contable de IEPS para reconocer la orden de servicio.");
+  }
+  if (isrWithheld > 0 && !input.isrWithheldAccountId) {
+    throw new RangeError("Falta cuenta contable de retención de ISR por pagar para reconocer la orden de servicio.");
+  }
+  if (ivaWithheld > 0 && !input.ivaWithheldAccountId) {
+    throw new RangeError("Falta cuenta contable de retención de IVA por pagar para reconocer la orden de servicio.");
   }
 
   const lines: ServiceOrderJournalLine[] = [
@@ -76,7 +96,16 @@ export function buildServiceOrderRecognitionLines(input: {
       costCenterId: null,
       debitCents: tax,
       creditCents: 0,
-      memo: `IVA acreditable · ${input.memo}`.slice(0, 200),
+      memo: `IVA por acreditar · ${input.memo}`.slice(0, 200),
+    });
+  }
+  if (ieps > 0 && input.iepsAccountId) {
+    lines.push({
+      accountId: input.iepsAccountId,
+      costCenterId: null,
+      debitCents: ieps,
+      creditCents: 0,
+      memo: `IEPS · ${input.memo}`.slice(0, 200),
     });
   }
   lines.push({
@@ -86,6 +115,24 @@ export function buildServiceOrderRecognitionLines(input: {
     creditCents: total,
     memo: input.memo,
   });
+  if (isrWithheld > 0 && input.isrWithheldAccountId) {
+    lines.push({
+      accountId: input.isrWithheldAccountId,
+      costCenterId: null,
+      debitCents: 0,
+      creditCents: isrWithheld,
+      memo: `Retención ISR · ${input.memo}`.slice(0, 200),
+    });
+  }
+  if (ivaWithheld > 0 && input.ivaWithheldAccountId) {
+    lines.push({
+      accountId: input.ivaWithheldAccountId,
+      costCenterId: null,
+      debitCents: 0,
+      creditCents: ivaWithheld,
+      memo: `Retención IVA · ${input.memo}`.slice(0, 200),
+    });
+  }
   return lines;
 }
 
@@ -274,13 +321,24 @@ async function recognizeServiceOrderIn(
   }
 
   const payableAccountId = entryByRole.get("PAYABLE")?.accountId ?? null;
-  const taxAccountId = entryByRole.get("RECOVERABLE_TAX")?.accountId ?? null;
+  const taxAccountId = resolveTaxRoleEntry(preview.entries, "RECOVERABLE_TAX_PENDING", "RECOVERABLE_TAX").entry?.accountId ?? null;
+  const iepsAccountId = entryByRole.get("IEPS_EXPENSE")?.accountId ?? null;
+  const isrWithheldAccountId = entryByRole.get("ISR_WITHHELD_PAYABLE")?.accountId ?? null;
+  const ivaWithheldAccountId = entryByRole.get("IVA_WITHHELD_PAYABLE")?.accountId ?? null;
   if (!expenseAccountId || !payableAccountId) {
     return { journal: null, reason: "La regla SERVICE_ORDER_RECOGNIZED requiere roles EXPENSE y PAYABLE." };
   }
 
+  const iepsCents = invoice.iepsCents || order.iepsCents || 0;
+  const isrWithheldCents = invoice.isrWithheldCents || order.isrWithheldCents || 0;
+  const ivaWithheldCents = invoice.ivaWithheldCents || order.ivaWithheldCents || 0;
   const subtotalCents = invoice.subtotal > 0 ? invoice.subtotal : invoice.total;
-  const taxCents = invoice.subtotal > 0 ? Math.max(0, invoice.total - invoice.subtotal) : 0;
+  const taxCents =
+    invoice.taxAmount > 0
+      ? invoice.taxAmount
+      : invoice.subtotal > 0
+        ? Math.max(0, invoice.total - invoice.subtotal - iepsCents + isrWithheldCents + ivaWithheldCents)
+        : 0;
   const memo = `OS ${order.folio}${order.scope ? `: ${order.scope}` : ""}`.trim().slice(0, 200);
 
   let lines: ServiceOrderJournalLine[];
@@ -288,10 +346,16 @@ async function recognizeServiceOrderIn(
     lines = buildServiceOrderRecognitionLines({
       subtotalCents,
       taxCents,
+      iepsCents,
+      isrWithheldCents,
+      ivaWithheldCents,
       totalCents: invoice.total,
       expenseAccountId,
       payableAccountId,
       taxAccountId,
+      iepsAccountId,
+      isrWithheldAccountId,
+      ivaWithheldAccountId,
       costCenterId: order.costCenterId ?? null,
       memo,
     });
@@ -329,6 +393,15 @@ async function recognizeServiceOrderIn(
     draft.version,
     "Reconocimiento automático de orden de servicio cerrada.",
   );
+  await attachJournalCfdisIn(tx, companyId, posted.id, [{
+    cfdiUuid: invoice.uuid,
+    rfcEmisor: invoice.rfcEmisor,
+    rfcReceptor: invoice.rfcReceptor,
+    totalCents: invoice.total,
+    currency: invoice.currency,
+    sourceTable: "invoices",
+    sourceRecordId: invoice.id,
+  }]);
   return { journal: posted, reason: null as string | null };
 }
 
@@ -450,6 +523,27 @@ async function postServiceOrderPaymentInternal(
     return { journal: null, reason: "La regla SERVICE_ORDER_PAID requiere roles PAYABLE y PAYMENT_SOURCE." };
   }
 
+  const [linkedInvoice] = await tx
+    .select({
+      id: invoices.id,
+      uuid: invoices.uuid,
+      rfcEmisor: invoices.rfcEmisor,
+      rfcReceptor: invoices.rfcReceptor,
+      subtotal: invoices.subtotal,
+      taxAmount: invoices.taxAmount,
+      total: invoices.total,
+      currency: invoices.currency,
+    })
+    .from(invoices)
+    .where(
+      and(
+        eq(invoices.companyId, companyId),
+        eq(invoices.destination, "SERVICE_ORDER"),
+        eq(invoices.serviceOrderId, order.id),
+      ),
+    )
+    .limit(1);
+
   const memo = `Pago OS ${order.folio}${item.settlementReference ? ` · Ref ${item.settlementReference}` : ""}`
     .trim()
     .slice(0, 200);
@@ -459,6 +553,45 @@ async function postServiceOrderPaymentInternal(
     paymentSourceAccountId,
     memo,
   });
+
+  // Cash-basis VAT reclassification on service order payment
+  const taxPaidEntry = entryByRole.get("RECOVERABLE_TAX_PAID");
+  const taxPendingEntry = entryByRole.get("RECOVERABLE_TAX_PENDING");
+  if (linkedInvoice && taxPaidEntry && taxPendingEntry) {
+    const invoiceTaxCents =
+      linkedInvoice.taxAmount > 0
+        ? linkedInvoice.taxAmount
+        : linkedInvoice.subtotal > 0
+          ? Math.max(0, linkedInvoice.total - linkedInvoice.subtotal)
+          : 0;
+    if (invoiceTaxCents > 0 && linkedInvoice.total > 0) {
+      const reclassifyCents = proratedTaxReclassificationCents({
+        totalPayableCents: linkedInvoice.total,
+        totalTaxCents: invoiceTaxCents,
+        previouslyPaidCents: 0,
+        previouslyReclassifiedTaxCents: 0,
+        paymentAmountCents: Math.min(item.amountCents, linkedInvoice.total),
+      });
+      if (reclassifyCents > 0) {
+        lines.push(
+          {
+            accountId: taxPaidEntry.accountId,
+            costCenterId: taxPaidEntry.costCenterId ?? null,
+            debitCents: reclassifyCents,
+            creditCents: 0,
+            memo: "SERVICE_ORDER:RECOVERABLE_TAX_PAID",
+          },
+          {
+            accountId: taxPendingEntry.accountId,
+            costCenterId: taxPendingEntry.costCenterId ?? null,
+            debitCents: 0,
+            creditCents: reclassifyCents,
+            memo: "SERVICE_ORDER:RECOVERABLE_TAX_PENDING",
+          },
+        );
+      }
+    }
+  }
 
   const [draft] = await tx
     .insert(accountingJournals)
@@ -490,6 +623,17 @@ async function postServiceOrderPaymentInternal(
     draft.version,
     "Pago liquidado de orden de servicio en tesorería.",
   );
+  if (linkedInvoice) {
+    await attachJournalCfdisIn(tx, companyId, posted.id, [{
+      cfdiUuid: linkedInvoice.uuid,
+      rfcEmisor: linkedInvoice.rfcEmisor,
+      rfcReceptor: linkedInvoice.rfcReceptor,
+      totalCents: linkedInvoice.total,
+      currency: linkedInvoice.currency,
+      sourceTable: "invoices",
+      sourceRecordId: linkedInvoice.id,
+    }]);
+  }
   return { journal: posted, reason: null as string | null };
 }
 

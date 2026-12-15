@@ -127,7 +127,12 @@ export async function postSalesEventIn(tx: Tx, event: Event) {
   const preview = await resolveRuleIn(tx, companyId, event.eventType, document.businessDate);
   const blocker = ruleBlockerMessage(preview);
   if (blocker) return pending(blocker);
-  const components = salesComponents(document), entries = new Map(preview.entries.map(entry => [entry.role, entry]));
+  const entries = new Map(preview.entries.map(entry => [entry.role, entry]));
+  const splitSalesTax = entries.has("SALES_TAX_COLLECTED") || entries.has("SALES_TAX_PENDING");
+  const splitRevenueRates =
+    (document.revenueZeroRateCents > 0 && entries.has("SALES_REVENUE_ZERO")) ||
+    (document.revenueExemptCents > 0 && entries.has("SALES_REVENUE_EXEMPT"));
+  const components = salesComponents(document, { splitSalesTax, splitRevenueRates });
   if (components.some(component => !entries.has(component.role))) return pending("Faltan roles contables para los componentes documentados de la venta.");
   let originalLines: typeof accountingJournalLines.$inferSelect[] | null = null;
   if (document.kind === "REFUND") {

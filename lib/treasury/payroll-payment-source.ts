@@ -19,14 +19,27 @@ export async function loadPayrollPaymentSnapshot(tx: Tx, companyId: string, runI
     overtimePayCents: payrollPayslips.overtimePayCents, aguinaldoCents: payrollPayslips.aguinaldoCents,
     propinasCents: payrollPayslips.propinasCents, totalPercepcionesCents: payrollPayslips.totalPercepcionesCents,
     totalDeduccionesCents: payrollPayslips.totalDeduccionesCents,
+    isrRetenidoCents: payrollPayslips.isrRetenidoCents,
+    imssObreroCents: payrollPayslips.imssObreroCents,
+    infonavitObreroCents: payrollPayslips.infonavitObreroCents,
   }).from(payrollPayslips).leftJoin(users, eq(users.id, payrollPayslips.userId))
     .leftJoin(branches, and(eq(branches.id, users.branchId), eq(branches.companyId, companyId)))
     .where(eq(payrollPayslips.runId, run.id)).for("update", { of: payrollPayslips });
-  const receipts = rows.map(({ employeeCompanyId, matchedBranchId, ...receipt }) => {
+  const receipts = rows.map(({ employeeCompanyId, matchedBranchId, isrRetenidoCents, imssObreroCents, infonavitObreroCents, ...receipt }) => {
     if (employeeCompanyId !== companyId || (receipt.branchId && !matchedBranchId)) {
       throw ApiError.badRequest("La nómina contiene empleados o sucursales fuera de esta empresa; revisa los recibos.");
     }
-    return receipt;
+    const knownParts = isrRetenidoCents + imssObreroCents + infonavitObreroCents;
+    const hasGranular = receipt.totalDeduccionesCents > 0 && knownParts > 0 && knownParts <= receipt.totalDeduccionesCents;
+    return hasGranular
+      ? {
+          ...receipt,
+          isrWithheldCents: isrRetenidoCents,
+          imssEmployeeCents: imssObreroCents,
+          infonavitEmployeeCents: infonavitObreroCents,
+          otherDeductionsCents: receipt.totalDeduccionesCents - knownParts,
+        }
+      : receipt;
   });
   try { return buildPayrollSnapshot(companyId, run, receipts); }
   catch { throw ApiError.badRequest("La nómina debe estar completada, con recibos timbrados únicos e importes documentados consistentes."); }

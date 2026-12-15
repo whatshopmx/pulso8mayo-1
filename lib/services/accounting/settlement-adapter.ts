@@ -8,6 +8,7 @@ import { finishAccountingEventIn, recordAccountingEventIn } from "./event-store"
 import { insertJournalLines, postInTransaction } from "./journal-service";
 import { resolveRuleIn, ruleBlockerMessage } from "./mapping-service";
 import { isAccountingPostingEnabled } from "./expense-adapter";
+import { resolveTaxRoleEntry, settlementPendingVatCents } from "./tax-reclassification";
 
 /**
  * FC-12 — liquidaciones de pasarela.
@@ -27,8 +28,14 @@ export const SETTLEMENT_RECOGNIZED = "SETTLEMENT_RECOGNIZED";
 /** El destino del vínculo declara qué rol por liquidar consume la partida. */
 export const SETTLEMENT_DESTINATIONS = { CARD: "CARD_RECEIVABLE", PLATFORM: "PLATFORM_RECEIVABLE",
   OTHER: "OTHER_RECEIVABLE" } as const;
-export const SETTLEMENT_ROLES = { reception: "RECEPTION_SOURCE", commission: "COMMISSION_EXPENSE",
-  tax: "RECOVERABLE_TAX" } as const;
+export const SETTLEMENT_ROLES = {
+  reception: "RECEPTION_SOURCE",
+  commission: "COMMISSION_EXPENSE",
+  tax: "RECOVERABLE_TAX",
+  taxPaid: "RECOVERABLE_TAX_PAID",
+  salesTaxPending: "SALES_TAX_PENDING",
+  salesTaxCollected: "SALES_TAX_COLLECTED",
+} as const;
 
 type Tx = Parameters<Parameters<typeof withCompanyContext>[1]>[0];
 type Event = typeof accountingEvents.$inferSelect;
@@ -98,6 +105,46 @@ async function receivableCents(tx: Tx, companyId: string, accountId: string) {
           and o.source_type in ('DAILY_SALES_CUT','SALES_REFUND','GATEWAY_SETTLEMENT')))`,
       eq(accountingJournals.status, "POSTED"))).limit(1);
   return Number(row?.total ?? 0);
+}
+
+/** Saldo acreedor neto en IVA trasladado no cobrado para reclasificar al liquidar pasarelas. */
+async function pendingSalesTaxBalanceCents(tx: Tx, companyId: string, accountId: string) {
+  const [row] = await tx.select({
+    total: sql<string>`coalesce(sum(${accountingJournalLines.creditCents}::bigint - ${accountingJournalLines.debitCents}::bigint), 0)::text`,
+  }).from(accountingJournalLines)
+    .innerJoin(accountingJournals, and(
+      eq(accountingJournals.companyId, companyId),
+      eq(accountingJournals.id, accountingJournalLines.journalId),
+    ))
+    .where(and(
+      eq(accountingJournalLines.companyId, companyId),
+      eq(accountingJournalLines.accountId, accountId),
+      eq(accountingJournals.status, "POSTED"),
+    ))
+    .limit(1);
+  return Math.max(0, Number(row?.total ?? 0));
+}
+
+/** Saldo total por liquidar en todas las cuentas puente de ventas/pasarelas de la empresa. */
+async function totalReceivablesOutstandingCents(tx: Tx, companyId: string) {
+  const [row] = await tx.select({
+    total: sql<string>`coalesce(sum(${accountingJournalLines.debitCents}::bigint - ${accountingJournalLines.creditCents}::bigint), 0)::text`,
+  }).from(accountingJournalLines)
+    .innerJoin(accountingJournals, and(
+      eq(accountingJournals.companyId, companyId),
+      eq(accountingJournals.id, accountingJournalLines.journalId),
+    ))
+    .where(and(
+      eq(accountingJournalLines.companyId, companyId),
+      sql`(${accountingJournalLines.memo} like 'SALE:%\_RECEIVABLE' or ${accountingJournalLines.memo} = 'SETTLEMENT:RECEIVABLE')`,
+      sql`(${accountingJournals.sourceType} in ('DAILY_SALES_CUT','SALES_REFUND','GATEWAY_SETTLEMENT')
+        or exists (select 1 from "accounting_journals" o where o.company_id = ${accountingJournals.companyId}
+          and o.id = ${accountingJournals.reversalOfId}
+          and o.source_type in ('DAILY_SALES_CUT','SALES_REFUND','GATEWAY_SETTLEMENT')))`,
+      eq(accountingJournals.status, "POSTED"),
+    ))
+    .limit(1);
+  return Math.max(0, Number(row?.total ?? 0));
 }
 
 function entryOf(entries: RuleEntry[], role: string) {
@@ -204,12 +251,16 @@ async function settleIn(tx: Tx, fact: Fact, source: Settlement) {
   const preview = await resolveRuleIn(tx, fact.companyId, SETTLEMENT_RECOGNIZED, fact.accountingDate);
   const blocker = ruleBlockerMessage(preview);
   if (blocker) return { journal: null, reason: blocker };
-  const required = [...(money.fee > 0 ? [SETTLEMENT_ROLES.commission] : []),
-    ...(money.vat > 0 ? [SETTLEMENT_ROLES.tax] : []), role];
-  const missing = required.filter(role => !entryOf(preview.entries, role));
+  const resolvedFeeTax = money.vat > 0
+    ? resolveTaxRoleEntry(preview.entries, SETTLEMENT_ROLES.taxPaid, SETTLEMENT_ROLES.tax)
+    : { entry: null, role: null };
+  const required: string[] = [...(money.fee > 0 ? [SETTLEMENT_ROLES.commission] : []), role];
+  const missing: string[] = required.filter(r => !entryOf(preview.entries, r));
+  if (money.vat > 0 && !resolvedFeeTax.entry) missing.push(SETTLEMENT_ROLES.taxPaid);
   if (missing.length) {
     const labels: Record<string, string> = { RECEPTION_SOURCE: "la recepción del depósito",
       COMMISSION_EXPENSE: "la comisión medida", RECOVERABLE_TAX: "el IVA documentado de la comisión",
+      RECOVERABLE_TAX_PAID: "el IVA acreditable pagado de la comisión",
       CARD_RECEIVABLE: "lo por liquidar de tarjetas", PLATFORM_RECEIVABLE: "lo por liquidar de plataformas",
       OTHER_RECEIVABLE: "lo por liquidar de otros cobros" };
     return { journal: null, reason: `Faltan cuentas para ${missing.map(entry => labels[entry] ?? entry).join(", ")} en la regla de liquidaciones. Revisa Cuentas para cada operación.` };
@@ -226,7 +277,23 @@ async function settleIn(tx: Tx, fact: Fact, source: Settlement) {
     return { journal: null, reason: `La liquidación (${money.gross}) excede la cuenta por liquidar registrada por los cortes (${outstanding}); revisa la fuente canónica antes de publicar.` };
   }
   const commission = money.fee > 0 ? entryOf(preview.entries, SETTLEMENT_ROLES.commission)! : null;
-  const tax = money.vat > 0 ? entryOf(preview.entries, SETTLEMENT_ROLES.tax)! : null;
+  const tax = resolvedFeeTax.entry;
+  const salesTaxPending = entryOf(preview.entries, SETTLEMENT_ROLES.salesTaxPending);
+  const salesTaxCollected = entryOf(preview.entries, SETTLEMENT_ROLES.salesTaxCollected);
+
+  let reclassifySalesVatCents = 0;
+  if (salesTaxPending && salesTaxCollected) {
+    const [pendingVatBalance, totalReceivables] = await Promise.all([
+      pendingSalesTaxBalanceCents(tx, fact.companyId, salesTaxPending.accountId),
+      totalReceivablesOutstandingCents(tx, fact.companyId),
+    ]);
+    reclassifySalesVatCents = settlementPendingVatCents({
+      grossSettledCents: money.gross,
+      totalReceivableOutstandingCents: Math.max(totalReceivables, outstanding),
+      pendingSalesTaxBalanceCents: pendingVatBalance,
+    });
+  }
+
   const [account] = await tx.select({ code: accountingAccounts.code }).from(accountingAccounts).where(and(
     eq(accountingAccounts.companyId, fact.companyId), eq(accountingAccounts.id, receivable.accountId))).limit(1);
   const lines = [
@@ -238,6 +305,12 @@ async function settleIn(tx: Tx, fact: Fact, source: Settlement) {
       debitCents: money.vat, creditCents: 0, memo: "SETTLEMENT:COMMISSION_VAT" }] : []),
     { accountId: receivable.accountId, costCenterId: receivable.costCenterId ?? null,
       debitCents: 0, creditCents: money.gross, memo: "SETTLEMENT:RECEIVABLE" },
+    ...(reclassifySalesVatCents > 0 && salesTaxPending && salesTaxCollected ? [
+      { accountId: salesTaxPending.accountId, costCenterId: salesTaxPending.costCenterId ?? null,
+        debitCents: reclassifySalesVatCents, creditCents: 0, memo: "SETTLEMENT:SALES_TAX_PENDING" },
+      { accountId: salesTaxCollected.accountId, costCenterId: salesTaxCollected.costCenterId ?? null,
+        debitCents: 0, creditCents: reclassifySalesVatCents, memo: "SETTLEMENT:SALES_TAX_COLLECTED" },
+    ] : []),
   ];
   const [draft] = await tx.insert(accountingJournals).values({ companyId: fact.companyId,
     accountingDate: fact.accountingDate, businessDate: source.businessDate, branchId: source.branchId,
