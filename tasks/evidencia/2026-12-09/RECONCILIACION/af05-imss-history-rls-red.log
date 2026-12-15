@@ -1,0 +1,38 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.11 C:/Users/david/pulso29/.worktrees/af04-validation
+
+stderr | tests/unit/company/imss-config-history.test.ts
+[R2] Credentials not configured - R2 storage will be disabled
+
+ ❯ tests/unit/company/imss-config-history.test.ts (33 tests | 1 failed) 1497ms
+   × reads A then B with an RLS runtime role and leaves no tenant context on the reused connection 71ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/company/imss-config-history.test.ts > reads A then B with an RLS runtime role and leaves no tenant context on the reused connection
+AssertionError: expected 404 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 404
+
+ ❯ tests/unit/company/imss-config-history.test.ts:101:49
+     99|  await db.execute(sql`SET ROLE imss_history_reader`);
+    100|  try{
+    101|   const first=await read();expect(first.status).toBe(200);expect((awai…
+       |                                                 ^
+    102|   state.companyId=companyB;const second=await read(`branchId=${branchB…
+    103|   const settings=await db.execute(sql`SELECT nullif(current_setting('a…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 32 passed (33)
+   Start at  18:57:57
+   Duration  10.95s (transform 1.54s, setup 0ms, import 8.78s, tests 1.50s, environment 0ms)
