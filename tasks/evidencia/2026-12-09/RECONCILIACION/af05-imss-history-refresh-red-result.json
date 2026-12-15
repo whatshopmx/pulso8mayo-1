@@ -1,0 +1,19 @@
+{
+  "mode": "e2e-refresh-red",
+  "startedAt": "2026-12-15T18:29:31.323Z",
+  "finishedAt": "2026-12-15T18:30:46.603Z",
+  "exitCode": 1,
+  "signal": null,
+  "buildId": "CEEN8gnxPWXn_ZSrn48Ot",
+  "cleanup": {
+    "databaseName": "inv_sales_next_73e54283811b48619f4617a9f67252f9",
+    "roleName": "inv_sales_role_54378c93fede4973a589cd6c8dfd6f3a",
+    "databaseCreated": false,
+    "roleCreated": false,
+    "closed": true,
+    "baseline": "0158",
+    "posFiles": false,
+    "grants": "none"
+  },
+  "scope": "Reader present; PATCH save returns 200, then page refresh remounts history at first empty branch instead of the saved branch. Earlier navigation/auth fixture attempts excluded."
+}

@@ -1,0 +1,43 @@
+
+Running 1 test using 1 worker
+
+(node:16716) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 18276, http://127.0.0.1:49167
+AF-04 M01 fixture {"companies":["dd2492a1-0a4d-4cd5-97a8-e192d4721a4a","2955a5a5-0fc3-433b-9b99-cc3fb99b149d"],"branches":["59133aa5-71a4-45f0-a409-c1454467ffb4"],"actors":[{"id":"e081551c-5077-4d35-86b6-56171da9c706","companyId":"dd2492a1-0a4d-4cd5-97a8-e192d4721a4a","branchId":null,"role":"OWNER"},{"id":"8ee253b0-d4fc-4acc-83c0-f78be473ea1f","companyId":"dd2492a1-0a4d-4cd5-97a8-e192d4721a4a","branchId":"59133aa5-71a4-45f0-a409-c1454467ffb4","role":"GERENTE"},{"id":"2a7add58-08cd-4d65-a52f-217cf0adb61e","companyId":"dd2492a1-0a4d-4cd5-97a8-e192d4721a4a","branchId":"59133aa5-71a4-45f0-a409-c1454467ffb4","role":"EMPLEADO"},{"id":"a26c1872-4771-49e0-b957-3da19cdc1195","companyId":"2955a5a5-0fc3-433b-9b99-cc3fb99b149d","branchId":null,"role":"OWNER"},{"id":"6a098d8a-b71f-4e61-be10-3d9cc80932b3","companyId":"dd2492a1-0a4d-4cd5-97a8-e192d4721a4a","branchId":null,"role":"ADMIN"}]}
+  ✘  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:906:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e4b2d: historial IMSS con origen, permisos y recuperación (48.5s)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:906:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e4b2d: historial IMSS con origen, permisos y recuperación
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('#imss-config-history')
+    Expected substring: "Verificar actualización del historial tras guardar esta sucursal"
+    Received string:    "Historial del registro patronalÚltimos 50 cambios desde IMSS y Sucursales. Los nombres corresponden al registro actual.Actualizar historialSucursal del historialA Sucursal sin historial IMSSSucursal Matriz ANo hay cambios del registro patronal en esta sucursal."
+    Timeout: 20000ms
+
+    Call log:
+      - Expect "toContainText" with timeout 20000ms
+      - waiting for locator('#imss-config-history')
+        - locator resolved to <section aria-busy="true" id="imss-config-history" aria-labelledby="imss-history-title" class="space-y-4 rounded-lg border bg-card p-4 sm:p-6">…</section>
+        - unexpected value "Historial del registro patronalÚltimos 50 cambios desde IMSS y Sucursales. Los nombres corresponden al registro actual.Actualizar historialSucursal del historialA Sucursal sin historial IMSSSucursal Matriz ACargando historial..."
+        37 × locator resolved to <section aria-busy="false" id="imss-config-history" aria-labelledby="imss-history-title" class="space-y-4 rounded-lg border bg-card p-4 sm:p-6">…</section>
+           - unexpected value "Historial del registro patronalÚltimos 50 cambios desde IMSS y Sucursales. Los nombres corresponden al registro actual.Actualizar historialSucursal del historialA Sucursal sin historial IMSSSucursal Matriz ANo hay cambios del registro patronal en esta sucursal."
+
+
+      946 |       await form.getByLabel("Motivo del cambio",{exact:true}).fill(uiReason);
+      947 |       const [saved]=await Promise.all([page.waitForResponse(r=>r.url().endsWith("/api/imss/config")&&r.request().method()==="PATCH"),form.getByRole("button",{name:"Guardar",exact:true}).click()]);
+    > 948 |       expect(saved.status()).toBe(200);await expect(history).toContainText(uiReason);
+          |                                                              ^
+      949 |       await expect(history.getByLabel("Sucursal del historial",{exact:true})).toHaveValue(m01Env.branchA1Id);
+      950 |       await expect(history.locator("li")).toHaveCount(rows.entries.length+1);
+      951 |       const pageG=await manager.newPage();await pageG.waitForTimeout(10_500);await signIn(pageG,m01Env.actors.gerenteA);expect((await pageG.request.get(url)).status()).toBe(403);
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:948:62
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-e6f31-gen-permisos-y-recuperación-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:906:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e4b2d: historial IMSS con origen, permisos y recuperación
+  1 error was not a part of any test, see above for details

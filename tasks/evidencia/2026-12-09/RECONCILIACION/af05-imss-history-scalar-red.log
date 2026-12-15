@@ -1,0 +1,56 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.11 C:/Users/david/pulso29/.worktrees/af04-validation
+
+stderr | tests/unit/company/imss-config-history.test.ts
+[R2] Credentials not configured - R2 storage will be disabled
+
+ ❯ tests/unit/company/imss-config-history.test.ts (32 tests | 2 failed) 896ms
+   × preserves recorded historical text 0 even outside the current capture format 47ms
+   × preserves recorded historical text 1 even outside the current capture format 27ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/company/imss-config-history.test.ts > preserves recorded historical text 0 even outside the current capture format
+AssertionError: expected { recorded: false, value: null } to deeply equal { recorded: true, value: 'PENDIENTE' }
+
+- Expected
++ Received
+
+  {
+-   "recorded": true,
+-   "value": "PENDIENTE",
++   "recorded": false,
++   "value": null,
+  }
+
+ ❯ tests/unit/company/imss-config-history.test.ts:87:57
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/unit/company/imss-config-history.test.ts > preserves recorded historical text 1 even outside the current capture format
+AssertionError: expected { recorded: false, value: null } to deeply equal { recorded: true, value: '' }
+
+- Expected
++ Received
+
+  {
+-   "recorded": true,
+-   "value": "",
++   "recorded": false,
++   "value": null,
+  }
+
+ ❯ tests/unit/company/imss-config-history.test.ts:87:57
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 30 passed (32)
+   Start at  18:31:27
+   Duration  11.52s (transform 1.61s, setup 0ms, import 9.95s, tests 896ms, environment 0ms)

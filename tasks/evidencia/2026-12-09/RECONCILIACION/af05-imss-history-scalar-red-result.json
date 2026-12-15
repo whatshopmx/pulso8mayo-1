@@ -1,0 +1,11 @@
+{
+  "mode": "unit-red",
+  "startedAt": "2026-12-15T18:31:24.841Z",
+  "finishedAt": "2026-12-15T18:31:39.517Z",
+  "exitCode": 1,
+  "signal": null,
+  "sourceHashes": {
+    "app/api/imss/config/history/route.ts": "5bdc94978c4c6be44cec347ba5858922db096967290c809356d6f066d6d07e58",
+    "tests/unit/company/imss-config-history.test.ts": "1c124bb615aa018b57e12bc6fdfb2856e9729b0b2d68957eba2ba86c4fdd3cb8"
+  }
+}
