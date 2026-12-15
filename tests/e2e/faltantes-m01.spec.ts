@@ -822,7 +822,8 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       const initial=await m01Env.readBranchRow(m01Env.branchA1Id),other=await m01Env.readBranchRow(otherId);
       const initialCount=await m01Env.countConfigChangeLogs(m01Env.companyAId);
       const input={branchUpdates:[{branchId:m01Env.branchA1Id,imssRegistroPatronal:"A1234567890"},{branchId:otherId,imssRegistroPatronal:"B1234567890"}]};
-      const patch=(data:unknown)=>page.request.patch(`${m01Env.baseURL}/api/imss/config`,{data});
+      const imssReason="Capturar registros patronales desde configuración IMSS";
+      const patch=(data:Record<string,unknown>)=>page.request.patch(`${m01Env.baseURL}/api/imss/config`,{data:{reason:imssReason,...data}});
       await m01Env.setAuditFailure(true);
       try {
         expect((await patch(input)).status()).toBe(500);
@@ -833,7 +834,7 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect((await m01Env.readBranchRow(m01Env.branchA1Id))?.imssRegistroPatronal).toBe("A1234567890");
       expect((await m01Env.readBranchRow(otherId))?.imssRegistroPatronal).toBe("B1234567890");
       const legacy=async()=> (await m01Env.readConfigChangeLogs(m01Env.companyAId)).filter(row=>row.fieldName==="branches.imssRegistroPatronal"&&(row.newValue as {branchId:string}).branchId===m01Env.branchA1Id);
-      expect(await legacy()).toEqual([expect.objectContaining({userId:m01Env.actors.ownerA.id,oldValue:{branchId:m01Env.branchA1Id,branchName:initial!.name,registroPatronal:initial!.imssRegistroPatronal},newValue:{branchId:m01Env.branchA1Id,branchName:initial!.name,registroPatronal:"A1234567890"},reason:null})]);
+      expect(await legacy()).toEqual([expect.objectContaining({userId:m01Env.actors.ownerA.id,oldValue:{branchId:m01Env.branchA1Id,branchName:initial!.name,registroPatronal:initial!.imssRegistroPatronal},newValue:{branchId:m01Env.branchA1Id,branchName:initial!.name,registroPatronal:"A1234567890"},reason:imssReason})]);
       const count=await m01Env.countConfigChangeLogs(m01Env.companyAId);expect((await patch(input)).status()).toBe(200);expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(count);
       const beforeRace=new Set((await m01Env.readConfigChangeLogs(m01Env.companyAId)).map(row=>JSON.stringify(row)));
       const responses=await Promise.all([
@@ -848,5 +849,51 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect(first).toBeDefined();expect(second.before).toBe(first.after);expect((await m01Env.readBranchRow(m01Env.branchA1Id))?.imssRegistroPatronal).toBe(second.after);
       console.log("AF-05 IMSS cross-channel atomicity",JSON.stringify({rollback:true,retry:true,noOp:true,events:changes.length,consistent:true}));
     } finally {await context.close();}
+  });
+  test("AF-05.e4b2c: motivo IMSS obligatorio, body estricto y recuperación del formulario", async ({browser,m01Env}) => {
+    const context=await browser.newContext({baseURL:m01Env.baseURL,viewport:{width:1280,height:900}});
+    try {
+      const page=await context.newPage();await loginFaltantes(page,m01Env.baseURL,m01Env.actors.ownerA);
+      const initial=await m01Env.readBranchRow(m01Env.branchA1Id),count=await m01Env.countConfigChangeLogs(m01Env.companyAId);
+      const registration=initial?.imssRegistroPatronal==="E1234567890"?"F1234567890":"E1234567890";
+      const branchUpdates=[{branchId:m01Env.branchA1Id,imssRegistroPatronal:registration}];
+      const invalid=[{branchUpdates},...[null,"   ","abc",123,"x".repeat(1001)].map(reason=>({branchUpdates,reason})),
+        {branchUpdates,reason:"Motivo válido",companyId:m01Env.companyBId},{branchUpdates,reason:"Motivo válido",actorId:"forged"},
+        {branchUpdates:[{...branchUpdates[0],reason:"Motivo anidado"}],reason:"Motivo válido"}];
+      for(const data of invalid){expect((await page.request.patch(`${m01Env.baseURL}/api/imss/config`,{data})).status()).toBe(400);}
+      expect((await page.request.patch(`${m01Env.baseURL}/api/imss/config`,{data:"{",headers:{"content-type":"application/json"}})).status()).toBe(400);
+      expect(await m01Env.readBranchRow(m01Env.branchA1Id)).toEqual(initial);expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(count);
+
+      await page.goto(`${m01Env.baseURL}/dashboard/compliance/imss/configuracion`);
+      const form=page.locator("form").filter({has:page.locator(`#imss-registro-${m01Env.branchA1Id}`)});
+      const value=form.locator(`#imss-registro-${m01Env.branchA1Id}`),reason=form.getByLabel("Motivo del cambio",{exact:true}),save=form.getByRole("button",{name:"Guardar",exact:true});
+      await value.fill(registration);await expect(save).toBeDisabled();
+      await reason.fill("abc");await expect(save).toBeDisabled();
+      const explanation="Corrección del registro según tarjeta patronal de la sucursal";
+      await reason.fill(`  ${explanation}  `);await expect(save).toBeEnabled();
+      await m01Env.setAuditFailure(true);
+      try {
+        const [failed]=await Promise.all([page.waitForResponse(r=>r.url().endsWith("/api/imss/config")&&r.request().method()==="PATCH"),save.click()]);
+        expect(failed.status()).toBe(500);await expect(form.getByRole("alert")).toContainText("No se pudo completar");
+        await expect(value).toHaveValue(registration);await expect(reason).toHaveValue(`  ${explanation}  `);await expect(save).toBeEnabled();
+        expect(await m01Env.readBranchRow(m01Env.branchA1Id)).toEqual(initial);expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(count);
+      } finally {await m01Env.setAuditFailure(false);}
+      await reason.focus();await page.keyboard.press("Tab");await expect(save).toBeFocused();
+      const [saved]=await Promise.all([page.waitForResponse(r=>r.url().endsWith("/api/imss/config")&&r.request().method()==="PATCH"),page.keyboard.press("Enter")]);
+      expect(saved.status()).toBe(200);await expect(reason).toHaveValue("");await expect(save).toBeDisabled();
+      expect((await m01Env.readBranchRow(m01Env.branchA1Id))?.imssRegistroPatronal).toBe(registration);
+      const changes=(await m01Env.readConfigChangeLogs(m01Env.companyAId)).filter(row=>row.fieldName==="branches.imssRegistroPatronal"&&(row.newValue as {branchId:string}).branchId===m01Env.branchA1Id&&row.reason===explanation);
+      expect(changes).toEqual([expect.objectContaining({userId:m01Env.actors.ownerA.id,reason:explanation,oldValue:{branchId:m01Env.branchA1Id,branchName:initial!.name,registroPatronal:initial!.imssRegistroPatronal},newValue:{branchId:m01Env.branchA1Id,branchName:initial!.name,registroPatronal:registration}})]);
+      const afterCount=await m01Env.countConfigChangeLogs(m01Env.companyAId);
+      expect((await page.request.patch(`${m01Env.baseURL}/api/imss/config`,{data:{branchUpdates,reason:explanation}})).status()).toBe(200);
+      expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(afterCount);
+      for(const width of [320,768,1024,1440]){
+        await page.setViewportSize({width,height:900});await expect(reason).toBeVisible();
+        expect(await form.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(false);
+        expect(await page.locator("main").evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(false);
+        if(width===320||width===1440)await form.screenshot({path:`.tmp/af05-imss-reason-${width}.png`});
+      }
+      console.log("AF-05 IMSS reason",JSON.stringify({invalidBodies:invalid.length+1,unchangedOnReject:true,rollback:true,retainedInput:true,retry:true,reasonStored:true,noOp:true}));
+    }finally{await context.close();}
   });
 });

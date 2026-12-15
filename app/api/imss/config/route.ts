@@ -4,6 +4,7 @@ import { ApiError } from '@/lib/api/error';
 import { imssBranchScope, imssConfigAccess, imssError } from '@/lib/services/compliance/imss-http';
 import { ImssConfigService } from '@/lib/services/compliance/imss-config-service';
 import { imssRegistroPatronalSchema } from '@/lib/validations/branch';
+import { configChangeReasonSchema } from '@/lib/company/config-change-reason';
 
 /**
  * Configuración IMSS sin salir del módulo (`tasks/plan-imss-operacion.md`, T1–T3).
@@ -14,12 +15,13 @@ import { imssRegistroPatronalSchema } from '@/lib/validations/branch';
  */
 
 const updateSchema = z.object({
+    reason: configChangeReasonSchema,
     imssRegistroPatronal: imssRegistroPatronalSchema,
     branchUpdates: z.array(z.object({
         branchId: z.string().uuid('La sucursal debe ser un identificador válido'),
         imssRegistroPatronal: imssRegistroPatronalSchema,
-    })).min(1, 'Indica al menos una sucursal').max(500).optional(),
-}).refine(
+    }).strict()).min(1, 'Indica al menos una sucursal').max(500).optional(),
+}).strict().refine(
     value => value.branchUpdates?.length || value.imssRegistroPatronal !== undefined,
     { message: 'Indica el registro patronal y la sucursal a la que corresponde' },
 );

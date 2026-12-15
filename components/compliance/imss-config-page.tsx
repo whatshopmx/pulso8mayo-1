@@ -7,11 +7,13 @@ import { toast } from 'sonner';
 import { PageHeader, ErrorState } from '@/components/shared';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { isRegistroPatronal } from '@/lib/services/compliance/imss-registro';
+import { configChangeReasonSchema } from '@/lib/company/config-change-reason';
 import { ImssSubNav } from './imss-sub-nav';
 import { ImssLoading, ImssNotice, ImssSummaryCards, useImssConfig } from './imss-status';
 import { imssJson, type ImssBranchConfig } from './imss-client';
@@ -101,10 +103,12 @@ function BranchRow({ branch, canConfigure, onSaved }: {
     branch: ImssBranchConfig; canConfigure: boolean; onSaved: (value: string) => void;
 }) {
     const [value, setValue] = useState(branch.imssRegistroPatronal ?? '');
+    const [reason, setReason] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const inputId = `imss-registro-${branch.id}`;
     const helpId = `${inputId}-help`;
+    const reasonId = `${inputId}-reason`;
 
     // El valor del servidor manda tras un guardado o un refresco.
     useEffect(() => { setValue(branch.imssRegistroPatronal ?? ''); }, [branch.imssRegistroPatronal]);
@@ -112,18 +116,20 @@ function BranchRow({ branch, canConfigure, onSaved }: {
     const normalized = value.trim().toUpperCase();
     const valid = normalized === '' || isRegistroPatronal(normalized);
     const changed = normalized !== (branch.imssRegistroPatronal ?? '');
+    const reasonValid = configChangeReasonSchema.safeParse(reason).success;
     const disabled = busy || !canConfigure;
 
     async function save(event: React.FormEvent) {
         event.preventDefault();
-        if (!valid || !changed || busy || !canConfigure) return;
+        if (!valid || !reasonValid || !changed || busy || !canConfigure) return;
         setBusy(true); setError(null);
         try {
             await imssJson('/api/imss/config', {
                 method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ branchUpdates: [{ branchId: branch.id, imssRegistroPatronal: normalized }] }),
+                body: JSON.stringify({ reason: reason.trim(), branchUpdates: [{ branchId: branch.id, imssRegistroPatronal: normalized }] }),
             });
             toast.success(normalized ? 'Registro patronal guardado' : 'Registro patronal eliminado');
+            setReason('');
             onSaved(normalized);
         } catch (caught) {
             setError(caught instanceof Error ? caught.message : 'No se pudo guardar el registro patronal');
@@ -151,10 +157,21 @@ function BranchRow({ branch, canConfigure, onSaved }: {
                     {branch.employees} {branch.employees === 1 ? 'empleado activo' : 'empleados activos'} en esta sucursal.
                 </p>
             </div>
-            {canConfigure && <Button type="submit" variant="outline" disabled={disabled || !changed || !valid}>
-                <Save className="mr-2 h-4 w-4" />{busy ? 'Guardando…' : 'Guardar'}
-            </Button>}
         </div>
+        {canConfigure && <>
+            <div className="space-y-1">
+                <Label htmlFor={reasonId}>Motivo del cambio</Label>
+                <Textarea id={reasonId} value={reason} required disabled={disabled} rows={2}
+                    aria-describedby={`${reasonId}-help`} aria-invalid={reason.length > 0 && !reasonValid}
+                    onChange={event => { setReason(event.target.value); setError(null); }} />
+                <p id={`${reasonId}-help`} className="text-xs text-muted-foreground">
+                    Explica por qué cambia este registro (4 a 1000 caracteres). El motivo quedará en el historial.
+                </p>
+            </div>
+            <Button type="submit" variant="outline" disabled={disabled || !changed || !valid || !reasonValid}>
+                <Save className="mr-2 h-4 w-4" />{busy ? 'Guardando…' : 'Guardar'}
+            </Button>
+        </>}
         {!valid && <p className="text-xs text-destructive" role="alert">
             Debe tener 11 caracteres: la primera letra o número y después diez dígitos.
         </p>}

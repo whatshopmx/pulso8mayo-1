@@ -38,13 +38,14 @@ beforeEach(async () => {
 });
 const values = async () => (await db.select({ id: branches.id, value: branches.imssRegistroPatronal }).from(branches).orderBy(asc(branches.id)));
 const logs = () => db.select().from(configChangeLogs).orderBy(asc(configChangeLogs.performedAt));
-// Business fixtures supply a reason; missing/invalid reason coverage belongs to e4b2c.
+const reason = "Actualización de registro en fixture de atomicidad";
 const write = (companyId: string, actorId: string, input: Omit<Parameters<typeof ImssConfigService.updateConfig>[2], "reason">, scope?: string) =>
-  ImssConfigService.updateConfig(companyId, actorId, { ...input, ...{ reason: "Actualización de registro en fixture de atomicidad" } }, scope);
+  ImssConfigService.updateConfig(companyId, actorId, { ...input, ...{ reason: `  ${reason}  ` } }, scope);
 const input = { branchUpdates: [{ branchId: first, imssRegistroPatronal: after }, { branchId: second, imssRegistroPatronal: after }] };
 it("records actor, subject and before/after for a multi-branch change; repeats create no events", async () => {
   expect(await write(companyA, actor, input)).toEqual({ updated: 2, branches: [first, second] });
   const entries = await logs(); expect(entries).toHaveLength(2);
+  expect(entries.every(entry => entry.reason === reason)).toBe(true);
   expect(entries).toContainEqual(expect.objectContaining({ companyId: companyA, userId: actor, fieldName: "branches.imssRegistroPatronal", oldValue: { branchId: first, branchName: "Primera", registroPatronal: before }, newValue: { branchId: first, branchName: "Primera", registroPatronal: after } }));
   expect(await write(companyA, actor, input)).toEqual({ updated: 0, branches: [] });
   expect(await logs()).toHaveLength(2); expect((await values())[2].value).toBeNull();
@@ -86,4 +87,18 @@ it("keeps shorthand scoped and rejects ambiguous shorthand", async () => {
   await expect(write(companyA, actor, { imssRegistroPatronal: after })).rejects.toMatchObject({ statusCode: 400 });
   expect(await write(companyA, actor, { imssRegistroPatronal: after }, first)).toEqual({ updated: 1, branches: [first] });
   expect((await values())[1].value).toBeNull(); expect(await logs()).toHaveLength(1);
+});
+it.each([undefined, null, 3, {}, "", "   ", "abc", "a".repeat(1001)])("rejects invalid reason %# before any business change", async invalidReason => {
+  const previous = await values();
+  await expect(ImssConfigService.updateConfig(companyA, actor, { ...input, reason: invalidReason } as unknown as Parameters<typeof ImssConfigService.updateConfig>[2])).rejects.toMatchObject({ name: "ZodError" });
+  expect(await values()).toEqual(previous); expect(await logs()).toEqual([]);
+});
+it.each(["abcd", "🧾".repeat(4), "a".repeat(1000), "🧾".repeat(1000)])("persists trimmed Unicode reason at the accepted boundaries %#", async supplied => {
+  await ImssConfigService.updateConfig(companyA, actor, { ...input, ...{ reason: `  ${supplied}  ` } });
+  const entries = await logs(); expect(entries).toHaveLength(2);
+  expect(entries.every(entry => entry.reason === supplied)).toBe(true);
+});
+it("requires a valid reason even for a no-op, without adding events", async () => {
+  await expect(ImssConfigService.updateConfig(companyA, actor, { branchUpdates: [{ branchId: first, imssRegistroPatronal: before }], ...{ reason: " " } })).rejects.toMatchObject({ name: "ZodError" });
+  expect((await values())[0].value).toBe(before); expect(await logs()).toEqual([]);
 });

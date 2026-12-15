@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm'
 import { db } from '@/lib/db';
 import { branches, companies, configChangeLogs, employeeProfiles, users } from '@/lib/db/schema';
 import { ApiError } from '@/lib/api/error';
+import { configChangeReasonSchema } from '@/lib/company/config-change-reason';
 import { isRegistroPatronal } from './imss-registro';
 import { IMSS_EXCLUDED_PROFILE_STATUSES, IMSS_REGISTRABLE_ROLES } from './imss-rules';
 import type { DbExecutor } from '../fefo-allocator';
@@ -45,6 +46,7 @@ export interface ImssCompanyConfig {
 }
 
 export interface ImssConfigUpdateInput {
+    reason: string;
     /**
      * Atajo para una sola sucursal en alcance. Con más de una sucursal se
      * rechaza: aplicar el mismo registro a varias sería inventar centros de
@@ -153,6 +155,7 @@ export class ImssConfigService {
     ): Promise<{ updated: number; branches: string[] }> {
         if (!companyId?.trim()) throw ApiError.badRequest('companyId es obligatorio');
         if (!actorId?.trim()) throw ApiError.badRequest('actorId es obligatorio');
+        const reason = configChangeReasonSchema.parse(input.reason);
 
         const requested = new Map<string, string | null>();
         for (const update of input.branchUpdates ?? []) {
@@ -212,7 +215,7 @@ export class ImssConfigService {
                 changes.push({ branchId: branch.id, branchName: branch.name, before, after });
             }
 
-            await this.recordChanges(tx, companyId, actorId, changes);
+            await this.recordChanges(tx, companyId, actorId, reason, changes);
             return { updated: changes.length, branches: changes.map(change => change.branchId) };
         });
     }
@@ -233,12 +236,14 @@ export class ImssConfigService {
         tx: DbExecutor,
         companyId: string,
         actorId: string,
+        reason: string,
         changes: Array<{ branchId: string; branchName: string; before: string | null; after: string | null }>,
     ): Promise<void> {
         if (!changes.length) return;
         await tx.insert(configChangeLogs).values(changes.map(change => ({
             companyId,
             userId: actorId,
+            reason,
             fieldName: 'branches.imssRegistroPatronal',
             oldValue: { branchId: change.branchId, branchName: change.branchName, registroPatronal: change.before },
             newValue: { branchId: change.branchId, branchName: change.branchName, registroPatronal: change.after },
