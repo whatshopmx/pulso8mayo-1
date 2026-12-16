@@ -1,0 +1,18 @@
+{
+  "mode": "e2e-red",
+  "startedAt": "2026-12-16T03:33:56.785Z",
+  "finishedAt": "2026-12-16T03:35:18.772Z",
+  "exitCode": 1,
+  "signal": null,
+  "buildId": "mmdM3gSkVa2tv402PTaOQ",
+  "cleanup": {
+    "databaseName": "inv_sales_next_748df255f903407d89522d04d4c82c0d",
+    "roleName": "inv_sales_role_344ab5aba17d4e4f8010d46fb6418c54",
+    "databaseCreated": false,
+    "roleCreated": false,
+    "closed": true,
+    "baseline": "0158",
+    "posFiles": false,
+    "grants": "none"
+  }
+}

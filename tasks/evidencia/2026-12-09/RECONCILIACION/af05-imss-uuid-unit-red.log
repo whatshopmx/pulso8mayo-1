@@ -1,0 +1,166 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.11 C:/Users/david/pulso29/.worktrees/af04-validation
+
+ ❯ tests/unit/company/imss-config-atomicity.test.ts (27 tests | 6 failed) 955ms
+   × writes uppercase UUID targets without clearing the requested registration and replays as a no-op 42ms
+   × deduplicates mixed-case UUIDs with the last value winning 22ms
+   × matches UUID case in both branch scope and shorthand 21ms
+   × rejects unsupported UUID representation 0 before changing any target 43ms
+   × rejects unsupported UUID representation 1 before changing any target 40ms
+   × rejects unsupported UUID representation 2 before changing any target 23ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > writes uppercase UUID targets without clearing the requested registration and replays as a no-op
+AssertionError: expected null to be 'B1234567890' // Object.is equality
+
+- Expected:
+"B1234567890"
+
++ Received:
+null
+
+ ❯ tests/unit/company/imss-config-atomicity.test.ts:108:37
+    106|   const data = { branchUpdates: [{ branchId: first.toUpperCase(), imss…
+    107|   expect(await write(companyA, actor, data)).toEqual({ updated: 1, bra…
+    108|   expect((await values())[0].value).toBe(after);
+       |                                     ^
+    109|   expect(await logs()).toEqual([expect.objectContaining({ userId: acto…
+    110|     oldValue: { branchId: first, branchName: "Primera", registroPatron…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > deduplicates mixed-case UUIDs with the last value winning
+ApiError: Alguna de las sucursales no pertenece a esta empresa
+ ❯ Function.badRequest lib/api/error.ts:13:16
+     11|
+     12|     static badRequest(message: string, details?: unknown) {
+     13|         return new ApiError(message, 400, details);
+       |                ^
+     14|     }
+     15|
+ ❯ lib/services/compliance/imss-config-service.ts:188:32
+ ❯ ../../node_modules/.pnpm/@electric-sql+pglite@0.5.10/node_modules/@electric-sql/pglite/src/base.ts:514:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > matches UUID case in both branch scope and shorthand
+ApiError: Sólo puedes configurar tu sucursal
+ ❯ Function.forbidden lib/api/error.ts:21:16
+     19|
+     20|     static forbidden(message: string = "Forbidden", details?: unknown)…
+     21|         return new ApiError(message, 403, details);
+       |                ^
+     22|     }
+     23|
+ ❯ lib/services/compliance/imss-config-service.ts:191:32
+ ❯ ../../node_modules/.pnpm/@electric-sql+pglite@0.5.10/node_modules/@electric-sql/pglite/src/base.ts:514:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > rejects unsupported UUID representation 0 before changing any target
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > rejects unsupported UUID representation 1 before changing any target
+AssertionError: promise resolved "{ updated: 2, branches: [ …(2) ] }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "branches": [
++     "cccccccc-0000-4000-8000-000000000001",
++     "cccccccc-0000-4000-8000-000000000002",
++   ],
++   "updated": 2,
+  }
+
+ ❯ tests/unit/company/imss-config-atomicity.test.ts:138:127
+    136| });
+    137| it.each([first.replaceAll("-", ""), `{${first}}`, ` ${first} `])("reje…
+    138|   await expect(write(companyA, actor, { branchUpdates: [input.branchUp…
+       |                                                                                                                               ^
+    139|     .rejects.toMatchObject({ name: "ZodError" });
+    140|   expect((await values()).map(row => row.value)).toEqual([before, null…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/unit/company/imss-config-atomicity.test.ts > rejects unsupported UUID representation 2 before changing any target
+AssertionError: expected Error: Failed query: select "id", "name",… { …(2) } to match object { name: 'ZodError' }
+(24 matching properties omitted from actual)
+
+- Expected
++ Received
+
+- {
+-   "name": "ZodError",
++ DrizzleQueryError {
++   "message": "Failed query: select \"id\", \"name\", \"imss_registro_patronal\" from \"branches\" where (\"branches\".\"company_id\" = $1 and \"branches\".\"id\" in ($2, $3)) order by \"branches\".\"id\" asc for update
++ params: aaaaaaaa-0000-4000-8000-000000000001,cccccccc-0000-4000-8000-000000000002, cccccccc-0000-4000-8000-000000000001 ",
++   "cause": error {
++     "message": "invalid input syntax for type uuid: \" cccccccc-0000-4000-8000-000000000001 \"",
++     "length": 170,
++     "name": "error",
++     "severity": "ERROR",
++     "code": "22P02",
++     "detail": undefined,
++     "hint": undefined,
++     "position": undefined,
++     "internalPosition": undefined,
++     "internalQuery": undefined,
++     "where": "unnamed portal parameter $3 = '...'",
++     "schema": undefined,
++     "table": undefined,
++     "column": undefined,
++     "dataType": undefined,
++     "constraint": undefined,
++     "file": "uuid.c",
++     "line": "194",
++     "routine": "string_to_uuid",
++     "query": "select \"id\", \"name\", \"imss_registro_patronal\" from \"branches\" where (\"branches\".\"company_id\" = $1 and \"branches\".\"id\" in ($2, $3)) order by \"branches\".\"id\" asc for update",
++     "params": [
++       "aaaaaaaa-0000-4000-8000-000000000001",
++       "cccccccc-0000-4000-8000-000000000002",
++       " cccccccc-0000-4000-8000-000000000001 ",
++     ],
++     "queryOptions": {
++       "parsers": {
++         "1082": [Function 1082],
++         "1114": [Function 1114],
++         "1115": [Function 1115],
++         "1182": [Function 1182],
++         "1184": [Function 1184],
++         "1185": [Function 1185],
++         "1186": [Function 1186],
++         "1187": [Function 1187],
++         "1231": [Function 1231],
++       },
++       "rowMode": "array",
++     },
++   },
++   "query": "select \"id\", \"name\", \"imss_registro_patronal\" from \"branches\" where (\"branches\".\"company_id\" = $1 and \"branches\".\"id\" in ($2, $3)) order by \"branches\".\"id\" asc for update",
++   "params": [
++     "aaaaaaaa-0000-4000-8000-000000000001",
++     "cccccccc-0000-4000-8000-000000000002",
++     " cccccccc-0000-4000-8000-000000000001 ",
++   ],
+  }
+
+ ❯ tests/unit/company/imss-config-atomicity.test.ts:138:127
+    136| });
+    137| it.each([first.replaceAll("-", ""), `{${first}}`, ` ${first} `])("reje…
+    138|   await expect(write(companyA, actor, { branchUpdates: [input.branchUp…
+       |                                                                                                                               ^
+    139|     .rejects.toMatchObject({ name: "ZodError" });
+    140|   expect((await values()).map(row => row.value)).toEqual([before, null…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed | 21 passed (27)
+   Start at  03:33:29
+   Duration  9.78s (transform 1.64s, setup 0ms, import 8.04s, tests 955ms, environment 0ms)

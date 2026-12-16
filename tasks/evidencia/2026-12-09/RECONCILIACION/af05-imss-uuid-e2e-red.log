@@ -1,0 +1,36 @@
+
+Running 1 test using 1 worker
+
+(node:25612) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 19864, http://127.0.0.1:61377
+AF-04 M01 fixture {"companies":["535ac84a-4656-4dc3-a96e-342bc17886ec","c68783bf-9ada-468d-aed3-d3312be7291d"],"branches":["1c1de192-815c-49f8-adf5-cde39b3cbeb0"],"actors":[{"id":"9314d26d-2fae-4cd3-9a33-da2a6ef9bafc","companyId":"535ac84a-4656-4dc3-a96e-342bc17886ec","branchId":null,"role":"OWNER"},{"id":"7ef791c7-623c-490f-b5f0-2e1f4c43c169","companyId":"535ac84a-4656-4dc3-a96e-342bc17886ec","branchId":"1c1de192-815c-49f8-adf5-cde39b3cbeb0","role":"GERENTE"},{"id":"843f9dd7-cbec-4135-9f50-c8b7b9227778","companyId":"535ac84a-4656-4dc3-a96e-342bc17886ec","branchId":"1c1de192-815c-49f8-adf5-cde39b3cbeb0","role":"EMPLEADO"},{"id":"0c567aff-3284-4fb7-8168-64ec543ee00c","companyId":"c68783bf-9ada-468d-aed3-d3312be7291d","branchId":null,"role":"OWNER"},{"id":"5a91f393-7126-4a12-b4fc-59313ae4393f","companyId":"535ac84a-4656-4dc3-a96e-342bc17886ec","branchId":null,"role":"ADMIN"}]}
+AF-05 IMSS uppercase target {"stored":null,"expected":"M1234567890"}
+  ✘  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:963:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e4b2c2: UUID IMSS canónico, duplicados y alcance sin pérdida de registro (27.4s)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:963:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e4b2c2: UUID IMSS canónico, duplicados y alcance sin pérdida de registro
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "M1234567890"
+    Received: null
+
+      973 |       const stored=await m01Env.readBranchRow(id);
+      974 |       console.log("AF-05 IMSS uppercase target",JSON.stringify({stored:stored?.imssRegistroPatronal,expected:"M1234567890"}));
+    > 975 |       expect(stored?.imssRegistroPatronal).toBe("M1234567890");
+          |                                            ^
+      976 |       expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(beforeCount+1);
+      977 |       expect((await patch({branchUpdates:[{branchId:upper,imssRegistroPatronal:"M1234567890"}]})).status()).toBe(200);
+      978 |       expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(beforeCount+1);
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:975:44
+
+    AbortError: The operation was aborted
+    [cause]: TimeoutError: The operation was aborted due to timeout
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-877d6-nce-sin-pérdida-de-registro-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:963:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › AF-05.e4b2c2: UUID IMSS canónico, duplicados y alcance sin pérdida de registro
+  1 error was not a part of any test, see above for details
