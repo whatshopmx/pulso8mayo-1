@@ -32,6 +32,7 @@ export async function GET(req: NextRequest) {
         const config = await ImssConfigService.getConfig(
             access.companyId,
             imssBranchScope(req, access.branchScope),
+            access.actorId,
         );
         return NextResponse.json({
             ...config,
@@ -65,6 +66,7 @@ export async function PATCH(req: NextRequest) {
         const config = await ImssConfigService.getConfig(
             access.companyId,
             imssBranchScope(req, access.branchScope),
+            access.actorId,
         );
         return NextResponse.json({
             ...config,

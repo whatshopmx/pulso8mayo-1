@@ -33,6 +33,7 @@ const patch=(extra:Record<string,unknown>={})=>PATCH(new NextRequest("http://tes
 it.each(["OWNER","SUPER_ADMIN","ADMIN"])("preserves corporate %s access and uses server actor/company",async role=>{
   state.role=role;expect((await get()).status).toBe(200);expect((await patch()).status).toBe(200);
   expect(state.writes).toEqual([[companyA,"server-actor",expect.objectContaining({branchUpdates:[{branchId,imssRegistroPatronal:"A1234567890"}]}),undefined]]);
+  expect(state.reads).toEqual([[companyA,undefined,"server-actor"],[companyA,undefined,"server-actor"]]);
 });
 it.each(["FINANZAS","COMPRAS","RH"])("keeps %s read-only for branch registration using its persisted profile",async value=>{
   await profile(value);const response=await get();expect(response.status).toBe(200);
@@ -44,7 +45,7 @@ it.each([null,"","INVALID"," "])("fails closed for persisted profile %s before r
 });
 it.each(["GERENTE","SUPERVISOR","READONLY"])("preserves %s read scope without granting configuration",async role=>{
   state.role=role;const response=await get();expect(response.status).toBe(200);expect((await response.json()).canConfigure).toBe(false);
-  expect(state.reads).toEqual([[companyA,role==="READONLY"?undefined:branchId]]);expect((await patch()).status).toBe(403);expect(state.writes).toEqual([]);
+  expect(state.reads).toEqual([[companyA,role==="READONLY"?undefined:branchId,"server-actor"]]);expect((await patch()).status).toBe(403);expect(state.writes).toEqual([]);
 });
 it.each(["GERENTE","SUPERVISOR"])("rejects unassigned %s scope",async role=>{
   state.role=role;state.branchId=null;expect((await get()).status).toBe(403);expect((await patch()).status).toBe(403);expect(state.reads).toEqual([]);
@@ -58,7 +59,7 @@ it("lets the client reduce branch scope but never expand it",async()=>{
   expect((await get(`?branchId=${companyB}`)).status).toBe(403);expect(state.reads).toHaveLength(1);
 });
 it("does not load a functional profile belonging to a different company",async()=>{
-  await profile("FINANZAS",companyB);const response=await get(`?companyId=${companyB}`);expect(response.status).toBe(200);expect((await response.json()).canConfigure).toBe(true);expect(state.reads).toEqual([[companyA,undefined]]);
+  await profile("FINANZAS",companyB);const response=await get(`?companyId=${companyB}`);expect(response.status).toBe(200);expect((await response.json()).canConfigure).toBe(true);expect(state.reads).toEqual([[companyA,undefined,"server-actor"]]);
 });
 it("persisted invalid profile overrides a stale valid session claim",async()=>{
   state.sessionProfile="RH";await profile("UNKNOWN");expect((await get()).status).toBe(403);expect((await patch()).status).toBe(403);expect(state.reads).toEqual([]);expect(state.writes).toEqual([]);

@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db } from '@/lib/db';
+import { withCompanyContext } from '@/lib/db/tenant-context';
 import { branches, companies, configChangeLogs, employeeProfiles, users } from '@/lib/db/schema';
 import { ApiError } from '@/lib/api/error';
 import { configChangeReasonSchema } from '@/lib/company/config-change-reason';
@@ -72,8 +72,8 @@ interface BranchRow {
  * registra (roles administrativos) y a quien ya salió de la plantilla: sumar
  * terminados haría que "empleados" contradiga las tablas de Altas y Bajas.
  */
-async function employeeCounts(companyId: string): Promise<Map<string, number>> {
-    const rows = await db
+async function employeeCounts(companyId: string, executor: DbExecutor): Promise<Map<string, number>> {
+    const rows = await executor
         .select({ branchId: users.branchId, count: sql<number>`count(*)::int` })
         .from(users)
         .leftJoin(employeeProfiles, eq(employeeProfiles.userId, users.id))
@@ -101,45 +101,46 @@ export class ImssConfigService {
      * `branchScope` viene del guard de sesión, nunca del cliente sin validar.
      * Un `GERENTE` ve su sucursal; el resto ve la empresa entera.
      */
-    static async getConfig(companyId: string, branchScope?: string): Promise<ImssCompanyConfig> {
+    static async getConfig(companyId: string, branchScope?: string, actorId?: string): Promise<ImssCompanyConfig> {
         if (!companyId?.trim()) throw ApiError.badRequest('companyId es obligatorio');
+        return withCompanyContext({ companyId, branchId: branchScope, actorId }, async tx => {
+            const [company] = await tx
+                .select({ primaRiesgoTrabajo: companies.imssPrimaRiesgoTrabajo })
+                .from(companies)
+                .where(eq(companies.id, companyId))
+                .limit(1);
 
-        const [company] = await db
-            .select({ primaRiesgoTrabajo: companies.imssPrimaRiesgoTrabajo })
-            .from(companies)
-            .where(eq(companies.id, companyId))
-            .limit(1);
+            const branchRows: BranchRow[] = await tx
+                .select({
+                    id: branches.id,
+                    name: branches.name,
+                    imssRegistroPatronal: branches.imssRegistroPatronal,
+                    active: branches.active,
+                })
+                .from(branches)
+                .where(and(
+                    eq(branches.companyId, companyId),
+                    branchScope ? eq(branches.id, branchScope) : undefined,
+                ))
+                .orderBy(asc(branches.name), asc(branches.id));
 
-        const branchRows: BranchRow[] = await db
-            .select({
-                id: branches.id,
-                name: branches.name,
-                imssRegistroPatronal: branches.imssRegistroPatronal,
-                active: branches.active,
-            })
-            .from(branches)
-            .where(and(
-                eq(branches.companyId, companyId),
-                branchScope ? eq(branches.id, branchScope) : undefined,
-            ))
-            .orderBy(asc(branches.name), asc(branches.id));
+            const counts = await employeeCounts(companyId, tx);
+            const configBranches: ImssBranchConfig[] = branchRows.map(branch => ({
+                id: branch.id,
+                name: branch.name,
+                imssRegistroPatronal: branch.imssRegistroPatronal ?? null,
+                configured: isRegistroPatronal(branch.imssRegistroPatronal),
+                active: branch.active !== false,
+                employees: counts.get(branch.id) ?? 0,
+            }));
 
-        const counts = await employeeCounts(companyId);
-        const configBranches: ImssBranchConfig[] = branchRows.map(branch => ({
-            id: branch.id,
-            name: branch.name,
-            imssRegistroPatronal: branch.imssRegistroPatronal ?? null,
-            configured: isRegistroPatronal(branch.imssRegistroPatronal),
-            active: branch.active !== false,
-            employees: counts.get(branch.id) ?? 0,
-        }));
-
-        return {
-            mode: IMSS_OPERATION_MODE_DEFAULT,
-            primaRiesgoTrabajo: company?.primaRiesgoTrabajo ?? null,
-            branches: configBranches,
-            configuredCount: configBranches.filter(branch => branch.configured).length,
-        };
+            return {
+                mode: IMSS_OPERATION_MODE_DEFAULT,
+                primaRiesgoTrabajo: company?.primaRiesgoTrabajo ?? null,
+                branches: configBranches,
+                configuredCount: configBranches.filter(branch => branch.configured).length,
+            };
+        });
     }
 
     /**
@@ -168,7 +169,7 @@ export class ImssConfigService {
             // mapa evita escribir dos veces la misma fila y auditar un no-cambio.
             requested.set(branchIdSchema.parse(update.branchId), update.imssRegistroPatronal ?? null);
         }
-        return db.transaction(async tx => {
+        return withCompanyContext({ companyId, actorId, branchId: scope }, async tx => {
             const [company] = await tx.select({ id: companies.id }).from(companies)
                 .where(eq(companies.id, companyId)).for('update');
             if (!company) throw ApiError.notFound('Empresa no encontrada');
@@ -226,7 +227,7 @@ export class ImssConfigService {
     }
 
     /** Una sucursal en alcance, o error: nunca adivinar a cuál se refiere. */
-    private static async resolveSingleBranch(companyId: string, branchScope?: string, executor: DbExecutor = db): Promise<string> {
+    private static async resolveSingleBranch(companyId: string, branchScope: string | undefined, executor: DbExecutor): Promise<string> {
         if (branchScope) return branchScope;
         const rows = await executor
             .select({ id: branches.id })
