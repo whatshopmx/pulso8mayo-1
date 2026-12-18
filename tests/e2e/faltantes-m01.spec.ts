@@ -273,6 +273,7 @@ const test = base.extend<object, { m01Env: M01Env }>({
       }
     }
   }, { scope: "worker", timeout: 240_000 }],
+
 });
 
 test.describe.serial("CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06)", () => {
@@ -958,5 +959,39 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       }
       console.log("AF-05 IMSS history",JSON.stringify({sources:2,legacyUnknown:true,finance:403,foreign:404,recovery:true,projectionSafe:true,refreshAfterSave:true}));
     }finally{await context.close();await finance.close();await foreign.close();await manager.close();}
+  });
+  test("AF-05.e4b2c2: UUID IMSS canónico, duplicados y alcance sin pérdida de registro",async({browser,m01Env})=>{
+    const context=await browser.newContext({baseURL:m01Env.baseURL});
+    try{
+      const page=await context.newPage();
+      expect((await page.request.post(`${m01Env.baseURL}/api/auth/sign-in/email`,{data:{email:m01Env.actors.ownerA.email,password:m01Env.actors.ownerA.password},headers:{Origin:m01Env.baseURL}})).status()).toBe(200);
+      const url=`${m01Env.baseURL}/api/imss/config`,id=m01Env.branchA1Id,upper=id.toUpperCase(),reason="Captura patronal con identificador canónico";
+      const patch=(data:Record<string,unknown>,suffix="")=>page.request.patch(url+suffix,{data:{reason,...data}});
+      expect((await patch({branchUpdates:[{branchId:id,imssRegistroPatronal:"L1234567890"}]})).status()).toBe(200);
+      const beforeCount=await m01Env.countConfigChangeLogs(m01Env.companyAId);
+      expect((await patch({branchUpdates:[{branchId:upper,imssRegistroPatronal:"M1234567890"}]})).status()).toBe(200);
+      const stored=await m01Env.readBranchRow(id);
+      console.log("AF-05 IMSS uppercase target",JSON.stringify({stored:stored?.imssRegistroPatronal,expected:"M1234567890"}));
+      expect(stored?.imssRegistroPatronal).toBe("M1234567890");
+      const audit=(await m01Env.readConfigChangeLogs(m01Env.companyAId)).filter(row=>row.reason===reason&&row.newValue!==null&&typeof row.newValue==="object"&&"registroPatronal" in row.newValue&&row.newValue.registroPatronal==="M1234567890");
+      expect(audit).toEqual([expect.objectContaining({userId:m01Env.actors.ownerA.id,fieldName:"branches.imssRegistroPatronal",
+        oldValue:expect.objectContaining({branchId:id,registroPatronal:"L1234567890"}),
+        newValue:expect.objectContaining({branchId:id,registroPatronal:"M1234567890"})})]);
+      expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(beforeCount+1);
+      expect((await patch({branchUpdates:[{branchId:upper,imssRegistroPatronal:"M1234567890"}]})).status()).toBe(200);
+      expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(beforeCount+1);
+      const duplicate={branchUpdates:[{branchId:id,imssRegistroPatronal:"N1234567890"},{branchId:upper,imssRegistroPatronal:"P1234567890"}]};
+      expect((await patch(duplicate)).status()).toBe(200);expect((await m01Env.readBranchRow(id))?.imssRegistroPatronal).toBe("P1234567890");
+      expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(beforeCount+2);
+      expect((await patch({imssRegistroPatronal:"Q1234567890"},`?branchId=${upper}`)).status()).toBe(200);
+      expect((await m01Env.readBranchRow(id))?.imssRegistroPatronal).toBe("Q1234567890");
+      const creation=await page.request.post(`${m01Env.baseURL}/api/branches`,{data:{name:"UUID fuera del alcance",reason:"Preparar prueba de alcance UUID",requestId:randomUUID()}});
+      expect(creation.status()).toBe(201);const secondId=(await creation.json()).data.id;
+      const count=await m01Env.countConfigChangeLogs(m01Env.companyAId);
+      expect((await patch({branchUpdates:[{branchId:secondId.toUpperCase(),imssRegistroPatronal:"R1234567890"}]},`?branchId=${upper}`)).status()).toBe(403);
+      expect((await m01Env.readBranchRow(secondId))?.imssRegistroPatronal).toBeNull();expect((await m01Env.readBranchRow(id))?.imssRegistroPatronal).toBe("Q1234567890");
+      expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(count);
+      console.log("AF-05 IMSS UUID",JSON.stringify({uppercase:true,canonicalAudit:true,mixedCaseLastWins:true,noOp:true,scopedShorthand:true,outsideScope:403}));
+    }finally{await context.close();}
   });
 });

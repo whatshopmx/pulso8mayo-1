@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { db } from '@/lib/db';
 import { branches, companies, configChangeLogs, employeeProfiles, users } from '@/lib/db/schema';
 import { ApiError } from '@/lib/api/error';
@@ -6,6 +7,9 @@ import { configChangeReasonSchema } from '@/lib/company/config-change-reason';
 import { isRegistroPatronal } from './imss-registro';
 import { IMSS_EXCLUDED_PROFILE_STATUSES, IMSS_REGISTRABLE_ROLES } from './imss-rules';
 import type { DbExecutor } from '../fefo-allocator';
+
+const branchIdSchema = z.string().uuid('La sucursal debe ser un identificador válido')
+    .transform(value => value.toLowerCase());
 
 /**
  * Configuración IMSS de la empresa: modo de operación, responsable y registro
@@ -156,19 +160,20 @@ export class ImssConfigService {
         if (!companyId?.trim()) throw ApiError.badRequest('companyId es obligatorio');
         if (!actorId?.trim()) throw ApiError.badRequest('actorId es obligatorio');
         const reason = configChangeReasonSchema.parse(input.reason);
+        const scope = branchScope === undefined ? undefined : branchIdSchema.parse(branchScope);
 
         const requested = new Map<string, string | null>();
         for (const update of input.branchUpdates ?? []) {
             // El cliente puede repetir una sucursal: el último valor gana, y el
             // mapa evita escribir dos veces la misma fila y auditar un no-cambio.
-            requested.set(update.branchId, update.imssRegistroPatronal ?? null);
+            requested.set(branchIdSchema.parse(update.branchId), update.imssRegistroPatronal ?? null);
         }
         return db.transaction(async tx => {
             const [company] = await tx.select({ id: companies.id }).from(companies)
                 .where(eq(companies.id, companyId)).for('update');
             if (!company) throw ApiError.notFound('Empresa no encontrada');
             if (!requested.size && input.imssRegistroPatronal !== undefined) {
-                const targets = await this.resolveSingleBranch(companyId, branchScope, tx);
+                const targets = await this.resolveSingleBranch(companyId, scope, tx);
                 requested.set(targets, input.imssRegistroPatronal ?? null);
             }
             if (!requested.size) throw ApiError.badRequest('Indica al menos una sucursal con su registro patronal');
@@ -187,7 +192,7 @@ export class ImssConfigService {
             if (existing.length !== ids.length) {
                 throw ApiError.badRequest('Alguna de las sucursales no pertenece a esta empresa');
             }
-            if (branchScope && existing.some(branch => branch.id !== branchScope)) {
+            if (scope && existing.some(branch => branch.id !== scope)) {
                 throw ApiError.forbidden('Sólo puedes configurar tu sucursal');
             }
 

@@ -102,3 +102,40 @@ it("requires a valid reason even for a no-op, without adding events", async () =
   await expect(ImssConfigService.updateConfig(companyA, actor, { branchUpdates: [{ branchId: first, imssRegistroPatronal: before }], ...{ reason: " " } })).rejects.toMatchObject({ name: "ZodError" });
   expect((await values())[0].value).toBe(before); expect(await logs()).toEqual([]);
 });
+it("writes uppercase UUID targets without clearing the requested registration and replays as a no-op", async () => {
+  const data = { branchUpdates: [{ branchId: first.toUpperCase(), imssRegistroPatronal: after }] };
+  expect(await write(companyA, actor, data)).toEqual({ updated: 1, branches: [first] });
+  expect((await values())[0].value).toBe(after);
+  expect(await logs()).toEqual([expect.objectContaining({ userId: actor, reason,
+    oldValue: { branchId: first, branchName: "Primera", registroPatronal: before },
+    newValue: { branchId: first, branchName: "Primera", registroPatronal: after } })]);
+  expect(await write(companyA, actor, data)).toEqual({ updated: 0, branches: [] });
+  expect(await logs()).toHaveLength(1);
+});
+it("deduplicates mixed-case UUIDs with the last value winning", async () => {
+  expect(await write(companyA, actor, { branchUpdates: [
+    { branchId: first, imssRegistroPatronal: after },
+    { branchId: first.toUpperCase(), imssRegistroPatronal: "C1234567890" },
+  ] })).toEqual({ updated: 1, branches: [first] });
+  expect((await values())[0].value).toBe("C1234567890");expect(await logs()).toHaveLength(1);
+});
+it("matches UUID case in both branch scope and shorthand", async () => {
+  expect(await write(companyA, actor, { branchUpdates: [{ branchId: first.toUpperCase(), imssRegistroPatronal: after }] }, first.toUpperCase()))
+    .toEqual({ updated: 1, branches: [first] });
+  expect((await values())[0].value).toBe(after);
+  expect(await write(companyA, actor, { imssRegistroPatronal: "C1234567890" }, first.toUpperCase())).toEqual({ updated: 1, branches: [first] });
+  expect((await values())[0].value).toBe("C1234567890");expect(await logs()).toHaveLength(2);
+});
+it("keeps foreign-company and out-of-scope uppercase targets atomic", async () => {
+  await expect(write(companyA, actor, { branchUpdates: [
+    { branchId: first.toUpperCase(), imssRegistroPatronal: after },
+    { branchId: foreign.toUpperCase(), imssRegistroPatronal: after },
+  ] })).rejects.toMatchObject({ statusCode: 400 });
+  await expect(write(companyA, actor, { branchUpdates: [{ branchId: second.toUpperCase(), imssRegistroPatronal: after }] }, first.toUpperCase())).rejects.toMatchObject({ statusCode: 403 });
+  expect((await values()).map(row => row.value)).toEqual([before, null, null]);expect(await logs()).toEqual([]);
+});
+it.each([first.replaceAll("-", ""), `{${first}}`, ` ${first} `])("rejects unsupported UUID representation %# before changing any target", async branchId => {
+  await expect(write(companyA, actor, { branchUpdates: [input.branchUpdates[1], { branchId, imssRegistroPatronal: after }] }))
+    .rejects.toMatchObject({ name: "ZodError" });
+  expect((await values()).map(row => row.value)).toEqual([before, null, null]);expect(await logs()).toEqual([]);
+});
