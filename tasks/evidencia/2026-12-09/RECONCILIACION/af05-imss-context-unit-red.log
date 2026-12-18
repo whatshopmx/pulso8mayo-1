@@ -1,0 +1,101 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.11 C:/Users/david/pulso29/.worktrees/af04-validation
+
+ ❯ tests/unit/company/imss-config-access.test.ts (20 tests | 6 failed) 290ms
+   × preserves corporate OWNER access and uses server actor/company 77ms
+   × preserves corporate SUPER_ADMIN access and uses server actor/company 12ms
+   × preserves corporate ADMIN access and uses server actor/company 15ms
+   × preserves GERENTE read scope without granting configuration 5ms
+   × preserves SUPERVISOR read scope without granting configuration 7ms
+   × preserves READONLY read scope without granting configuration 8ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/company/imss-config-access.test.ts > preserves corporate OWNER access and uses server actor/company
+ FAIL  tests/unit/company/imss-config-access.test.ts > preserves corporate SUPER_ADMIN access and uses server actor/company
+ FAIL  tests/unit/company/imss-config-access.test.ts > preserves corporate ADMIN access and uses server actor/company
+AssertionError: expected [ [ …(2) ], [ …(2) ] ] to deeply equal [ [ …(3) ], [ …(3) ] ]
+
+- Expected
++ Received
+
+  [
+    [
+      "aaaaaaaa-0000-4000-8000-000000000001",
+      undefined,
+-     "server-actor",
+    ],
+    [
+      "aaaaaaaa-0000-4000-8000-000000000001",
+      undefined,
+-     "server-actor",
+    ],
+  ]
+
+ ❯ tests/unit/company/imss-config-access.test.ts:36:23
+     34|   state.role=role;expect((await get()).status).toBe(200);expect((await…
+     35|   expect(state.writes).toEqual([[companyA,"server-actor",expect.object…
+     36|   expect(state.reads).toEqual([[companyA,undefined,"server-actor"],[co…
+       |                       ^
+     37| });
+     38| it.each(["FINANZAS","COMPRAS","RH"])("keeps %s read-only for branch re…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/unit/company/imss-config-access.test.ts > preserves GERENTE read scope without granting configuration
+ FAIL  tests/unit/company/imss-config-access.test.ts > preserves SUPERVISOR read scope without granting configuration
+AssertionError: expected [ [ …(2) ] ] to deeply equal [ [ …(3) ] ]
+
+- Expected
++ Received
+
+  [
+    [
+      "aaaaaaaa-0000-4000-8000-000000000001",
+      "cccccccc-0000-4000-8000-000000000001",
+-     "server-actor",
+    ],
+  ]
+
+ ❯ tests/unit/company/imss-config-access.test.ts:48:23
+     46| it.each(["GERENTE","SUPERVISOR","READONLY"])("preserves %s read scope …
+     47|   state.role=role;const response=await get();expect(response.status).t…
+     48|   expect(state.reads).toEqual([[companyA,role==="READONLY"?undefined:b…
+       |                       ^
+     49| });
+     50| it.each(["GERENTE","SUPERVISOR"])("rejects unassigned %s scope",async …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/unit/company/imss-config-access.test.ts > preserves READONLY read scope without granting configuration
+AssertionError: expected [ [ …(2) ] ] to deeply equal [ [ …(3) ] ]
+
+- Expected
++ Received
+
+  [
+    [
+      "aaaaaaaa-0000-4000-8000-000000000001",
+      undefined,
+-     "server-actor",
+    ],
+  ]
+
+ ❯ tests/unit/company/imss-config-access.test.ts:48:23
+     46| it.each(["GERENTE","SUPERVISOR","READONLY"])("preserves %s read scope …
+     47|   state.role=role;const response=await get();expect(response.status).t…
+     48|   expect(state.reads).toEqual([[companyA,role==="READONLY"?undefined:b…
+       |                       ^
+     49| });
+     50| it.each(["GERENTE","SUPERVISOR"])("rejects unassigned %s scope",async …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed | 14 passed (20)
+   Start at  14:58:07
+   Duration  9.65s (transform 722ms, setup 0ms, import 8.67s, tests 290ms, environment 0ms)

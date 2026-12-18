@@ -1,0 +1,64 @@
+[dotenv@17.2.3] injecting env (0) from .env.test -- tip: 🔄 add secrets lifecycle management: https://dotenvx.com/ops
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.integration.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.11 C:/Users/david/pulso29/.worktrees/af04-validation
+
+stdout | tests/integration/imss-config-rls.test.ts
+[dotenv@17.2.3] injecting env (0) from .env.test -- tip: ⚙️  write to custom object with { processEnv: myObject }
+
+ ❯ tests/integration/imss-config-rls.test.ts (3 tests | 2 failed) 5587ms
+   × reads A then B with branch and employee-profile counts inside the tenant transaction 1505ms
+   × writes A then B on the reused runtime connection with canonical audit actors 1587ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/integration/imss-config-rls.test.ts > reads A then B with branch and employee-profile counts inside the tenant transaction
+AssertionError: expected [] to deeply equal [ [ …(2) ], [ …(2) ] ]
+
+- Expected
++ Received
+
+- [
+-   [
+-     "cccccccc-0000-4000-8000-000000000001",
+-     2,
+-   ],
+-   [
+-     "cccccccc-0000-4000-8000-000000000002",
+-     0,
+-   ],
+- ]
++ []
+
+ ❯ tests/integration/imss-config-rls.test.ts:60:66
+     58|   const before = await context();
+     59|   const firstRead = await ImssConfigService.getConfig(a);
+     60|   expect(firstRead.branches.map(row => [row.id, row.employees])).toEqu…
+       |                                                                  ^
+     61|   expect(Number(firstRead.primaRiesgoTrabajo)).toBe(0.5);
+     62|   const next = await ImssConfigService.getConfig(b);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/integration/imss-config-rls.test.ts > writes A then B on the reused runtime connection with canonical audit actors
+ApiError: Empresa no encontrada
+ ❯ Function.notFound lib/api/error.ts:25:16
+     23|
+     24|     static notFound(message: string = "Not Found", details?: unknown) {
+     25|         return new ApiError(message, 404, details);
+       |                ^
+     26|     }
+     27|
+ ❯ lib/services/compliance/imss-config-service.ts:174:42
+ ❯ NeonSession.transaction ../../node_modules/.pnpm/drizzle-orm@0.45.2_@electri_e81e30e41e1b6598d901e3b69fdcf04d/node_modules/src/neon-serverless/session.ts:270:18
+ ❯ tests/integration/imss-config-rls.test.ts:69:10
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  15:00:41
+   Duration  9.30s (transform 1.22s, setup 128ms, import 2.98s, tests 5.59s, environment 0ms)

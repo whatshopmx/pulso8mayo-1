@@ -1,0 +1,19 @@
+{
+  "phase": "red",
+  "startedAt": "2026-12-18T15:00:22.275Z",
+  "finishedAt": "2026-12-18T15:00:51.344Z",
+  "exitCode": 1,
+  "sourceFile": "tests/integration/imss-config-rls.test.ts",
+  "sourceHash": "b301b4aa17003e98cce0230f9efacc0291e9ff8dc0071752147d7e6f42c79526",
+  "applicationHash": "4d249bb15d4917109ffe97b75df35a308c633f6e4cd5da18f309d040c6540249",
+  "cleanup": {
+    "databaseName": "inv_sales_next_6b3ed762d082431a8cd0f9fc35b8823a",
+    "roleName": "inv_sales_role_19c58ab680a7487489c6a59f8b639837",
+    "databaseCreated": false,
+    "roleCreated": false,
+    "closed": true,
+    "baseline": "0158",
+    "posFiles": false,
+    "grants": "none"
+  }
+}

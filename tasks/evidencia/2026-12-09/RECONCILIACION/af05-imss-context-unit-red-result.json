@@ -1,0 +1,17 @@
+{
+  "mode": "unit-red",
+  "command": [
+    "node_modules/vitest/vitest.mjs",
+    "run",
+    "--configLoader",
+    "bundle",
+    "tests/unit/company/imss-config-access.test.ts",
+    "--maxWorkers=1",
+    "--pool=threads"
+  ],
+  "startedAt": "2026-12-18T14:58:04.603Z",
+  "finishedAt": "2026-12-18T14:58:17.761Z",
+  "exitCode": 1,
+  "signal": null,
+  "sourceHash": "010778e0117e79af971de2fa4e55527d7c41ae6219d23f56bcb08dbf7d5af52f"
+}
