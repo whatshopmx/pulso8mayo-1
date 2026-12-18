@@ -1,9 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
 import { hasPermission, type Role } from "@/lib/permissions";
 import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
 import { ApiError, isApiError } from "@/lib/api/error";
+import { configChangeReasonSchema } from "@/lib/company/config-change-reason";
 import { CostingService } from "@/lib/services/costing-service";
+
+const patchCostingConfigSchema = z
+    .object({
+        branchId: z.string().trim().uuid("branchId inválido").transform((v) => v.toLowerCase()),
+        method: z.enum(["LAST_COST", "AVERAGE_COST"]).optional(),
+        reset: z.boolean().optional(),
+        reason: configChangeReasonSchema,
+    })
+    .strict()
+    .refine((data) => Boolean(data.reset) !== Boolean(data.method), {
+        message: "Indica un método (LAST_COST o AVERAGE_COST) o reset: true.",
+    });
 
 /**
  * El método de costeo se configura por sucursal, así que su frontera es la
@@ -37,7 +51,7 @@ async function assertSucursalDeCosteo(
     await assertBranchOfCompany(companyId, branchId);
 }
 
-export async function GET(req: NextRequest) {
+export async function GET() {
     try {
         const tenant = await requireTenant();
         const { user } = await requireAuth();
@@ -74,12 +88,22 @@ export async function PATCH(req: NextRequest) {
             return NextResponse.json({ error: "Usuario no asignado a una empresa" }, { status: 403 });
         }
 
-        const body = await req.json();
-        const { branchId, method, reset } = body;
-
-        if (!branchId) {
-            return NextResponse.json({ error: "branchId es requerido" }, { status: 400 });
+        let rawBody: unknown;
+        try {
+            rawBody = await req.json();
+        } catch {
+            return NextResponse.json({ error: "Cuerpo JSON inválido" }, { status: 400 });
         }
+
+        const parsed = patchCostingConfigSchema.safeParse(rawBody);
+        if (!parsed.success) {
+            return NextResponse.json(
+                { error: parsed.error.issues[0]?.message || "Datos inválidos" },
+                { status: 400 }
+            );
+        }
+
+        const { branchId, method, reset, reason } = parsed.data;
 
         // Antes de tocar nada: la sucursal tiene que ser de esta empresa y estar
         // en el alcance del rol. La llave foránea no lo dice —la sucursal
@@ -87,16 +111,16 @@ export async function PATCH(req: NextRequest) {
         // el costeo de otro tenant.
         await assertSucursalDeCosteo(tenant.id, user.role, user.branchId, branchId);
 
-        if (reset) {
-            await CostingService.clearBranchMethod(branchId);
-        } else if (method) {
-            if (!['LAST_COST', 'AVERAGE_COST'].includes(method)) {
-                return NextResponse.json({ error: "Método inválido. Usar LAST_COST o AVERAGE_COST" }, { status: 400 });
-            }
-            await CostingService.updateBranchMethod(branchId, method);
-        }
+        const author = { actorId: user.id, reason };
+        const result = reset
+            ? await CostingService.clearBranchMethod(tenant.id, branchId, author)
+            : await CostingService.updateBranchMethod(tenant.id, branchId, method!, author);
 
-        return NextResponse.json({ success: true });
+        return NextResponse.json({
+            success: true,
+            changed: result.changed,
+            costingMethod: result.costingMethod,
+        });
     } catch (error) {
         if (isApiError(error)) {
             return NextResponse.json({ error: error.message }, { status: error.statusCode });

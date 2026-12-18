@@ -1,6 +1,9 @@
 import { db } from "@/lib/db";
-import { recipes, recipeItems, inventoryItems, branches, companies } from "@/lib/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { recipes, recipeItems, inventoryItems, branches, companies, configChangeLogs, users } from "@/lib/db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { withCompanyContext } from "@/lib/db/tenant-context";
+import { ApiError } from "@/lib/api/error";
+import { configChangeReasonSchema } from "@/lib/company/config-change-reason";
 import {
     computeIngredientLineCost,
     loadTenantUnitConversions,
@@ -71,16 +74,101 @@ export class CostingService {
         }));
     }
 
-    static async updateBranchMethod(branchId: string, method: 'LAST_COST' | 'AVERAGE_COST'): Promise<void> {
-        await db.update(branches)
-            .set({ costingMethod: method })
-            .where(eq(branches.id, branchId));
+    private static async writeBranchCostingMethod(
+        companyId: string,
+        branchId: string,
+        nextMethod: 'LAST_COST' | 'AVERAGE_COST' | null,
+        author: { actorId: string; reason: string }
+    ): Promise<{ changed: boolean; costingMethod: 'LAST_COST' | 'AVERAGE_COST' | null }> {
+        const parsedReason = configChangeReasonSchema.safeParse(author?.reason);
+        if (!parsedReason.success) {
+            throw ApiError.badRequest(parsedReason.error.issues[0]?.message || "Motivo del cambio inválido.");
+        }
+        const actorId = author?.actorId?.trim();
+        if (!actorId) {
+            throw ApiError.badRequest("Falta el autor del cambio.");
+        }
+        const normalizedBranchId = branchId.trim().toLowerCase();
+
+        return withCompanyContext({ companyId, actorId }, async (tx) => {
+            const [company] = await tx
+                .select({ id: companies.id })
+                .from(companies)
+                .where(eq(companies.id, companyId))
+                .for("update");
+            if (!company) {
+                throw ApiError.notFound("Empresa no encontrada.");
+            }
+
+            const [actor] = await tx
+                .select({ id: users.id })
+                .from(users)
+                .where(and(eq(users.id, actorId), eq(users.companyId, companyId)))
+                .for("share");
+            if (!actor) {
+                throw ApiError.forbidden("El autor no pertenece a esta empresa.");
+            }
+
+            const [previous] = await tx
+                .select({
+                    id: branches.id,
+                    name: branches.name,
+                    costingMethod: branches.costingMethod,
+                })
+                .from(branches)
+                .where(and(eq(branches.id, normalizedBranchId), eq(branches.companyId, companyId)))
+                .for("update");
+            if (!previous) {
+                throw ApiError.notFound("Sucursal no encontrada.");
+            }
+
+            const previousMethod = previous.costingMethod ?? null;
+            if (previousMethod === nextMethod) {
+                return { changed: false, costingMethod: nextMethod };
+            }
+
+            await tx
+                .update(branches)
+                .set({ costingMethod: nextMethod })
+                .where(and(eq(branches.id, previous.id), eq(branches.companyId, companyId)));
+
+            await tx.insert(configChangeLogs).values({
+                companyId,
+                userId: actorId,
+                fieldName: "branches.costingMethod",
+                oldValue: {
+                    branchId: previous.id,
+                    branchName: previous.name,
+                    costingMethod: previousMethod,
+                },
+                newValue: {
+                    branchId: previous.id,
+                    branchName: previous.name,
+                    costingMethod: nextMethod,
+                },
+                reason: parsedReason.data,
+                performedAt: sql`clock_timestamp()`,
+            });
+
+            return { changed: true, costingMethod: nextMethod };
+        });
     }
 
-    static async clearBranchMethod(branchId: string): Promise<void> {
-        await db.update(branches)
-            .set({ costingMethod: null })
-            .where(eq(branches.id, branchId));
+    static async updateBranchMethod(
+        companyId: string,
+        branchId: string,
+        method: 'LAST_COST' | 'AVERAGE_COST',
+        author: { actorId: string; reason: string }
+    ): Promise<{ changed: boolean; costingMethod: 'LAST_COST' | 'AVERAGE_COST' | null }> {
+        return this.writeBranchCostingMethod(companyId, branchId, method, author);
+    }
+
+    static async clearBranchMethod(
+        companyId: string,
+        branchId: string,
+        author: { actorId: string; reason: string }
+    ): Promise<{ changed: boolean; costingMethod: 'LAST_COST' | 'AVERAGE_COST' | null }> {
+        return this.writeBranchCostingMethod(companyId, branchId, null, author);
     }
 
     static async getRecipeCostDetail(

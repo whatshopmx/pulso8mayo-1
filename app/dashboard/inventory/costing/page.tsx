@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +22,8 @@ export default function CostingSettingsPage() {
     const [configs, setConfigs] = useState<BranchConfig[]>([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState<string | null>(null);
+    const [reason, setReason] = useState("");
+    const [reasonError, setReasonError] = useState<string | null>(null);
 
     const fetchConfigs = async () => {
         setLoading(true);
@@ -37,20 +41,37 @@ export default function CostingSettingsPage() {
 
     useEffect(() => { fetchConfigs(); }, []);
 
+    const validateReason = (): string | null => {
+        const trimmed = reason.trim();
+        if (trimmed.length < 4) {
+            const msg = "Escribe un motivo de al menos 4 caracteres antes de modificar el método de costeo.";
+            setReasonError(msg);
+            toast.error(msg);
+            return null;
+        }
+        setReasonError(null);
+        return trimmed;
+    };
+
     const updateMethod = async (branchId: string, method: string) => {
+        const validReason = validateReason();
+        if (!validReason) return;
         setSaving(branchId);
         try {
             const res = await fetch("/api/inventory/costing/config", {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ branchId, method }),
+                body: JSON.stringify({ branchId, method, reason: validReason }),
             });
             if (res.ok) {
+                setReason("");
                 toast.success("Método de costeo actualizado");
                 fetchConfigs();
             } else {
                 const data = await res.json();
-                toast.error(data.error || "Error al actualizar");
+                const msg = data.error || "Error al actualizar";
+                setReasonError(msg);
+                toast.error(msg);
             }
         } catch {
             toast.error("Error de red");
@@ -60,19 +81,24 @@ export default function CostingSettingsPage() {
     };
 
     const resetMethod = async (branchId: string) => {
+        const validReason = validateReason();
+        if (!validReason) return;
         setSaving(branchId);
         try {
             const res = await fetch("/api/inventory/costing/config", {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ branchId, reset: true }),
+                body: JSON.stringify({ branchId, reset: true, reason: validReason }),
             });
             if (res.ok) {
+                setReason("");
                 toast.success("Método restablecido al valor de la compañía");
                 fetchConfigs();
             } else {
                 const data = await res.json();
-                toast.error(data.error || "Error al restablecer");
+                const msg = data.error || "Error al restablecer";
+                setReasonError(msg);
+                toast.error(msg);
             }
         } catch {
             toast.error("Error de red");
@@ -100,7 +126,25 @@ export default function CostingSettingsPage() {
                         Cada sucursal puede usar un método distinto. Si no se configura, usa el método de la compañía.
                     </CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="space-y-4">
+                    <div className="space-y-2 max-w-xl">
+                        <Label htmlFor="costing-change-reason">Motivo del cambio</Label>
+                        <Input
+                            id="costing-change-reason"
+                            value={reason}
+                            onChange={(e) => {
+                                setReason(e.target.value);
+                                if (reasonError) setReasonError(null);
+                            }}
+                            placeholder="Ej. Ajuste a costo promedio por cierre de auditoría"
+                            disabled={saving !== null}
+                        />
+                        {reasonError && (
+                            <p role="alert" className="text-sm text-destructive">
+                                {reasonError}
+                            </p>
+                        )}
+                    </div>
                     {loading ? (
                         <div className="flex items-center justify-center py-12">
                             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
