@@ -211,6 +211,7 @@ describe("INV-REM-03: RBAC y alcance en periodos, auditoría, claims, notas de c
           actorId: gerenteA1.id,
           role: forbiddenRole,
           enabled: false,
+          reason: "Intento de cambio sin rol corporativo",
         }),
       ).rejects.toMatchObject({ statusCode: 403 });
     }
@@ -218,39 +219,45 @@ describe("INV-REM-03: RBAC y alcance en periodos, auditoría, claims, notas de c
 
     const updateWhere = vi.fn().mockResolvedValue(undefined);
     const updateSet = vi.fn().mockReturnValue({ where: updateWhere });
+    const insertValues = vi.fn().mockResolvedValue(undefined);
+    const forMock = vi
+      .fn()
+      .mockResolvedValueOnce([{ blindStockCount: false }])
+      .mockResolvedValueOnce([{ id: adminA.id }]);
     const fakeTx = {
       select: vi.fn().mockReturnValue({
         from: vi.fn().mockReturnValue({
           where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([{ blindStockCount: false }]),
+            for: forMock,
           }),
         }),
       }),
       update: vi.fn().mockReturnValue({ set: updateSet }),
+      insert: vi.fn().mockReturnValue({ values: insertValues }),
     };
     txSpy.mockImplementation(async (work) => work(fakeTx as never));
-    const logSpy = vi
-      .spyOn(AuditService, "logCriticalConfigChange")
-      .mockResolvedValue({ id: "audit-1" });
 
     const result = await updateBlindStockCountSetting({
       companyId: adminA.companyId,
       actorId: adminA.id,
       role: "ADMIN",
       enabled: true,
+      reason: "Activar conteo ciego por auditoría interna",
     });
 
     expect(result).toEqual({ previous: false, current: true, changed: true });
+    expect(forMock).toHaveBeenNthCalledWith(1, "update");
+    expect(forMock).toHaveBeenNthCalledWith(2, "share");
     expect(fakeTx.update).toHaveBeenCalledTimes(1);
-    expect(logSpy).toHaveBeenCalledWith(
+    expect(insertValues).toHaveBeenCalledWith(
       expect.objectContaining({
         companyId: adminA.companyId,
-        performedBy: adminA.id,
+        userId: adminA.id,
         fieldName: "blind_stock_count",
         oldValue: { blindStockCount: false },
         newValue: { blindStockCount: true },
+        reason: "Activar conteo ciego por auditoría interna",
       }),
-      fakeTx,
     );
   });
 });

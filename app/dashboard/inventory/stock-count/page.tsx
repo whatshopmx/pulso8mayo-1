@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { branches, companies, inventoryItems } from "@/lib/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +21,7 @@ import {
   canManageBlindStockCount,
   updateBlindStockCountSetting,
 } from "@/lib/inventory/blind-count-setting";
-import { toDisplayDate } from "@/lib/business-date";
+import { configChangeReasonSchema } from "@/lib/company/config-change-reason";
 
 async function toggleBlindCountSetting(formData: FormData) {
   "use server";
@@ -29,11 +30,16 @@ async function toggleBlindCountSetting(formData: FormData) {
   if (!canManageBlindStockCount(session.user.role)) return;
 
   const value = formData.get("blindCount") === "true";
+  const parsedReason = configChangeReasonSchema.safeParse(formData.get("reason"));
+  if (!parsedReason.success) {
+    redirect("/dashboard/inventory/stock-count?error=blind-reason");
+  }
   await updateBlindStockCountSetting({
     companyId: session.user.companyId,
     actorId: session.user.id,
     role: session.user.role,
     enabled: value,
+    reason: parsedReason.data,
   });
   revalidatePath("/dashboard/inventory/stock-count");
 }
@@ -100,7 +106,7 @@ export default async function StockCountPage(props: {
 
     const formatDate = (date: Date | null | undefined) => {
         if (!date) return "En progreso";
-        return toDisplayDate(date).toLocaleDateString("es-MX", {
+        return new Date(date).toLocaleDateString("es-MX", {
             year: "numeric",
             month: "short",
             day: "numeric",
@@ -119,6 +125,7 @@ export default async function StockCountPage(props: {
         "create-failed": searchParams?.msg
             ? `Error al crear el conteo: ${searchParams.msg}`
             : "Error al crear el conteo. Intenta de nuevo más tarde.",
+        "blind-reason": "Escribe un motivo de al menos 4 caracteres para cambiar el modo de conteo físico ciego.",
     };
 
     return (
@@ -176,7 +183,7 @@ export default async function StockCountPage(props: {
                                 </CardDescription>
                             </CardHeader>
                             <CardContent>
-                                <form action={toggleBlindCountSetting} className="flex items-center justify-between p-4 rounded-lg border bg-muted/20">
+                                <form action={toggleBlindCountSetting} className="space-y-3 p-4 rounded-lg border bg-muted/20"><div className="flex items-center justify-between gap-4">
                                     <div className="space-y-0.5 max-w-[70%]">
                                         <Label className="text-sm font-semibold">Conteo Físico Ciego</Label>
                                         <p className="text-xs text-muted-foreground">Oculta las existencias teóricas del sistema a los auditores para forzar conteos reales.</p>
@@ -185,6 +192,11 @@ export default async function StockCountPage(props: {
                                     <Button type="submit" variant={isBlindCount ? "default" : "outline"} size="sm">
                                         {isBlindCount ? "Activo (Ciego)" : "Inactivo (Ver teórico)"}
                                     </Button>
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="blind-count-reason" className="text-xs">Motivo del cambio</Label>
+                                        <Input id="blind-count-reason" name="reason" required minLength={4} placeholder="Ej. Activar conteo ciego por auditoría mensual" />
+                                    </div>
                                 </form>
                             </CardContent>
                         </Card>
