@@ -18,16 +18,17 @@ vi.mock('@/lib/auth', () => ({ auth: { api: {
   },
 } } }));
 import { db } from '@/lib/db';
-import { users, branches } from '@/lib/db/schema';
+import { users, branches, companies, configChangeLogs } from '@/lib/db/schema';
 import { POST } from '@/app/api/join/route';
 const companyA = 'aaaaaaaa-0000-4000-8000-000000000001', companyB = 'bbbbbbbb-0000-4000-8000-000000000001';
 const branchId = 'cccccccc-0000-4000-8000-000000000001', token = 'dddddddd-0000-4000-8000-000000000001';
 beforeAll(async () => {
-  for (const table of [users, branches]) {
+  for (const table of [companies, users, branches, configChangeLogs]) {
     const config = getTableConfig(table);
     const columns = config.columns.map(column => {
       const raw = column.getSQLType(), type = /^(uuid|text|boolean|integer|numeric|timestamp|jsonb|varchar)/.test(raw) ? raw : 'text';
-      return `"${column.name}" ${type}${column.name === 'id' ? ' PRIMARY KEY' : ''}`;
+      const def = column.name === 'id' && type === 'uuid' ? ' DEFAULT gen_random_uuid()' : '';
+      return `"${column.name}" ${type}${column.name === 'id' ? ' PRIMARY KEY' : ''}${def}`;
     });
     await db.execute(sql.raw(`CREATE TABLE "${config.name}" (${columns.join(',')})`));
   }
@@ -36,7 +37,8 @@ afterAll(() => state.close());
 beforeEach(async () => {
   vi.restoreAllMocks(); vi.spyOn(console, 'log').mockImplementation(() => {}); vi.spyOn(console, 'error').mockImplementation(() => {});
   state.sessionId = null; state.signups = 0;
-  await db.execute(sql`TRUNCATE users,branches`);
+  await db.execute(sql`TRUNCATE config_change_logs,users,branches,companies`);
+  await db.insert(companies).values([{ id: companyA, name: 'Empresa A' }, { id: companyB, name: 'Empresa B' }]);
   await db.insert(branches).values({ id: branchId, companyId: companyA, name: 'Invitada', inviteToken: token, active: true });
   await db.insert(users).values([
     { id: 'victim', email: 'victim@example.test', companyId: companyB, role: 'OWNER', emailVerified: false },

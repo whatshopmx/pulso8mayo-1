@@ -68,6 +68,7 @@ type M01Env = {
     role: string | null; emailVerified: boolean | null; name: string | null;
   } | null>;
   seedUnverifiedUser: () => Promise<{ id: string; email: string; password: string }>;
+  seedJoinScenario: () => Promise<{ activeBranchId: string; activeEmpToken: string; activeMgrToken: string; inactiveToken: string }>;
 };
 
 const test = base.extend<object, { m01Env: M01Env }>({
@@ -314,6 +315,18 @@ const test = base.extend<object, { m01Env: M01Env }>({
             });
           });
           return { id, email, password };
+        },
+        seedJoinScenario: async () => {
+          const activeBranchId = randomUUID();
+          const inactiveBranchId = randomUUID();
+          const activeEmpToken = randomUUID();
+          const activeMgrToken = randomUUID();
+          const inactiveToken = randomUUID();
+          await database.owner.insert(branches).values([
+            { id: activeBranchId, companyId: companyAId, name: "Sucursal Join Activa", inviteToken: activeEmpToken, managerInviteToken: activeMgrToken, active: true },
+            { id: inactiveBranchId, companyId: companyAId, name: "Sucursal Join Inactiva", inviteToken: inactiveToken, active: false },
+          ]);
+          return { activeBranchId, activeEmpToken, activeMgrToken, inactiveToken };
         },
       });
     } finally {
@@ -1115,5 +1128,71 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       });
       console.log("AF-05 join identity",JSON.stringify({anon401:true,foreign403:true,noTokenEcho:true,newSignupUnverified:true,authAcceptUnverified:true}));
     }finally{await anonCtx.close();await otherCtx.close();await inviteeCtx.close();}
+  });
+  test("AF-05.e4c2: aceptación web transaccional, capacidad/membresía/roles, idempotencia y auditoría",async({browser,m01Env})=>{
+    const ownerCtx=await browser.newContext({baseURL:m01Env.baseURL});
+    const foreignCtx=await browser.newContext({baseURL:m01Env.baseURL});
+    const mgrCtx=await browser.newContext({baseURL:m01Env.baseURL});
+    const inviteeCtx=await browser.newContext({baseURL:m01Env.baseURL});
+    try{
+      const scenario=await m01Env.seedJoinScenario();
+      const unverified=await m01Env.seedUnverifiedUser();
+      const signIn=async(ctx:typeof ownerCtx,actor:{email:string;password:string})=>{
+        const page=await ctx.newPage();
+        for(let attempt=0;attempt<3;attempt++){
+          const res=await page.request.post(`${m01Env.baseURL}/api/auth/sign-in/email`,{data:{email:actor.email,password:actor.password},headers:{Origin:m01Env.baseURL}});
+          if(res.status()===200)return page;
+          expect(res.status()).toBe(429);
+          await page.waitForTimeout(10_500);
+        }
+        throw new Error(`sign-in rate-limited for ${actor.email}`);
+      };
+      const ownerPage=await signIn(ownerCtx,m01Env.actors.ownerA);
+      const foreignPage=await signIn(foreignCtx,m01Env.actors.ownerB);
+      const mgrPage=await signIn(mgrCtx,m01Env.actors.gerenteA);
+      const inviteePage=await signIn(inviteeCtx,unverified);
+      const logsBefore=await m01Env.countConfigChangeLogs(m01Env.companyAId);
+      // 1. Inactive branch invite -> 400
+      expect((await inviteePage.request.post(`${m01Env.baseURL}/api/join`,{data:{email:unverified.email,inviteToken:scenario.inactiveToken}})).status()).toBe(400);
+      // 2. Cross-company transfer -> 409
+      expect((await foreignPage.request.post(`${m01Env.baseURL}/api/join`,{data:{email:m01Env.actors.ownerB.email,inviteToken:scenario.activeEmpToken}})).status()).toBe(409);
+      // 3. Privileged role OWNER in same company -> 409
+      expect((await ownerPage.request.post(`${m01Env.baseURL}/api/join`,{data:{email:m01Env.actors.ownerA.email,inviteToken:scenario.activeMgrToken}})).status()).toBe(409);
+      // 4. GERENTE demotion via employee invite -> 409
+      expect((await mgrPage.request.post(`${m01Env.baseURL}/api/join`,{data:{email:m01Env.actors.gerenteA.email,inviteToken:scenario.activeEmpToken}})).status()).toBe(409);
+      expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(logsBefore);
+      // 5. Audit failure rolls back both user and branch.managerId
+      const userBefore=await m01Env.readUserRow(unverified.email);
+      const branchBefore=await m01Env.readBranchRow(scenario.activeBranchId);
+      await m01Env.setAuditFailure(true);
+      try{
+        expect((await inviteePage.request.post(`${m01Env.baseURL}/api/join`,{data:{email:unverified.email,inviteToken:scenario.activeMgrToken}})).status()).toBe(500);
+        expect(await m01Env.readUserRow(unverified.email)).toEqual(userBefore);
+        expect(await m01Env.readBranchRow(scenario.activeBranchId)).toEqual(branchBefore);
+        expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(logsBefore);
+      }finally{await m01Env.setAuditFailure(false);}
+      // 6. Retry succeeds atomically with 2 audit logs and zero token leakage
+      const okRes=await inviteePage.request.post(`${m01Env.baseURL}/api/join`,{data:{email:unverified.email,inviteToken:scenario.activeMgrToken}});
+      expect(okRes.status()).toBe(200);
+      expect((await okRes.json()).data).toMatchObject({userId:unverified.id,existing:true,role:"GERENTE",replayed:false});
+      expect(await m01Env.readUserRow(unverified.email)).toMatchObject({companyId:m01Env.companyAId,branchId:scenario.activeBranchId,role:"GERENTE",emailVerified:false});
+      expect((await m01Env.readBranchRow(scenario.activeBranchId))?.managerId).toBe(unverified.id);
+      const allLogs=await m01Env.readConfigChangeLogs(m01Env.companyAId);
+      expect(allLogs.length).toBe(logsBefore+2);
+      const joinLogs=allLogs.filter(l=>l.userId===unverified.id);
+      expect(joinLogs).toHaveLength(2);
+      expect(JSON.stringify(joinLogs)).not.toContain(scenario.activeMgrToken);
+      expect(joinLogs.some(l=>l.fieldName===`branch:${scenario.activeBranchId}:UPDATE`)).toBe(true);
+      expect(joinLogs.some(l=>l.fieldName==="user.branch_assignment")).toBe(true);
+      // 7. Concurrent idempotent replay -> 200 replayed:true, 0 extra logs
+      const [rep1,rep2]=await Promise.all([
+        inviteePage.request.post(`${m01Env.baseURL}/api/join`,{data:{email:unverified.email,inviteToken:scenario.activeMgrToken}}),
+        inviteePage.request.post(`${m01Env.baseURL}/api/join`,{data:{email:unverified.email,inviteToken:scenario.activeMgrToken}}),
+      ]);
+      expect(rep1.status()).toBe(200);expect(rep2.status()).toBe(200);
+      expect((await rep1.json()).data.replayed).toBe(true);expect((await rep2.json()).data.replayed).toBe(true);
+      expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(logsBefore+2);
+      console.log("AF-05 join acceptance",JSON.stringify({inactive400:true,crossCompany409:true,privileged409:true,demote409:true,rollback:true,retry:true,auditCount:2,noTokenLeak:true,idempotentReplay:true}));
+    }finally{await ownerCtx.close();await foreignCtx.close();await mgrCtx.close();await inviteeCtx.close();}
   });
 });

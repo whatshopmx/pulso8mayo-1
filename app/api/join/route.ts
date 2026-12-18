@@ -1,10 +1,14 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { users, branches } from "@/lib/db/schema";
-import { eq, or, sql } from "drizzle-orm";
+import { users } from "@/lib/db/schema";
+import { eq, sql } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
+import {
+    acceptBranchInvite,
+    preflightBranchInviteToken,
+} from "@/lib/services/branch-invite-acceptance";
 
 export async function POST(req: NextRequest) {
     try {
@@ -20,33 +24,8 @@ export async function POST(req: NextRequest) {
 
         const { name, email, password, inviteToken, phone } = rawBody as Record<string, unknown>;
 
-        if (!inviteToken || typeof inviteToken !== "string") {
-            throw ApiError.badRequest("Invalid or missing invite token");
-        }
-
-        const normalizedToken = inviteToken.trim();
-
-        // Validate UUID format without echoing invitation material
-        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-        if (!uuidRegex.test(normalizedToken)) {
-            throw ApiError.badRequest("Invalid invite token format");
-        }
-
-        // 1. Validate Token - check both employee and manager invite tokens
-        const branchesFound = await db.query.branches.findMany({
-            where: or(
-                eq(branches.inviteToken, normalizedToken),
-                eq(branches.managerInviteToken, normalizedToken)
-            )
-        });
-
-        if (branchesFound.length === 0) throw ApiError.badRequest("Invalid invite link");
-
-        const branch = branchesFound[0];
-
-        // Determine role based on which token matched
-        const isManagerInvite = branch.managerInviteToken === normalizedToken;
-        const role = isManagerInvite ? "GERENTE" : "EMPLEADO";
+        // 1. Preflight invite capability (valid, active, unambiguous) before any auth/user mutation
+        const { normalizedToken } = await preflightBranchInviteToken(inviteToken);
 
         const session = await auth.api.getSession({ headers: req.headers });
         const sessionUserId = session?.user?.id ?? null;
@@ -81,27 +60,16 @@ export async function POST(req: NextRequest) {
                 );
             }
 
-            // User exists and session matches persisted subject; preserve emailVerified
-            const updateData: Record<string, unknown> = {
-                companyId: branch.companyId,
-                branchId: branch.id,
-                role: role,
-                name: normalizedName || existingUser.name,
-            };
-            if (normalizedPhone) {
-                updateData.whatsappPhone = normalizedPhone;
-            }
+            const result = await acceptBranchInvite({
+                inviteToken: normalizedToken,
+                subjectUserId: existingUser.id,
+                existing: true,
+                channel: "WEB_JOIN",
+                name: normalizedName || undefined,
+                phone: normalizedPhone,
+            });
 
-            await db.update(users).set(updateData).where(eq(users.id, existingUser.id));
-
-            // Only update branch managerId if this is a manager invite
-            if (isManagerInvite) {
-                await db.update(branches).set({
-                    managerId: existingUser.id
-                }).where(eq(branches.id, branch.id));
-            }
-
-            return ApiHandler.success({ userId: existingUser.id, existing: true, role });
+            return ApiHandler.success(result);
         }
 
         if (sessionUserId) {
@@ -129,25 +97,16 @@ export async function POST(req: NextRequest) {
 
         if (!newUserRes?.user) throw new Error("Failed to create user");
 
-        // 4. Update User with Role and Branch without altering emailVerified
-        const newUserUpdateData: Record<string, unknown> = {
-            companyId: branch.companyId,
-            branchId: branch.id,
-            role: role,
-        };
-        if (normalizedPhone) {
-            newUserUpdateData.whatsappPhone = normalizedPhone;
-        }
-        await db.update(users).set(newUserUpdateData).where(eq(users.id, newUserRes.user.id));
+        // 4. Transactional membership, manager assignment, and audit trail
+        const result = await acceptBranchInvite({
+            inviteToken: normalizedToken,
+            subjectUserId: newUserRes.user.id,
+            existing: false,
+            channel: "WEB_JOIN",
+            phone: normalizedPhone,
+        });
 
-        // Only update branch managerId if this is a manager invite
-        if (isManagerInvite) {
-            await db.update(branches).set({
-                managerId: newUserRes.user.id
-            }).where(eq(branches.id, branch.id));
-        }
-
-        return ApiHandler.success({ userId: newUserRes.user.id, existing: false, role });
+        return ApiHandler.success(result);
 
     } catch (error) {
         return ApiHandler.error(error);
