@@ -1,42 +1,123 @@
 import { db } from "@/lib/db";
 import { companies, branches, users, tenantOperatingConfig, configChangeLogs } from "@/lib/db/schema";
-import { eq, desc, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { CreateCompanyInput, UpdateCompanyInput } from "@/lib/validations/company";
 import { ApiError } from "@/lib/api/error";
 import { HolidayCatalogService } from "./holiday-catalog";
 import { configChangeReasonSchema } from "@/lib/company/config-change-reason";
 
 export class CompanyService {
+    static async bootstrapCompany(input: {
+        company: CreateCompanyInput;
+        ownerUserId: string;
+        initialBranch?: {
+            name: string;
+            address?: string;
+            timezone?: string;
+        };
+    }) {
+        const ownerUserId = input.ownerUserId?.trim();
+        if (!ownerUserId) {
+            throw ApiError.badRequest("Falta el usuario propietario para el alta inicial.");
+        }
+
+        const result = await db.transaction(async (tx) => {
+            // Serialize concurrent onboarding/company-creation attempts for the same user.
+            const [owner] = await tx
+                .select({ id: users.id, companyId: users.companyId })
+                .from(users)
+                .where(eq(users.id, ownerUserId))
+                .for("update");
+
+            if (!owner) {
+                throw ApiError.notFound("Usuario no encontrado.");
+            }
+            if (owner.companyId !== null) {
+                throw ApiError.conflict(
+                    "Tu cuenta ya pertenece a una empresa. No puedes ejecutar el alta inicial nuevamente."
+                );
+            }
+
+            const [company] = await tx
+                .insert(companies)
+                .values({
+                    name: input.company.name,
+                    taxId: input.company.taxId,
+                    plan: input.company.plan,
+                })
+                .returning();
+
+            await tx
+                .insert(tenantOperatingConfig)
+                .values({ companyId: company.id })
+                .onConflictDoNothing();
+
+            let branch: typeof branches.$inferSelect | null = null;
+            if (input.initialBranch) {
+                const [createdBranch] = await tx
+                    .insert(branches)
+                    .values({
+                        name: input.initialBranch.name,
+                        companyId: company.id,
+                        address: input.initialBranch.address || "",
+                        timezone: input.initialBranch.timezone || "America/Mexico_City",
+                        active: true,
+                    })
+                    .returning();
+                branch = createdBranch;
+            }
+
+            await tx
+                .update(users)
+                .set({
+                    companyId: company.id,
+                    branchId: branch?.id ?? null,
+                    role: "ADMIN",
+                    updatedAt: new Date(),
+                })
+                .where(eq(users.id, ownerUserId));
+
+            return { company, branch };
+        });
+
+        // Best-effort non-critical catalog seed outside the bootstrap transaction.
+        const currentYear = new Date().getFullYear();
+        await HolidayCatalogService.seedHolidaysForCompany(result.company.id, currentYear).catch(() => {});
+        await HolidayCatalogService.seedHolidaysForCompany(result.company.id, currentYear + 1).catch(() => {});
+
+        return result;
+    }
+
     static async createCompany(data: CreateCompanyInput, ownerUserId?: string) {
-        // 1. Create Company
-        const newCompany = await db.insert(companies).values({
-            name: data.name,
-            taxId: data.taxId,
-            plan: data.plan
-        }).returning();
+        if (ownerUserId) {
+            const { company } = await this.bootstrapCompany({
+                company: data,
+                ownerUserId,
+            });
+            return company;
+        }
 
-        const company = newCompany[0];
+        const company = await db.transaction(async (tx) => {
+            const [created] = await tx
+                .insert(companies)
+                .values({
+                    name: data.name,
+                    taxId: data.taxId,
+                    plan: data.plan,
+                })
+                .returning();
 
-        // 2. Create the operating-model config with Case-A defaults (T41).
-        //    The 7 dimensions can be reconfigured later from settings;
-        //    getTenantOperatingConfig() also lazily falls back to these
-        //    defaults for companies created before this hook existed.
-        await db.insert(tenantOperatingConfig).values({
-            companyId: company.id,
-        }).onConflictDoNothing();
+            await tx
+                .insert(tenantOperatingConfig)
+                .values({ companyId: created.id })
+                .onConflictDoNothing();
 
-        // 3. Auto-poblar días festivos oficiales de la LFT (Art. 74) para el año en curso y siguiente
+            return created;
+        });
+
         const currentYear = new Date().getFullYear();
         await HolidayCatalogService.seedHolidaysForCompany(company.id, currentYear).catch(() => {});
         await HolidayCatalogService.seedHolidaysForCompany(company.id, currentYear + 1).catch(() => {});
-
-        // 4. If an owner is provided, assign them to this company and set as ADMIN/SUPER_ADMIN
-        if (ownerUserId) {
-            await db.update(users).set({
-                companyId: company.id,
-                role: 'ADMIN'
-            }).where(eq(users.id, ownerUserId));
-        }
 
         return company;
     }

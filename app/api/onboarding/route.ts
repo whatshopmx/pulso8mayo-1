@@ -2,68 +2,56 @@ import { NextRequest, NextResponse } from "next/server";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { CompanyService } from "@/lib/services/company-service";
-import { BranchService } from "@/lib/services/branch-service";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
 
 export async function POST(req: NextRequest) {
-    console.log("🔥 [API] /api/onboarding HIT");
     try {
         const session = await auth.api.getSession({
             headers: await headers()
         });
 
-        if (!session?.user) {
-            console.error("Onboarding Error: Unauthorized - No session found");
+        if (!session?.user?.id) {
             throw ApiError.unauthorized();
         }
 
-        const body = await req.json();
-        const { companyName, branchName, address } = body;
+        let rawBody: unknown;
+        try {
+            rawBody = await req.json();
+        } catch {
+            throw ApiError.badRequest("Cuerpo JSON inválido");
+        }
+        if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+            throw ApiError.badRequest("Cuerpo JSON inválido");
+        }
 
-        console.log("Starting Onboarding:", { 
-            companyName, 
-            branchName, 
-            userId: session.user.id,
-            userEmail: session.user.email 
+        const { companyName, branchName, address } = rawBody as Record<string, unknown>;
+        const normalizedCompanyName = typeof companyName === "string" ? companyName.trim() : "";
+        const normalizedBranchName = typeof branchName === "string" ? branchName.trim() : "";
+        const normalizedAddress = typeof address === "string" ? address.trim() : "";
+
+        if (!normalizedCompanyName) {
+            throw ApiError.badRequest("El nombre de la empresa es obligatorio.");
+        }
+        if (!normalizedBranchName) {
+            throw ApiError.badRequest("El nombre de la sucursal inicial es obligatorio.");
+        }
+
+        // Atomic bootstrap: locks user FOR UPDATE, rejects already-associated users (409),
+        // creates company + default operating config + initial branch + user assignment in one transaction.
+        const { company, branch } = await CompanyService.bootstrapCompany({
+            company: {
+                name: normalizedCompanyName,
+                plan: "FREE",
+            },
+            ownerUserId: session.user.id,
+            initialBranch: {
+                name: normalizedBranchName,
+                address: normalizedAddress,
+                timezone: "America/Mexico_City",
+            },
         });
 
-        // 1. Create Company and assign user as Owner/Admin
-        const company = await CompanyService.createCompany({
-            name: companyName,
-            plan: "FREE"
-        }, session.user.id);
-
-        console.log("Company Created:", company.id);
-
-        // 2. Create Initial Branch linked to that Company
-        const branch = await BranchService.createBranch({
-            name: branchName,
-            companyId: company.id,
-            address: address || "",
-            timezone: "America/Mexico_City"
-        });
-
-        console.log("Branch Created:", branch.id);
-
-        // 3. Update user with companyId and branchId directly in DB
-        await db.update(users).set({
-            companyId: company.id,
-            branchId: branch.id,
-            role: 'ADMIN',
-            updatedAt: new Date()
-        }).where(eq(users.id, session.user.id));
-
-        console.log("User updated in DB:", {
-            userId: session.user.id,
-            companyId: company.id,
-            branchId: branch.id
-        });
-
-        // 4. Return success with redirect
         return NextResponse.json({
             success: true,
             company,

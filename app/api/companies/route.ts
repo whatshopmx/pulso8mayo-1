@@ -1,18 +1,22 @@
 import { NextRequest } from "next/server";
 import { CompanyService } from "@/lib/services/company-service";
 import { ApiHandler } from "@/lib/api/response";
+import { ApiError } from "@/lib/api/error";
 import { createCompanySchema } from "@/lib/validations/company";
-import { getCurrentTenant } from "@/lib/tenant-context"; // Actually we might not need tenant check for creation if it's onboarding
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 
 export async function POST(req: NextRequest) {
     try {
         const session = await auth.api.getSession({ headers: await headers() });
-        // Assuming onboarding flow: User is logged in but might not have a company yet.
-        if (!session?.user) throw new Error("Unauthorized");
+        if (!session?.user?.id) throw ApiError.unauthorized();
 
-        const body = await req.json();
+        let body: unknown;
+        try {
+            body = await req.json();
+        } catch {
+            throw ApiError.badRequest("Cuerpo JSON inválido");
+        }
         const data = createCompanySchema.parse(body);
 
         const company = await CompanyService.createCompany(data, session.user.id);
