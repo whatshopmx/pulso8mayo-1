@@ -1,62 +1,107 @@
 import { NextRequest } from "next/server";
-import { db } from "@/lib/db";
-import { branches } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { branches, configChangeLogs } from "@/lib/db/schema";
+import { and, eq, sql } from "drizzle-orm";
 import { Resend } from "resend";
 import { ApiHandler } from "@/lib/api/response";
-import { requireTenant } from "@/lib/tenant-context";
+import { ApiError } from "@/lib/api/error";
+import { requireRoleAuth, assertFunctionalPermission } from "@/lib/api/with-auth";
+import { hasPermission } from "@/lib/permissions";
+import { withCompanyContext } from "@/lib/db/tenant-context";
 import { z } from "zod";
 
 const inviteSchema = z.object({
-    branchId: z.string().uuid(),
-    email: z.string().email(),
+    branchId: z.string().trim().uuid().transform((v) => v.toLowerCase()),
+    email: z.string().trim().email(),
 });
 
 export async function POST(req: NextRequest) {
     try {
-        const tenant = await requireTenant();
-        const body = await req.json();
-        const { branchId, email } = inviteSchema.parse(body);
+        const { user } = await requireRoleAuth(["SUPER_ADMIN", "OWNER", "ADMIN"]);
+        const companyId = user.companyId;
+        if (!hasPermission(user.role, "branches", "update")) {
+            throw ApiError.forbidden("No tienes permiso para emitir invitaciones de gerente.");
+        }
+        assertFunctionalPermission(
+            user,
+            "branches",
+            "update",
+            "Tu perfil funcional no puede emitir invitaciones de gerente.",
+        );
 
-        // Get branch and verify it belongs to tenant
-        const branch = await db.query.branches.findFirst({
-            where: eq(branches.id, branchId),
+        let rawBody: unknown;
+        try {
+            rawBody = await req.json();
+        } catch {
+            throw ApiError.badRequest("Cuerpo JSON inválido");
+        }
+        const { branchId, email } = inviteSchema.parse(rawBody);
+
+        // Lock branch within tenant context, verify active status, persist token & public-only audit
+        const issued = await withCompanyContext({ companyId, actorId: user.id }, async (tx) => {
+            const [branch] = await tx
+                .select({
+                    id: branches.id,
+                    companyId: branches.companyId,
+                    name: branches.name,
+                    active: branches.active,
+                    managerInviteToken: branches.managerInviteToken,
+                })
+                .from(branches)
+                .where(and(eq(branches.id, branchId), eq(branches.companyId, companyId)))
+                .for("update");
+
+            if (!branch) {
+                throw ApiError.notFound("Sucursal no encontrada.");
+            }
+            if (branch.active === false) {
+                throw ApiError.badRequest("No se puede emitir una invitación para una sucursal inactiva.");
+            }
+
+            const tokenGenerated = !branch.managerInviteToken;
+            const managerInviteToken = branch.managerInviteToken || crypto.randomUUID();
+
+            if (tokenGenerated) {
+                await tx
+                    .update(branches)
+                    .set({ managerInviteToken })
+                    .where(and(eq(branches.id, branch.id), eq(branches.companyId, companyId)));
+            }
+
+            // Record ONLY public metadata in audit trail — never store token or recipient PII
+            await tx.insert(configChangeLogs).values({
+                companyId,
+                userId: user.id,
+                fieldName: "branches.manager_invite_issued",
+                oldValue: {
+                    branchId: branch.id,
+                    hadInviteToken: !tokenGenerated,
+                },
+                newValue: {
+                    branchId: branch.id,
+                    branchName: branch.name,
+                    role: "GERENTE",
+                    tokenGenerated,
+                },
+                reason: `Emisión de invitación de gerente para sucursal ${branch.name.slice(0, 120)}`,
+                performedAt: sql`clock_timestamp()`,
+            });
+
+            return { branchName: branch.name, managerInviteToken };
         });
 
-        if (!branch) {
-            return ApiHandler.error(new Error("Branch not found"));
-        }
-
-        if (branch.companyId !== tenant.id) {
-            return ApiHandler.error(new Error("Unauthorized"));
-        }
-
-        // Generate or get existing manager invite token
-        const managerInviteToken = branch.managerInviteToken || crypto.randomUUID();
-
-        if (!branch.managerInviteToken) {
-            await db.update(branches)
-                .set({ managerInviteToken })
-                .where(eq(branches.id, branchId));
-        }
-
-        // Send email via Resend
+        // Send email via Resend (never log inviteUrl / managerInviteToken)
         const resend = new Resend(process.env.RESEND_KEY);
         const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-        const inviteUrl = `${baseUrl}/join/${managerInviteToken}?email=${encodeURIComponent(email)}`;
-
-        console.log('[Invite Manager] Sending email to:', email);
-        console.log('[Invite Manager] RESEND_KEY exists:', !!process.env.RESEND_KEY);
-        console.log('[Invite Manager] Invite URL:', inviteUrl);
+        const inviteUrl = `${baseUrl}/join/${issued.managerInviteToken}?email=${encodeURIComponent(email)}`;
 
         const emailResult = await resend.emails.send({
             from: "Pulso <onboarding@resend.dev>",
             to: [email],
-            subject: `Invitación para ser Gerente en ${branch.name}`,
+            subject: `Invitación para ser Gerente en ${issued.branchName}`,
             html: `
                 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
                     <h2>¡Te han invitado a unirte a Pulso!</h2>
-                    <p>Has sido invitado como <strong>Gerente</strong> de la sucursal <strong>${branch.name}</strong>.</p>
+                    <p>Has sido invitado como <strong>Gerente</strong> de la sucursal <strong>${issued.branchName}</strong>.</p>
                     <p>Para aceptar la invitación y crear tu cuenta, haz clic en el siguiente enlace:</p>
                     <p style="text-align: center; margin: 30px 0;">
                         <a href="${inviteUrl}"
@@ -75,16 +120,14 @@ export async function POST(req: NextRequest) {
             `,
         });
 
-        console.log('[Invite Manager] Resend response:', JSON.stringify(emailResult, null, 2));
-
         if (emailResult.error) {
-            console.error('[Invite Manager] Resend error:', emailResult.error);
+            console.error("[Invite Manager] Resend error:", emailResult.error);
             throw new Error(`Failed to send email: ${emailResult.error.message || JSON.stringify(emailResult.error)}`);
         }
 
-        return ApiHandler.success({ 
+        return ApiHandler.success({
             message: "Invitation sent successfully",
-            managerInviteToken 
+            managerInviteToken: issued.managerInviteToken,
         });
     } catch (error) {
         return ApiHandler.error(error);

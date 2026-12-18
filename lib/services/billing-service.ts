@@ -1,6 +1,9 @@
 import { db } from "@/lib/db";
-import { companies } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { companies, configChangeLogs } from "@/lib/db/schema";
+import { eq, sql } from "drizzle-orm";
+import { ApiError } from "@/lib/api/error";
+import { withCompanyContext } from "@/lib/db/tenant-context";
+import { configChangeReasonSchema } from "@/lib/company/config-change-reason";
 
 export const PLANS = {
     FREE: {
@@ -75,29 +78,83 @@ export class BillingService {
     }
 
     /**
-     * Subscribe to a new plan (Mock Implementation)
+     * Subscribe to a new plan (Simulated — no real payment provider or AUD-02 accounting movement).
      */
-    static async subscribe(companyId: string, planId: PlanId) {
-        if (!PLANS[planId]) throw new Error("Invalid plan ID");
+    static async subscribe(
+        companyId: string,
+        planId: PlanId,
+        author?: { actorId: string; reason?: string }
+    ) {
+        if (!PLANS[planId]) throw ApiError.badRequest("Invalid plan ID");
 
-        // Here we would interact with Stripe to create/update subscription
-        // For now, we just update the DB directly
+        const reason = author?.reason
+            ? configChangeReasonSchema.parse(author.reason)
+            : `Cambio de suscripción simulada a plan ${PLANS[planId].name}`;
 
-        await db.update(companies)
-            .set({
-                plan: planId,
-                billingStatus: 'ACTIVE',
-                updatedAt: new Date()
-            })
-            .where(eq(companies.id, companyId));
+        const result = await withCompanyContext({ companyId, actorId: author?.actorId }, async (tx) => {
+            const [company] = await tx
+                .select({
+                    id: companies.id,
+                    plan: companies.plan,
+                    billingStatus: companies.billingStatus,
+                })
+                .from(companies)
+                .where(eq(companies.id, companyId))
+                .for("update");
 
-        return { success: true, message: `Subscribed to ${PLANS[planId].name}` };
+            if (!company) {
+                throw ApiError.notFound("Company not found");
+            }
+
+            if (company.plan === planId && company.billingStatus === "ACTIVE") {
+                return { changed: false };
+            }
+
+            await tx
+                .update(companies)
+                .set({
+                    plan: planId,
+                    billingStatus: "ACTIVE",
+                    updatedAt: new Date(),
+                })
+                .where(eq(companies.id, companyId));
+
+            if (author?.actorId) {
+                await tx.insert(configChangeLogs).values({
+                    companyId,
+                    userId: author.actorId,
+                    fieldName: "company.subscription_plan",
+                    oldValue: {
+                        plan: company.plan ?? null,
+                        billingStatus: company.billingStatus ?? null,
+                    },
+                    newValue: {
+                        plan: planId,
+                        billingStatus: "ACTIVE",
+                        simulated: true,
+                    },
+                    reason,
+                    performedAt: sql`clock_timestamp()`,
+                });
+            }
+
+            return { changed: true };
+        });
+
+        return {
+            success: true,
+            simulated: true,
+            changed: result.changed,
+            planId,
+            message: `Subscribed to ${PLANS[planId].name}`,
+        };
     }
 
     /**
      * Generates a link to the customer portal (Mock)
      */
-    static async generatePortalLink(companyId: string) {
+    static async generatePortalLink(_companyId: string) {
+        void _companyId;
         // Mock URL
         return "https://billing.stripe.com/p/login/test";
     }
