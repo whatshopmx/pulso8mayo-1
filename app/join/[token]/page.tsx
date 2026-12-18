@@ -28,7 +28,6 @@ export default function JoinPage() {
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
-    const [phone, setPhone] = useState("");
 
     useEffect(() => {
         if (sessionUser?.name && !name) {
@@ -37,12 +36,9 @@ export default function JoinPage() {
     }, [sessionUser?.name, name]);
 
     useEffect(() => {
-        // Pre-fill email and phone from query params if exists
+        // Pre-fill email from query params if exists (never trust phone from query)
         const emailParam = searchParams.get("email");
         if (emailParam) setEmail(emailParam);
-
-        const phoneParam = searchParams.get("phone");
-        if (phoneParam) setPhone(phoneParam);
 
         // Fetch branch info from token
         async function fetchBranchInfo() {
@@ -84,7 +80,6 @@ export default function JoinPage() {
                     email: targetEmail,
                     ...(sessionUser ? {} : { password }),
                     inviteToken: token,
-                    phone: phone || undefined,
                 })
             });
 

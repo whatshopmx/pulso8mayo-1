@@ -66,6 +66,7 @@ type M01Env = {
   readUserRow: (email: string) => Promise<{
     id: string; companyId: string | null; branchId: string | null;
     role: string | null; emailVerified: boolean | null; name: string | null;
+    whatsappPhone: string | null;
   } | null>;
   seedUnverifiedUser: () => Promise<{ id: string; email: string; password: string }>;
   seedJoinScenario: () => Promise<{ activeBranchId: string; activeEmpToken: string; activeMgrToken: string; inactiveToken: string }>;
@@ -283,6 +284,7 @@ const test = base.extend<object, { m01Env: M01Env }>({
               role: users.role,
               emailVerified: users.emailVerified,
               name: users.name,
+              whatsappPhone: users.whatsappPhone,
             })
             .from(users)
             .where(sql`lower(${users.email}) = ${email.trim().toLowerCase()}`);
@@ -1171,11 +1173,14 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
         expect(await m01Env.readBranchRow(scenario.activeBranchId)).toEqual(branchBefore);
         expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(logsBefore);
       }finally{await m01Env.setAuditFailure(false);}
-      // 6. Retry succeeds atomically with 2 audit logs and zero token leakage
-      const okRes=await inviteePage.request.post(`${m01Env.baseURL}/api/join`,{data:{email:unverified.email,inviteToken:scenario.activeMgrToken}});
+      // 6. Retry succeeds atomically with 2 audit logs, zero token leakage, and ignores forged web phone
+      const okRes=await inviteePage.request.post(`${m01Env.baseURL}/api/join`,{data:{email:unverified.email,inviteToken:scenario.activeMgrToken,phone:"5215599998888"}});
       expect(okRes.status()).toBe(200);
       expect((await okRes.json()).data).toMatchObject({userId:unverified.id,existing:true,role:"GERENTE",replayed:false});
-      expect(await m01Env.readUserRow(unverified.email)).toMatchObject({companyId:m01Env.companyAId,branchId:scenario.activeBranchId,role:"GERENTE",emailVerified:false});
+      expect(await m01Env.readUserRow(unverified.email)).toMatchObject({companyId:m01Env.companyAId,branchId:scenario.activeBranchId,role:"GERENTE",emailVerified:false,whatsappPhone:null});
+      // 6b. WhatsApp webhook provenance rejects unauthenticated/wrong-token POST without external messages
+      expect((await inviteePage.request.post(`${m01Env.baseURL}/api/whatsapp/webhook`,{data:{}})).status()).toBe(405);
+      expect((await inviteePage.request.post(`${m01Env.baseURL}/api/whatsapp/webhook/forged-token-2026`,{data:{}})).status()).toBe(404);
       expect((await m01Env.readBranchRow(scenario.activeBranchId))?.managerId).toBe(unverified.id);
       const allLogs=await m01Env.readConfigChangeLogs(m01Env.companyAId);
       expect(allLogs.length).toBe(logsBefore+2);

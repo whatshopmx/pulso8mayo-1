@@ -22,7 +22,8 @@ export async function POST(req: NextRequest) {
             throw ApiError.badRequest("Invalid request body");
         }
 
-        const { name, email, password, inviteToken, phone } = rawBody as Record<string, unknown>;
+        // Never trust unverified phone from web form/query; WhatsApp binding happens separately
+        const { name, email, password, inviteToken } = rawBody as Record<string, unknown>;
 
         // 1. Preflight invite capability (valid, active, unambiguous) before any auth/user mutation
         const { normalizedToken } = await preflightBranchInviteToken(inviteToken);
@@ -32,7 +33,6 @@ export async function POST(req: NextRequest) {
 
         const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
         const normalizedName = typeof name === "string" ? name.trim() : "";
-        const normalizedPhone = typeof phone === "string" && phone.trim() ? phone.trim() : undefined;
 
         // 2. Check if user already exists
         let existingUser = null;
@@ -66,7 +66,6 @@ export async function POST(req: NextRequest) {
                 existing: true,
                 channel: "WEB_JOIN",
                 name: normalizedName || undefined,
-                phone: normalizedPhone,
             });
 
             return ApiHandler.success(result);
@@ -103,7 +102,6 @@ export async function POST(req: NextRequest) {
             subjectUserId: newUserRes.user.id,
             existing: false,
             channel: "WEB_JOIN",
-            phone: normalizedPhone,
         });
 
         return ApiHandler.success(result);
