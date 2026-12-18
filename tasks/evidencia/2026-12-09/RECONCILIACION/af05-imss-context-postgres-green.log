@@ -1,0 +1,12 @@
+[dotenv@17.2.3] injecting env (1) from .env.test -- tip: 🔄 add secrets lifecycle management: https://dotenvx.com/ops
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.integration.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v4.1.11 C:/Users/david/pulso29/.worktrees/af04-validation
+
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  15:09:07
+   Duration  30.91s (transform 1.33s, setup 141ms, import 2.93s, tests 27.16s, environment 0ms)
