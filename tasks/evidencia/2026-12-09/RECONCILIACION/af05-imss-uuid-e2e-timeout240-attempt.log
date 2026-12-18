@@ -1,0 +1,47 @@
+
+Running 8 tests using 1 worker
+
+(node:9848) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 20244, http://127.0.0.1:58691
+AF-04 M01 fixture {"companies":["717b0e40-b8e2-4666-b63f-8863fd3a5a7f","248da737-f9f2-41c1-930e-6fb1831a37b2"],"branches":["03b9d00a-5c51-4ac8-99af-ad74c33500ae"],"actors":[{"id":"786f5ca9-f226-4068-a331-909884613092","companyId":"717b0e40-b8e2-4666-b63f-8863fd3a5a7f","branchId":null,"role":"OWNER"},{"id":"9b8b3697-8acf-4e58-a8fb-8e5f774d9ad5","companyId":"717b0e40-b8e2-4666-b63f-8863fd3a5a7f","branchId":"03b9d00a-5c51-4ac8-99af-ad74c33500ae","role":"GERENTE"},{"id":"9f936ecf-c752-4e08-b4aa-e5153582c6bb","companyId":"717b0e40-b8e2-4666-b63f-8863fd3a5a7f","branchId":"03b9d00a-5c51-4ac8-99af-ad74c33500ae","role":"EMPLEADO"},{"id":"fc9f89d9-68e4-43f6-80b6-e52caf20199c","companyId":"248da737-f9f2-41c1-930e-6fb1831a37b2","branchId":null,"role":"OWNER"},{"id":"17aa9b93-31a9-4c02-bdfe-8818f4441d3c","companyId":"717b0e40-b8e2-4666-b63f-8863fd3a5a7f","branchId":null,"role":"ADMIN"}]}
+AF-05 reason guard 400
+AF-05 atomic audit failure {"status":500,"config":null,"cap":null,"logs":0}
+AF-05 company reason guard 400
+AF-05 concurrent company history [{"companyId":"717b0e40-b8e2-4666-b63f-8863fd3a5a7f","userId":"786f5ca9-f226-4068-a331-909884613092","fieldName":"company.name","oldValue":"AF04 Grupo A","newValue":"Nombre paralelo A","performedAt":"2026-12-16T17:57:21.629Z","reason":"Prueba de edición paralela de empresa"},{"companyId":"717b0e40-b8e2-4666-b63f-8863fd3a5a7f","userId":"786f5ca9-f226-4068-a331-909884613092","fieldName":"company.name","oldValue":"Nombre paralelo A","newValue":"Nombre paralelo B","performedAt":"2026-12-16T17:57:23.789Z","reason":"Prueba de edición paralela de empresa"}]
+AF-05 branch reason guard 400
+  ✘  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:280:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (4.0m)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:280:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+
+    Test timeout of 240000ms exceeded.
+
+    Error: apiRequestContext.put: read ECONNRESET
+    Call log:
+      - → PUT http://127.0.0.1:58691/api/company/operating-config
+        - user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.7922.34 Safari/537.36
+        - accept: */*
+        - accept-encoding: gzip,deflate,br
+        - content-type: application/json
+        - content-length: 79
+        - cookie: [REDACTED]
+
+
+      515 |
+      516 |       const parallelSaves = await Promise.all([111111, 222222].map(managerAuthLimitCents =>
+    > 517 |         page.request.put(`${m01Env.baseURL}/api/company/operating-config`, { data: { managerAuthLimitCents, reason: "Prueba de guardados paralelos AF-05" } })));
+          |                      ^
+      518 |       expect(parallelSaves.map(response => response.status())).toEqual([200, 200]);
+      519 |       const parallelHistory = (await m01Env.readConfigChangeLogs(m01Env.companyAId))
+      520 |         .filter(log => log.fieldName === "managerAuthLimitCents" && [111111, 222222].includes(Number(log.newValue)));
+        at map (C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:517:22)
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:516:64
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-c627d-trail-01-02-Sucursales-CRUD-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:280:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+  7 did not run
+  1 error was not a part of any test, see above for details
