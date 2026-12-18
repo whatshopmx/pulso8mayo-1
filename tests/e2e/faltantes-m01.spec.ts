@@ -32,6 +32,7 @@ type M01Env = {
   companyAId: string;
   companyBId: string;
   branchA1Id: string;
+  branchA1InviteToken: string;
   actors: {
     ownerA: M01Actor;
     gerenteA: M01Actor;
@@ -62,6 +63,11 @@ type M01Env = {
     managerId: string | null; operatingHours: unknown; location: unknown;
     ownershipType: string; franchiseeUserId: string | null; imssRegistroPatronal: string | null;
   } | null>;
+  readUserRow: (email: string) => Promise<{
+    id: string; companyId: string | null; branchId: string | null;
+    role: string | null; emailVerified: boolean | null; name: string | null;
+  } | null>;
+  seedUnverifiedUser: () => Promise<{ id: string; email: string; password: string }>;
 };
 
 const test = base.extend<object, { m01Env: M01Env }>({
@@ -98,6 +104,7 @@ const test = base.extend<object, { m01Env: M01Env }>({
       const companyAId = randomUUID();
       const companyBId = randomUUID();
       const branchA1Id = randomUUID();
+      const branchA1InviteToken = randomUUID();
       const now = new Date();
 
       const makeActor = (
@@ -138,6 +145,7 @@ const test = base.extend<object, { m01Env: M01Env }>({
           companyId: companyAId,
           name: "Sucursal Matriz A",
           code: "MAT",
+          inviteToken: branchA1InviteToken,
           active: true,
         });
         await tx.insert(users).values(
@@ -195,6 +203,7 @@ const test = base.extend<object, { m01Env: M01Env }>({
         companyAId,
         companyBId,
         branchA1Id,
+        branchA1InviteToken,
         actors: { ownerA, gerenteA, empA, ownerB, finanzasA },
         readOperatingConfig: async (companyId: string) => {
           const rows = await database.owner
@@ -263,6 +272,48 @@ const test = base.extend<object, { m01Env: M01Env }>({
             .from(branches)
             .where(eq(branches.id, branchId));
           return rows[0] ?? null;
+        },
+        readUserRow: async (email: string) => {
+          const rows = await database.owner
+            .select({
+              id: users.id,
+              companyId: users.companyId,
+              branchId: users.branchId,
+              role: users.role,
+              emailVerified: users.emailVerified,
+              name: users.name,
+            })
+            .from(users)
+            .where(sql`lower(${users.email}) = ${email.trim().toLowerCase()}`);
+          return rows[0] ?? null;
+        },
+        seedUnverifiedUser: async () => {
+          const id = randomUUID();
+          const email = `cf08-unverified-${id}@example.invalid`;
+          const password = `Synthetic-${randomUUID()}`;
+          const passwordHash = await hashPassword(password);
+          const createdAt = new Date();
+          await database.owner.transaction(async (tx) => {
+            await tx.insert(users).values({
+              id,
+              email,
+              name: "Invitado Sin Verificar",
+              role: "EMPLEADO",
+              emailVerified: false,
+              createdAt,
+              updatedAt: createdAt,
+            });
+            await tx.insert(account).values({
+              id: randomUUID(),
+              userId: id,
+              accountId: id,
+              providerId: "credential",
+              password: passwordHash,
+              createdAt,
+              updatedAt: createdAt,
+            });
+          });
+          return { id, email, password };
         },
       });
     } finally {
@@ -993,5 +1044,76 @@ test.describe.serial("CF-08 — Aceptación M01: Organización y configuración 
       expect(await m01Env.countConfigChangeLogs(m01Env.companyAId)).toBe(count);
       console.log("AF-05 IMSS UUID",JSON.stringify({uppercase:true,canonicalAudit:true,mixedCaseLastWins:true,noOp:true,scopedShorthand:true,outsideScope:403}));
     }finally{await context.close();}
+  });
+  test("AF-05.e4c1: identidad web de join y estado de verificación de correo",async({browser,m01Env})=>{
+    const anonCtx=await browser.newContext({baseURL:m01Env.baseURL,viewport:{width:1280,height:900}});
+    const otherCtx=await browser.newContext({baseURL:m01Env.baseURL,viewport:{width:1280,height:900}});
+    const inviteeCtx=await browser.newContext({baseURL:m01Env.baseURL,viewport:{width:1280,height:900}});
+    try{
+      const anonPage=await anonCtx.newPage();
+      const victimBefore=await m01Env.readUserRow(m01Env.actors.ownerB.email);
+      expect(victimBefore).not.toBeNull();
+      // 1. Anonymous POST targeting existing account -> 401, DB unchanged
+      const anonRes=await anonPage.request.post(`${m01Env.baseURL}/api/join`,{data:{name:"Intruder",email:m01Env.actors.ownerB.email,password:"Synthetic-123456!",inviteToken:m01Env.branchA1InviteToken}});
+      expect(anonRes.status()).toBe(401);
+      expect(await m01Env.readUserRow(m01Env.actors.ownerB.email)).toEqual(victimBefore);
+      // 2. Malformed token does not echo invitation material
+      const badTokenRes=await anonPage.request.post(`${m01Env.baseURL}/api/join`,{data:{name:"Test",email:"bad@example.invalid",password:"Synthetic-123456!",inviteToken:"SECRET-RAW-INVITE-MATERIAL"}});
+      expect(badTokenRes.status()).toBe(400);
+      expect(await badTokenRes.text()).not.toContain("SECRET-RAW-INVITE-MATERIAL");
+      // 3. Different authenticated principal targeting another account -> 403, DB unchanged
+      const otherPage=await otherCtx.newPage();
+      expect((await otherPage.request.post(`${m01Env.baseURL}/api/auth/sign-in/email`,{data:{email:m01Env.actors.empA.email,password:m01Env.actors.empA.password},headers:{Origin:m01Env.baseURL}})).status()).toBe(200);
+      const foreignRes=await otherPage.request.post(`${m01Env.baseURL}/api/join`,{data:{name:"Intruder",email:m01Env.actors.ownerB.email,inviteToken:m01Env.branchA1InviteToken}});
+      expect(foreignRes.status()).toBe(403);
+      expect(await m01Env.readUserRow(m01Env.actors.ownerB.email)).toEqual(victimBefore);
+      // 4. UI anonymous attempt on existing email shows alert and keeps account untouched
+      const joinUrl=`${m01Env.baseURL}/join/${m01Env.branchA1InviteToken}`;
+      await anonPage.goto(joinUrl);
+      await expect(anonPage.getByLabel("Correo Electrónico")).toBeVisible();
+      await anonPage.getByLabel("Nombre Completo").fill("Intento Anónimo");
+      await anonPage.getByLabel("Correo Electrónico").fill(m01Env.actors.ownerB.email);
+      await anonPage.getByLabel("Contraseña").fill("Synthetic-123456!");
+      const [uiReject]=await Promise.all([
+        anonPage.waitForResponse(r=>r.url().endsWith("/api/join")&&r.request().method()==="POST"),
+        anonPage.getByRole("button",{name:"Registrarse y Unirse"}).click(),
+      ]);
+      expect(uiReject.status()).toBe(401);
+      await expect(anonPage.locator("main").getByRole("alert")).toContainText("iniciar sesión");
+      expect(await m01Env.readUserRow(m01Env.actors.ownerB.email)).toEqual(victimBefore);
+      // 5. UI new account registration keeps emailVerified=false
+      const newEmail=`cf08-join-new-${randomUUID()}@example.invalid`;
+      await anonPage.getByLabel("Nombre Completo").fill("Nuevo Integrante");
+      await anonPage.getByLabel("Correo Electrónico").fill(newEmail);
+      await anonPage.getByLabel("Contraseña").fill("Synthetic-Join-2026!");
+      const [uiSignup]=await Promise.all([
+        anonPage.waitForResponse(r=>r.url().endsWith("/api/join")&&r.request().method()==="POST"),
+        anonPage.getByRole("button",{name:"Registrarse y Unirse"}).click(),
+      ]);
+      expect(uiSignup.status()).toBe(200);
+      expect(await m01Env.readUserRow(newEmail)).toMatchObject({
+        companyId:m01Env.companyAId,branchId:m01Env.branchA1Id,role:"EMPLEADO",emailVerified:false,
+      });
+      // 6. UI authenticated existing unverified account accepts without verifying email
+      const unverified=await m01Env.seedUnverifiedUser();
+      const inviteePage=await inviteeCtx.newPage();
+      expect((await inviteePage.request.post(`${m01Env.baseURL}/api/auth/sign-in/email`,{data:{email:unverified.email,password:unverified.password},headers:{Origin:m01Env.baseURL}})).status()).toBe(200);
+      await inviteePage.goto(joinUrl);
+      await expect(inviteePage.getByText(unverified.email)).toBeVisible();
+      await expect(inviteePage.getByLabel("Contraseña")).toHaveCount(0);
+      for(const width of [320,768,1024,1440]){
+        await inviteePage.setViewportSize({width,height:900});
+        expect(await inviteePage.locator("main").evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(false);
+      }
+      const [uiAccept]=await Promise.all([
+        inviteePage.waitForResponse(r=>r.url().endsWith("/api/join")&&r.request().method()==="POST"),
+        inviteePage.getByRole("button",{name:"Aceptar invitación"}).click(),
+      ]);
+      expect(uiAccept.status()).toBe(200);
+      expect(await m01Env.readUserRow(unverified.email)).toMatchObject({
+        id:unverified.id,companyId:m01Env.companyAId,branchId:m01Env.branchA1Id,role:"EMPLEADO",emailVerified:false,
+      });
+      console.log("AF-05 join identity",JSON.stringify({anon401:true,foreign403:true,noTokenEcho:true,newSignupUnverified:true,authAcceptUnverified:true}));
+    }finally{await anonCtx.close();await otherCtx.close();await inviteeCtx.close();}
   });
 });
