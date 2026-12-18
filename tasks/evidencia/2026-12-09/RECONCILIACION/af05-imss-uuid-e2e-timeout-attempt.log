@@ -1,0 +1,47 @@
+
+Running 8 tests using 1 worker
+
+(node:220) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Synthetic sales runtime Next PID 14484, http://127.0.0.1:52496
+AF-04 M01 fixture {"companies":["c04f2096-04d2-4415-92b4-357461dac221","cbac05d0-e39f-4646-a074-01d2930d4541"],"branches":["c071da28-9acf-460f-801e-7daa2da3e651"],"actors":[{"id":"add10a5b-e095-4e80-bcd2-1e7955c453b2","companyId":"c04f2096-04d2-4415-92b4-357461dac221","branchId":null,"role":"OWNER"},{"id":"0e93eb9d-c6cb-490a-aa86-456f0c735434","companyId":"c04f2096-04d2-4415-92b4-357461dac221","branchId":"c071da28-9acf-460f-801e-7daa2da3e651","role":"GERENTE"},{"id":"1ca31eae-33fd-49e9-9d0b-4aea915f6e41","companyId":"c04f2096-04d2-4415-92b4-357461dac221","branchId":"c071da28-9acf-460f-801e-7daa2da3e651","role":"EMPLEADO"},{"id":"93a0bdf2-66f4-4e81-9418-446ace160ec4","companyId":"cbac05d0-e39f-4646-a074-01d2930d4541","branchId":null,"role":"OWNER"},{"id":"2d5ecd36-52e1-4996-950d-8abeaf464ed2","companyId":"c04f2096-04d2-4415-92b4-357461dac221","branchId":null,"role":"ADMIN"}]}
+AF-05 reason guard 400
+AF-05 atomic audit failure {"status":500,"config":null,"cap":null,"logs":0}
+AF-05 company reason guard 400
+  ✘  1 [chromium] › tests\e2e\faltantes-m01.spec.ts:280:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD (2.0m)
+Testing stopped early after 1 maximum allowed failures.
+
+
+  1) [chromium] › tests\e2e\faltantes-m01.spec.ts:280:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+
+    Test timeout of 120000ms exceeded.
+
+    Error: Failed query: select "company_id", "user_id", "field_name", "old_value", "new_value", "performed_at", "reason" from "config_change_logs" where "config_change_logs"."company_id" = $1
+    params: c04f2096-04d2-4415-92b4-357461dac221
+
+      440 |         page.request.put(`${m01Env.baseURL}/api/company`, {data:{name,reason:"Prueba de edición paralela de empresa"}})));
+      441 |       expect(parallelProfiles.map(response=>response.status())).toEqual([200,200]);
+    > 442 |       const parallelNames=(await m01Env.readConfigChangeLogs(m01Env.companyAId)).filter(log=>log.reason==="Prueba de edición paralela de empresa");
+          |                            ^
+      443 |       expect(parallelNames).toHaveLength(2);
+      444 |       const firstName=parallelNames.find(log=>log.oldValue==="AF04 Grupo A")!;
+      445 |       const secondName=parallelNames.find(log=>log.oldValue===firstName.newValue)!;
+        at NeonPreparedQuery.queryWithCache (C:\Users\david\pulso29\node_modules\.pnpm\drizzle-orm@0.45.2_@electri_e81e30e41e1b6598d901e3b69fdcf04d\node_modules\src\pg-core\session.ts:73:11)
+        at NeonPreparedQuery.execute (C:\Users\david\pulso29\node_modules\.pnpm\drizzle-orm@0.45.2_@electri_e81e30e41e1b6598d901e3b69fdcf04d\node_modules\src\neon-serverless\session.ts:152:18)
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:442:28
+    [cause]: Error: Cannot use a pool after calling end on the pool
+        at C:\Users\david\pulso29\node_modules\.pnpm\@neondatabase+serverless@1.0.2\node_modules\@neondatabase\serverless\index.js:1086:33
+        at C:\Users\david\pulso29\node_modules\.pnpm\drizzle-orm@0.45.2_@electri_e81e30e41e1b6598d901e3b69fdcf04d\node_modules\src\neon-serverless\session.ts:153:11
+        at NeonPreparedQuery.queryWithCache (C:\Users\david\pulso29\node_modules\.pnpm\drizzle-orm@0.45.2_@electri_e81e30e41e1b6598d901e3b69fdcf04d\node_modules\src\pg-core\session.ts:71:12)
+        at NeonPreparedQuery.execute (C:\Users\david\pulso29\node_modules\.pnpm\drizzle-orm@0.45.2_@electri_e81e30e41e1b6598d901e3b69fdcf04d\node_modules\src\neon-serverless\session.ts:152:18)
+        at C:\Users\david\pulso29\.worktrees\af04-validation\tests\e2e\faltantes-m01.spec.ts:442:28
+
+    AbortError: The operation was aborted
+    [cause]: TimeoutError: The operation was aborted due to timeout
+
+    Error Context: .tmp\faltantes-playwright\faltantes-m01-CF-08-—-Acep-c627d-trail-01-02-Sucursales-CRUD-chromium\error-context.md
+
+  1 failed
+    [chromium] › tests\e2e\faltantes-m01.spec.ts:280:3 › CF-08 — Aceptación M01: Organización y configuración del grupo (01.01–01.06) › 01.01/01.05/01.06: Operating Config (normal, error/recuperación, persistencia SQL, idempotencia y audit trail) + 01.02 Sucursales CRUD
+  7 did not run
+  1 error was not a part of any test, see above for details
