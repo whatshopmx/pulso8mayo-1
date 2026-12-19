@@ -1,8 +1,16 @@
 import { NextRequest } from 'next/server';
-import { auth } from '@/lib/auth';
+import { and, eq } from 'drizzle-orm';
+import { db } from '@/lib/db';
+import { workflowTemplates } from '@/lib/db/schema';
 import { WorkflowScheduleService } from '@/lib/services/workflow-schedule-service';
 import { createScheduleSchema, scheduleFiltersSchema } from '@/lib/validations/workflow-scheduling';
 import { apiResponse, apiError } from '@/lib/api/response';
+import { isApiError } from '@/lib/api/error';
+import {
+    assertAssigneeAutorizado,
+    assertBranchDestino,
+    requireExecutionAccess,
+} from '@/lib/workflows/execution-access';
 
 /**
  * GET /api/workflows/schedules
@@ -10,11 +18,7 @@ import { apiResponse, apiError } from '@/lib/api/response';
  */
 export async function GET(request: NextRequest) {
     try {
-        const session = await auth.api.getSession({ headers: request.headers });
-
-        if (!session?.user) {
-            return apiError('Unauthorized', 401);
-        }
+        const actor = await requireExecutionAccess('read');
 
         const { searchParams } = new URL(request.url);
         const branchId = searchParams.get('branchId');
@@ -22,6 +26,8 @@ export async function GET(request: NextRequest) {
         if (!branchId) {
             return apiError('branchId is required', 400);
         }
+
+        await assertBranchDestino(actor, branchId);
 
         // Un parámetro ausente no es un filtro nulo: se omite para que el
         // schema `.optional()` lo acepte y la lista cargue sin filtros.
@@ -55,6 +61,9 @@ export async function GET(request: NextRequest) {
         return apiResponse(schedules);
 
     } catch (error) {
+        if (isApiError(error)) {
+            return apiError(error.message, error.statusCode, error.details);
+        }
         console.error('Error fetching schedules:', error);
         return apiError('Failed to fetch schedules', 500);
     }
@@ -66,13 +75,14 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
     try {
-        const session = await auth.api.getSession({ headers: request.headers });
+        const actor = await requireExecutionAccess('create');
 
-        if (!session?.user) {
-            return apiError('Unauthorized', 401);
+        let body: unknown;
+        try {
+            body = await request.json();
+        } catch {
+            return apiError('Invalid JSON body', 400);
         }
-
-        const body = await request.json();
 
         // Validate input
         const validated = createScheduleSchema.safeParse(body);
@@ -80,12 +90,33 @@ export async function POST(request: NextRequest) {
             return apiError('Validation failed', 400, validated.error.issues);
         }
 
+        await assertBranchDestino(actor, validated.data.branchId);
+
+        const [template] = await db
+            .select({ id: workflowTemplates.id })
+            .from(workflowTemplates)
+            .where(
+                and(
+                    eq(workflowTemplates.id, validated.data.templateId),
+                    eq(workflowTemplates.companyId, actor.companyId),
+                ),
+            )
+            .limit(1);
+
+        if (!template) {
+            return apiError('Template not found', 404);
+        }
+
+        if (validated.data.assignedUserId) {
+            await assertAssigneeAutorizado(actor, validated.data.assignedUserId);
+        }
+
         // Convert date strings to Date objects
         const data = {
             ...validated.data,
             startDate: new Date(validated.data.startDate),
             endDate: validated.data.endDate ? new Date(validated.data.endDate) : undefined,
-            createdBy: session.user.id,
+            createdBy: actor.userId,
         };
 
         const schedule = await WorkflowScheduleService.createSchedule(data);
@@ -93,6 +124,9 @@ export async function POST(request: NextRequest) {
         return apiResponse(schedule, 201);
 
     } catch (error) {
+        if (isApiError(error)) {
+            return apiError(error.message, error.statusCode, error.details);
+        }
         console.error('Error creating schedule:', error);
         return apiError('Failed to create schedule', 500);
     }

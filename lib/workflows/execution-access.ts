@@ -35,7 +35,7 @@ import { requirePermissionApi } from "@/lib/rbac/abac";
 import { hasPermission, type Role } from "@/lib/permissions";
 
 /** Verbos de autorización sobre `workflows`. */
-export type ExecutionAction = "read" | "create" | "update";
+export type ExecutionAction = "read" | "create" | "update" | "delete";
 
 /** Identidad autorizada, derivada de la sesión y sólo de la sesión. */
 export interface ExecutionActor {

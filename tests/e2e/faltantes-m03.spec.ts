@@ -206,6 +206,7 @@ const test = base.extend<object, { m03Env: M03Env }>({
 
 test.describe.serial("CF-10 — Aceptación M03: Workflows y ejecución operativa (03.01–03.07)", () => {
   let createdTemplateId = "";
+  let createdScheduleId = "";
 
   test("03.01/03.02/03.04/03.05/03.06: Builder -> Schedule -> Execute -> Complete steps con oráculos SQL y casos error/vacío", async ({ browser, m03Env }) => {
     const ctx = await browser.newContext({ baseURL: m03Env.baseURL, viewport: { width: 1280, height: 800 } });
@@ -260,6 +261,7 @@ test.describe.serial("CF-10 — Aceptación M03: Workflows y ejecución operativ
       expect(createSched.status()).toBe(201);
       const schedJson = await createSched.json();
       const scheduleId = schedJson.data?.id as string;
+      createdScheduleId = scheduleId;
       expect(scheduleId).toBeTruthy();
 
       const schedRow = await m03Env.readScheduleRow(scheduleId);
@@ -315,18 +317,34 @@ test.describe.serial("CF-10 — Aceptación M03: Workflows y ejecución operativ
     }
   });
 
-  test("03.01/03.03/03.05: Permisos negativos (EMPLEADO, GERENTE de otra sucursal) y aislamiento entre empresas (OWNER_B)", async ({ browser, m03Env }) => {
+  test("03.01/03.03/03.04/03.05: Permisos negativos (EMPLEADO, GERENTE de otra sucursal) y aislamiento entre empresas (OWNER_B)", async ({ browser, m03Env }) => {
     const ctxEmp = await browser.newContext({ baseURL: m03Env.baseURL, viewport: { width: 1280, height: 800 } });
     const ctxGerB = await browser.newContext({ baseURL: m03Env.baseURL, viewport: { width: 1280, height: 800 } });
     const ctxOwnerB = await browser.newContext({ baseURL: m03Env.baseURL, viewport: { width: 1280, height: 800 } });
     try {
-      // EMPLEADO: no puede crear plantillas (workflows:create -> 403), ni lanzar ejecución, ni consultar asignaciones de otro usuario
+      // EMPLEADO: no puede crear plantillas (workflows:create -> 403), ni crear schedules, ni lanzar ejecución, ni consultar asignaciones de otro usuario
       const pageE = await ctxEmp.newPage();
       await loginFaltantes(pageE, m03Env.baseURL, m03Env.actors.empA);
       expect(
         (
           await pageE.request.post(`${m03Env.baseURL}/api/workflows/templates`, {
             data: { name: "Plantilla no autorizada", category: "OPERACIONES" },
+          })
+        ).status(),
+      ).toBe(403);
+      expect(
+        (
+          await pageE.request.post(`${m03Env.baseURL}/api/workflows/schedules`, {
+            data: {
+              templateId: createdTemplateId,
+              branchId: m03Env.branchAId,
+              assignmentType: "MANUAL",
+              frequency: "DAILY",
+              timeOfDay: "08:00",
+              startDate: new Date().toISOString(),
+              title: "No autorizado",
+              priority: "MEDIUM",
+            },
           })
         ).status(),
       ).toBe(403);
@@ -341,9 +359,28 @@ test.describe.serial("CF-10 — Aceptación M03: Workflows y ejecución operativ
         (await pageE.request.get(`${m03Env.baseURL}/api/workflows/assignments?userId=${m03Env.actors.ownerA.id}`)).status(),
       ).toBe(403);
 
-      // GERENTE Sucursal B: no puede lanzar ejecución en Sucursal A (403)
+      // GERENTE Sucursal B: no puede leer/crear schedules ni lanzar ejecución en Sucursal A (403)
       const pageGB = await ctxGerB.newPage();
       await loginFaltantes(pageGB, m03Env.baseURL, m03Env.actors.gerenteB);
+      expect(
+        (await pageGB.request.get(`${m03Env.baseURL}/api/workflows/schedules?branchId=${m03Env.branchAId}`)).status(),
+      ).toBe(403);
+      expect(
+        (
+          await pageGB.request.post(`${m03Env.baseURL}/api/workflows/schedules`, {
+            data: {
+              templateId: createdTemplateId,
+              branchId: m03Env.branchAId,
+              assignmentType: "MANUAL",
+              frequency: "DAILY",
+              timeOfDay: "08:00",
+              startDate: new Date().toISOString(),
+              title: "Sucursal ajena",
+              priority: "MEDIUM",
+            },
+          })
+        ).status(),
+      ).toBe(403);
       expect(
         (
           await pageGB.request.post(`${m03Env.baseURL}/api/workflows/execute`, {
@@ -352,13 +389,20 @@ test.describe.serial("CF-10 — Aceptación M03: Workflows y ejecución operativ
         ).status(),
       ).toBe(403);
 
-      // OWNER_B (Empresa B): catálogo vacío sin fuga de plantillas de Empresa A y 404 al intentar ejecutar plantilla ajena
+      // OWNER_B (Empresa B): catálogo vacío sin fuga de plantillas de Empresa A y rechazo en schedules/ejecución ajenos
       const pageB = await ctxOwnerB.newPage();
       await pageB.waitForTimeout(10_500);
       await loginFaltantes(pageB, m03Env.baseURL, m03Env.actors.ownerB);
       const tplsB = await pageB.request.get(`${m03Env.baseURL}/api/workflows/templates`);
       expect(tplsB.status()).toBe(200);
       expect((await tplsB.json()).data).toEqual([]);
+      expect(
+        [400, 403, 404],
+      ).toContain((await pageB.request.get(`${m03Env.baseURL}/api/workflows/schedules/${createdScheduleId}`)).status());
+      expect(
+        [400, 403, 404],
+      ).toContain((await pageB.request.delete(`${m03Env.baseURL}/api/workflows/schedules/${createdScheduleId}`)).status());
+      expect(await m03Env.readScheduleRow(createdScheduleId)).not.toBeNull();
       expect(
         (
           await pageB.request.post(`${m03Env.baseURL}/api/workflows/execute`, {
