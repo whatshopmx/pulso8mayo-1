@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { EmployeeDocumentService } from "@/lib/services/employee-document-service";
-import { auth } from "@/lib/auth";
-import { requireTenant } from "@/lib/tenant-context";
 import { db } from "@/lib/db";
 import { users, employeeDocuments, branches } from "@/lib/db/schema";
 import { eq, and, inArray, isNull } from "drizzle-orm";
+import { isApiError } from "@/lib/api/error";
+import {
+    assertCanReadTeamDocuments,
+    assertTargetUserInDocumentScope,
+    requireDocumentActor,
+    resolveDocumentBranchFilter,
+} from "@/lib/documents/document-access";
 
 export interface EmployeeDocumentStatus {
     userId: string;
@@ -35,19 +40,15 @@ export interface EmployeeDocumentStatus {
  */
 export async function GET(req: NextRequest) {
     try {
-        const session = await auth.api.getSession({ headers: req.headers });
-        if (!session?.user?.id) {
-            return NextResponse.json({ error: "No autorizado" }, { status: 401 });
-        }
-
-        const tenant = await requireTenant();
+        const actor = await requireDocumentActor(req);
         const searchParams = req.nextUrl.searchParams;
         const userId = searchParams.get("userId");
         const branchId = searchParams.get("branchId");
 
-        // If userId is provided, return compliance for that specific employee
+        // If userId is provided, return compliance for that specific employee (within actor scope)
         if (userId) {
-            const documents = await EmployeeDocumentService.getEmployeeDocuments(userId, tenant.id as string);
+            await assertTargetUserInDocumentScope(actor, userId, "read");
+            const documents = await EmployeeDocumentService.getEmployeeDocuments(userId, actor.companyId);
 
             const validDocuments = documents.filter(d => d.isValid && d.status === 'VALIDATED').length;
             const pendingDocuments = documents.filter(d => d.status === 'PENDING').length;
@@ -86,14 +87,17 @@ export async function GET(req: NextRequest) {
             });
         }
 
-        // Get all employees in the company, optionally filtered by branch
+        assertCanReadTeamDocuments(actor);
+        const effectiveBranchId = await resolveDocumentBranchFilter(actor, branchId);
+
+        // Get all employees in the company, scoped by branch for non-corporate roles
         const employeeConditions = [
-            eq(users.companyId, tenant.id as string),
+            eq(users.companyId, actor.companyId),
             isNull(users.deletedAt)
         ];
 
-        if (branchId) {
-            employeeConditions.push(eq(users.branchId, branchId));
+        if (effectiveBranchId) {
+            employeeConditions.push(eq(users.branchId, effectiveBranchId));
         }
 
         const employees = await db.query.users.findMany({
@@ -110,11 +114,11 @@ export async function GET(req: NextRequest) {
         // Get all documents for all employees
         const employeeIds = employees.map(e => e.id);
 
-        let allDocuments: any[] = [];
+        let allDocuments: Array<typeof employeeDocuments.$inferSelect> = [];
         if (employeeIds.length > 0) {
             allDocuments = await db.query.employeeDocuments.findMany({
                 where: and(
-                    eq(employeeDocuments.companyId, tenant.id as string),
+                    eq(employeeDocuments.companyId, actor.companyId),
                     inArray(employeeDocuments.userId, employeeIds)
                 )
             });
@@ -212,6 +216,9 @@ export async function GET(req: NextRequest) {
             }
         });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Error fetching document compliance:", error);
         return NextResponse.json({ error: "Error interno" }, { status: 500 });
     }
