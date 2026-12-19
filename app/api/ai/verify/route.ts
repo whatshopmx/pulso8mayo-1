@@ -1,10 +1,38 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { isApiError } from "@/lib/api/error";
+import { requireExecutionAccess } from "@/lib/workflows/execution-access";
+
+function isSafeHttpsEvidenceUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      host === "[::1]" ||
+      host === "0.0.0.0" ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const verifyRequestSchema = z.object({
-  photoUrl: z.string().url("Invalid photo URL"),
+  photoUrl: z
+    .string()
+    .url("Invalid photo URL")
+    .refine(isSafeHttpsEvidenceUrl, "Photo URL must be a public HTTPS URL"),
   prompt: z.string().min(1, "Prompt is required"),
   provider: z.enum(['moondream', 'openai', 'cloudflare']).optional(),
   fallbackProvider: z.enum(['moondream', 'openai', 'cloudflare', 'none']).nullable().optional(),
@@ -14,15 +42,15 @@ const verifyRequestSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers()
-    });
+    await requireExecutionAccess("update");
 
-    if (!session?.user?.id) {
-      return new NextResponse("Unauthorized", { status: 401 });
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
 
-    const body = await req.json();
     const { photoUrl, prompt, provider, fallbackProvider, maxRetries, useFallback } = verifyRequestSchema.parse(body);
 
     // Import AI service
@@ -43,7 +71,11 @@ export async function POST(req: Request) {
       details: result.details,
       timestamp: new Date().toISOString(),
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
+
     console.error("[AI Verification] Error:", error);
 
     if (error instanceof z.ZodError) {
@@ -55,7 +87,7 @@ export async function POST(req: Request) {
 
     return new NextResponse(JSON.stringify({
       error: "Internal server error",
-      message: error.message || "Verification failed",
+      message: error instanceof Error ? error.message : "Verification failed",
     }), { status: 500 });
   }
 }

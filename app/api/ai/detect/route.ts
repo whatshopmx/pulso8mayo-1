@@ -1,24 +1,52 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { isApiError } from "@/lib/api/error";
+import { requireExecutionAccess } from "@/lib/workflows/execution-access";
+
+function isSafeHttpsEvidenceUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      host === "[::1]" ||
+      host === "0.0.0.0" ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const detectRequestSchema = z.object({
-  photoUrl: z.string().min(1, "Photo URL is required"),
+  photoUrl: z
+    .string()
+    .url("Invalid photo URL")
+    .refine(isSafeHttpsEvidenceUrl, "Photo URL must be a public HTTPS URL"),
   object: z.string().min(1, "Object to detect is required"),
 });
 
 export async function POST(req: Request) {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers()
-    });
+    await requireExecutionAccess("update");
 
-    if (!session?.user?.id) {
-      return new NextResponse("Unauthorized", { status: 401 });
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
 
-    const body = await req.json();
     const { photoUrl, object } = detectRequestSchema.parse(body);
 
     const { MoondreamProvider } = await import("@/lib/ai/providers/moondream");
@@ -36,7 +64,11 @@ export async function POST(req: Request) {
       count: result.count,
       objects: result.objects,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
+
     console.error("[AI Detect] Error:", error);
 
     if (error instanceof z.ZodError) {
@@ -48,7 +80,7 @@ export async function POST(req: Request) {
 
     return new NextResponse(JSON.stringify({
       error: "Detection failed",
-      message: error.message || "Unknown error",
+      message: error instanceof Error ? error.message : "Unknown error",
     }), { status: 500 });
   }
 }
