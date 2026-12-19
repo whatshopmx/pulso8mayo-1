@@ -1,8 +1,13 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
+import { NextRequest } from 'next/server';
 import { WorkflowAssignmentService } from '@/lib/services/workflow-assignment-service';
 import { reassignWorkflowSchema } from '@/lib/validations/workflow-scheduling';
 import { apiResponse, apiError } from '@/lib/api/response';
+import { isApiError } from '@/lib/api/error';
+import {
+    assertAssigneeAutorizado,
+    assertExecutionInScope,
+    requireExecutionAccess,
+} from '@/lib/workflows/execution-access';
 
 /**
  * POST /api/workflows/assignments/[id]/reassign
@@ -13,13 +18,15 @@ export async function POST(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const session = await auth.api.getSession({ headers: request.headers });
+        const actor = await requireExecutionAccess('create');
 
-        if (!session?.user) {
-            return apiError('Unauthorized', 401);
+        let body: unknown;
+        try {
+            body = await request.json();
+        } catch {
+            return apiError('Invalid JSON body', 400);
         }
 
-        const body = await request.json();
         const { id } = await params;
 
         // Validate input
@@ -28,10 +35,18 @@ export async function POST(
             return apiError('Validation failed', 400, validated.error.issues);
         }
 
+        const current = await WorkflowAssignmentService.getAssignmentById(id);
+        if (!current?.instance) {
+            return apiError('Assignment not found', 404);
+        }
+
+        await assertExecutionInScope(actor, current.instance);
+        await assertAssigneeAutorizado(actor, validated.data.newUserId);
+
         const assignment = await WorkflowAssignmentService.reassignWorkflow(
             id,
             validated.data.newUserId,
-            session.user.id
+            actor.userId
         );
 
         if (!assignment) {
@@ -41,6 +56,9 @@ export async function POST(
         return apiResponse(assignment);
 
     } catch (error) {
+        if (isApiError(error)) {
+            return apiError(error.message, error.statusCode, error.details);
+        }
         console.error('Error reassigning workflow:', error);
         return apiError('Failed to reassign workflow', 500);
     }
