@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
-import { requireTenant } from "@/lib/tenant-context";
 import { db } from "@/lib/db";
 import { employeeDocuments } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { generatePresignedUrl } from "@/lib/storage/r2-client";
+import { isApiError } from "@/lib/api/error";
+import { assertDocumentInScope, requireDocumentActor } from "@/lib/documents/document-access";
 
 /**
  * GET /api/documents/url
@@ -12,12 +12,7 @@ import { generatePresignedUrl } from "@/lib/storage/r2-client";
  */
 export async function GET(req: NextRequest) {
     try {
-        const session = await auth.api.getSession({ headers: req.headers });
-        if (!session?.user?.id) {
-            return NextResponse.json({ error: "No autorizado" }, { status: 401 });
-        }
-
-        const tenant = await requireTenant();
+        const actor = await requireDocumentActor(req);
         const searchParams = req.nextUrl.searchParams;
         const documentId = searchParams.get("documentId");
 
@@ -31,7 +26,7 @@ export async function GET(req: NextRequest) {
             .where(
                 and(
                     eq(employeeDocuments.id, documentId),
-                    eq(employeeDocuments.companyId, tenant.id)
+                    eq(employeeDocuments.companyId, actor.companyId)
                 )
             )
             .limit(1);
@@ -39,6 +34,8 @@ export async function GET(req: NextRequest) {
         if (!document) {
             return NextResponse.json({ error: "Documento no encontrado" }, { status: 404 });
         }
+
+        await assertDocumentInScope(actor, document, "read");
 
         // If document has fileKey, generate presigned URL
         if (document.fileKey) {
@@ -55,6 +52,9 @@ export async function GET(req: NextRequest) {
         // Return direct URL if no fileKey
         return NextResponse.json({ url: document.documentUrl });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Error generating document URL:", error);
         return NextResponse.json({ error: "Error interno" }, { status: 500 });
     }

@@ -1,7 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { EmployeeDocumentService, DocumentUploadRequest } from "@/lib/services/employee-document-service";
-import { auth } from "@/lib/auth";
-import { requireTenant } from "@/lib/tenant-context";
+import { isApiError } from "@/lib/api/error";
+import {
+    assertCanManageDocuments,
+    assertCanReadTeamDocuments,
+    assertDocumentInScope,
+    assertTargetUserInDocumentScope,
+    isCorporateDocumentRole,
+    requireDocumentActor,
+    resolveDocumentBranchFilter,
+} from "@/lib/documents/document-access";
 
 /**
  * GET /api/documents
@@ -9,12 +17,7 @@ import { requireTenant } from "@/lib/tenant-context";
  */
 export async function GET(req: NextRequest) {
     try {
-        const session = await auth.api.getSession({ headers: req.headers });
-        if (!session?.user?.id) {
-            return NextResponse.json({ error: "No autorizado" }, { status: 401 });
-        }
-
-        const tenant = await requireTenant();
+        const actor = await requireDocumentActor(req);
         const searchParams = req.nextUrl.searchParams;
         const userId = searchParams.get("userId");
         const documentId = searchParams.get("documentId");
@@ -22,31 +25,41 @@ export async function GET(req: NextRequest) {
 
         // Get specific document
         if (documentId) {
-            const document = await EmployeeDocumentService.getDocument(documentId, tenant.id);
+            const document = await EmployeeDocumentService.getDocument(documentId, actor.companyId);
             if (!document) {
                 return NextResponse.json({ error: "Documento no encontrado" }, { status: 404 });
             }
+            await assertDocumentInScope(actor, document, "read");
             return NextResponse.json({ document });
         }
 
-        // Get documents by type
+        // Get documents by type (team read only, branch-scoped for non-corporate)
         if (documentType) {
+            assertCanReadTeamDocuments(actor);
+            const branchFilter = await resolveDocumentBranchFilter(actor, searchParams.get("branchId"));
             const documents = await EmployeeDocumentService.getDocumentsByType(
-                tenant.id,
-                documentType as any
+                actor.companyId,
+                documentType as never
             );
-            return NextResponse.json({ documents });
+            const scoped = branchFilter
+                ? documents.filter((d) => d.branchId === branchFilter)
+                : documents;
+            return NextResponse.json({ documents: scoped });
         }
 
         // Get employee documents (default to current user if no userId)
-        const targetUserId = userId || session.user.id;
+        const targetUserId = userId || actor.userId;
+        await assertTargetUserInDocumentScope(actor, targetUserId, "read");
         const documents = await EmployeeDocumentService.getEmployeeDocuments(
             targetUserId,
-            tenant.id
+            actor.companyId
         );
 
         return NextResponse.json({ documents });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Error fetching documents:", error);
         return NextResponse.json({ error: "Error interno" }, { status: 500 });
     }
@@ -58,35 +71,38 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
     try {
-        const session = await auth.api.getSession({ headers: req.headers });
-        if (!session?.user?.id) {
-            return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+        const actor = await requireDocumentActor(req);
+
+        let body: Record<string, unknown>;
+        try {
+            body = (await req.json()) as Record<string, unknown>;
+        } catch {
+            return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
         }
 
-        const tenant = await requireTenant();
-        const body = await req.json();
-        const targetUserId = body.userId || session.user.id;
+        const targetUserId = (typeof body.userId === "string" && body.userId) || actor.userId;
+        const target = await assertTargetUserInDocumentScope(actor, targetUserId, "upload");
 
-        // RBAC Check: Only ADMIN/GERENTE can upload for others
-        if (targetUserId !== session.user.id && session.user.role !== "ADMIN" && session.user.role !== "GERENTE") {
-            return NextResponse.json({ error: "No tienes permiso para subir documentos de otros empleados" }, { status: 403 });
-        }
+        const requestedBranch = typeof body.branchId === "string" ? body.branchId : null;
+        const resolvedBranch = isCorporateDocumentRole(actor.role)
+            ? requestedBranch || target.branchId || undefined
+            : target.branchId || actor.branchId || undefined;
 
         const uploadData: DocumentUploadRequest = {
-            userId: targetUserId,
-            companyId: tenant.id,
-            branchId: body.branchId || session.user.branchId,
-            documentType: body.documentType,
-            documentName: body.documentName,
-            documentUrl: body.documentUrl,
-            fileKey: body.fileKey,
-            fileSize: body.fileSize,
-            mimeType: body.mimeType,
-            uploadedBy: session.user.id,
-            issueDate: body.issueDate ? new Date(body.issueDate) : undefined,
-            expirationDate: body.expirationDate ? new Date(body.expirationDate) : undefined,
-            isRequired: body.isRequired,
-            notes: body.notes
+            userId: target.userId,
+            companyId: actor.companyId,
+            branchId: resolvedBranch,
+            documentType: body.documentType as DocumentUploadRequest["documentType"],
+            documentName: body.documentName as string,
+            documentUrl: body.documentUrl as string,
+            fileKey: body.fileKey as string | undefined,
+            fileSize: body.fileSize as number | undefined,
+            mimeType: body.mimeType as string | undefined,
+            uploadedBy: actor.userId,
+            issueDate: body.issueDate ? new Date(String(body.issueDate)) : undefined,
+            expirationDate: body.expirationDate ? new Date(String(body.expirationDate)) : undefined,
+            isRequired: Boolean(body.isRequired),
+            notes: body.notes as string | undefined,
         };
 
         // Validate required fields
@@ -100,6 +116,9 @@ export async function POST(req: NextRequest) {
         const document = await EmployeeDocumentService.uploadDocument(uploadData);
         return NextResponse.json({ success: true, document });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Error uploading document:", error);
         return NextResponse.json({ error: "Error al subir documento" }, { status: 500 });
     }
@@ -111,17 +130,9 @@ export async function POST(req: NextRequest) {
  */
 export async function DELETE(req: NextRequest) {
     try {
-        const session = await auth.api.getSession({ headers: req.headers });
-        if (!session?.user?.id) {
-            return NextResponse.json({ error: "No autorizado" }, { status: 401 });
-        }
+        const actor = await requireDocumentActor(req);
+        assertCanManageDocuments(actor);
 
-        // RBAC Check: Only ADMIN/GERENTE can delete documents
-        if (session.user.role !== "ADMIN" && session.user.role !== "GERENTE") {
-            return NextResponse.json({ error: "No tienes permiso para eliminar documentos" }, { status: 403 });
-        }
-
-        const tenant = await requireTenant();
         const searchParams = req.nextUrl.searchParams;
         const documentId = searchParams.get("documentId");
 
@@ -129,9 +140,18 @@ export async function DELETE(req: NextRequest) {
             return NextResponse.json({ error: "documentId requerido" }, { status: 400 });
         }
 
-        await EmployeeDocumentService.deleteDocument(documentId, tenant.id);
+        const existing = await EmployeeDocumentService.getDocument(documentId, actor.companyId);
+        if (!existing) {
+            return NextResponse.json({ error: "Documento no encontrado" }, { status: 404 });
+        }
+        await assertDocumentInScope(actor, existing, "manage");
+
+        await EmployeeDocumentService.deleteDocument(documentId, actor.companyId);
         return NextResponse.json({ success: true });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Error deleting document:", error);
         return NextResponse.json({ error: "Error al eliminar documento" }, { status: 500 });
     }
