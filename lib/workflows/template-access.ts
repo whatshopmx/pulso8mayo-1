@@ -24,7 +24,7 @@ import { requirePermissionApi } from "@/lib/rbac/abac";
 import type { Role } from "@/lib/permissions";
 
 /** Verbos de autorización, en los términos de la matriz de `lib/permissions.ts`. */
-export type TemplateAction = "read" | "update" | "delete";
+export type TemplateAction = "read" | "create" | "update" | "delete";
 
 /**
  * Identidad autorizada sobre plantillas. La construye la sesión: ni el

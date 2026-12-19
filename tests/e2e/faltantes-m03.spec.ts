@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { parse } from "dotenv";
 import { hashPassword } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { test as base, expect } from "@playwright/test";
 import {
   account,
@@ -63,6 +63,12 @@ const test = base.extend<object, { m03Env: M03Env }>({
     const database = await createSalesRuntimeDatabase({ baseline: "0158", grants: "none" });
     let server: Awaited<ReturnType<typeof startSalesRuntimeNextServer>> | undefined;
     try {
+      // Current branches projection + functional profiles table for this disposable 0158 fixture.
+      await database.owner.execute(sql.raw(readFileSync("drizzle/0200_qsr_inv09_branch_type_cedis.sql", "utf8")));
+      await database.owner.execute(sql`CREATE TABLE IF NOT EXISTS user_functional_profiles (
+        user_id text PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        company_id uuid NOT NULL, profile text NOT NULL, updated_at timestamptz DEFAULT now()
+      )`);
       const companyAId = randomUUID();
       const companyBId = randomUUID();
       const branchAId = randomUUID();
@@ -314,9 +320,16 @@ test.describe.serial("CF-10 — Aceptación M03: Workflows y ejecución operativ
     const ctxGerB = await browser.newContext({ baseURL: m03Env.baseURL, viewport: { width: 1280, height: 800 } });
     const ctxOwnerB = await browser.newContext({ baseURL: m03Env.baseURL, viewport: { width: 1280, height: 800 } });
     try {
-      // EMPLEADO: no puede lanzar ejecución (workflows:create -> 403) ni consultar asignaciones de otro usuario
+      // EMPLEADO: no puede crear plantillas (workflows:create -> 403), ni lanzar ejecución, ni consultar asignaciones de otro usuario
       const pageE = await ctxEmp.newPage();
       await loginFaltantes(pageE, m03Env.baseURL, m03Env.actors.empA);
+      expect(
+        (
+          await pageE.request.post(`${m03Env.baseURL}/api/workflows/templates`, {
+            data: { name: "Plantilla no autorizada", category: "OPERACIONES" },
+          })
+        ).status(),
+      ).toBe(403);
       expect(
         (
           await pageE.request.post(`${m03Env.baseURL}/api/workflows/execute`, {
