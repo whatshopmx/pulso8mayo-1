@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { incidents, branches } from '@/lib/db/schema';
 import { eq, and, desc, inArray } from 'drizzle-orm';
-import { IncidentEngine } from '@/lib/services/incident-engine';
 import { withTenantAuth } from '@/lib/api/with-auth';
+import { incidentBranchScope } from '@/lib/api/incident-access';
+import { hasPermission, type Role } from '@/lib/permissions';
 
 /**
  * GET /api/incidents
- * List incidents scoped to the authenticated tenant
+ * List incidents scoped to the authenticated tenant and branch scope
  */
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
     try {
@@ -18,6 +19,11 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         const severity = searchParams.get('severity');
         const limit = parseInt(searchParams.get('limit') || '50');
         const offset = parseInt(searchParams.get('offset') || '0');
+
+        const scope = incidentBranchScope(auth.user.role as Role, auth.branchId);
+        if (scope.kind === 'NONE') {
+            return NextResponse.json({ incidents: [], total: 0, limit, offset });
+        }
 
         // Get branches belonging to this tenant
         const tenantBranches = await db
@@ -32,22 +38,30 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         }
 
         // Build query conditions — always scoped to tenant's branches
-        const conditions = [inArray(incidents.branchId, tenantBranchIds as any)];
+        const conditions = [inArray(incidents.branchId, tenantBranchIds as never)];
 
-        if (branchId) {
+        if (scope.kind === 'BRANCH') {
+            if (branchId && branchId !== 'all' && branchId !== scope.branchId) {
+                return NextResponse.json({ error: 'Branch outside your scope' }, { status: 403 });
+            }
+            if (!tenantBranchIds.includes(scope.branchId)) {
+                return NextResponse.json({ incidents: [], total: 0, limit, offset });
+            }
+            conditions.push(eq(incidents.branchId, scope.branchId));
+        } else if (branchId && branchId !== 'all') {
             // Also check that requested branch belongs to tenant
-            if (!tenantBranchIds.includes(branchId as any)) {
+            if (!tenantBranchIds.includes(branchId)) {
                 return NextResponse.json({ error: 'Branch not found' }, { status: 404 });
             }
             conditions.push(eq(incidents.branchId, branchId));
         }
 
         if (status) {
-            conditions.push(eq(incidents.status, status as any));
+            conditions.push(eq(incidents.status, status as never));
         }
 
         if (severity) {
-            conditions.push(eq(incidents.severity, severity as any));
+            conditions.push(eq(incidents.severity, severity as never));
         }
 
         // Query incidents
@@ -85,7 +99,19 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
  */
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
     try {
-        const body = await request.json();
+        if (!hasPermission(auth.user.role as Role, 'incidents', 'create')) {
+            return NextResponse.json(
+                { error: 'No tienes permiso para crear incidentes' },
+                { status: 403 }
+            );
+        }
+
+        let body: Record<string, unknown>;
+        try {
+            body = (await request.json()) as Record<string, unknown>;
+        } catch {
+            return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+        }
 
         const {
             workflowInstanceId: instanceId,
@@ -94,13 +120,38 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
             severity,
             title,
             description,
-        } = body;
+        } = body as {
+            workflowInstanceId?: string;
+            stepId?: string;
+            branchId?: string;
+            severity?: string;
+            title?: string;
+            description?: string;
+        };
 
         // Validate required fields
         if (!instanceId || !branchId || !severity || !title) {
             return NextResponse.json(
                 { error: 'Missing required fields' },
                 { status: 400 }
+            );
+        }
+
+        const [branch] = await db
+            .select({ id: branches.id })
+            .from(branches)
+            .where(and(eq(branches.id, branchId), eq(branches.companyId, auth.tenantId)))
+            .limit(1);
+
+        if (!branch) {
+            return NextResponse.json({ error: 'Branch not found' }, { status: 404 });
+        }
+
+        const scope = incidentBranchScope(auth.user.role as Role, auth.branchId);
+        if (scope.kind === 'NONE' || (scope.kind === 'BRANCH' && scope.branchId !== branchId)) {
+            return NextResponse.json(
+                { error: 'No puedes crear incidentes en otra sucursal' },
+                { status: 403 }
             );
         }
 
@@ -111,7 +162,7 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
                 instanceId,
                 stepId,
                 branchId,
-                severity,
+                severity: severity as never,
                 status: 'DETECTED',
                 title,
                 description,

@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { IncidentEngine } from '@/lib/services/incident-engine';
 import { withTenantAuth, withRoleAuth } from '@/lib/api/with-auth';
 import { findIncidentForTenant, incidentBranchScope } from '@/lib/api/incident-access';
+import { hasPermission, type Role } from '@/lib/permissions';
 
 /**
  * GET /api/incidents/[id]
@@ -82,22 +83,35 @@ export const PATCH = withTenantAuth(async (
     { params, auth }
 ) => {
     try {
-        const body = await request.json();
-        const { resolution } = body;
-        const { id } = await (params as unknown as Promise<{ id: string }>);
-
-        if (!resolution) {
+        if (!hasPermission(auth.user.role as Role, 'incidents', 'resolve')) {
             return NextResponse.json(
-                { error: 'Missing resolution' },
-                { status: 400 }
+                { error: 'No tienes permiso para resolver incidentes' },
+                { status: 403 }
             );
         }
+
+        const { id } = await (params as unknown as Promise<{ id: string }>);
 
         const existing = await findIncidentForTenant(id, auth.tenantId, incidentBranchScope(auth.user.role, auth.branchId));
         if (!existing) {
             return NextResponse.json(
                 { error: 'Incident not found' },
                 { status: 404 }
+            );
+        }
+
+        let body: { resolution?: unknown };
+        try {
+            body = (await request.json()) as { resolution?: unknown };
+        } catch {
+            return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+        }
+        const resolution = typeof body.resolution === 'string' ? body.resolution.trim() : '';
+
+        if (!resolution) {
+            return NextResponse.json(
+                { error: 'Missing resolution' },
+                { status: 400 }
             );
         }
 

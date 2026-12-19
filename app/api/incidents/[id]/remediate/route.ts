@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { RemediationService } from '@/lib/services/remediation-service';
 import { withTenantAuth } from '@/lib/api/with-auth';
 import { findIncidentForTenant, incidentBranchScope } from '@/lib/api/incident-access';
+import { hasPermission, type Role } from '@/lib/permissions';
 
 interface RemediationEvidence {
     value?: unknown;
@@ -48,6 +49,13 @@ export const POST = withTenantAuth(async (
     { params, auth }
 ) => {
     try {
+        if (!hasPermission(auth.user.role as Role, 'incidents', 'create')) {
+            return NextResponse.json(
+                { error: 'No tienes permiso para registrar remediación de incidentes' },
+                { status: 403 }
+            );
+        }
+
         const { id } = await (params as unknown as Promise<{ id: string }>);
 
         // El alcance va **antes** que la forma del cuerpo. Es la convención del

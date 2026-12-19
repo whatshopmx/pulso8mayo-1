@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { EscalationService } from '@/lib/services/escalation-service';
 import { withTenantAuth } from '@/lib/api/with-auth';
 import { findIncidentForTenant, incidentBranchScope } from '@/lib/api/incident-access';
+import { hasPermission, type Role } from '@/lib/permissions';
 
 /**
  * POST /api/incidents/[id]/escalate
@@ -12,6 +13,13 @@ export const POST = withTenantAuth(async (
     { params, auth }
 ) => {
     try {
+        if (!hasPermission(auth.user.role as Role, 'incidents', 'update')) {
+            return NextResponse.json(
+                { error: 'No tienes permiso para escalar incidentes' },
+                { status: 403 }
+            );
+        }
+
         const { id } = await (params as unknown as Promise<{ id: string }>);
 
         // Mismo orden que `remediate`: el alcance antes que la forma del cuerpo.
