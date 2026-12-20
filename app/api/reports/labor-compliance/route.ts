@@ -1,9 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { isApiError } from "@/lib/api/error";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { shiftSessions, users, branches, breakLogs } from "@/lib/db/schema";
-import { eq, and, gte, lte, sql, desc } from "drizzle-orm";
-import { format, parseISO, startOfWeek, endOfWeek } from "date-fns";
+import { shiftSessions, users, branches } from "@/lib/db/schema";
+import { eq, and, gte, lte, desc } from "drizzle-orm";
+import { format, startOfWeek, endOfWeek } from "date-fns";
+
+const REPORT_READ_ROLES: ReadonlySet<string> = new Set([
+    "SUPER_ADMIN",
+    "OWNER",
+    "ADMIN",
+    "GERENTE",
+    "SUPERVISOR",
+    "READONLY",
+]);
 
 export interface LaborComplianceRecord {
     userId: string;
@@ -47,14 +59,20 @@ export interface LaborComplianceSummary {
 export async function GET(req: NextRequest) {
     try {
         const session = await auth.api.getSession({ headers: req.headers });
-        if (!session?.user?.id) {
+        if (!session?.user?.id || !session.user.companyId) {
             return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+        }
+
+        const userRole = ((session.user as { role?: string }).role || "EMPLEADO") as Role;
+        if (!REPORT_READ_ROLES.has(userRole)) {
+            return NextResponse.json({ error: "No tienes permisos para consultar este reporte" }, { status: 403 });
         }
 
         const { searchParams } = new URL(req.url);
         const startDate = searchParams.get("startDate");
         const endDate = searchParams.get("endDate");
-        const branchId = searchParams.get("branchId");
+        const rawBranchId = searchParams.get("branchId");
+        const requestedBranchId = rawBranchId && rawBranchId !== "all" ? rawBranchId : null;
         const userId = searchParams.get("userId");
 
         if (!startDate || !endDate) {
@@ -64,18 +82,32 @@ export async function GET(req: NextRequest) {
             );
         }
 
+        const userBranchId = (session.user as { branchId?: string | null }).branchId ?? null;
+        const scope = resolveBranchScope(userRole, userBranchId, requestedBranchId);
+        if (scope.kind === "NONE") {
+            return NextResponse.json({
+                data: [],
+                summary: calculateSummary([]),
+                filters: { startDate, endDate, branchId: undefined, userId: userId || undefined },
+            });
+        }
+
         const start = new Date(startDate);
         const end = new Date(endDate);
 
-        // Build query conditions
+        // Build query conditions strictly scoped to tenant and branch
         const conditions = [
+            eq(branches.companyId, session.user.companyId),
             gte(shiftSessions.startedAt, start),
             lte(shiftSessions.startedAt, end),
             eq(shiftSessions.status, 'COMPLETED')
         ];
 
-        if (branchId) {
-            conditions.push(eq(shiftSessions.branchId, branchId));
+        let effectiveBranchId: string | undefined;
+        if (scope.kind === "BRANCH") {
+            await assertBranchOfCompany(session.user.companyId, scope.branchId);
+            effectiveBranchId = scope.branchId;
+            conditions.push(eq(shiftSessions.branchId, scope.branchId));
         }
 
         if (userId) {
@@ -117,11 +149,14 @@ export async function GET(req: NextRequest) {
             filters: {
                 startDate,
                 endDate,
-                branchId: branchId || undefined,
+                branchId: effectiveBranchId,
                 userId: userId || undefined
             }
         });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Error fetching labor compliance report:", error);
         return NextResponse.json(
             { error: "Error interno del servidor" },
@@ -130,11 +165,27 @@ export async function GET(req: NextRequest) {
     }
 }
 
+interface LaborComplianceSessionRow {
+    id: string;
+    userId: string;
+    userName: string | null;
+    branchId: string | null;
+    branchName: string | null;
+    startedAt: Date;
+    endedAt: Date | null;
+    totalWorkMinutes: number | null;
+    totalBreakMinutes: number | null;
+    overtimeMinutes: number | null;
+    complianceFlags: unknown;
+    lateMinutes: number | null;
+    earlyDepartureMinutes: number | null;
+}
+
 /**
  * Process sessions and group by user and week
  */
-function processSessionsByUser(sessions: any[]): LaborComplianceRecord[] {
-    const userSessions: Record<string, any[]> = {};
+function processSessionsByUser(sessions: LaborComplianceSessionRow[]): LaborComplianceRecord[] {
+    const userSessions: Record<string, LaborComplianceSessionRow[]> = {};
 
     // Group sessions by user
     sessions.forEach(session => {
@@ -156,7 +207,7 @@ function processSessionsByUser(sessions: any[]): LaborComplianceRecord[] {
         const complianceIssues: string[] = [];
 
         // Group sessions by date
-        const sessionsByDate: Record<string, any[]> = {};
+        const sessionsByDate: Record<string, LaborComplianceSessionRow[]> = {};
         sessions.forEach(s => {
             const date = format(s.startedAt, 'yyyy-MM-dd');
             if (!sessionsByDate[date]) {
@@ -175,13 +226,15 @@ function processSessionsByUser(sessions: any[]): LaborComplianceRecord[] {
 
             // Check for compliance issues
             daySessions.forEach(s => {
-                const flags = s.complianceFlags as any || {};
+                const flags = (s.complianceFlags && typeof s.complianceFlags === "object"
+                    ? s.complianceFlags
+                    : {}) as { lateCheckIn?: boolean; earlyCheckOut?: boolean; missedBreak?: boolean };
                 
-                if (flags.lateCheckIn && s.lateMinutes > 15) {
+                if (flags.lateCheckIn && (s.lateMinutes ?? 0) > 15) {
                     issues.push(`Llegada tarde (${s.lateMinutes} min)`);
                 }
                 
-                if (flags.earlyCheckOut && s.earlyDepartureMinutes > 15) {
+                if (flags.earlyCheckOut && (s.earlyDepartureMinutes ?? 0) > 15) {
                     issues.push(`Salida temprana (${s.earlyDepartureMinutes} min)`);
                 }
                 
@@ -208,9 +261,7 @@ function processSessionsByUser(sessions: any[]): LaborComplianceRecord[] {
 
         // Determine compliance status
         const weeklyLimit = 48 * 60; // 48 hours in minutes
-        const dailyLimit = 8 * 60; // 8 hours in minutes
         const hasExcessiveOvertime = totalOvertimeMinutes > weeklyLimit * 0.25; // > 25% overtime
-        const hasMissedBreaks = dailyRecords.some(d => d.complianceIssues.some(i => i.includes('break')));
 
         let complianceStatus: LaborComplianceRecord['complianceStatus'] = 'COMPLIANT';
         if (hasExcessiveOvertime || totalWorkMinutes > weeklyLimit) {

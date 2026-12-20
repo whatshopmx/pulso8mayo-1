@@ -1,9 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { LaborCalculator } from "@/lib/services/labor-calculator";
 import { auth } from "@/lib/auth";
+import { isApiError } from "@/lib/api/error";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
+
+const OVERTIME_REPORT_MANAGER_ROLES: ReadonlySet<string> = new Set([
+    "SUPER_ADMIN",
+    "OWNER",
+    "ADMIN",
+    "GERENTE",
+    "SUPERVISOR",
+    "READONLY",
+]);
 
 export interface OvertimeReportFilters {
     startDate: string;
@@ -15,18 +27,23 @@ export interface OvertimeReportFilters {
 export async function GET(req: NextRequest) {
     try {
         const session = await auth.api.getSession({ headers: req.headers });
-        if (!session?.user?.id) {
+        if (!session?.user?.id || !session.user.companyId) {
             return NextResponse.json(
                 { error: "No autorizado" },
                 { status: 401 }
             );
         }
 
+        const userRole = ((session.user as { role?: string }).role || 'EMPLEADO') as Role;
+        const userBranchId = (session.user as { branchId?: string | null }).branchId ?? null;
+        const isManager = OVERTIME_REPORT_MANAGER_ROLES.has(userRole);
+
         const { searchParams } = new URL(req.url);
         const startDate = searchParams.get("startDate");
         const endDate = searchParams.get("endDate");
         const userId = searchParams.get("userId");
-        const branchId = searchParams.get("branchId");
+        const rawBranchId = searchParams.get("branchId");
+        const requestedBranchId = rawBranchId && rawBranchId !== "all" ? rawBranchId : null;
         const simulationHoursRaw = searchParams.get("simulationHours");
         const simulationHours = simulationHoursRaw ? parseInt(simulationHoursRaw, 10) : undefined;
 
@@ -39,8 +56,35 @@ export async function GET(req: NextRequest) {
 
         const calcOptions = simulationHours ? { simulationWeeklyHours: simulationHours } : undefined;
 
-        // If userId is provided, calculate for specific user
+        // If userId is provided, verify tenant, RBAC, and branch scope before calculating
         if (userId) {
+            if (!isManager && userId !== session.user.id) {
+                return NextResponse.json(
+                    { error: "No tienes permisos para consultar horas extra de otro empleado" },
+                    { status: 403 }
+                );
+            }
+
+            if (userId !== session.user.id) {
+                const targetUser = await db.query.users.findFirst({
+                    where: and(eq(users.id, userId), eq(users.companyId, session.user.companyId)),
+                    columns: { id: true, branchId: true },
+                });
+                if (!targetUser) {
+                    return NextResponse.json({ error: "Empleado no encontrado" }, { status: 404 });
+                }
+                const targetScope = resolveBranchScope(userRole, userBranchId, targetUser.branchId);
+                if (
+                    targetScope.kind === "NONE" ||
+                    (targetScope.kind === "BRANCH" && targetUser.branchId && targetScope.branchId !== targetUser.branchId)
+                ) {
+                    return NextResponse.json(
+                        { error: "No tienes acceso al reporte de empleados de otra sucursal" },
+                        { status: 403 }
+                    );
+                }
+            }
+
             const overtime = await LaborCalculator.calculateOvertime(
                 userId,
                 new Date(startDate),
@@ -68,14 +112,21 @@ export async function GET(req: NextRequest) {
         }
 
         // Get users in company/branch for managers, or self for standard employees
-        const userRole = session.user.role || 'EMPLEADO';
-        const isManager = ['SUPER_ADMIN', 'ADMIN', 'GERENTE', 'SUPERVISOR'].includes(userRole);
-        
         let allUsers;
-        if (isManager && session.user.companyId) {
+        let effectiveBranchId: string | undefined;
+        if (isManager) {
+            const scope = resolveBranchScope(userRole, userBranchId, requestedBranchId);
+            if (scope.kind === "NONE") {
+                return NextResponse.json({
+                    data: [],
+                    summary: calculateSummary([], simulationHours, null),
+                });
+            }
             const whereConditions = [eq(users.companyId, session.user.companyId)];
-            if (branchId) {
-                whereConditions.push(eq(users.branchId, branchId));
+            if (scope.kind === "BRANCH") {
+                await assertBranchOfCompany(session.user.companyId, scope.branchId);
+                effectiveBranchId = scope.branchId;
+                whereConditions.push(eq(users.branchId, scope.branchId));
             }
             allUsers = await db.query.users.findMany({
                 where: and(...whereConditions),
@@ -102,8 +153,8 @@ export async function GET(req: NextRequest) {
 
         // Filter by branch if specified and not already filtered
         let filteredReports = overtimeReports;
-        if (branchId) {
-            filteredReports = overtimeReports.filter(r => r.branchId === branchId);
+        if (effectiveBranchId) {
+            filteredReports = overtimeReports.filter(r => r.branchId === effectiveBranchId);
         }
 
         const enrichedReports = await enrichReportsWithCostAndCompliance(filteredReports);
@@ -121,7 +172,7 @@ export async function GET(req: NextRequest) {
                     )
                 )
             );
-            const filteredBaseline = branchId ? baselineReports.filter(r => r.branchId === branchId) : baselineReports;
+            const filteredBaseline = effectiveBranchId ? baselineReports.filter(r => r.branchId === effectiveBranchId) : baselineReports;
             const enrichedBaseline = await enrichReportsWithCostAndCompliance(filteredBaseline);
             baselineSummary = calculateSummary(enrichedBaseline);
         }
@@ -131,6 +182,9 @@ export async function GET(req: NextRequest) {
             summary: calculateSummary(enrichedReports, simulationHours, baselineSummary)
         });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Error fetching overtime report:", error);
         return NextResponse.json(
             { error: "Error interno del servidor" },
@@ -139,7 +193,44 @@ export async function GET(req: NextRequest) {
     }
 }
 
-async function enrichReportsWithCostAndCompliance(reports: any[]) {
+type RawOvertimeReport = Awaited<ReturnType<typeof LaborCalculator.calculateOvertime>>;
+
+interface EnrichedOvertimeReport extends RawOvertimeReport {
+    hourlyRate: number;
+    estimatedCostMXN: number;
+    lftStatus: "NORMAL" | "WARNING" | "CRITICAL" | "NONE";
+}
+
+interface OvertimeSummaryResult {
+    totalEmployees: number;
+    totalRegularMinutes: number;
+    totalOvertimeMinutes: number;
+    totalEstimatedCostMXN: number;
+    employeesWithOvertime: number;
+    employeesExceedingLimit: number;
+    employeesNearLimit: number;
+    complianceRate: number;
+    averageOvertimePerEmployee: number;
+    overtimeByType: {
+        diurnal: number;
+        nocturnal: number;
+        holiday: number;
+        weekly: number;
+    };
+    simulation: {
+        isSimulated: boolean;
+        simulationWeeklyHours: number;
+        baselineWeeklyHours: number;
+        baselineCostMXN: number;
+        simulatedCostMXN: number;
+        deltaCostMXN: number;
+        percentIncrease: number;
+        additionalOvertimeMinutes: number;
+        additionalOvertimeHours: number;
+    } | null;
+}
+
+async function enrichReportsWithCostAndCompliance(reports: RawOvertimeReport[]): Promise<EnrichedOvertimeReport[]> {
     return reports.map(report => {
         // Base rate calculation: fallback to $50 MXN/hr if contract baseSalary is not set
         // Standard Mexican HORECA entry wage ~$350-400 MXN/day = ~$45-50 MXN/hr
@@ -174,7 +265,11 @@ async function enrichReportsWithCostAndCompliance(reports: any[]) {
     });
 }
 
-function calculateSummary(reports: any[], simulationHours?: number, baselineSummary?: any) {
+function calculateSummary(
+    reports: EnrichedOvertimeReport[],
+    simulationHours?: number,
+    baselineSummary?: OvertimeSummaryResult | null
+): OvertimeSummaryResult {
     const totalEmployees = reports.length;
     const employeesWithOvertime = reports.filter(r => r.totalOvertimeMinutes > 0).length;
     const employeesExceedingLimit = reports.filter(r => r.lftStatus === "CRITICAL").length;
@@ -183,7 +278,7 @@ function calculateSummary(reports: any[], simulationHours?: number, baselineSumm
     const totalRegularMinutes = reports.reduce((sum, r) => sum + r.regularMinutes, 0);
     const totalOvertimeMinutes = reports.reduce((sum, r) => sum + r.totalOvertimeMinutes, 0);
 
-    let simulation: any = null;
+    let simulation: OvertimeSummaryResult["simulation"] = null;
     if (simulationHours && simulationHours !== 48 && baselineSummary) {
         const deltaCostMXN = Math.max(0, Math.round((totalEstimatedCostMXN - baselineSummary.totalEstimatedCostMXN) * 100) / 100);
         const percentIncrease = baselineSummary.totalEstimatedCostMXN > 0

@@ -3,6 +3,18 @@ import { db } from "@/lib/db";
 import { shiftSessions, users, branches } from "@/lib/db/schema";
 import { eq, and, gte, lte, sql } from "drizzle-orm";
 import { auth } from "@/lib/auth";
+import { isApiError } from "@/lib/api/error";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
+
+const ATTENDANCE_REPORT_ROLES: ReadonlySet<string> = new Set([
+    "SUPER_ADMIN",
+    "OWNER",
+    "ADMIN",
+    "GERENTE",
+    "SUPERVISOR",
+    "READONLY",
+]);
 
 export interface AttendanceReportFilters {
     startDate: string;
@@ -27,31 +39,42 @@ export interface AttendanceRecord {
     breakMinutes: number;
     overtimeMinutes: number;
     status: "COMPLETED" | "ACTIVE" | "MISSED";
-    geolocation: any;
+    geolocation: unknown;
 }
 
 export async function GET(req: NextRequest) {
     try {
         // Get authenticated user
         const session = await auth.api.getSession({ headers: req.headers });
-        if (!session?.user?.id) {
+        if (!session?.user?.id || !session.user.companyId) {
             return NextResponse.json(
                 { error: "No autorizado" },
                 { status: 401 }
             );
         }
 
+        const userRole = ((session.user as { role?: string }).role || "EMPLEADO") as Role;
+        const userBranchId = (session.user as { branchId?: string | null }).branchId ?? null;
+
         // Parse query parameters
         const { searchParams } = new URL(req.url);
         const startDate = searchParams.get("startDate");
         const endDate = searchParams.get("endDate");
-        const branchId = searchParams.get("branchId");
+        const rawBranchId = searchParams.get("branchId");
+        const requestedBranchId = rawBranchId && rawBranchId !== "all" ? rawBranchId : null;
         const userId = searchParams.get("userId");
 
         if (!startDate || !endDate) {
             return NextResponse.json(
                 { error: "startDate y endDate son requeridos" },
                 { status: 400 }
+            );
+        }
+
+        if (!ATTENDANCE_REPORT_ROLES.has(userRole) && userId !== session.user.id) {
+            return NextResponse.json(
+                { error: "No tienes permisos para consultar la asistencia de otros empleados" },
+                { status: 403 }
             );
         }
 
@@ -62,16 +85,44 @@ export async function GET(req: NextRequest) {
         const effectiveTimeSql = sql`COALESCE(${shiftSessions.checkInTime}, ${shiftSessions.startedAt})`;
 
         const conditions = [
+            eq(branches.companyId, session.user.companyId),
             gte(effectiveTimeSql, startDateTime),
             lte(effectiveTimeSql, endDateTime)
         ];
 
-        if (branchId) {
-            conditions.push(eq(shiftSessions.branchId, branchId));
-        }
-
-        if (userId) {
-            conditions.push(eq(shiftSessions.userId, userId));
+        let effectiveBranchId: string | undefined;
+        if (ATTENDANCE_REPORT_ROLES.has(userRole)) {
+            const scope = resolveBranchScope(userRole, userBranchId, requestedBranchId);
+            if (scope.kind === "NONE") {
+                return NextResponse.json({
+                    data: [],
+                    summary: {
+                        totalSessions: 0,
+                        completedSessions: 0,
+                        activeSessions: 0,
+                        totalWorkMinutes: 0,
+                        totalOvertimeMinutes: 0,
+                        totalBreakMinutes: 0,
+                        averageWorkMinutes: 0,
+                    },
+                    filters: {
+                        startDate,
+                        endDate,
+                        branchId: undefined,
+                        userId: userId || undefined,
+                    },
+                });
+            }
+            if (scope.kind === "BRANCH") {
+                await assertBranchOfCompany(session.user.companyId, scope.branchId);
+                effectiveBranchId = scope.branchId;
+                conditions.push(eq(shiftSessions.branchId, scope.branchId));
+            }
+            if (userId) {
+                conditions.push(eq(shiftSessions.userId, userId));
+            }
+        } else {
+            conditions.push(eq(shiftSessions.userId, session.user.id));
         }
 
         // Fetch shift sessions with user and branch data
@@ -141,11 +192,14 @@ export async function GET(req: NextRequest) {
             filters: {
                 startDate,
                 endDate,
-                branchId: branchId || undefined,
+                branchId: effectiveBranchId,
                 userId: userId || undefined
             }
         });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Error fetching attendance report:", error);
         return NextResponse.json(
             { error: "Error interno del servidor" },
