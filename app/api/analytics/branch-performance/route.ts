@@ -4,7 +4,6 @@ import { db } from "@/lib/db";
 import {
   workflowInstances,
   workflowAssignments,
-  workflowTemplates,
   branches,
   incidents,
   shiftSessions,
@@ -12,11 +11,21 @@ import {
   inventoryBatches,
   costRecords,
 } from "@/lib/db/schema";
-import { eq, sql, and, gte, lte, inArray, desc } from "drizzle-orm";
+import { eq, sql, and, gte } from "drizzle-orm";
 import { headers } from "next/headers";
 import { subDays, startOfDay, endOfDay } from "date-fns";
 import { enforceBranchScope, getAccessibleBranchIds } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
+import type { Role } from "@/lib/permissions";
+
+const ANALYTICS_READ_ROLES: ReadonlySet<Role> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+  "READONLY",
+]);
 
 export async function GET(req: NextRequest) {
   try {
@@ -26,8 +35,12 @@ export async function GET(req: NextRequest) {
     }
 
     const companyId = session.user.companyId;
-    const userRole = (session.user as any).role as string;
-    const userBranchId = (session.user as any).branchId as string | undefined;
+    const userRole = ((session.user as { role?: string }).role || "EMPLEADO") as Role;
+    const userBranchId = (session.user as { branchId?: string | null }).branchId ?? undefined;
+
+    if (!ANALYTICS_READ_ROLES.has(userRole)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const searchParams = req.nextUrl.searchParams;
     const period = searchParams.get("period") || "30d";
@@ -45,13 +58,13 @@ export async function GET(req: NextRequest) {
     const allBranchIds = companyBranches.map((b) => b.id);
 
     const accessibleBranchIds = getAccessibleBranchIds(
-      userRole as any,
+      userRole,
       userBranchId,
       allBranchIds
     );
 
     const effectiveBranchId = enforceBranchScope(
-      userRole as any,
+      userRole,
       userBranchId,
       requestedBranchId
     );
@@ -75,7 +88,7 @@ export async function GET(req: NextRequest) {
   targetBranchIds.map(async (branchId) => {
     const branchInfo = companyBranches.find((b) => b.id === branchId);
 
-    let workflowStats: any[] = [];
+    let workflowStats: Array<{ total: number; completed: number; avgScore: number }> = [];
     try {
       workflowStats = await db
         .select({
@@ -92,7 +105,7 @@ export async function GET(req: NextRequest) {
         );
     } catch { workflowStats = [{ total: 0, completed: 0, avgScore: 0 }]; }
 
-    let assignmentStats: any[] = [];
+    let assignmentStats: Array<{ total: number; completed: number }> = [];
     try {
       assignmentStats = await db
         .select({
@@ -112,7 +125,7 @@ export async function GET(req: NextRequest) {
         );
     } catch { assignmentStats = [{ total: 0, completed: 0 }]; }
 
-    let incidentStats: any[] = [];
+    let incidentStats: Array<{ open: number }> = [];
     try {
       incidentStats = await db
         .select({
@@ -127,7 +140,7 @@ export async function GET(req: NextRequest) {
         );
     } catch { incidentStats = [{ open: 0 }]; }
 
-    let attendanceStats: any[] = [];
+    let attendanceStats: Array<{ total: number; completed: number; noShows: number; overtimeMinutes: number }> = [];
     try {
       attendanceStats = await db
         .select({
@@ -145,7 +158,7 @@ export async function GET(req: NextRequest) {
         );
     } catch { attendanceStats = [{ total: 0, completed: 0, noShows: 0, overtimeMinutes: 0 }]; }
 
-    let tempStats: any[] = [];
+    let tempStats: Array<{ total: number; compliant: number }> = [];
     try {
       tempStats = await db
         .select({
@@ -161,7 +174,7 @@ export async function GET(req: NextRequest) {
         );
     } catch { tempStats = [{ total: 0, compliant: 0 }]; }
 
-    let inventoryStats: any[] = [];
+    let inventoryStats: Array<{ totalBatches: number; lowStock: number; expiringSoon: number }> = [];
     try {
       inventoryStats = await db
         .select({
@@ -173,7 +186,7 @@ export async function GET(req: NextRequest) {
         .where(eq(inventoryBatches.branchId, branchId));
     } catch { inventoryStats = [{ totalBatches: 0, lowStock: 0, expiringSoon: 0 }]; }
 
-    let costStats: any[] = [];
+    let costStats: Array<{ category: string; total: number }> = [];
     try {
       costStats = await db
         .select({
@@ -252,8 +265,8 @@ export async function GET(req: NextRequest) {
         expiringSoon: Number(inventoryStats[0]?.expiringSoon || 0),
       },
       costMetrics: {
-        total: costStats.reduce((sum: number, r: any) => sum + Number(r.total), 0),
-        byCategory: Object.fromEntries(costStats.map((r: any) => [r.category, Number(r.total)])),
+        total: costStats.reduce((sum, r) => sum + Number(r.total), 0),
+        byCategory: Object.fromEntries(costStats.map((r) => [r.category, Number(r.total)])),
       },
       performanceIndex: Math.round(performanceIndex * 10) / 10,
     };
