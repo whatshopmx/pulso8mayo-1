@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
             return ApiHandler.error(ApiError.forbidden("No puedes consultar descansos de otro empleado"));
         }
         const effectiveBranchId = enforceBranchScope(authUser.role, authUser.branchId, shiftSession.branchId);
-        if (effectiveBranchId && shiftSession.branchId && effectiveBranchId !== shiftSession.branchId) {
+        if (shiftSession.branchId && (!effectiveBranchId || effectiveBranchId !== shiftSession.branchId)) {
             return ApiHandler.error(ApiError.forbidden("No tienes acceso a esta sucursal"));
         }
 
@@ -76,6 +76,9 @@ export async function POST(req: NextRequest) {
         }
 
         const { user: authUser } = await requireAuth();
+        if (authUser.role === "READONLY") {
+            return ApiHandler.error(ApiError.forbidden("Los usuarios de solo lectura no pueden registrar descansos"));
+        }
         const body = await req.json();
         const data = createBreakLogSchema.parse(body);
 
@@ -95,7 +98,7 @@ export async function POST(req: NextRequest) {
             return ApiHandler.error(ApiError.forbidden("No puedes registrar descansos en la sesión de otro empleado"));
         }
         const effectiveBranchId = enforceBranchScope(authUser.role, authUser.branchId, session.branchId);
-        if (effectiveBranchId && session.branchId && effectiveBranchId !== session.branchId) {
+        if (session.branchId && (!effectiveBranchId || effectiveBranchId !== session.branchId)) {
             return ApiHandler.error(ApiError.forbidden("No tienes acceso a esta sucursal"));
         }
 
@@ -128,6 +131,9 @@ export async function PUT(req: NextRequest) {
         }
 
         const { user: authUser } = await requireAuth();
+        if (authUser.role === "READONLY") {
+            return ApiHandler.error(ApiError.forbidden("Los usuarios de solo lectura no pueden finalizar descansos"));
+        }
         const body = await req.json();
         const data = updateBreakLogSchema.parse(body);
 
@@ -155,7 +161,7 @@ export async function PUT(req: NextRequest) {
             return ApiHandler.error(ApiError.forbidden("No puedes finalizar el descanso de otro empleado"));
         }
         const effectiveBranchId = enforceBranchScope(authUser.role, authUser.branchId, parentSession.branchId);
-        if (effectiveBranchId && parentSession.branchId && effectiveBranchId !== parentSession.branchId) {
+        if (parentSession.branchId && (!effectiveBranchId || effectiveBranchId !== parentSession.branchId)) {
             return ApiHandler.error(ApiError.forbidden("No tienes acceso a esta sucursal"));
         }
 

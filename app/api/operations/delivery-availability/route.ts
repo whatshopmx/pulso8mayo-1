@@ -43,6 +43,9 @@ export const GET = withTenantAuth(async (req: NextRequest, { auth }) => {
 });
 
 export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
+  if (auth.user.role === "READONLY") {
+    throw ApiError.forbidden("Los usuarios de solo lectura no pueden registrar disponibilidad delivery.");
+  }
   const raw = await req.json().catch(() => null);
   const parsed = postSchema.safeParse(raw);
   if (!parsed.success) {
@@ -53,7 +56,7 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
 
   const data = parsed.data;
   const effectiveBranchId = enforceBranchScope(auth.user.role, auth.user.branchId, data.branchId);
-  if (effectiveBranchId !== data.branchId) {
+  if (!effectiveBranchId || effectiveBranchId !== data.branchId) {
     throw ApiError.forbidden("Solo puedes registrar disponibilidad delivery en tu sucursal.");
   }
 
