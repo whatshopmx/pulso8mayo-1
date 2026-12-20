@@ -3,6 +3,15 @@ import { db } from "@/lib/db";
 import { serviceProviders } from "@/lib/db/schema";
 import { requireTenant, requireAuth } from "@/lib/tenant-context";
 import { ApiHandler } from "@/lib/api/response";
+import { ApiError } from "@/lib/api/error";
+
+const EQUIPMENT_WRITE_ROLES: ReadonlySet<string> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+]);
 
 export async function GET() {
   try {
@@ -31,6 +40,9 @@ export async function POST(request: NextRequest) {
 
     if (!tenant.id) {
       return ApiHandler.error(new Error("Unauthorized"), 401);
+    }
+    if (!EQUIPMENT_WRITE_ROLES.has(user.role)) {
+      return ApiHandler.error(ApiError.forbidden("No tienes permisos para registrar proveedores."));
     }
 
     const body = await request.json();

@@ -3,6 +3,14 @@ import { db } from "@/lib/db";
 import { equipmentCatalog } from "@/lib/db/schema";
 import { requireTenant, requireAuth } from "@/lib/tenant-context";
 
+const EQUIPMENT_WRITE_ROLES: ReadonlySet<string> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+]);
+
 export async function GET() {
   try {
     const tenant = await requireTenant();
@@ -32,6 +40,9 @@ export async function POST(request: Request) {
 
     if (!tenant.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!EQUIPMENT_WRITE_ROLES.has(user.role)) {
+      return NextResponse.json({ error: "No tienes permisos para crear ítems del catálogo." }, { status: 403 });
     }
 
     const body = await request.json();

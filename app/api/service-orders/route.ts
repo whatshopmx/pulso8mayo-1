@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
+import { assertBranchOfCompany, enforceBranchScope, resolveBranchScope } from "@/lib/branch-scope";
 import { hasPermission } from "@/lib/permissions";
 import { isApiError } from "@/lib/api/error";
 import {
@@ -34,8 +35,22 @@ export async function GET(req: NextRequest) {
         }
 
         const { searchParams } = new URL(req.url);
-        // El alcance de sucursal del tenant (GERENTE/SUPERVISOR fijos) manda sobre el query param.
-        const branchId = tenant.branchId ?? searchParams.get("branchId") ?? undefined;
+        const rawBranchId = searchParams.get("branchId");
+        const requestedBranchId = rawBranchId && rawBranchId !== "all" ? rawBranchId : null;
+        const scope = resolveBranchScope(
+            user.role,
+            user.branchId ?? tenant.branchId ?? null,
+            requestedBranchId
+        );
+        if (scope.kind === "NONE") {
+            return NextResponse.json({ orders: [], total: 0 });
+        }
+
+        let branchId: string | undefined;
+        if (scope.kind === "BRANCH") {
+            await assertBranchOfCompany(tenant.id!, scope.branchId);
+            branchId = scope.branchId;
+        }
 
         const result = await listOrders({
             companyId: tenant.id!,
@@ -72,12 +87,23 @@ export async function POST(req: NextRequest) {
         const data = createOrderSchema.parse(await req.json());
 
         // Roles con sucursal fija no pueden crear órdenes en otra sucursal.
-        const branchId = tenant.branchId ?? data.branchId;
+        const effectiveBranchId = enforceBranchScope(
+            user.role,
+            user.branchId ?? tenant.branchId ?? null,
+            data.branchId
+        );
+        if (!effectiveBranchId || effectiveBranchId !== data.branchId) {
+            return NextResponse.json(
+                { error: "Solo puedes crear órdenes de servicio en tu sucursal." },
+                { status: 403 }
+            );
+        }
+        await assertBranchOfCompany(tenant.id!, effectiveBranchId);
 
         const order = await createDraft(
             {
                 ...data,
-                branchId,
+                branchId: effectiveBranchId,
                 scheduledDate: data.scheduledDate ? new Date(data.scheduledDate) : null,
             },
             tenant.id!,
