@@ -1,10 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { kpiAlerts } from "@/lib/db/schema";
-import { eq, sql, and, gte, inArray } from "drizzle-orm";
+import { kpiAlerts, kpiDefinitions } from "@/lib/db/schema";
+import { eq, sql, and, gte } from "drizzle-orm";
 import { headers } from "next/headers";
 import { subDays, startOfDay } from "date-fns";
+import { resolveBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
+
+const ANALYTICS_READ_ROLES: ReadonlySet<Role> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+  "READONLY",
+]);
 
 export async function GET(req: NextRequest) {
   try {
@@ -13,10 +24,36 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const companyId = session.user.companyId;
+    const userRole = ((session.user as { role?: string }).role || "EMPLEADO") as Role;
+    const userBranchId = (session.user as { branchId?: string | null }).branchId ?? null;
+
+    if (!ANALYTICS_READ_ROLES.has(userRole)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const scope = resolveBranchScope(userRole, userBranchId, null);
+    if (scope.kind === "NONE") {
+      return NextResponse.json({
+        avgResolutionMinutes: 0,
+        avgAcknowledgmentMinutes: 0,
+        totalResolved: 0,
+        totalActive: 0,
+      });
+    }
+
     const searchParams = req.nextUrl.searchParams;
     const period = searchParams.get("period") || "30d";
     const days = period === "7d" ? 7 : period === "90d" ? 90 : 30;
     const startDate = startOfDay(subDays(new Date(), days));
+
+    const conditions = [
+      eq(kpiDefinitions.companyId, companyId),
+      gte(kpiAlerts.createdAt, startDate),
+    ];
+    if (scope.kind === "BRANCH") {
+      conditions.push(eq(kpiAlerts.branchId, scope.branchId));
+    }
 
     const result = await db
       .select({
@@ -26,7 +63,8 @@ export async function GET(req: NextRequest) {
         totalActive: sql<number>`cast(count(*) filter (where ${kpiAlerts.status} = 'ACTIVE') as integer)`,
       })
       .from(kpiAlerts)
-      .where(gte(kpiAlerts.createdAt, startDate));
+      .innerJoin(kpiDefinitions, eq(kpiAlerts.kpiId, kpiDefinitions.id))
+      .where(and(...conditions));
 
     return NextResponse.json({
       avgResolutionMinutes: Math.round(Number(result[0]?.avgResolutionMinutes || 0) * 10) / 10,

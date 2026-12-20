@@ -1,9 +1,20 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { kpiAlerts, kpiDefinitions, incidents } from "@/lib/db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { branches, kpiAlerts, kpiDefinitions, incidents } from "@/lib/db/schema";
+import { eq, and, inArray, sql } from "drizzle-orm";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
+import { resolveBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
+
+const ANALYTICS_READ_ROLES: ReadonlySet<Role> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+  "READONLY",
+]);
 
 export async function GET() {
   try {
@@ -11,11 +22,47 @@ export async function GET() {
       headers: await headers(),
     });
 
-    if (!session?.user?.id) {
+    if (!session?.user?.id || !session?.user?.companyId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const companyId = session.user.companyId;
+    const userRole = ((session.user as { role?: string }).role || "EMPLEADO") as Role;
+    const userBranchId = (session.user as { branchId?: string | null }).branchId ?? null;
+
+    if (!ANALYTICS_READ_ROLES.has(userRole)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const scope = resolveBranchScope(userRole, userBranchId, null);
+    if (scope.kind === "NONE") {
+      return NextResponse.json({ alertDistribution: [] });
+    }
+
+    const companyBranches = await db
+      .select({ id: branches.id })
+      .from(branches)
+      .where(eq(branches.companyId, companyId));
+
+    const companyBranchIds = companyBranches.map((b) => b.id);
+    const targetBranchIds =
+      scope.kind === "BRANCH"
+        ? companyBranchIds.includes(scope.branchId)
+          ? [scope.branchId]
+          : []
+        : companyBranchIds;
+
+    if (targetBranchIds.length === 0) {
+      return NextResponse.json({ alertDistribution: [] });
+    }
+
+    const kpiConditions = [
+      eq(kpiDefinitions.companyId, companyId),
+      eq(kpiAlerts.status, "ACTIVE"),
+    ];
+    if (scope.kind === "BRANCH") {
+      kpiConditions.push(eq(kpiAlerts.branchId, scope.branchId));
+    }
 
     const kpiAlertsByType = await db
       .select({
@@ -24,12 +71,7 @@ export async function GET() {
       })
       .from(kpiAlerts)
       .innerJoin(kpiDefinitions, eq(kpiAlerts.kpiId, kpiDefinitions.id))
-      .where(
-        and(
-          eq(kpiDefinitions.companyId, companyId),
-          eq(kpiAlerts.status, "ACTIVE"),
-        ),
-      )
+      .where(and(...kpiConditions))
       .groupBy(kpiAlerts.alertType);
 
     const incidentsBySeverity = await db
@@ -38,7 +80,12 @@ export async function GET() {
         count: sql<number>`cast(count(*) as integer)`,
       })
       .from(incidents)
-      .where(sql`${incidents.status} != 'RESOLVED'`)
+      .where(
+        and(
+          sql`${incidents.status} != 'RESOLVED'`,
+          inArray(incidents.branchId, targetBranchIds),
+        ),
+      )
       .groupBy(incidents.severity);
 
     const alertDistribution = [
