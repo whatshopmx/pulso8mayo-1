@@ -1,6 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
-import { lftViolationDetector, LFTViolation, LFTViolationDetector } from '@/lib/reports/lft-violation-reporter';
+import { isApiError } from '@/lib/api/error';
+import { assertBranchOfCompany, resolveBranchScope } from '@/lib/branch-scope';
+import type { Role } from '@/lib/permissions';
+import { lftViolationDetector, LFTViolationDetector } from '@/lib/reports/lft-violation-reporter';
+
+const LFT_REPORT_READ_ROLES: ReadonlySet<string> = new Set([
+    'SUPER_ADMIN',
+    'OWNER',
+    'ADMIN',
+    'GERENTE',
+    'SUPERVISOR',
+    'READONLY',
+]);
 
 /**
  * GET /api/reports/lft-violations
@@ -9,14 +21,20 @@ import { lftViolationDetector, LFTViolation, LFTViolationDetector } from '@/lib/
 export async function GET(req: NextRequest) {
     try {
         const session = await auth.api.getSession({ headers: req.headers });
-        if (!session?.user?.id) {
+        if (!session?.user?.id || !session.user.companyId) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const userRole = ((session.user as { role?: string }).role || 'EMPLEADO') as Role;
+        if (!LFT_REPORT_READ_ROLES.has(userRole)) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
 
         const { searchParams } = new URL(req.url);
         const startDate = searchParams.get('startDate');
         const endDate = searchParams.get('endDate');
-        const branchId = searchParams.get('branchId');
+        const rawBranchId = searchParams.get('branchId');
+        const requestedBranchId = rawBranchId && rawBranchId !== 'all' ? rawBranchId : null;
         const format = searchParams.get('format'); // 'json' or 'csv'
 
         if (!startDate || !endDate) {
@@ -26,11 +44,32 @@ export async function GET(req: NextRequest) {
             );
         }
 
-        // Detect violations
+        const userBranchId = (session.user as { branchId?: string | null }).branchId ?? null;
+        const scope = resolveBranchScope(userRole, userBranchId, requestedBranchId);
+        if (scope.kind === 'NONE') {
+            return NextResponse.json({
+                violations: [],
+                summary: {
+                    total: 0,
+                    bySeverity: { LEVE: 0, GRAVE: 0, MUY_GRAVE: 0 },
+                    byType: {},
+                },
+                filters: { startDate, endDate, branchId: undefined },
+            });
+        }
+
+        let effectiveBranchId: string | undefined;
+        if (scope.kind === 'BRANCH') {
+            await assertBranchOfCompany(session.user.companyId, scope.branchId);
+            effectiveBranchId = scope.branchId;
+        }
+
+        // Detect violations strictly scoped to tenant and branch
         const violations = await lftViolationDetector.detectViolations(
             new Date(startDate),
             new Date(endDate),
-            branchId || undefined
+            effectiveBranchId,
+            session.user.companyId
         );
 
 // Return CSV if requested
@@ -63,10 +102,13 @@ export async function GET(req: NextRequest) {
             filters: {
                 startDate,
                 endDate,
-                branchId: branchId || undefined,
+                branchId: effectiveBranchId,
             },
         });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error('Error fetching LFT violations:', error);
         return NextResponse.json(
             { error: 'Internal server error' },

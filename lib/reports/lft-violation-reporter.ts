@@ -6,9 +6,9 @@
  */
 
 import { db } from '@/lib/db';
-import { shiftSessions, breakLogs, users, branches } from '@/lib/db/schema';
+import { shiftSessions, users, branches } from '@/lib/db/schema';
 import { eq, and, gte, lte } from 'drizzle-orm';
-import { format, differenceInMinutes, differenceInDays } from 'date-fns';
+import { format, differenceInDays } from 'date-fns';
 
 export type LFTViolationType =
     | 'EXCESSIVE_OVERTIME'
@@ -34,7 +34,25 @@ export interface LFTViolation {
     severity: ViolationSeverity;
     article: string;
     fineRange?: string;
-    details: Record<string, any>;
+    details: Record<string, unknown>;
+}
+
+interface LFTShiftSessionRow {
+    id: string;
+    userId: string;
+    userName: string | null;
+    branchId: string | null;
+    branchName: string | null;
+    startedAt: Date;
+    endedAt: Date | null;
+    scheduledStartTime: string | null;
+    scheduledEndTime: string | null;
+    totalWorkMinutes: number | null;
+    totalBreakMinutes: number | null;
+    overtimeMinutes: number | null;
+    lateMinutes: number | null;
+    earlyDepartureMinutes: number | null;
+    complianceFlags: unknown;
 }
 
 export class LFTViolationDetector {
@@ -44,12 +62,13 @@ export class LFTViolationDetector {
     async detectViolations(
         startDate: Date,
         endDate: Date,
-        branchId?: string
+        branchId?: string,
+        companyId?: string
     ): Promise<LFTViolation[]> {
         const violations: LFTViolation[] = [];
 
         // Get all shift sessions in period
-        const sessions = await this.getShiftSessions(startDate, endDate, branchId);
+        const sessions = await this.getShiftSessions(startDate, endDate, branchId, companyId);
 
         // Group sessions by user
         const sessionsByUser = this.groupSessionsByUser(sessions);
@@ -76,7 +95,7 @@ export class LFTViolationDetector {
     /**
      * Get shift sessions for the period
      */
-    private async getShiftSessions(startDate: Date, endDate: Date, branchId?: string) {
+    private async getShiftSessions(startDate: Date, endDate: Date, branchId?: string, companyId?: string) {
         const conditions = [
             gte(shiftSessions.startedAt, startDate),
             lte(shiftSessions.startedAt, endDate),
@@ -85,6 +104,9 @@ export class LFTViolationDetector {
 
         if (branchId) {
             conditions.push(eq(shiftSessions.branchId, branchId));
+        }
+        if (companyId) {
+            conditions.push(eq(branches.companyId, companyId));
         }
 
         return db
@@ -115,8 +137,8 @@ export class LFTViolationDetector {
     /**
      * Group sessions by user
      */
-    private groupSessionsByUser(sessions: any[]) {
-        const grouped: Record<string, any[]> = {};
+    private groupSessionsByUser(sessions: LFTShiftSessionRow[]) {
+        const grouped: Record<string, LFTShiftSessionRow[]> = {};
         
         sessions.forEach(session => {
             if (!grouped[session.userId]) {
@@ -131,9 +153,8 @@ export class LFTViolationDetector {
     /**
      * Check daily violations for a single session
      */
-    private checkDailyViolations(session: any): LFTViolation[] {
+    private checkDailyViolations(session: LFTShiftSessionRow): LFTViolation[] {
         const violations: LFTViolation[] = [];
-        const flags = session.complianceFlags as any || {};
 
         // Late arrival (> 15 minutes)
         if (session.lateMinutes > 15) {
@@ -151,7 +172,7 @@ export class LFTViolationDetector {
                 fineRange: '$1,594 - $15,944 MXN',
                 details: {
                     lateMinutes: session.lateMinutes,
-                    scheduledStart: session.scheduledStart,
+                    scheduledStart: session.scheduledStartTime,
                     actualStart: session.startedAt
                 }
             });
@@ -173,7 +194,7 @@ export class LFTViolationDetector {
                 fineRange: '$1,594 - $15,944 MXN',
                 details: {
                     earlyMinutes: session.earlyDepartureMinutes,
-                    scheduledEnd: session.scheduledEnd,
+                    scheduledEnd: session.scheduledEndTime,
                     actualEnd: session.endedAt
                 }
             });
@@ -232,7 +253,7 @@ export class LFTViolationDetector {
     private checkWeeklyViolations(
         userId: string,
         userName: string,
-        sessions: any[]
+        sessions: LFTShiftSessionRow[]
     ): LFTViolation[] {
         const violations: LFTViolation[] = [];
 
@@ -293,7 +314,7 @@ export class LFTViolationDetector {
     private checkConsecutiveDaysViolations(
         userId: string,
         userName: string,
-        sessions: any[]
+        sessions: LFTShiftSessionRow[]
     ): LFTViolation[] {
         const violations: LFTViolation[] = [];
 

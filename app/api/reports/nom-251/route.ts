@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { complianceReportService, ReportFilters } from '@/lib/services/ComplianceReportService';
-import { enforceBranchScope } from '@/lib/branch-scope';
+import { assertBranchOfCompany, enforceBranchScope } from '@/lib/branch-scope';
 import { isApiError } from '@/lib/api/error';
 import type { Role } from '@/lib/permissions';
 
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const userRole = ((session.user as any).role || 'EMPLEADO') as Role;
+        const userRole = ((session.user as { role?: string }).role || 'EMPLEADO') as Role;
         if (!REPORT_ALLOWED_ROLES.includes(userRole)) {
             return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
@@ -71,12 +71,13 @@ export async function POST(request: NextRequest) {
         // Generate report data
         const effectiveBranchId = enforceBranchScope(
             userRole,
-            (session.user as any).branchId,
+            (session.user as { branchId?: string | null }).branchId ?? null,
             branchId
         );
         if (!effectiveBranchId || effectiveBranchId !== branchId) {
             return NextResponse.json({ error: 'Forbidden: branch outside your scope' }, { status: 403 });
         }
+        await assertBranchOfCompany(session.user.companyId, effectiveBranchId);
 
         const filters: ReportFilters = {
             startDate: start,
@@ -144,7 +145,7 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const userRole = ((session.user as any).role || 'EMPLEADO') as Role;
+        const userRole = ((session.user as { role?: string }).role || 'EMPLEADO') as Role;
         if (!REPORT_ALLOWED_ROLES.includes(userRole)) {
             return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
@@ -180,12 +181,13 @@ export async function GET(request: NextRequest) {
 
         const effectiveBranchId = enforceBranchScope(
             userRole,
-            (session.user as any).branchId,
+            (session.user as { branchId?: string | null }).branchId ?? null,
             branchId
         );
         if (!effectiveBranchId || effectiveBranchId !== branchId) {
             return NextResponse.json({ error: 'Forbidden: branch outside your scope' }, { status: 403 });
         }
+        await assertBranchOfCompany(session.user.companyId, effectiveBranchId);
 
         const filters: ReportFilters = {
             startDate: start,
