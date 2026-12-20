@@ -1,11 +1,23 @@
 import { NextRequest } from "next/server";
 import { HolidayService } from "@/lib/services/holiday-service";
 import { ApiHandler } from "@/lib/api/response";
-import { requireTenant } from "@/lib/tenant-context";
+import { ApiError } from "@/lib/api/error";
+import { requireAuth, requireTenant } from "@/lib/tenant-context";
+
+const HOLIDAY_WRITE_ROLES: ReadonlySet<string> = new Set([
+    "SUPER_ADMIN",
+    "OWNER",
+    "ADMIN",
+    "GERENTE",
+]);
 
 export async function POST(req: NextRequest) {
     try {
         const tenant = await requireTenant();
+        const { user } = await requireAuth();
+        if (!HOLIDAY_WRITE_ROLES.has(user.role)) {
+            throw ApiError.forbidden("No tienes permisos para sincronizar días festivos oficiales.");
+        }
         let year = new Date().getFullYear();
 
         try {

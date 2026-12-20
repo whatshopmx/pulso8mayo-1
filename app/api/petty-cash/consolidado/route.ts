@@ -1,10 +1,20 @@
-import { withTenantAuth } from "@/lib/api/with-auth";
+import { withRoleAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
-import { resolveBranchScope } from "@/lib/branch-scope";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import type { UserRole } from "@/lib/rbac/permissions";
 import {
   getPettyCashConsolidado,
   PETTY_CASH_MOVIMIENTOS_LIMIT,
 } from "@/lib/services/petty-cash-service";
+
+const PETTY_CASH_READ_ROLES: UserRole[] = [
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+  "READONLY",
+];
 
 /**
  * A17 — `GET /api/petty-cash/consolidado?branchId=`
@@ -23,11 +33,14 @@ import {
  * qué está hablando si no sabe qué alcance le tocó — es el mismo criterio de
  * A10 en Gastos.
  */
-export const GET = withTenantAuth(async (req, { auth }) => {
+export const GET = withRoleAuth(PETTY_CASH_READ_ROLES, async (req, { auth }) => {
   const { searchParams } = new URL(req.url);
   const pedida = searchParams.get("branchId") || undefined;
 
   const scope = resolveBranchScope(auth.user.role, auth.user.branchId, pedida);
+  if (scope.kind === "BRANCH") {
+    await assertBranchOfCompany(auth.tenantId, scope.branchId);
+  }
 
   const limitParam = Number(searchParams.get("movimientosLimit"));
   const movimientosLimit =

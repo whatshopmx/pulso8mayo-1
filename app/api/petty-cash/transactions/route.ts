@@ -1,8 +1,18 @@
-import { withTenantAuth } from "@/lib/api/with-auth";
+import { withRoleAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
-import { resolveBranchScope } from "@/lib/branch-scope";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import type { UserRole } from "@/lib/rbac/permissions";
 import { getPettyCashAuditHistory } from "@/lib/services/petty-cash-service";
+
+const PETTY_CASH_READ_ROLES: UserRole[] = [
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+  "READONLY",
+];
 
 /**
  * Bitácora de caja chica de una sucursal.
@@ -16,7 +26,7 @@ import { getPettyCashAuditHistory } from "@/lib/services/petty-cash-service";
  * Polanco, y sin `branchId` recibía la cadena entera. La frontera de empresa sí
  * estaba (el servicio filtra por `company_id`); la de sucursal no.
  */
-export const GET = withTenantAuth(async (req, { auth }) => {
+export const GET = withRoleAuth(PETTY_CASH_READ_ROLES, async (req, { auth }) => {
   const { searchParams } = new URL(req.url);
   const pedida = searchParams.get("branchId") || undefined;
 
@@ -28,6 +38,10 @@ export const GET = withTenantAuth(async (req, { auth }) => {
     throw ApiError.forbidden(
       "Tu usuario no tiene una sucursal asignada. Pídele a un administrador que te asigne una para ver esta información."
     );
+  }
+
+  if (scope.kind === "BRANCH") {
+    await assertBranchOfCompany(auth.tenantId, scope.branchId);
   }
 
   const history = await getPettyCashAuditHistory(auth.tenantId, {
