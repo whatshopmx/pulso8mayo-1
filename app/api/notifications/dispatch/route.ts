@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { NotificationQueue } from "@/lib/notifications/notification-queue";
 import { requirePermissionApi } from "@/lib/rbac/abac";
 import { isApiError } from "@/lib/api/error";
+import { db } from "@/lib/db";
+import { users } from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
 
 /**
  * POST /api/notifications/dispatch
@@ -15,9 +18,12 @@ import { isApiError } from "@/lib/api/error";
  */
 export async function POST(req: NextRequest) {
   try {
-    await requirePermissionApi("settings", "manage", {
+    const { user: actor } = await requirePermissionApi("settings", "manage", {
       audit: { action: "UPDATE", req },
     });
+    if (!actor.companyId) {
+      return NextResponse.json({ error: "Empresa no asignada" }, { status: 403 });
+    }
 
     const body = await req.json();
     const { userId, title, message, type, eventType, actionUrl, actionLabel, metadata } = body;
@@ -26,6 +32,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "userId, title, message, and eventType are required" },
         { status: 400 }
+      );
+    }
+
+    const targetUser = await db.query.users.findFirst({
+      where: and(eq(users.id, userId), eq(users.companyId, actor.companyId)),
+      columns: { id: true },
+    });
+    if (!targetUser) {
+      return NextResponse.json(
+        { error: "Usuario destino no encontrado en tu empresa" },
+        { status: 404 }
       );
     }
 

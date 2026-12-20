@@ -1,6 +1,9 @@
 import { NextRequest } from "next/server";
 import { ApiHandler } from "@/lib/api/response";
+import { ApiError } from "@/lib/api/error";
 import { assertFunctionalPermission, requireTenantAuth } from "@/lib/api/with-auth";
+import { assertBranchOfCompany, enforceBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
 import { z } from "zod";
 import { ShiftService } from "@/lib/services/shift-service";
 
@@ -15,9 +18,22 @@ const emergencyDepartureSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const authCtx = await requireTenantAuth();
+    if (authCtx.user.role === "READONLY") {
+      throw ApiError.forbidden("Los usuarios de solo lectura no pueden registrar salidas de emergencia.");
+    }
 
     const body = await req.json();
     const validatedData = emergencyDepartureSchema.parse(body);
+
+    const effectiveBranchId = enforceBranchScope(
+      authCtx.user.role as Role,
+      authCtx.user.branchId,
+      validatedData.branchId,
+    );
+    if (!effectiveBranchId || effectiveBranchId !== validatedData.branchId) {
+      throw ApiError.forbidden("Solo puedes registrar salidas de emergencia en tu sucursal.");
+    }
+    await assertBranchOfCompany(authCtx.tenantId, effectiveBranchId);
 
     if (validatedData.userId !== authCtx.user.id) {
       assertFunctionalPermission(

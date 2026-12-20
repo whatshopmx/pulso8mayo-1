@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { assertFunctionalPermission, requireTenantAuth } from '@/lib/api/with-auth';
 import { isApiError } from '@/lib/api/error';
 import { db } from '@/lib/db';
-import { breakReminderLogs, shiftSessions, users } from '@/lib/db/schema';
-import { eq, and } from 'drizzle-orm';
+import { branches, breakReminderLogs, shiftSessions, users } from '@/lib/db/schema';
+import { eq, and, inArray } from 'drizzle-orm';
+import { assertBranchOfCompany, resolveBranchScope } from '@/lib/branch-scope';
+import type { Role } from '@/lib/permissions';
 import { NotificationDispatcher } from '@/lib/services/notification-dispatcher';
 
 /**
@@ -21,12 +23,34 @@ export async function POST(req: NextRequest) {
         );
 
         const body = await req.json().catch(() => ({}));
-        const { branchId } = body;
+        const rawBranchId = typeof body?.branchId === 'string' ? body.branchId : null;
+        const requestedBranchId = rawBranchId && rawBranchId !== 'all' ? rawBranchId : null;
 
-        // Fetch active shift sessions
+        const scope = resolveBranchScope(
+            authCtx.user.role as Role,
+            authCtx.user.branchId,
+            requestedBranchId
+        );
+        if (scope.kind === 'NONE') {
+            return NextResponse.json({
+                success: true,
+                message: 'No hay colaboradores con descanso pendiente en este momento.',
+                remindedCount: 0,
+            });
+        }
+
+        // Fetch active shift sessions strictly scoped to actor's company & branch
         const conditions = [eq(shiftSessions.status, 'ACTIVE')];
-        if (branchId && branchId !== 'all') {
-            conditions.push(eq(shiftSessions.branchId, branchId));
+        if (scope.kind === 'BRANCH') {
+            await assertBranchOfCompany(authCtx.tenantId, scope.branchId);
+            conditions.push(eq(shiftSessions.branchId, scope.branchId));
+        } else {
+            conditions.push(
+                inArray(
+                    shiftSessions.branchId,
+                    db.select({ id: branches.id }).from(branches).where(eq(branches.companyId, authCtx.tenantId))
+                )
+            );
         }
 
         const activeSessions = await db.query.shiftSessions.findMany({

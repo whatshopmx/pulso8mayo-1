@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { assertFunctionalPermission, requireTenantAuth } from '@/lib/api/with-auth';
 import { isApiError } from '@/lib/api/error';
 import { db } from '@/lib/db';
-import { breakReminderLogs, shiftSessions } from '@/lib/db/schema';
-import { eq, and } from 'drizzle-orm';
+import { branches, breakReminderLogs, shiftSessions } from '@/lib/db/schema';
+import { eq, and, inArray } from 'drizzle-orm';
+import { enforceBranchScope } from '@/lib/branch-scope';
+import type { Role } from '@/lib/permissions';
 import { NotificationDispatcher } from '@/lib/services/notification-dispatcher';
 
 /**
@@ -30,11 +32,15 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        // Get user's active session
+        // Get user's active session strictly scoped to actor's company
         const activeSession = await db.query.shiftSessions.findFirst({
             where: and(
                 eq(shiftSessions.userId, userId),
-                eq(shiftSessions.status, 'ACTIVE')
+                eq(shiftSessions.status, 'ACTIVE'),
+                inArray(
+                    shiftSessions.branchId,
+                    db.select({ id: branches.id }).from(branches).where(eq(branches.companyId, authCtx.tenantId))
+                )
             ),
         });
 
@@ -42,6 +48,18 @@ export async function POST(req: NextRequest) {
             return NextResponse.json(
                 { error: 'El empleado no tiene un turno activo' },
                 { status: 400 }
+            );
+        }
+
+        const effectiveBranchId = enforceBranchScope(
+            authCtx.user.role as Role,
+            authCtx.user.branchId,
+            activeSession.branchId
+        );
+        if (activeSession.branchId && (!effectiveBranchId || effectiveBranchId !== activeSession.branchId)) {
+            return NextResponse.json(
+                { error: 'No tienes permiso para enviar recordatorios a empleados de otra sucursal' },
+                { status: 403 }
             );
         }
 
