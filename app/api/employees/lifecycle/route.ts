@@ -4,6 +4,14 @@ import { employeeOnboarding, onboardingSteps, employeeOffboarding, users } from 
 import { eq, and, desc, SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { assertFunctionalPermission, withTenantAuth } from '@/lib/api/with-auth';
+import type { Role } from '@/lib/permissions';
+
+const LIFECYCLE_WRITE_ROLES: ReadonlySet<Role> = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'GERENTE',
+]);
 
 // Onboarding validation schema — userId and companyId from session
 const onboardingSchema = z.object({
@@ -16,35 +24,6 @@ const onboardingSchema = z.object({
   hrNotes: z.string().optional(),
 });
 
-// Offboarding validation schema — userId and companyId from session
-const offboardingSchema = z.object({
-  branchId: z.string().optional(),
-  reason: z.enum([
-    'VOLUNTARY_RESIGNATION',
-    'TERMINATION_WITH_CAUSE',
-    'TERMINATION_WITHOUT_CAUSE',
-    'CONTRACT_EXPIRED',
-    'RETIREMENT',
-    'DEATH',
-    'MUTUAL_AGREEMENT',
-    'OTHER'
-  ]),
-  reasonDetails: z.string().optional(),
-  resignationDate: z.string().optional(),
-  lastWorkingDay: z.string(),
-  finalPayDate: z.string().optional(),
-  accruedVacationDays: z.number().optional(),
-  vacationPay: z.number().optional(),
-  seniorityBonus: z.number().optional(),
-  severancePay: z.number().optional(),
-  finalPayAmount: z.number().optional(),
-  deductions: z.number().optional(),
-  assetsToReturn: z.array(z.string()).optional(),
-  exitInterviewNotes: z.string().optional(),
-  hrNotes: z.string().optional(),
-  notes: z.string().optional(),
-});
-
 // GET - Get onboarding/offboarding records
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
   assertFunctionalPermission(
@@ -55,10 +34,25 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
   );
   try {
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
+    const requestedUserId = searchParams.get('userId');
     const type = searchParams.get('type'); // 'onboarding' or 'offboarding'
 
-    const result: any = {};
+    if (auth.user.role === 'EMPLEADO' && requestedUserId && requestedUserId !== auth.user.id) {
+      return NextResponse.json(
+        { error: 'No tienes permisos para consultar onboarding/offboarding de otros empleados.' },
+        { status: 403 }
+      );
+    }
+    const userId = auth.user.role === 'EMPLEADO' ? auth.user.id : requestedUserId;
+
+    const result: {
+      onboardings?: Array<
+        typeof employeeOnboarding.$inferSelect & {
+          steps?: Array<typeof onboardingSteps.$inferSelect>;
+        }
+      >;
+      offboardings?: Array<typeof employeeOffboarding.$inferSelect>;
+    } = {};
 
     // Get onboarding records — always scoped to authenticated tenant
     if (!type || type === 'onboarding') {
@@ -77,6 +71,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         .orderBy(desc(employeeOnboarding.startDate));
 
       // Get steps for each onboarding
+      const enrichedOnboardings = [];
       for (const onboarding of onboardings) {
         const steps = await db
           .select()
@@ -84,10 +79,10 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
           .where(eq(onboardingSteps.onboardingId, onboarding.id))
           .orderBy(onboardingSteps.dueDate);
 
-        (onboarding as any).steps = steps;
+        enrichedOnboardings.push({ ...onboarding, steps });
       }
 
-      result.onboardings = onboardings;
+      result.onboardings = enrichedOnboardings;
     }
 
     // Get offboarding records
@@ -124,6 +119,12 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // POST - Create onboarding
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
+  if (!LIFECYCLE_WRITE_ROLES.has(auth.user.role as Role)) {
+    return NextResponse.json(
+      { error: 'No tienes permisos para crear procesos de onboarding.' },
+      { status: 403 }
+    );
+  }
   assertFunctionalPermission(
     auth.user,
     'employees',
@@ -143,11 +144,26 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
       );
     }
 
+    const [targetUser] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, userId), eq(users.companyId, auth.tenantId)))
+      .limit(1);
+
+    if (!targetUser) {
+      return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
+    }
+
     // Check if onboarding already exists
     const existingOnboarding = await db
       .select()
       .from(employeeOnboarding)
-      .where(eq(employeeOnboarding.userId, userId))
+      .where(
+        and(
+          eq(employeeOnboarding.userId, userId),
+          eq(employeeOnboarding.companyId, auth.tenantId)
+        )
+      )
       .limit(1);
 
     if (existingOnboarding && existingOnboarding.length > 0) {
@@ -222,6 +238,12 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // PATCH - Update onboarding status or complete step
 export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
+  if (!LIFECYCLE_WRITE_ROLES.has(auth.user.role as Role)) {
+    return NextResponse.json(
+      { error: 'No tienes permisos para actualizar procesos de onboarding.' },
+      { status: 403 }
+    );
+  }
   assertFunctionalPermission(
     auth.user,
     'employees',
@@ -239,6 +261,21 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
       );
     }
 
+    const [existingOnboarding] = await db
+      .select({ id: employeeOnboarding.id, userId: employeeOnboarding.userId })
+      .from(employeeOnboarding)
+      .where(
+        and(
+          eq(employeeOnboarding.id, onboardingId),
+          eq(employeeOnboarding.companyId, auth.tenantId)
+        )
+      )
+      .limit(1);
+
+    if (!existingOnboarding) {
+      return NextResponse.json({ error: 'Onboarding not found' }, { status: 404 });
+    }
+
     // Complete a step
     if (action === 'complete_step' && stepId) {
       const [updatedStep] = await db
@@ -249,8 +286,17 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
           completedBy: auth.user.id,
           notes: notes,
         })
-        .where(eq(onboardingSteps.id, stepId))
+        .where(
+          and(
+            eq(onboardingSteps.id, stepId),
+            eq(onboardingSteps.onboardingId, onboardingId)
+          )
+        )
         .returning();
+
+      if (!updatedStep) {
+        return NextResponse.json({ error: 'Onboarding step not found' }, { status: 404 });
+      }
 
       // Check if all required steps are completed
       const steps = await db
@@ -262,7 +308,9 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
       const completedRequiredSteps = requiredSteps.filter(s => s.status === 'COMPLETED');
 
       // Update onboarding progress
-      const progressPercentage = Math.round((completedRequiredSteps.length / requiredSteps.length) * 100);
+      const progressPercentage = requiredSteps.length > 0
+        ? Math.round((completedRequiredSteps.length / requiredSteps.length) * 100)
+        : 100;
       const allRequiredCompleted = completedRequiredSteps.length === requiredSteps.length;
 
       await db
@@ -272,7 +320,12 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
           status: allRequiredCompleted ? 'COMPLETED' : 'IN_PROGRESS',
           updatedAt: new Date(),
         })
-        .where(eq(employeeOnboarding.id, onboardingId));
+        .where(
+          and(
+            eq(employeeOnboarding.id, onboardingId),
+            eq(employeeOnboarding.companyId, auth.tenantId)
+          )
+        );
 
       return NextResponse.json({
         success: true,
@@ -291,7 +344,12 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
           progressPercentage: 100,
           updatedAt: new Date(),
         })
-        .where(eq(employeeOnboarding.id, onboardingId))
+        .where(
+          and(
+            eq(employeeOnboarding.id, onboardingId),
+            eq(employeeOnboarding.companyId, auth.tenantId)
+          )
+        )
         .returning();
 
       // Update user status
@@ -300,7 +358,12 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
         .set({
           updatedAt: new Date(),
         })
-        .where(eq(users.id, updatedOnboarding.userId));
+        .where(
+          and(
+            eq(users.id, updatedOnboarding.userId),
+            eq(users.companyId, auth.tenantId)
+          )
+        );
 
       return NextResponse.json({
         success: true,
@@ -323,6 +386,12 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // DELETE - Cancel onboarding
 export const DELETE = withTenantAuth(async (request: NextRequest, { auth }) => {
+  if (!LIFECYCLE_WRITE_ROLES.has(auth.user.role as Role)) {
+    return NextResponse.json(
+      { error: 'No tienes permisos para cancelar procesos de onboarding.' },
+      { status: 403 }
+    );
+  }
   assertFunctionalPermission(
     auth.user,
     'employees',
@@ -340,11 +409,16 @@ export const DELETE = withTenantAuth(async (request: NextRequest, { auth }) => {
       );
     }
 
-    // Get the onboarding to find the user
+    // Get the onboarding to find the user — scoped to tenant
     const [onboarding] = await db
       .select()
       .from(employeeOnboarding)
-      .where(eq(employeeOnboarding.id, onboardingId))
+      .where(
+        and(
+          eq(employeeOnboarding.id, onboardingId),
+          eq(employeeOnboarding.companyId, auth.tenantId)
+        )
+      )
       .limit(1);
 
     if (!onboarding) {
@@ -361,7 +435,12 @@ export const DELETE = withTenantAuth(async (request: NextRequest, { auth }) => {
         status: 'CANCELLED',
         updatedAt: new Date(),
       })
-      .where(eq(employeeOnboarding.id, onboardingId));
+      .where(
+        and(
+          eq(employeeOnboarding.id, onboardingId),
+          eq(employeeOnboarding.companyId, auth.tenantId)
+        )
+      );
 
     return NextResponse.json({
       success: true,

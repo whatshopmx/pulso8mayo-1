@@ -4,6 +4,23 @@ import { employeeDocuments, users } from '@/lib/db/schema';
 import { eq, and, gte, lte, isNotNull } from 'drizzle-orm';
 import { assertFunctionalPermission, withTenantAuth } from '@/lib/api/with-auth';
 import { NotificationDispatcher } from '@/lib/services/notification-dispatcher';
+import type { Role } from '@/lib/permissions';
+
+const EXPIRING_DOCS_READ_ROLES: ReadonlySet<Role> = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'GERENTE',
+  'SUPERVISOR',
+  'READONLY',
+]);
+
+const EXPIRING_DOCS_DISPATCH_ROLES: ReadonlySet<Role> = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'GERENTE',
+]);
 
 // WhatsApp/email fan-out happens one recipient at a time inside the dispatcher, so
 // send in small batches: a company with hundreds of expiring documents would
@@ -12,6 +29,12 @@ const REMINDER_BATCH_SIZE = 10;
 
 // GET - Get expiring documents
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
+  if (!EXPIRING_DOCS_READ_ROLES.has(auth.user.role as Role)) {
+    return NextResponse.json(
+      { error: 'No tienes permisos para consultar documentos por vencer.' },
+      { status: 403 }
+    );
+  }
   assertFunctionalPermission(
     auth.user,
     'employees',
@@ -62,6 +85,12 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // POST - Send expiration reminders
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
+  if (!EXPIRING_DOCS_DISPATCH_ROLES.has(auth.user.role as Role)) {
+    return NextResponse.json(
+      { error: 'No tienes permisos para enviar recordatorios de documentos laborales.' },
+      { status: 403 }
+    );
+  }
   assertFunctionalPermission(
     auth.user,
     'employees',

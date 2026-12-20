@@ -1,11 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { employeeProfiles, savedSearches, users } from '@/lib/db/schema';
+import { employeeProfiles, savedSearches } from '@/lib/db/schema';
 import { eq, and, ilike, or, sql, asc, desc, count, gte, lte } from 'drizzle-orm';
 import { assertFunctionalPermission, withTenantAuth } from '@/lib/api/with-auth';
+import { resolveBranchScope } from '@/lib/branch-scope';
+import type { Role } from '@/lib/permissions';
+
+const EMPLOYEE_SEARCH_ROLES: ReadonlySet<Role> = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'GERENTE',
+  'SUPERVISOR',
+  'READONLY',
+]);
 
 // GET - Search employees with advanced filters
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
+    const role = auth.user.role as Role;
+    if (!EMPLOYEE_SEARCH_ROLES.has(role)) {
+        return NextResponse.json(
+            { error: 'No tienes permisos para buscar expedientes de empleados.' },
+            { status: 403 }
+        );
+    }
     assertFunctionalPermission(
         auth.user,
         'employees',
@@ -21,14 +39,29 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         const branchId = searchParams.get('branchId');
         const city = searchParams.get('city');
         const state = searchParams.get('state');
-        const salaryMin = searchParams.get('salaryMin');
-        const salaryMax = searchParams.get('salaryMax');
         const hireDateFrom = searchParams.get('hireDateFrom');
         const hireDateTo = searchParams.get('hireDateTo');
         const sortBy = searchParams.get('sortBy') || 'name';
         const sortOrder = searchParams.get('sortOrder') || 'asc';
         const page = parseInt(searchParams.get('page') || '1');
         const limit = parseInt(searchParams.get('limit') || '20');
+
+        const requestedBranchId = branchId && branchId !== 'all' ? branchId : null;
+        const scope = resolveBranchScope(role, auth.branchId, requestedBranchId);
+        if (scope.kind === 'NONE') {
+            return NextResponse.json({
+                employees: [],
+                pagination: {
+                    total: 0,
+                    page,
+                    limit,
+                    totalPages: 0,
+                    hasNext: false,
+                    hasPrev: false,
+                },
+                filters: { departments: [] },
+            });
+        }
 
         // companyId from session, never from query param
         const companyId = auth.tenantId;
@@ -56,12 +89,17 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         }
 
         if (status && status !== 'all') {
-            conditions.push(eq(employeeProfiles.employeeStatus, status as any));
+            conditions.push(
+                eq(
+                    employeeProfiles.employeeStatus,
+                    status as typeof employeeProfiles.$inferSelect['employeeStatus']
+                )
+            );
         }
 
-    if (branchId && branchId !== 'all') {
-      conditions.push(eq(sql`u."branch_id"`, branchId));
-    }
+        if (scope.kind === 'BRANCH') {
+            conditions.push(eq(sql`u."branch_id"`, scope.branchId));
+        }
 
         if (city) {
             conditions.push(ilike(employeeProfiles.city, `%${city}%`));
@@ -91,17 +129,17 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         const offset = (page - 1) * limit;
 
     // Build order by - use employeeProfiles columns for sorting
-    const validSortColumns: Record<string, any> = {
+    const validSortColumns = {
       userId: employeeProfiles.userId,
       employeeNumber: employeeProfiles.employeeNumber,
       department: employeeProfiles.department,
       position: employeeProfiles.position,
       hireDate: employeeProfiles.hireDate,
       createdAt: employeeProfiles.createdAt,
-    };
-    const orderBy = sortOrder === 'desc'
-      ? desc(validSortColumns[sortBy] || employeeProfiles.userId)
-      : asc(validSortColumns[sortBy] || employeeProfiles.userId);
+    } as const;
+    const sortColumn =
+      validSortColumns[sortBy as keyof typeof validSortColumns] || employeeProfiles.userId;
+    const orderBy = sortOrder === 'desc' ? desc(sortColumn) : asc(sortColumn);
 
     // Fetch employees
     const employees = await db
@@ -132,6 +170,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         const departments = await db
             .select({ department: employeeProfiles.department })
             .from(employeeProfiles)
+            .leftJoin(sql`users u`, eq(employeeProfiles.userId, sql`u.id`))
             .where(eq(sql`u."company_id"`, companyId))
             .groupBy(employeeProfiles.department);
 
@@ -160,6 +199,13 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // POST - Save a search
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
+    const role = auth.user.role as Role;
+    if (!EMPLOYEE_SEARCH_ROLES.has(role)) {
+        return NextResponse.json(
+            { error: 'No tienes permisos para guardar búsquedas de empleados.' },
+            { status: 403 }
+        );
+    }
     assertFunctionalPermission(
         auth.user,
         'employees',
@@ -196,32 +242,15 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
     }
 });
 
-// GET - Get saved searches for a user (also wrapped for auth)
-const getSavedSearches = withTenantAuth(async (request: NextRequest, { auth }) => {
-    try {
-        const searches = await db
-            .select()
-            .from(savedSearches)
-            .where(
-                and(
-                    eq(savedSearches.userId, auth.user.id),
-                    eq(savedSearches.companyId, auth.tenantId)
-                )
-            )
-            .orderBy(desc(savedSearches.lastUsedAt));
-
-        return NextResponse.json({ searches });
-    } catch (error) {
-        console.error('Error fetching saved searches:', error);
-        return NextResponse.json(
-            { error: 'Failed to fetch saved searches' },
-            { status: 500 }
-        );
-    }
-});
-
 // DELETE - Delete a saved search
 export const DELETE = withTenantAuth(async (request: NextRequest, { auth }) => {
+    const role = auth.user.role as Role;
+    if (!EMPLOYEE_SEARCH_ROLES.has(role)) {
+        return NextResponse.json(
+            { error: 'No tienes permisos para eliminar búsquedas de empleados.' },
+            { status: 403 }
+        );
+    }
     assertFunctionalPermission(
         auth.user,
         'employees',
@@ -239,13 +268,14 @@ export const DELETE = withTenantAuth(async (request: NextRequest, { auth }) => {
             );
         }
 
-        // Only delete if owned by the authenticated user
+        // Only delete if owned by the authenticated user within the same tenant
         await db
             .delete(savedSearches)
             .where(
                 and(
-                    eq(savedSearches.id, searchId as any),
-                    eq(savedSearches.userId, auth.user.id)
+                    eq(savedSearches.id, searchId),
+                    eq(savedSearches.userId, auth.user.id),
+                    eq(savedSearches.companyId, auth.tenantId)
                 )
             );
 

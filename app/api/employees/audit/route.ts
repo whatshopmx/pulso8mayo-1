@@ -4,9 +4,31 @@ import { employeeAuditLogs, users } from '@/lib/db/schema';
 import { eq, desc, and, gte, lte, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { assertFunctionalPermission, withTenantAuth } from '@/lib/api/with-auth';
+import type { Role } from '@/lib/permissions';
+
+const EMPLOYEE_AUDIT_READ_ROLES: ReadonlySet<Role> = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'GERENTE',
+  'READONLY',
+]);
+
+const EMPLOYEE_AUDIT_WRITE_ROLES: ReadonlySet<Role> = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'GERENTE',
+]);
 
 // GET - Get audit logs for an employee or company
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
+  if (!EMPLOYEE_AUDIT_READ_ROLES.has(auth.user.role as Role)) {
+    return NextResponse.json(
+      { error: 'No tienes permisos para consultar la auditoría de empleados.' },
+      { status: 403 }
+    );
+  }
   assertFunctionalPermission(
     auth.user,
     'employees',
@@ -51,7 +73,12 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
     }
 
     if (action) {
-      conditions.push(eq(employeeAuditLogs.action, action as any));
+      conditions.push(
+        eq(
+          employeeAuditLogs.action,
+          action as typeof employeeAuditLogs.$inferSelect['action']
+        )
+      );
     }
 
     if (isSensitive !== null && isSensitive !== undefined) {
@@ -120,6 +147,12 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 
 // POST - Create audit log (usually called automatically by other endpoints)
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
+  if (!EMPLOYEE_AUDIT_WRITE_ROLES.has(auth.user.role as Role)) {
+    return NextResponse.json(
+      { error: 'No tienes permisos para registrar eventos de auditoría de empleados.' },
+      { status: 403 }
+    );
+  }
   assertFunctionalPermission(
     auth.user,
     'employees',
@@ -135,8 +168,8 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
       entityType: z.string(),
       entityId: z.string().optional(),
       fieldName: z.string().optional(),
-      oldValue: z.any().optional(),
-      newValue: z.any().optional(),
+      oldValue: z.unknown().optional(),
+      newValue: z.unknown().optional(),
       reason: z.string().optional(),
       isSensitive: z.boolean().optional(),
       requiresApproval: z.boolean().optional(),
@@ -145,6 +178,16 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
     });
 
     const validatedData = validationSchema.parse(body);
+
+    const [targetUser] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, validatedData.userId), eq(users.companyId, auth.tenantId)))
+      .limit(1);
+
+    if (!targetUser) {
+      return NextResponse.json({ error: 'Employee not found' }, { status: 404 });
+    }
 
     const [newLog] = await db
       .insert(employeeAuditLogs)
