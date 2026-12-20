@@ -1,8 +1,19 @@
 import { NextRequest } from "next/server";
 import { ApiHandler } from "@/lib/api/response";
+import { ApiError } from "@/lib/api/error";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
 import { z } from "zod";
 import { ExternalReportService, ExternalReportType } from "@/lib/services/external-report-service";
+
+const EXTERNAL_REPORT_ROLES: ReadonlySet<Role> = new Set([
+    "SUPER_ADMIN",
+    "OWNER",
+    "ADMIN",
+    "GERENTE",
+    "SUPERVISOR",
+]);
 
 const generateTokenSchema = z.object({
     reportType: z.enum(["NOM-251", "NOM-035", "LABOR_LAW"]),
@@ -18,7 +29,7 @@ const generateTokenSchema = z.object({
  * POST /api/external-reports/generate
  * Minta un token JWT de corta duración (máx. 7 días, AD-4) para que un
  * externo (auditor, contador, proveedor) acceda de solo lectura a un reporte.
- * Solo ADMIN/SUPERVISOR/GERENTE.
+ * Solo SUPER_ADMIN/OWNER/ADMIN/GERENTE/SUPERVISOR dentro de su alcance de sucursal.
  */
 export async function POST(req: NextRequest) {
     try {
@@ -29,12 +40,25 @@ export async function POST(req: NextRequest) {
             return ApiHandler.error(new Error("Unauthorized: Company ID required"), 401);
         }
 
-        if (user.role !== "ADMIN" && user.role !== "SUPERVISOR" && user.role !== "GERENTE" && user.role !== "SUPER_ADMIN") {
-            return ApiHandler.error(new Error("Forbidden: Insufficient permissions"), 403);
+        const role = user.role as Role;
+        if (!EXTERNAL_REPORT_ROLES.has(role)) {
+            return ApiHandler.error(ApiError.forbidden("Forbidden: Insufficient permissions"));
         }
 
         const body = await req.json();
         const parsed = generateTokenSchema.parse(body);
+
+        const scope = resolveBranchScope(role, user.branchId ?? tenant.branchId ?? null, parsed.branchId);
+        if (
+            scope.kind === "NONE" ||
+            (scope.kind === "BRANCH" && scope.branchId !== parsed.branchId)
+        ) {
+            return ApiHandler.error(
+                ApiError.forbidden("No tienes permiso para emitir reportes externos de otra sucursal.")
+            );
+        }
+
+        await assertBranchOfCompany(tenant.id, parsed.branchId);
 
         const result = await ExternalReportService.generateExternalToken({
             reportType: parsed.reportType as ExternalReportType,

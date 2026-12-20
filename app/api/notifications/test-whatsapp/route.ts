@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { NotificationDispatcher } from "@/lib/services/notification-dispatcher";
+import { resolveBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+
+const TEST_WHATSAPP_ROLES: ReadonlySet<Role> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+]);
 
 /**
  * POST /api/notifications/test-whatsapp
@@ -14,6 +23,14 @@ try {
 const session = await getSession();
 if (!session?.user) {
 return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+}
+
+const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+if (!TEST_WHATSAPP_ROLES.has(role)) {
+return NextResponse.json(
+  { error: "No tienes permisos para enviar notificaciones de prueba." },
+  { status: 403 }
+);
 }
 
 const body = await req.json();
@@ -27,6 +44,16 @@ where: eq(users.id, targetUserId)
 
 if (!user || user.companyId !== session.user.companyId) {
 return NextResponse.json({ error: "User not found or unauthorized" }, { status: 404 });
+}
+
+if (targetUserId !== session.user.id) {
+const scope = resolveBranchScope(role, session.user.branchId ?? null, null);
+if (scope.kind === "NONE" || (scope.kind === "BRANCH" && user.branchId !== scope.branchId)) {
+return NextResponse.json(
+  { error: "No tienes permisos para enviar pruebas a usuarios de otra sucursal." },
+  { status: 403 }
+);
+}
 }
 
 const eventType: "workflow_assignment" | "stock_alert" | "incident" | "shift_reminder" = type;
