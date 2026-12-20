@@ -1,6 +1,13 @@
 import { db } from "@/lib/db";
-import { remediationActions, incidents, workflowSchedules, complianceServiceHistory, branchComplianceServices } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import {
+  remediationActions,
+  incidents,
+  workflowSchedules,
+  complianceServiceHistory,
+  branchComplianceServices,
+  serviceProviders,
+} from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
 import { getWorkflowTemplateForServiceType, getServiceNameForType } from "@/lib/compliance-mapping";
 import { withRoleAuth } from "@/lib/api/with-auth";
 import { ApiError } from "@/lib/api/error";
@@ -18,10 +25,17 @@ export const POST = withRoleAuth(
   ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE"],
   async (req, { params, auth }) => {
     const { id } = await params;
-    const body = await req.json();
+
+    let body: { scheduledDate?: unknown; providerId?: unknown; notes?: unknown };
+    try {
+      body = (await req.json()) as { scheduledDate?: unknown; providerId?: unknown; notes?: unknown };
+    } catch {
+      throw ApiError.badRequest("Cuerpo JSON inválido");
+    }
+
     const { scheduledDate, providerId, notes } = body;
 
-    if (!scheduledDate) {
+    if (!scheduledDate || typeof scheduledDate !== "string") {
       throw ApiError.badRequest("Fecha programada requerida");
     }
 
@@ -45,81 +59,123 @@ export const POST = withRoleAuth(
       throw ApiError.badRequest("La acción ya no está pendiente");
     }
 
+    const normalizedProviderId =
+      typeof providerId === "string" && providerId.trim() !== "" ? providerId.trim() : undefined;
+
+    if (normalizedProviderId) {
+      const [provider] = await db
+        .select({ id: serviceProviders.id })
+        .from(serviceProviders)
+        .where(
+          and(
+            eq(serviceProviders.id, normalizedProviderId),
+            eq(serviceProviders.companyId, auth.tenantId),
+          ),
+        )
+        .limit(1);
+
+      if (!provider) {
+        throw ApiError.badRequest("El proveedor seleccionado no pertenece a esta empresa");
+      }
+    }
+
+    const normalizedNotes = typeof notes === "string" ? notes : undefined;
+
     // Resolve template ID
     const templateId = getWorkflowTemplateForServiceType(
       action.serviceType,
       action.workflowTemplateId || undefined
     );
 
-    // 2. Create workflow schedule ONCE
-    const [schedule] = await db
-      .insert(workflowSchedules)
-      .values({
-        templateId,
-        branchId: action.branchId,
-        frequency: "ONCE",
-        startDate: scheduleDateTime,
-        nextExecutionAt: scheduleDateTime,
-        // Nombre en español del servicio, no el valor crudo del enum (p.ej.
-        // "FUMIGATION"): este título se muestra tal cual en Excepciones y en
-        // las alertas de Deadline vencido, y el producto es Spanish-only.
-        title: `Remediación Externa: ${getServiceNameForType(action.serviceType)}`,
-        description: notes || `Visita programada por gerencia para atender incidente`,
-        priority: "HIGH",
-        assignmentType: "ROLE",
-        assignedRole: "EMPLEADO",
-        createdBy: auth.user.id,
-      })
-      .returning();
+    const { updatedAction, scheduleId } = await db.transaction(async (tx) => {
+      // Claim PENDING status atomically first to prevent concurrent duplicate schedules
+      const [claimed] = await tx
+        .update(remediationActions)
+        .set({
+          status: "CONFIRMED",
+          confirmedBy: auth.user.id,
+          confirmedAt: new Date(),
+          scheduledDate: scheduleDateTime,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(remediationActions.id, id),
+            eq(remediationActions.companyId, auth.tenantId),
+            eq(remediationActions.status, "PENDING"),
+          ),
+        )
+        .returning();
 
-    // 3. Create complianceServiceHistory if serviceConfigId exists
-    if (action.serviceConfigId) {
-      const [serviceConfig] = await db
-        .select()
-        .from(branchComplianceServices)
-        .where(eq(branchComplianceServices.id, action.serviceConfigId))
-        .limit(1);
+      if (!claimed) {
+        throw ApiError.badRequest("La acción ya no está pendiente");
+      }
 
-      await db.insert(complianceServiceHistory).values({
-        serviceConfigId: action.serviceConfigId,
-        companyId: action.companyId,
-        branchId: action.branchId,
-        serviceType: action.serviceType as any,
-        serviceName: serviceConfig?.serviceName || action.serviceType,
-        scheduledDate: scheduleDateTime,
-        result: "PENDING",
-        providerId: providerId || undefined,
-        description: notes || `Remediación derivada de incidente`,
-        createdBy: auth.user.id,
-      });
-    }
+      // Create workflow schedule ONCE
+      const [schedule] = await tx
+        .insert(workflowSchedules)
+        .values({
+          templateId,
+          branchId: action.branchId,
+          frequency: "ONCE",
+          startDate: scheduleDateTime,
+          nextExecutionAt: scheduleDateTime,
+          title: `Remediación Externa: ${getServiceNameForType(action.serviceType)}`,
+          description: normalizedNotes || `Visita programada por gerencia para atender incidente`,
+          priority: "HIGH",
+          assignmentType: "ROLE",
+          assignedRole: "EMPLEADO",
+          createdBy: auth.user.id,
+        })
+        .returning();
 
-    // 4. Update remediation action to CONFIRMED
-    const [updatedAction] = await db
-      .update(remediationActions)
-      .set({
-        status: "CONFIRMED",
-        confirmedBy: auth.user.id,
-        confirmedAt: new Date(),
-        scheduledDate: scheduleDateTime,
-        scheduleId: schedule.id,
-        updatedAt: new Date(),
-      })
-      .where(eq(remediationActions.id, id))
-      .returning();
+      // Link scheduleId onto claimed action
+      const [finalAction] = await tx
+        .update(remediationActions)
+        .set({
+          scheduleId: schedule.id,
+          updatedAt: new Date(),
+        })
+        .where(eq(remediationActions.id, id))
+        .returning();
 
-    // 5. Update incident status to CONFIRMED
-    await db
-      .update(incidents)
-      .set({
-        status: "CONFIRMED",
-        updatedAt: new Date(),
-      })
-      .where(eq(incidents.id, action.incidentId));
+      // Create complianceServiceHistory if serviceConfigId exists
+      if (action.serviceConfigId) {
+        const [serviceConfig] = await tx
+          .select()
+          .from(branchComplianceServices)
+          .where(eq(branchComplianceServices.id, action.serviceConfigId))
+          .limit(1);
+
+        await tx.insert(complianceServiceHistory).values({
+          serviceConfigId: action.serviceConfigId,
+          companyId: action.companyId,
+          branchId: action.branchId,
+          serviceType: action.serviceType as never,
+          serviceName: serviceConfig?.serviceName || action.serviceType,
+          scheduledDate: scheduleDateTime,
+          result: "PENDING",
+          providerId: normalizedProviderId,
+          description: normalizedNotes || `Remediación derivada de incidente`,
+          createdBy: auth.user.id,
+        });
+      }
+
+      // Update incident status to CONFIRMED
+      await tx
+        .update(incidents)
+        .set({
+          status: "CONFIRMED",
+          updatedAt: new Date(),
+        })
+        .where(eq(incidents.id, action.incidentId));
+
+      return { updatedAction: finalAction, scheduleId: schedule.id };
+    });
 
     return ApiHandler.success({
       action: updatedAction,
-      scheduleId: schedule.id,
+      scheduleId,
     });
   }
 );
