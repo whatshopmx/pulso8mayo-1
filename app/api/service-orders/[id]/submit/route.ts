@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
 import { hasPermission } from "@/lib/permissions";
+import { resolveBranchScope } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
-import { submitOrder } from "@/lib/services/service-order-service";
+import { getOrderDetail, submitOrder } from "@/lib/services/service-order-service";
 
 interface RouteParams {
     params: Promise<{ id: string }>;
@@ -27,6 +28,11 @@ export async function POST(_req: NextRequest, { params }: RouteParams) {
         }
 
         const { id } = await params;
+        const scope = resolveBranchScope(user.role, user.branchId ?? null, tenant.branchId ?? null);
+        const existing = await getOrderDetail(tenant.id!, id, scope);
+        if (!existing) {
+            return NextResponse.json({ error: "Orden de servicio no encontrada" }, { status: 404 });
+        }
         const result = await submitOrder(tenant.id!, id);
 
         return NextResponse.json(result);

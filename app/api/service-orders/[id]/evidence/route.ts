@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
 import { hasPermission } from "@/lib/permissions";
+import { resolveBranchScope } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
-import { addEvidence } from "@/lib/services/service-order-service";
+import { addEvidence, getOrderDetail } from "@/lib/services/service-order-service";
 
 const evidenceSchema = z.object({
     type: z.enum(["ANTES", "DESPUES"]),
@@ -26,6 +27,11 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
         }
 
         const { id } = await params;
+        const scope = resolveBranchScope(user.role, user.branchId ?? null, tenant.branchId ?? null);
+        const existing = await getOrderDetail(tenant.id!, id, scope);
+        if (!existing) {
+            return NextResponse.json({ error: "Orden de servicio no encontrada" }, { status: 404 });
+        }
         const data = evidenceSchema.parse(await req.json());
         const evidence = await addEvidence(tenant.id!, id, data, user.id);
 
