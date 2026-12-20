@@ -1,9 +1,15 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 
+import { ApiError } from "@/lib/api/error";
 import { ApiHandler } from "@/lib/api/response";
 import { requirePermissionApi } from "@/lib/rbac/abac";
-import { exceptionBranchScope } from "@/lib/api/exception-access";
+import { assertBranchOfCompany } from "@/lib/branch-scope";
+import {
+  assertExceptionBranchWritable,
+  assertExceptionOwnerInScope,
+  exceptionBranchScope,
+} from "@/lib/api/exception-access";
 import { ExceptionService } from "@/lib/services/exception-service";
 import type {
   ExceptionDomain,
@@ -55,8 +61,22 @@ export async function GET(req: NextRequest): Promise<Response> {
 
     const { searchParams } = new URL(req.url);
     const requestedBranch = searchParams.get("branchId");
+    const normalizedRequestedBranch =
+      requestedBranch && requestedBranch !== "all" ? requestedBranch : null;
+
+    if (
+      scope.kind === "BRANCH" &&
+      normalizedRequestedBranch &&
+      normalizedRequestedBranch !== scope.branchId
+    ) {
+      throw ApiError.forbidden("No puedes consultar excepciones de otra sucursal.");
+    }
+    if (scope.kind === "ALL" && normalizedRequestedBranch) {
+      await assertBranchOfCompany(ctx.userCompanyId, normalizedRequestedBranch);
+    }
+
     const branchId =
-      scope.kind === "BRANCH" ? scope.branchId : (requestedBranch ?? null);
+      scope.kind === "BRANCH" ? scope.branchId : normalizedRequestedBranch;
 
     const statusParam = searchParams.get("status");
     const status = statusParam
@@ -96,12 +116,33 @@ export async function POST(req: NextRequest): Promise<Response> {
     const { ctx } = await requirePermissionApi("exceptions", "update", {
       audit: { action: "UPDATE", req },
     });
-    const body = await req.json();
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      throw ApiError.badRequest("Cuerpo JSON inválido.");
+    }
     const input = createSchema.parse(body);
+
+    const branchId = await assertExceptionBranchWritable(
+      ctx.userCompanyId,
+      ctx.userRole,
+      ctx.userBranchId,
+      input.branchId ?? null,
+    );
+
+    if (input.ownerId) {
+      await assertExceptionOwnerInScope(
+        ctx.userCompanyId,
+        ctx.userRole,
+        ctx.userBranchId,
+        input.ownerId,
+      );
+    }
 
     const row = await ExceptionService.raise({
       companyId: ctx.userCompanyId,
-      branchId: input.branchId ?? null,
+      branchId,
       domain: input.domain,
       qsrCategory: input.qsrCategory,
       severity: input.severity,

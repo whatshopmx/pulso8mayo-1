@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { ApiHandler } from "@/lib/api/response";
 import { requirePermissionApi } from "@/lib/rbac/abac";
+import { assertExceptionBranchWritable } from "@/lib/api/exception-access";
 import { inngest } from "@/lib/inngest/client";
 
 /**
@@ -18,11 +19,18 @@ export async function POST(req: NextRequest): Promise<Response> {
       branchId?: string | null;
     };
 
+    const branchId = await assertExceptionBranchWritable(
+      ctx.userCompanyId,
+      ctx.userRole,
+      ctx.userBranchId,
+      body?.branchId ?? null,
+    );
+
     await inngest.send({
       name: "exceptions/sync.requested",
       data: {
         companyId: ctx.userCompanyId,
-        branchId: body?.branchId ?? undefined,
+        branchId: branchId ?? undefined,
       },
     });
 
