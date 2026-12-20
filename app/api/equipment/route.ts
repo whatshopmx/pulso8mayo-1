@@ -1,10 +1,19 @@
 import { NextRequest } from "next/server";
 import { equipmentService } from "@/lib/services/equipment-service";
 import { ApiHandler } from "@/lib/api/response";
+import { ApiError } from "@/lib/api/error";
 import { requireTenant, requireAuth } from "@/lib/tenant-context";
 import { assertBranchOfCompany } from "@/lib/branch-scope";
 import { resolveEquipmentScope } from "@/lib/equipment/scope";
 import { z } from "zod";
+
+const EQUIPMENT_WRITE_ROLES: ReadonlySet<string> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+]);
 
 const createEquipmentSchema = z.object({
   name: z.string().min(1, "El nombre es requerido"),
@@ -29,30 +38,6 @@ const createEquipmentSchema = z.object({
   notes: z.string().optional(),
 });
 
-const updateEquipmentSchema = z.object({
-  name: z.string().min(1).optional(),
-  equipmentCode: z.string().min(1).optional(),
-  brand: z.string().optional(),
-  model: z.string().optional(),
-  serialNumber: z.string().optional(),
-  assetTag: z.string().optional(),
-  location: z.string().optional(),
-  area: z.string().optional(),
-  specifications: z.record(z.string(), z.unknown()).optional(),
-  purchaseDate: z.string().datetime().optional(),
-  purchasePrice: z.number().optional(),
-  vendor: z.string().optional(),
-  vendorContact: z.string().optional(),
-  invoiceNumber: z.string().optional(),
-  status: z.enum(['ACTIVE', 'INACTIVE', 'UNDER_MAINTENANCE', 'OUT_OF_ORDER', 'DISPOSED']).optional(),
-  statusReason: z.string().optional(),
-  maintenanceFrequency: z.string().optional(),
-  nextMaintenanceDate: z.string().datetime().optional(),
-  lastMaintenanceDate: z.string().datetime().optional(),
-  isCritical: z.boolean().optional(),
-  notes: z.string().optional(),
-});
-
 // POST /api/equipment - Create a new equipment
 export async function POST(req: NextRequest) {
   try {
@@ -62,11 +47,15 @@ export async function POST(req: NextRequest) {
     if (!tenant.id) {
       return ApiHandler.error(new Error("Unauthorized"), 401);
     }
+    if (!EQUIPMENT_WRITE_ROLES.has(user.role)) {
+      return ApiHandler.error(ApiError.forbidden("No tienes permisos para dar de alta equipos."));
+    }
 
     const branchId = tenant.branchId;
     if (!branchId) {
       return ApiHandler.error(new Error("Branch ID required"), 400);
     }
+    await assertBranchOfCompany(tenant.id, branchId);
 
     const body = await req.json();
     const validatedData = createEquipmentSchema.parse(body);

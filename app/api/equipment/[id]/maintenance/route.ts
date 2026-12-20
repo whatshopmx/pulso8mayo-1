@@ -1,9 +1,18 @@
 import { NextRequest } from "next/server";
 import { equipmentService } from "@/lib/services/equipment-service";
 import { ApiHandler } from "@/lib/api/response";
+import { ApiError } from "@/lib/api/error";
 import { requireTenant, requireAuth } from "@/lib/tenant-context";
 import { resolveEquipmentScope } from "@/lib/equipment/scope";
 import { z } from "zod";
+
+const EQUIPMENT_WRITE_ROLES: ReadonlySet<string> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+]);
 
 const createMaintenanceSchema = z.object({
   maintenanceType: z.enum(['PREVENTIVE', 'CORRECTIVE', 'INSPECTION', 'CLEANING', 'CALIBRATION', 'EMERGENCY']),
@@ -100,6 +109,9 @@ export async function POST(
     if (!tenant.id) {
       return ApiHandler.error(new Error("Unauthorized"), 401);
     }
+    if (!EQUIPMENT_WRITE_ROLES.has(user.role)) {
+      return ApiHandler.error(ApiError.forbidden("No tienes permisos para programar mantenimientos."));
+    }
 
     const scope = resolveEquipmentScope(user.role, user.branchId ?? null, tenant.branchId ?? null);
 
@@ -144,6 +156,9 @@ export async function PUT(
     
     if (!tenant.id) {
       return ApiHandler.error(new Error("Unauthorized"), 401);
+    }
+    if (!EQUIPMENT_WRITE_ROLES.has(user.role)) {
+      return ApiHandler.error(ApiError.forbidden("No tienes permisos para cerrar mantenimientos."));
     }
 
     const scope = resolveEquipmentScope(user.role, user.branchId ?? null, tenant.branchId ?? null);

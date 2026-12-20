@@ -1,9 +1,18 @@
 import { NextRequest } from "next/server";
 import { equipmentService } from "@/lib/services/equipment-service";
 import { ApiHandler } from "@/lib/api/response";
+import { ApiError } from "@/lib/api/error";
 import { requireTenant, requireAuth } from "@/lib/tenant-context";
 import { resolveEquipmentScope } from "@/lib/equipment/scope";
 import { z } from "zod";
+
+const EQUIPMENT_WRITE_ROLES: ReadonlySet<string> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+]);
 
 const createWarrantySchema = z.object({
   warrantyNumber: z.string().optional(),
@@ -75,6 +84,9 @@ export async function POST(
     
     if (!tenant.id) {
       return ApiHandler.error(new Error("Unauthorized"), 401);
+    }
+    if (!EQUIPMENT_WRITE_ROLES.has(user.role)) {
+      return ApiHandler.error(ApiError.forbidden("No tienes permisos para registrar garantías de equipos."));
     }
 
     const scope = resolveEquipmentScope(user.role, user.branchId ?? null, tenant.branchId ?? null);
