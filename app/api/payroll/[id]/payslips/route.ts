@@ -10,8 +10,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { ctx } = await requirePermissionApi("reports", "read", {
-      classification: "FINANCIAL",
+    const { ctx } = await requirePermissionApi("payroll", "read", {
+      classification: "SENSITIVE",
       audit: { action: "READ", req },
     });
     if (!ctx.userCompanyId) {

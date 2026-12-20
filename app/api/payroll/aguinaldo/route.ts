@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requirePermissionApi } from "@/lib/rbac/abac";
 import { ApiHandler } from "@/lib/api/response";
+import { assertBranchOfCompany } from "@/lib/branch-scope";
 import {
     previsualizarAguinaldo,
     executeAguinaldoRun,
@@ -77,6 +78,10 @@ export async function GET(req: NextRequest) {
             return ApiHandler.success({ dispersiones });
         }
 
+        if (parse.data.branchId) {
+            await assertBranchOfCompany(ctx.userCompanyId, parse.data.branchId);
+        }
+
         const preview = await previsualizarAguinaldo(
             ctx.userCompanyId,
             parse.data.anioFiscal,
@@ -125,6 +130,9 @@ export async function POST(req: NextRequest) {
         }
 
         if (!data.fechaPago) return ApiHandler.error(ApiError.badRequest("La ejecución requiere fechaPago de la preview autorizada."));
+        if (data.branchId) {
+            await assertBranchOfCompany(ctx.userCompanyId, data.branchId);
+        }
         const result = await executeAguinaldoRun(
             ctx.userCompanyId,
             data.anioFiscal,

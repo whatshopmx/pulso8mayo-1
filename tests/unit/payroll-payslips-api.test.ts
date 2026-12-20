@@ -20,10 +20,10 @@ beforeEach(() => {
 });
 
 describe("OPS-02.nomina.B.3 — contrato API de recibos", () => {
-  it("exige lectura FINANCIAL y pasa empresa de sesión, ignorando el companyId de query", async () => {
+  it("exige lectura payroll SENSITIVE y pasa empresa de sesión, ignorando el companyId de query", async () => {
     const req = request(); const response = await GET(req, params());
     expect(response.status).toBe(200);
-    expect(mocks.permission).toHaveBeenCalledWith("reports", "read", { classification: "FINANCIAL", audit: { action: "READ", req } });
+    expect(mocks.permission).toHaveBeenCalledWith("payroll", "read", { classification: "SENSITIVE", audit: { action: "READ", req } });
     expect(mocks.slips).toHaveBeenCalledWith(company, runId);
     expect((await response.json()).data).toEqual([{ id: "recibo", totalPercepcionesCents: 900000 }]);
     expect(mocks.auth).not.toHaveBeenCalled(); expect(mocks.tenant).not.toHaveBeenCalled();
