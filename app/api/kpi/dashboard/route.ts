@@ -1,10 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { kpiDefinitions, kpiHistory } from "@/lib/db/schema";
+import { kpiHistory } from "@/lib/db/schema";
 import { eq, and, desc, gte } from "drizzle-orm";
 import { subDays, startOfDay, format } from "date-fns";
 import { kpiService } from "@/lib/services/kpi-service";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
+import type { Role } from "@/lib/permissions";
+
+const KPI_READ_ROLES: ReadonlySet<Role> = new Set([
+    "SUPER_ADMIN",
+    "OWNER",
+    "ADMIN",
+    "GERENTE",
+    "SUPERVISOR",
+    "READONLY",
+]);
 
 export async function GET(req: NextRequest) {
     try {
@@ -13,10 +25,35 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
-    const { searchParams } = new URL(req.url);
-  const branchIdParam = searchParams.get("branchId");
-  const branchId = branchIdParam && branchIdParam !== "all" ? branchIdParam : undefined;
-  const periodParam = searchParams.get("period") || "7d";
+        const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!KPI_READ_ROLES.has(role)) {
+            return NextResponse.json(
+                { error: "No tienes permisos para consultar el tablero de KPIs" },
+                { status: 403 }
+            );
+        }
+
+        const { searchParams } = new URL(req.url);
+        const branchIdParam = searchParams.get("branchId");
+        const requestedBranchId = branchIdParam && branchIdParam !== "all" ? branchIdParam : null;
+
+        const scope = resolveBranchScope(role, session.user.branchId ?? null, requestedBranchId);
+        if (
+            scope.kind === "NONE" ||
+            (scope.kind === "BRANCH" && requestedBranchId && requestedBranchId !== scope.branchId)
+        ) {
+            return NextResponse.json(
+                { error: "No tienes permisos para consultar KPIs de otra sucursal" },
+                { status: 403 }
+            );
+        }
+
+        const branchId = scope.kind === "BRANCH" ? scope.branchId : undefined;
+        if (branchId) {
+            await assertBranchOfCompany(session.user.companyId, branchId);
+        }
+
+        const periodParam = searchParams.get("period") || "7d";
 
         let daysToSubtract = 7;
         if (periodParam === "24h") daysToSubtract = 1;
@@ -90,6 +127,9 @@ export async function GET(req: NextRequest) {
 
         return NextResponse.json({ kpis: dashboardStats });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("[KPI Dashboard API] Error:", error);
         return NextResponse.json(
             { error: "Internal server error" },

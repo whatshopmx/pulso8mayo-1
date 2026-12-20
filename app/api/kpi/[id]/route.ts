@@ -4,6 +4,14 @@ import { kpiService } from "@/lib/services/kpi-service";
 import { users } from "@/lib/db/schema";
 import { db } from "@/lib/db";
 import { eq } from "drizzle-orm";
+import type { Role } from "@/lib/permissions";
+
+const KPI_WRITE_ROLES: ReadonlySet<Role> = new Set([
+    "SUPER_ADMIN",
+    "OWNER",
+    "ADMIN",
+    "GERENTE",
+]);
 
 /**
  * GET /api/kpi/[id]
@@ -59,7 +67,27 @@ export async function PUT(
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
+        const [user] = await db
+            .select()
+            .from(users)
+            .where(eq(users.id, session.user.id))
+            .limit(1);
+
+        if (!user || !user.companyId) {
+            return NextResponse.json({ error: "User not associated with a company" }, { status: 400 });
+        }
+
+        const role = (user.role ?? (session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!KPI_WRITE_ROLES.has(role)) {
+            return NextResponse.json({ error: "No tienes permiso para modificar KPIs" }, { status: 403 });
+        }
+
         const { id } = await params;
+        const existing = await kpiService.getKpiById(id, user.companyId);
+        if (!existing) {
+            return NextResponse.json({ error: "KPI not found" }, { status: 404 });
+        }
+
         const body = await request.json();
 
         const updatedKpi = await kpiService.updateKpi({
@@ -69,9 +97,10 @@ export async function PUT(
         });
 
         return NextResponse.json({ kpi: updatedKpi });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("Error updating KPI:", error);
-        return NextResponse.json({ error: error.message || "Failed to update KPI" }, { status: 500 });
+        const message = error instanceof Error ? error.message : "Failed to update KPI";
+        return NextResponse.json({ error: message }, { status: 500 });
     }
 }
 
@@ -102,11 +131,17 @@ export async function DELETE(
             return NextResponse.json({ error: "User not associated with a company" }, { status: 400 });
         }
 
+        const role = (user.role ?? (session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+        if (!KPI_WRITE_ROLES.has(role)) {
+            return NextResponse.json({ error: "No tienes permiso para eliminar KPIs" }, { status: 403 });
+        }
+
         await kpiService.deleteKpi(id, user.companyId);
 
         return NextResponse.json({ success: true });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("Error deleting KPI:", error);
-        return NextResponse.json({ error: error.message || "Failed to delete KPI" }, { status: 500 });
+        const message = error instanceof Error ? error.message : "Failed to delete KPI";
+        return NextResponse.json({ error: message }, { status: 500 });
     }
 }
