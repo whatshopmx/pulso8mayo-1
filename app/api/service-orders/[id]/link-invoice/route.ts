@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
 import { hasPermission } from "@/lib/permissions";
+import { resolveBranchScope } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
-import { linkInvoice } from "@/lib/services/service-order-service";
+import { getOrderDetail, linkInvoice } from "@/lib/services/service-order-service";
 
 const linkSchema = z.object({
     invoiceId: z.string().uuid("La factura es obligatoria."),
@@ -31,6 +32,11 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
         }
 
         const { id } = await params;
+        const scope = resolveBranchScope(user.role, user.branchId ?? null, tenant.branchId ?? null);
+        const existing = await getOrderDetail(tenant.id!, id, scope);
+        if (!existing) {
+            return NextResponse.json({ error: "Orden de servicio no encontrada" }, { status: 404 });
+        }
         const { invoiceId } = linkSchema.parse(await req.json());
 
         const order = await linkInvoice(tenant.id!, id, invoiceId, user.id);
