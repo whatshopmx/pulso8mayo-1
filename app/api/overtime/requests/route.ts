@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { assertFunctionalPermission, requireTenantAuth } from '@/lib/api/with-auth';
 import { isApiError } from '@/lib/api/error';
-import { assertBranchOfCompany, enforceBranchScope } from '@/lib/branch-scope';
+import { assertBranchOfCompany, enforceBranchScope, resolveBranchScope } from '@/lib/branch-scope';
 import { db } from '@/lib/db';
 import { shiftApprovals, users, branches } from '@/lib/db/schema';
 import { eq, and, desc } from 'drizzle-orm';
@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
 
         // Filter by status
         if (status) {
-            conditions.push(eq(shiftApprovals.status, status as any));
+            conditions.push(eq(shiftApprovals.status, status as typeof shiftApprovals.$inferSelect.status));
         }
 
         // Filter by user (employee sees their own, manager sees all in their branch)
@@ -46,14 +46,17 @@ export async function GET(req: NextRequest) {
         }
 
         // Filter by branch strictly within user scope & tenant
-        const effectiveBranchId = enforceBranchScope(
+        const scope = resolveBranchScope(
             authCtx.user.role as Role,
             authCtx.user.branchId,
             branchId
         );
-        if (effectiveBranchId) {
-            await assertBranchOfCompany(authCtx.tenantId, effectiveBranchId);
-            conditions.push(eq(shiftApprovals.branchId, effectiveBranchId));
+        if (scope.kind === 'NONE') {
+            return NextResponse.json({ requests: [] });
+        }
+        if (scope.kind === 'BRANCH') {
+            await assertBranchOfCompany(authCtx.tenantId, scope.branchId);
+            conditions.push(eq(shiftApprovals.branchId, scope.branchId));
         }
 
         // Get overtime requests
@@ -104,6 +107,12 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
     try {
         const authCtx = await requireTenantAuth();
+        if (authCtx.user.role === 'READONLY') {
+            return NextResponse.json(
+                { error: 'Los usuarios de solo lectura no pueden crear solicitudes de horas extra' },
+                { status: 403 }
+            );
+        }
 
         const body = await req.json();
 
@@ -133,7 +142,7 @@ export async function POST(req: NextRequest) {
             authCtx.user.branchId,
             branchId
         );
-        if (effectiveBranchId && effectiveBranchId !== branchId) {
+        if (!effectiveBranchId || effectiveBranchId !== branchId) {
             return NextResponse.json(
                 { error: 'La sucursal no pertenece a tu alcance' },
                 { status: 403 }

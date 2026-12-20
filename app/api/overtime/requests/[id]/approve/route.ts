@@ -36,10 +36,24 @@ export async function POST(
                 eq(shiftApprovals.companyId, authCtx.tenantId)
             ),
         });
-        if (!existingReq || existingReq.status !== 'PENDING') {
+        if (
+            !existingReq ||
+            existingReq.status !== 'PENDING' ||
+            (existingReq.approvalType && existingReq.approvalType !== 'OVERTIME')
+        ) {
             return NextResponse.json(
                 { error: 'Solicitud no encontrada o ya procesada' },
                 { status: 404 }
+            );
+        }
+
+        if (
+            existingReq.requestedFor === authCtx.user.id ||
+            existingReq.requestedBy === authCtx.user.id
+        ) {
+            return NextResponse.json(
+                { error: 'No puedes aprobar tu propia solicitud de horas extra' },
+                { status: 403 }
             );
         }
 
@@ -48,7 +62,7 @@ export async function POST(
             authCtx.user.branchId,
             existingReq.branchId
         );
-        if (effectiveBranchId && existingReq.branchId && effectiveBranchId !== existingReq.branchId) {
+        if (existingReq.branchId && (!effectiveBranchId || effectiveBranchId !== existingReq.branchId)) {
             return NextResponse.json(
                 { error: 'No tienes permiso para aprobar horas extra de otra sucursal' },
                 { status: 403 }

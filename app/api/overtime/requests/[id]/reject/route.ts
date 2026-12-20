@@ -4,6 +4,8 @@ import { isApiError } from '@/lib/api/error';
 import { db } from '@/lib/db';
 import { shiftApprovals } from '@/lib/db/schema';
 import { eq, and } from 'drizzle-orm';
+import { enforceBranchScope } from '@/lib/branch-scope';
+import type { Role } from '@/lib/permissions';
 
 /**
  * POST /api/overtime/requests/[id]/reject
@@ -33,6 +35,45 @@ export async function POST(
         }
 
         const requestId = (await params).id;
+
+        const existingReq = await db.query.shiftApprovals.findFirst({
+            where: and(
+                eq(shiftApprovals.id, requestId),
+                eq(shiftApprovals.companyId, authCtx.tenantId)
+            ),
+        });
+        if (
+            !existingReq ||
+            existingReq.status !== 'PENDING' ||
+            (existingReq.approvalType && existingReq.approvalType !== 'OVERTIME')
+        ) {
+            return NextResponse.json(
+                { error: 'Solicitud no encontrada o ya procesada' },
+                { status: 404 }
+            );
+        }
+
+        if (
+            existingReq.requestedFor === authCtx.user.id ||
+            existingReq.requestedBy === authCtx.user.id
+        ) {
+            return NextResponse.json(
+                { error: 'No puedes rechazar tu propia solicitud de horas extra' },
+                { status: 403 }
+            );
+        }
+
+        const effectiveBranchId = enforceBranchScope(
+            authCtx.user.role as Role,
+            authCtx.user.branchId,
+            existingReq.branchId
+        );
+        if (existingReq.branchId && (!effectiveBranchId || effectiveBranchId !== existingReq.branchId)) {
+            return NextResponse.json(
+                { error: 'No tienes permiso para rechazar horas extra de otra sucursal' },
+                { status: 403 }
+            );
+        }
 
         // Update request to rejected
         const [updated] = await db
