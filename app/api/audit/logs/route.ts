@@ -2,9 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { db } from "@/lib/db";
-import { workflowInstances, workflowTemplates, branches, users, workflowInstanceSteps, incidents } from "@/lib/db/schema";
+import { workflowInstances, workflowTemplates, branches, users, incidents } from "@/lib/db/schema";
 import { eq, and, gte, lte, desc, sql } from "drizzle-orm";
 import { startOfDay, endOfDay } from "date-fns";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
+import type { Role } from "@/lib/permissions";
+
+const AUDIT_READ_ROLES: ReadonlySet<Role> = new Set([
+    "SUPER_ADMIN",
+    "OWNER",
+    "ADMIN",
+    "GERENTE",
+    "SUPERVISOR",
+    "READONLY",
+]);
 
 export async function GET(request: NextRequest) {
     try {
@@ -16,13 +28,37 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
+        const actorRole = ((session.user as { role?: string }).role || "EMPLEADO") as Role;
+        const actorBranchId = (session.user as { branchId?: string | null }).branchId ?? null;
+
+        if (!AUDIT_READ_ROLES.has(actorRole)) {
+            return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+
         const searchParams = request.nextUrl.searchParams;
         const resourceType = searchParams.get("resourceType");
         const userId = searchParams.get("userId");
-        const branchId = searchParams.get("branchId");
+        const requestedBranch = searchParams.get("branchId");
+        const normalizedBranch = requestedBranch && requestedBranch !== "all" ? requestedBranch : null;
         const dateFrom = searchParams.get("dateFrom");
         const dateTo = searchParams.get("dateTo");
         const search = searchParams.get("search");
+
+        const scope = resolveBranchScope(actorRole, actorBranchId, null);
+        if (scope.kind === "NONE") {
+            return NextResponse.json({ success: true, data: [] });
+        }
+
+        let effectiveBranchId: string | null = null;
+        if (scope.kind === "BRANCH") {
+            if (normalizedBranch && normalizedBranch !== scope.branchId) {
+                return NextResponse.json({ error: "Forbidden: branch outside your scope" }, { status: 403 });
+            }
+            effectiveBranchId = scope.branchId;
+        } else if (normalizedBranch) {
+            await assertBranchOfCompany(session.user.companyId, normalizedBranch);
+            effectiveBranchId = normalizedBranch;
+        }
 
         // Build conditions for workflow audit trail
         const conditions = [
@@ -34,8 +70,8 @@ export async function GET(request: NextRequest) {
             conditions.push(eq(workflowInstances.assigneeId, userId));
         }
 
-        if (branchId) {
-            conditions.push(eq(workflowInstances.branchId, branchId));
+        if (effectiveBranchId) {
+            conditions.push(eq(workflowInstances.branchId, effectiveBranchId));
         }
 
         if (dateFrom) {
@@ -84,8 +120,8 @@ export async function GET(request: NextRequest) {
             incidentConditions.push(eq(incidents.detectedBy, userId));
         }
 
-        if (branchId) {
-            incidentConditions.push(eq(incidents.branchId, branchId));
+        if (effectiveBranchId) {
+            incidentConditions.push(eq(incidents.branchId, effectiveBranchId));
         }
 
         if (dateFrom) {
@@ -150,6 +186,9 @@ export async function GET(request: NextRequest) {
             data: filteredLogs,
         });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Failed to fetch audit logs:", error);
         return NextResponse.json(
             { error: "Failed to fetch audit logs" },
