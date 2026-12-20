@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertFunctionalPermission, requireTenantAuth } from "@/lib/api/with-auth";
 import { db } from "@/lib/db";
-import { employeeContracts } from "@/lib/db/schema";
+import { employeeContracts, users } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { hasPermission, type Role } from "@/lib/permissions";
+import { resolveBranchScope } from "@/lib/branch-scope";
 import { getTenantOperatingConfig } from "@/lib/services/tenant-config-service";
 import { resolvePayrollPracticeMode } from "@/lib/services/employee-service";
 import { AuditService } from "@/lib/services/audit-service";
@@ -76,6 +77,23 @@ export async function PATCH(
         });
         if (!contract) {
             throw ApiError.notFound("Contrato no encontrado.");
+        }
+
+        const scope = resolveBranchScope(auth.user.role as Role, auth.branchId, null);
+        if (scope.kind === "NONE") {
+            throw ApiError.forbidden("Tu usuario no tiene una sucursal asignada.");
+        }
+        if (scope.kind === "BRANCH") {
+            let targetBranchId = contract.branchId;
+            if (!targetBranchId) {
+                const targetUser = await db.query.users.findFirst({
+                    where: and(eq(users.id, contract.userId), eq(users.companyId, companyId)),
+                });
+                targetBranchId = targetUser?.branchId ?? null;
+            }
+            if (targetBranchId !== scope.branchId) {
+                throw ApiError.forbidden("No puedes editar contratos de empleados de otra sucursal.");
+            }
         }
 
         if (data.effectiveSalaryCents !== undefined) {

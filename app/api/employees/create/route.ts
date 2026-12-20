@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { EmployeeService } from '@/lib/services/employee-service';
 import { assertFunctionalPermission, requireTenantAuth } from '@/lib/api/with-auth';
 import { isApiError } from '@/lib/api/error';
+import { hasPermission, type Role } from '@/lib/permissions';
 import { z } from 'zod';
 
 const createEmployeeSchema = z.object({
@@ -19,6 +20,12 @@ const createEmployeeSchema = z.object({
 export async function POST(request: NextRequest) {
   try {
     const auth = await requireTenantAuth();
+    if (!hasPermission(auth.user.role as Role, 'users', 'create')) {
+      return NextResponse.json(
+        { error: 'No tienes permisos para dar de alta empleados.' },
+        { status: 403 }
+      );
+    }
     assertFunctionalPermission(
       auth.user,
       'employees',
@@ -41,7 +48,7 @@ export async function POST(request: NextRequest) {
       data: newEmployee,
       message: 'Employee created successfully'
     }, { status: 201 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (isApiError(error)) {
       return NextResponse.json({ error: error.message }, { status: error.statusCode });
     }
@@ -49,6 +56,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Validation error', details: error.issues }, { status: 422 });
     }
     console.error('Error creating employee:', error);
-    return NextResponse.json({ error: error.message || 'Failed to create employee' }, { status: 500 });
+    const message = error instanceof Error ? error.message : 'Failed to create employee';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

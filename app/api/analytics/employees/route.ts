@@ -1,18 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { employeeProfiles, employeeContracts, employeeDocuments, employeeOnboarding, employeeOffboarding, branches, users } from '@/lib/db/schema';
-import { eq, and, gte, lte, count, avg, sql, inArray } from 'drizzle-orm';
+import { eq, and, gte, lte, count, avg, sql, inArray, type SQL } from 'drizzle-orm';
 import { startOfMonth, endOfMonth, startOfYear, endOfYear, subMonths, subDays } from 'date-fns';
 import { withTenantAuth } from '@/lib/api/with-auth';
 import { enforceBranchScope, getAccessibleBranchIds } from '@/lib/branch-scope';
 import { isApiError } from '@/lib/api/error';
 import type { Role } from '@/lib/permissions';
 
+const EMPLOYEE_ANALYTICS_READ_ROLES: ReadonlySet<Role> = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'GERENTE',
+  'SUPERVISOR',
+  'READONLY',
+]);
+
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
     const companyId = auth.tenantId;
     if (!companyId) {
       return NextResponse.json({ error: 'Tenant required' }, { status: 403 });
+    }
+    const role = (auth.user?.role ?? auth.role) as Role;
+    if (!EMPLOYEE_ANALYTICS_READ_ROLES.has(role)) {
+      return NextResponse.json(
+        { error: 'No tienes permisos para consultar analítica de personal.' },
+        { status: 403 }
+      );
     }
 
     const searchParams = request.nextUrl.searchParams;
@@ -76,7 +92,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
     }
 
   // Workforce Overview (strictly scoped to companyId + allowed branch scope)
-  const totalHeadcountConditions: any[] = [
+  const totalHeadcountConditions: SQL[] = [
     eq(users.companyId, companyId),
     eq(employeeProfiles.isActive, true),
     eq(employeeProfiles.employeeStatus, 'ACTIVE'),
@@ -99,7 +115,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         .innerJoin(users, eq(employeeProfiles.userId, users.id))
         .where(and(...totalHeadcountConditions));
 
-  const newHiresConditions: any[] = [
+  const newHiresConditions: SQL[] = [
     eq(users.companyId, companyId),
     gte(employeeProfiles.hireDate, startDate),
     lte(employeeProfiles.hireDate, endDate),
@@ -122,7 +138,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         .innerJoin(users, eq(employeeProfiles.userId, users.id))
         .where(and(...newHiresConditions));
 
-    const terminationConditions: any[] = [
+    const terminationConditions: SQL[] = [
       eq(employeeOffboarding.companyId, companyId),
       gte(employeeOffboarding.resignationDate, startDate),
       lte(employeeOffboarding.resignationDate, endDate),
@@ -135,7 +151,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
       .where(and(...terminationConditions));
 
   // Average tenure (in months)
-  const avgTenureConditions: any[] = [
+  const avgTenureConditions: SQL[] = [
     eq(users.companyId, companyId),
     eq(employeeProfiles.isActive, true),
   ];
@@ -158,7 +174,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         .where(and(...avgTenureConditions));
 
   // Demographics - Gender Distribution
-  const genderConditions: any[] = [
+  const genderConditions: SQL[] = [
     eq(users.companyId, companyId),
     eq(employeeProfiles.isActive, true),
   ];
@@ -189,7 +205,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         .groupBy(employeeProfiles.gender);
 
   // Department Distribution
-  const deptConditions: any[] = [
+  const deptConditions: SQL[] = [
     eq(users.companyId, companyId),
     eq(employeeProfiles.isActive, true),
   ];
@@ -220,7 +236,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         .groupBy(employeeProfiles.department);
 
     // Compensation Analytics - Average Salary by Department
-    const avgSalaryConditions: any[] = [
+    const avgSalaryConditions: SQL[] = [
       eq(users.companyId, companyId),
       eq(employeeProfiles.isActive, true),
       eq(employeeContracts.status, 'ACTIVE'),
@@ -246,7 +262,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
     const avgPerformanceRating: number | null = null;
 
     // Compliance Metrics (scoped to companyId + optional branchFilter)
-    const docBaseConditions: any[] = [eq(users.companyId, companyId)];
+    const docBaseConditions: SQL[] = [eq(users.companyId, companyId)];
     if (branchFilter && allowedBranchesForQuery.length > 0) {
       docBaseConditions.push(inArray(users.branchId, allowedBranchesForQuery));
     }
@@ -310,7 +326,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
           )
         );
 
-      const monthTermConditions: any[] = [
+      const monthTermConditions: SQL[] = [
         eq(employeeOffboarding.companyId, companyId),
         gte(employeeOffboarding.resignationDate, monthStart),
         lte(employeeOffboarding.resignationDate, monthEnd),
