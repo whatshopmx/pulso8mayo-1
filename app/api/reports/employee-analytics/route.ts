@@ -3,15 +3,23 @@ import { db } from '@/lib/db';
 import { 
     employeeProfiles, 
     employeeContracts, 
-    employeeAuditLogs, 
     employeeDocuments, 
     employeeOnboarding,
-    reportTemplates,
-    reportExecutionHistory,
-    companies 
 } from '@/lib/db/schema';
-import { eq, and, gte, lte, count, sql, ilike, desc, asc } from 'drizzle-orm';
+import { eq, and, gte, lte, sql } from 'drizzle-orm';
 import { withTenantAuth } from '@/lib/api/with-auth';
+import { isApiError } from '@/lib/api/error';
+import { assertBranchOfCompany, resolveBranchScope } from '@/lib/branch-scope';
+import type { Role } from '@/lib/permissions';
+
+const EMPLOYEE_ANALYTICS_READ_ROLES: ReadonlySet<string> = new Set([
+    'SUPER_ADMIN',
+    'OWNER',
+    'ADMIN',
+    'GERENTE',
+    'SUPERVISOR',
+    'READONLY',
+]);
 
 // Standard report definitions
 const STANDARD_REPORTS = {
@@ -57,9 +65,15 @@ const STANDARD_REPORTS = {
 
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
     try {
+        const userRole = (auth.user.role || 'EMPLEADO') as Role;
+        if (!EMPLOYEE_ANALYTICS_READ_ROLES.has(userRole)) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
+
         const searchParams = request.nextUrl.searchParams;
         const reportType = searchParams.get('reportType');
-        const branchId = searchParams.get('branchId');
+        const rawBranchId = searchParams.get('branchId');
+        const requestedBranchId = rawBranchId && rawBranchId !== 'all' ? rawBranchId : null;
         const dateFrom = searchParams.get('dateFrom');
         const dateTo = searchParams.get('dateTo');
         const format = searchParams.get('format') || 'json'; // json, csv
@@ -72,7 +86,26 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
             return NextResponse.json({ error: 'Invalid report type' }, { status: 400 });
         }
 
-        let data: any[] = [];
+        const scope = resolveBranchScope(userRole, auth.user.branchId, requestedBranchId);
+        if (scope.kind === 'NONE') {
+            return NextResponse.json({
+                metadata: {
+                    reportName: reportDef.name,
+                    generatedAt: new Date().toISOString(),
+                    recordCount: 0,
+                    filters: { companyId, branchId: null, dateFrom, dateTo },
+                },
+                data: [],
+            });
+        }
+
+        let branchId: string | null = null;
+        if (scope.kind === 'BRANCH') {
+            await assertBranchOfCompany(companyId, scope.branchId);
+            branchId = scope.branchId;
+        }
+
+        let data: Record<string, unknown>[] = [];
         const metadata = {
             reportName: reportDef.name,
             generatedAt: new Date().toISOString(),
@@ -210,6 +243,9 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
             data,
         });
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error('Error generating report:', error);
         return NextResponse.json(
             { error: 'Failed to generate report' },
@@ -221,15 +257,15 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 // POST endpoint for custom report builder
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
     try {
+        const userRole = (auth.user.role || 'EMPLEADO') as Role;
+        if (!EMPLOYEE_ANALYTICS_READ_ROLES.has(userRole)) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
+
         const body = await request.json();
         const {
             dataSource,
             fields,
-            filters,
-            groupBy,
-            sortBy,
-            dateFrom,
-            dateTo,
         } = body;
 
         if (!dataSource || !fields) {
@@ -239,10 +275,8 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
             );
         }
 
-        const companyId = auth.tenantId;
-
         // Build custom query based on provided configuration
-        const data: any[] = [];
+        const data: Record<string, unknown>[] = [];
 
         // Similar logic to GET but with dynamic field selection
         // This would be expanded to handle all possible data sources and fields
@@ -266,7 +300,7 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
 });
 
 // Helper function to convert JSON to CSV
-function convertToCSV(data: any[]): string {
+function convertToCSV(data: Record<string, unknown>[]): string {
     if (data.length === 0) return '';
 
     const headers = Object.keys(data[0]);

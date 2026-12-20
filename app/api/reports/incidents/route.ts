@@ -5,7 +5,17 @@ import { eq, and, gte, lte, inArray, desc } from "drizzle-orm";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { resolveBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
 import { resueltoATiempo, slaHorasPorSeveridad } from "@/lib/services/incident-sla";
+
+const INCIDENT_REPORT_READ_ROLES: ReadonlySet<string> = new Set([
+    "SUPER_ADMIN",
+    "OWNER",
+    "ADMIN",
+    "GERENTE",
+    "SUPERVISOR",
+    "READONLY",
+]);
 
 /**
  * GET /api/reports/incidents
@@ -56,6 +66,11 @@ export async function GET(req: Request) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
+        const userRole = ((session.user as { role?: string }).role || "EMPLEADO") as Role;
+        if (!INCIDENT_REPORT_READ_ROLES.has(userRole)) {
+            return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+
         const companyId = session.user.companyId;
         const { searchParams } = new URL(req.url);
         const start = searchParams.get("start");
@@ -69,8 +84,8 @@ export async function GET(req: Request) {
             .where(eq(branches.companyId, companyId));
 
         const alcance = resolveBranchScope(
-            (session.user as any).role,
-            (session.user as any).branchId ?? null,
+            userRole,
+            (session.user as { branchId?: string | null }).branchId ?? null,
             branchId && branchId !== "all" ? branchId : null
         );
 
@@ -93,7 +108,7 @@ export async function GET(req: Request) {
             if (start) condiciones.push(gte(incidents.createdAt, new Date(start)));
             if (end) condiciones.push(lte(incidents.createdAt, new Date(end)));
             if (severity && severity !== "all") {
-                condiciones.push(eq(incidents.severity, severity as any));
+                condiciones.push(eq(incidents.severity, severity as typeof incidents.$inferSelect.severity));
             }
 
             filas = await db

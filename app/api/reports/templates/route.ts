@@ -4,12 +4,34 @@ import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { reportTemplates } from "@/lib/db/schema";
 import { eq, and, desc } from "drizzle-orm";
+import type { Role } from "@/lib/permissions";
+
+const REPORT_READ_ROLES: ReadonlySet<string> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+  "READONLY",
+]);
+
+const REPORT_WRITE_ROLES: ReadonlySet<string> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+]);
 
 export async function GET() {
   try {
     const session = await auth.api.getSession({ headers: await headers() });
     if (!session?.user?.companyId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const userRole = ((session.user as { role?: string }).role || "EMPLEADO") as Role;
+    if (!REPORT_READ_ROLES.has(userRole)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const templates = await db
@@ -35,6 +57,10 @@ export async function POST(request: NextRequest) {
     const session = await auth.api.getSession({ headers: await headers() });
     if (!session?.user?.companyId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const userRole = ((session.user as { role?: string }).role || "EMPLEADO") as Role;
+    if (!REPORT_WRITE_ROLES.has(userRole)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const body = await request.json();

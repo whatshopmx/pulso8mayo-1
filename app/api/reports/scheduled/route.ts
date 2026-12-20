@@ -4,6 +4,26 @@ import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { reportTemplates } from "@/lib/db/schema";
 import { eq, and, desc } from "drizzle-orm";
+import { isApiError } from "@/lib/api/error";
+import { assertBranchOfCompany, enforceBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
+
+const REPORT_READ_ROLES: ReadonlySet<string> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+  "READONLY",
+]);
+
+const REPORT_WRITE_ROLES: ReadonlySet<string> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+]);
 
 interface ScheduleConfig {
   frequency?: string;
@@ -37,6 +57,10 @@ export async function GET() {
     if (!session?.user?.companyId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userRole = ((session.user as { role?: string }).role || "EMPLEADO") as Role;
+    if (!REPORT_READ_ROLES.has(userRole)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const reports = await db
       .select()
@@ -62,6 +86,10 @@ export async function POST(request: NextRequest) {
     if (!session?.user?.companyId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userRole = ((session.user as { role?: string }).role || "EMPLEADO") as Role;
+    if (!REPORT_WRITE_ROLES.has(userRole)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const body: Record<string, unknown> = await request.json();
     const { name, description, dataSource, fields, schedule, deliveryMethod, deliveryEmails, branchId } = body as { name?: string; description?: string; dataSource?: string; fields?: unknown; schedule?: ScheduleConfig; deliveryMethod?: string; deliveryEmails?: string[]; branchId?: string };
@@ -73,6 +101,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const userBranchId = (session.user as { branchId?: string | null }).branchId ?? null;
+    let effectiveBranchId: string | null = null;
+    if (branchId) {
+      const scoped = enforceBranchScope(userRole, userBranchId, branchId);
+      if (!scoped || scoped !== branchId) {
+        return NextResponse.json({ error: "Forbidden: branch outside your scope" }, { status: 403 });
+      }
+      await assertBranchOfCompany(session.user.companyId, scoped);
+      effectiveBranchId = scoped;
+    }
+
     const nextRunAt = calculateNextRunDate(schedule, new Date());
 
     const [report] = await db
@@ -81,7 +120,7 @@ export async function POST(request: NextRequest) {
         name,
         description: description || null,
         companyId: session.user.companyId,
-        branchId: branchId || null,
+        branchId: effectiveBranchId,
         reportType: "SCHEDULED",
         dataSource,
         fields: fields || {},
@@ -97,6 +136,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ report }, { status: 201 });
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("[SCHEDULED_REPORTS_POST]", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
