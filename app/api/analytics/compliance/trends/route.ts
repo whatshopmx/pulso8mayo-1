@@ -7,11 +7,21 @@ import {
   incidents,
   workflowSchedules,
   complianceAlerts,
-  companies,
 } from "@/lib/db/schema";
 import { eq, sql, and, gte, lte, desc, inArray } from "drizzle-orm";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
+import { resolveBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
+
+const COMPLIANCE_READ_ROLES: ReadonlySet<string> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+  "READONLY",
+]);
 
 /**
  * API Endpoint for Compliance Analytics
@@ -27,22 +37,17 @@ export async function GET(req: Request) {
       return new NextResponse("Unauthorized", { status: 401 });
     }
 
-    let companyId = session.user.companyId;
-
-    // Fallback for SUPER_ADMIN without direct companyId binding
-    if (!companyId && (session.user.role === "SUPER_ADMIN" || session.user.role === "ADMIN")) {
-      const firstCompany = await db.query.companies.findFirst({
-        columns: { id: true },
-      });
-      if (firstCompany) {
-        companyId = firstCompany.id;
-      }
+    const userRole = ((session.user as { role?: string }).role || "EMPLEADO") as Role;
+    if (!COMPLIANCE_READ_ROLES.has(userRole)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    const companyId = session.user.companyId;
     if (!companyId) {
       return new NextResponse("Company ID required", { status: 400 });
     }
 
+    const userBranchId = (session.user as { branchId?: string | null }).branchId ?? null;
     const { searchParams } = new URL(req.url);
     const branchId = searchParams.get("branchId");
     const days = parseInt(searchParams.get("days") || "30");
@@ -59,10 +64,33 @@ export async function GET(req: Request) {
     });
 
     const branchIds = userBranches.map((b) => b.id);
-    const filterBranchIds = branchId && branchId !== "all" ? [branchId] : branchIds;
+    const requestedBranchId = branchId && branchId !== "all" ? branchId : null;
+    const scope = resolveBranchScope(userRole, userBranchId, requestedBranchId);
+
+    if (scope.kind === "NONE") {
+      return NextResponse.json({
+        trends: [],
+        scorecards: [],
+        deadlines: [],
+        alerts: [],
+        branchBreakdown: [],
+        summary: {
+          overallRate: 0,
+          totalCompleted: 0,
+          activeAlerts: 0,
+          upcomingDeadlines: 0,
+        },
+      });
+    }
+
+    if (scope.kind === "BRANCH" && !branchIds.includes(scope.branchId)) {
+      return NextResponse.json({ error: "Forbidden: branch outside your company" }, { status: 403 });
+    }
+
+    const filterBranchIds = scope.kind === "BRANCH" ? [scope.branchId] : branchIds;
 
     // 1. Historical Trends (daily compliance rate)
-    let trendsQuery: any[] = [];
+    let trendsQuery: Array<{ date: string; avgScore: number; completedCount: number }> = [];
     try {
       trendsQuery = await db
         .select({
@@ -93,7 +121,13 @@ export async function GET(req: Request) {
     }
 
     // 2. Compliance Scorecards by Category
-    let categoryQuery: any[] = [];
+    let categoryQuery: Array<{
+      category: string | null;
+      complianceType: string | null;
+      avgScore: number;
+      totalCount: number;
+      criticalCount: number;
+    }> = [];
     try {
       categoryQuery = await db
         .select({
@@ -128,9 +162,17 @@ export async function GET(req: Request) {
     const thirtyDaysFromNow = new Date();
     thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
 
-    let deadlinesQuery: any[] = [];
+    let deadlinesQuery: Array<{
+      id: string;
+      name: string | null;
+      branchName: string | null;
+      branchId: string | null;
+      nextExecutionAt: Date | null;
+      templateId: unknown;
+      frequency: string | null;
+    }> = [];
     try {
-      if (branchIds.length > 0) {
+      if (filterBranchIds.length > 0) {
         deadlinesQuery = await db
           .select({
             id: workflowSchedules.id,
@@ -146,7 +188,7 @@ export async function GET(req: Request) {
           .where(
             and(
               eq(workflowSchedules.isActive, true),
-              inArray(workflowSchedules.branchId, branchIds),
+              inArray(workflowSchedules.branchId, filterBranchIds),
               lte(workflowSchedules.nextExecutionAt, thirtyDaysFromNow)
             )
           )
@@ -183,9 +225,19 @@ export async function GET(req: Request) {
     }
 
     // 4. Compliance Alerts - merge incidents + auto-generated complianceAlerts
-    let incidentAlerts: any[] = [];
+    interface ComplianceAlertRow {
+      id: string;
+      title: string | null;
+      severity: string | null;
+      status: string | null;
+      branchId: string | null;
+      createdAt: Date | null;
+      workflowName: string | null;
+      source: string;
+    }
+    let incidentAlerts: ComplianceAlertRow[] = [];
     try {
-      if (branchIds.length > 0) {
+      if (filterBranchIds.length > 0) {
         incidentAlerts = await db
           .select({
             id: incidents.id,
@@ -201,7 +253,7 @@ export async function GET(req: Request) {
           .where(
             and(
               eq(incidents.status, "DETECTED"),
-              inArray(incidents.branchId, branchIds)
+              inArray(incidents.branchId, filterBranchIds)
             )
           )
           .orderBy(desc(incidents.severity))
@@ -211,7 +263,7 @@ export async function GET(req: Request) {
       console.warn("Failed to fetch incident alerts", e);
     }
 
-    let autoAlerts: any[] = [];
+    let autoAlerts: ComplianceAlertRow[] = [];
     try {
       autoAlerts = await db
         .select({
@@ -228,7 +280,10 @@ export async function GET(req: Request) {
         .where(
           and(
             eq(complianceAlerts.companyId, companyId),
-            eq(complianceAlerts.status, "ACTIVE")
+            eq(complianceAlerts.status, "ACTIVE"),
+            filterBranchIds.length > 0
+              ? inArray(complianceAlerts.branchId, filterBranchIds)
+              : undefined
           )
         )
         .orderBy(desc(complianceAlerts.createdAt))
@@ -246,7 +301,13 @@ export async function GET(req: Request) {
       .slice(0, 15);
 
     // 5. Branch-level breakdown
-    let branchBreakdownQuery: any[] = [];
+    let branchBreakdownQuery: Array<{
+      branchId: string | null;
+      branchName: string | null;
+      avgScore: number;
+      totalCount: number;
+      criticalIssues: number;
+    }> = [];
     try {
       branchBreakdownQuery = await db
         .select({
@@ -267,7 +328,10 @@ export async function GET(req: Request) {
             eq(workflowTemplates.companyId, companyId),
             eq(workflowInstances.status, "COMPLETED"),
             gte(workflowInstances.completedAt, startDate),
-            lte(workflowInstances.completedAt, endDate)
+            lte(workflowInstances.completedAt, endDate),
+            filterBranchIds.length > 0
+              ? inArray(workflowInstances.branchId, filterBranchIds)
+              : undefined
           )
         )
         .groupBy(workflowInstances.branchId, branches.name);

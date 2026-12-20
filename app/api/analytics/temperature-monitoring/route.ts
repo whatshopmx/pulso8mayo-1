@@ -1,12 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { temperatureLogs, branches, inventoryItems } from "@/lib/db/schema";
+import { temperatureLogs, branches } from "@/lib/db/schema";
 import { eq, sql, and, gte, lte, inArray, desc } from "drizzle-orm";
 import { headers } from "next/headers";
 import { subDays, startOfDay, endOfDay, format } from "date-fns";
-import { enforceBranchScope, getAccessibleBranchIds } from "@/lib/branch-scope";
+import { resolveBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
 import { isApiError } from "@/lib/api/error";
+
+const COMPLIANCE_READ_ROLES: ReadonlySet<string> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+  "READONLY",
+]);
 
 export async function GET(req: NextRequest) {
 try {
@@ -16,12 +26,16 @@ return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 }
 
 const companyId = session.user.companyId;
-const userRole = (session.user as any).role as string;
-const userBranchId = (session.user as any).branchId as string | undefined;
+const userRole = ((session.user as { role?: string }).role || "EMPLEADO") as Role;
+if (!COMPLIANCE_READ_ROLES.has(userRole)) {
+return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+}
+const userBranchId = (session.user as { branchId?: string | null }).branchId ?? null;
 
 const searchParams = req.nextUrl.searchParams;
 const period = searchParams.get("period") || "30d";
-const requestedBranchId = searchParams.get("branchId");
+const rawBranchId = searchParams.get("branchId");
+const requestedBranchId = rawBranchId && rawBranchId !== "all" ? rawBranchId : null;
 
 const days = period === "7d" ? 7 : period === "90d" ? 90 : 30;
 const startDate = startOfDay(subDays(new Date(), days));
@@ -34,28 +48,21 @@ const companyBranches = await db
 
 const allBranchIds = companyBranches.map((b) => b.id);
 
-const accessibleBranchIds = getAccessibleBranchIds(
-userRole as any,
-userBranchId,
-allBranchIds
-);
+const scope = resolveBranchScope(userRole, userBranchId, requestedBranchId);
 
-const effectiveBranchId = enforceBranchScope(
-userRole as any,
-userBranchId,
-requestedBranchId
-);
-
-if (effectiveBranchId && !accessibleBranchIds.includes(effectiveBranchId)) {
+if (scope.kind === "BRANCH" && !allBranchIds.includes(scope.branchId)) {
 return NextResponse.json(
 { error: "Branch does not belong to your company or access scope" },
 { status: 403 }
 );
 }
 
-const targetBranchIds = effectiveBranchId
-? [effectiveBranchId]
-: accessibleBranchIds;
+const targetBranchIds =
+scope.kind === "NONE"
+? []
+: scope.kind === "BRANCH"
+? [scope.branchId]
+: allBranchIds;
 
 if (targetBranchIds.length === 0) {
 return NextResponse.json({
@@ -117,7 +124,14 @@ lte(temperatureLogs.timestamp, todayEnd)
 violationsToday = Number(violationsTodayResult[0]?.count || 0);
 } catch {}
 
-let byBranch: any[] = [];
+let byBranch: Array<{
+branchId: string;
+branchName: string;
+totalReadings: number;
+compliantReadings: number;
+complianceRate: number;
+lastReading: { value: number; timestamp: string; location: string | null } | null;
+}> = [];
 try {
 byBranch = await Promise.all(
 targetBranchIds.map(async (branchId) => {
@@ -147,7 +161,7 @@ totalBranch > 0
 : 0;
 } catch {}
 
-let lastReading: any = null;
+let lastReading: { value: number; timestamp: string; location: string | null } | null = null;
 try {
 const lastReadingResult = await db
 .select({
@@ -182,7 +196,16 @@ lastReading,
 );
 } catch {}
 
-let formattedViolations: any[] = [];
+let formattedViolations: Array<{
+id: string;
+branchName: string;
+readingValue: number;
+unit: string;
+location: string | null;
+minThreshold: number | null;
+maxThreshold: number | null;
+timestamp: string;
+}> = [];
 try {
 const recentViolations = await db
 .select({
@@ -218,7 +241,7 @@ timestamp: v.timestamp.toISOString(),
 }));
 } catch {}
 
-let trend: any[] = [];
+let trend: Array<{ date: string; total: number; violations: number }> = [];
 try {
 const trendResult = await db
 .select({

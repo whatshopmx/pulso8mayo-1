@@ -1,18 +1,26 @@
 import { NextRequest } from "next/server";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
-import { requireTenant } from "@/lib/tenant-context";
+import { requireAuth, requireTenant } from "@/lib/tenant-context";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { shiftSessions, plannedShifts, users, branches, breakLogs } from "@/lib/db/schema";
-import { eq, and, gte, lte, sql, desc, inArray } from "drizzle-orm";
-import { format, startOfWeek, endOfWeek, eachDayOfInterval, parseISO } from "date-fns";
+import { eq, and, gte, lte, desc, inArray } from "drizzle-orm";
+import { format, startOfWeek, endOfWeek } from "date-fns";
 import { 
-    calculateOvertime, 
-    validateBreakCompliance, 
-    DEFAULT_COMPLIANCE_RULES,
-    aggregateWeeklyHours,
+    calculateOvertime,
     getComplianceStatus
 } from "@/lib/labor-validation";
+
+const COMPLIANCE_READ_ROLES: ReadonlySet<string> = new Set([
+    "SUPER_ADMIN",
+    "OWNER",
+    "ADMIN",
+    "GERENTE",
+    "SUPERVISOR",
+    "READONLY",
+]);
 
 export async function GET(req: NextRequest) {
     try {
@@ -24,17 +32,43 @@ export async function GET(req: NextRequest) {
                 details: []
             });
         }
+
+        const { user } = await requireAuth();
+        if (!COMPLIANCE_READ_ROLES.has(user.role)) {
+            return ApiHandler.error(ApiError.forbidden("No tienes permisos para consultar cumplimiento laboral."));
+        }
         
         const searchParams = req.nextUrl.searchParams;
-        const branchId = searchParams.get("branchId");
+        const requestedBranchId = searchParams.get("branchId");
         const start = searchParams.get("start");
         const end = searchParams.get("end");
-        const type = searchParams.get("type") || "weekly";
+
+        const scope = resolveBranchScope(
+            user.role as Role,
+            user.branchId,
+            requestedBranchId && requestedBranchId !== "all" ? requestedBranchId : null
+        );
+        if (scope.kind === "NONE") {
+            return ApiHandler.success({
+                summary: { totalEmployees: 0, compliantCount: 0 },
+                details: []
+            });
+        }
 
         const conditions = [];
-        
-        if (branchId) {
-            conditions.push(eq(shiftSessions.branchId, branchId));
+        const shiftConditions = [eq(plannedShifts.companyId, tenant.id)];
+
+        if (scope.kind === "BRANCH") {
+            await assertBranchOfCompany(tenant.id, scope.branchId);
+            conditions.push(eq(shiftSessions.branchId, scope.branchId));
+            shiftConditions.push(eq(plannedShifts.branchId, scope.branchId));
+        } else {
+            conditions.push(
+                inArray(
+                    shiftSessions.branchId,
+                    db.select({ id: branches.id }).from(branches).where(eq(branches.companyId, tenant.id))
+                )
+            );
         }
         
         const startDate = start ? new Date(start) : startOfWeek(new Date(), { weekStartsOn: 1 });
@@ -44,20 +78,20 @@ export async function GET(req: NextRequest) {
         conditions.push(lte(shiftSessions.startedAt, endDate));
 
         const sessions = await db.query.shiftSessions.findMany({
-            where: conditions.length > 0 ? and(...conditions) : undefined,
+            where: and(...conditions),
             orderBy: [desc(shiftSessions.startedAt)],
         });
 
         const shifts = await db.query.plannedShifts.findMany({
             where: and(
-                branchId ? eq(plannedShifts.branchId, branchId) : undefined,
+                ...shiftConditions,
                 gte(plannedShifts.shiftDate, format(startDate, "yyyy-MM-dd")),
                 lte(plannedShifts.shiftDate, format(endDate, "yyyy-MM-dd"))
             ),
         });
 
         const userIds = [...new Set([...sessions.map(s => s.userId), ...shifts.map(s => s.userId)])];
-        const userMap: Record<string, any> = {};
+        const userMap: Record<string, { name: string | null; image: string | null; role: string | null }> = {};
         
         for (const uid of userIds) {
             const user = await db.query.users.findFirst({
@@ -69,7 +103,21 @@ export async function GET(req: NextRequest) {
             }
         }
 
-        const byUser: Record<string, any> = {};
+        interface UserComplianceAccumulator {
+            userId: string;
+            userName: string;
+            userRole: string;
+            totalWorkMinutes: number;
+            totalBreakMinutes: number;
+            overtimeMinutes: number;
+            sessionsCompleted: number;
+            sessionsNoShow: number;
+            breaksTaken: number;
+            compliantBreaks: number;
+            daily: Record<string, number>;
+        }
+
+        const byUser: Record<string, UserComplianceAccumulator> = {};
         
         sessions.forEach(session => {
             if (!byUser[session.userId]) {
@@ -101,7 +149,7 @@ export async function GET(req: NextRequest) {
             }
         });
 
-        const breakMap: Record<string, any> = {};
+        const breakMap: Record<string, { total: number; compliant: number }> = {};
         const allBreaks = sessions.length > 0 
             ? await db.query.breakLogs.findMany({
                 where: inArray(breakLogs.sessionId, sessions.map(s => s.id)),
@@ -116,7 +164,7 @@ export async function GET(req: NextRequest) {
             if (brk.isCompliant) breakMap[session.userId].compliant++;
         });
 
-        const details = Object.values(byUser).map((user: any) => {
+        const details = Object.values(byUser).map((user) => {
             const weeklyHours = user.totalWorkMinutes / 60;
             const scheduledMinutes = user.sessionsCompleted * 480;
             const overtime = calculateOvertime(user.totalWorkMinutes);
