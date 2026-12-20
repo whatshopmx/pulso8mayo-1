@@ -592,10 +592,12 @@ export class EvidenceSubjectService {
     params: {
       user: UserScope;
       evidenceId: string;
+      expectedSubjectType?: EvidenceSubjectType;
+      expectedEntityId?: string;
     },
     executor: DbExecutor = db
   ): Promise<{ id: string; deleted: boolean }> {
-    const { user, evidenceId } = params;
+    const { user, evidenceId, expectedSubjectType, expectedEntityId } = params;
     const companyId = uuidSchema.parse(user.companyId);
 
     const result = await executor.execute<EvidenceRecord>(sql`
@@ -614,7 +616,38 @@ export class EvidenceSubjectService {
       throw ApiError.notFound("Evidencia no encontrada");
     }
 
-    // Valida acceso
+    if (expectedSubjectType && row.entityType !== expectedSubjectType) {
+      throw ApiError.notFound("Evidencia no encontrada");
+    }
+
+    if (expectedEntityId && row.entityId !== expectedEntityId) {
+      throw ApiError.notFound("Evidencia no encontrada");
+    }
+
+    // Valida permiso de escritura del dominio dueño de la evidencia (no sólo lectura)
+    if (
+      (row.entityType === "INVOICE" || row.entityType === "PAYMENT") &&
+      !hasPermission(user.role, "accounting", "update") &&
+      !hasPermission(user.role, "accounting", "manage")
+    ) {
+      throw ApiError.forbidden("Permisos insuficientes para eliminar evidencias financieras");
+    }
+    if (
+      row.entityType === "EXCEPTION" &&
+      !hasPermission(user.role, "exceptions", "update") &&
+      !hasPermission(user.role, "exceptions", "manage")
+    ) {
+      throw ApiError.forbidden("Permisos insuficientes para eliminar evidencias de excepciones");
+    }
+    if (
+      row.entityType === "SALE_RECOVERY" &&
+      !hasPermission(user.role, "inventory", "update") &&
+      !hasPermission(user.role, "inventory", "manage")
+    ) {
+      throw ApiError.forbidden("Permisos insuficientes para eliminar evidencias de recuperación de ventas");
+    }
+
+    // Valida acceso de empresa y sucursal al sujeto subyacente
     await this.validateSubjectAccess(
       {
         user,

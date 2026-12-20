@@ -44,6 +44,31 @@ const DISALLOWED_EXTENSIONS = [
   ".scr",
 ];
 
+function isSafePublicEvidenceUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      host === "[::1]" ||
+      host === "0.0.0.0" ||
+      /^127\./.test(host) ||
+      /^10\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function requireModificationPermission(role: Role) {
   if (
     !hasPermission(role, "exceptions", "update") &&
@@ -238,6 +263,10 @@ export async function POST(
         throw ApiError.badRequest("Tipo MIME no permitido");
       }
 
+      if (body.url !== undefined && (typeof body.url !== "string" || !isSafePublicEvidenceUrl(body.url))) {
+        throw ApiError.badRequest("La URL de evidencia debe ser HTTPS público válido");
+      }
+
       const record = await EvidenceSubjectService.attachEvidence({
         user,
         subjectType: "EXCEPTION",
@@ -322,6 +351,8 @@ export async function DELETE(
     await EvidenceSubjectService.removeEvidence({
       user,
       evidenceId,
+      expectedSubjectType: "EXCEPTION",
+      expectedEntityId: id,
     });
 
     return NextResponse.json(

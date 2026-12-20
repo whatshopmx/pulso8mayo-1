@@ -31,6 +31,7 @@ vi.mock("@/lib/rbac/abac", () => ({
 vi.mock("@/lib/api/exception-access", () => ({
   exceptionBranchScope: () => ({ kind: "ALL" }),
   findExceptionForTenant: mockFindExceptionForTenant,
+  assertExceptionOwnerInScope: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/lib/services/exception-service", () => ({
