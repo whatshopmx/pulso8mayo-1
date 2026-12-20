@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { performanceReviewCriteria } from '@/lib/db/schema';
-import { eq, and, desc, asc } from 'drizzle-orm';
+import { eq, and, asc } from 'drizzle-orm';
 import { z } from 'zod';
 import { withTenantAuth } from '@/lib/api/with-auth';
+
+const PERFORMANCE_ADMIN_ROLES: ReadonlySet<string> = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'GERENTE',
+]);
 
 // Validation schemas — companyId from session
 const createCriteriaSchema = z.object({
@@ -12,13 +19,6 @@ const createCriteriaSchema = z.object({
   category: z.enum(['TECHNICAL', 'SOFT_SKILLS', 'LEADERSHIP', 'COMMUNICATION', 'PROBLEM_SOLVING', 'TEAMWORK']),
   weight: z.number().min(1).max(10).default(1),
   isActive: z.boolean().default(true),
-});
-
-const createResponseSchema = z.object({
-  reviewId: z.string().uuid(),
-  criteriaId: z.string().uuid(),
-  rating: z.number().min(1).max(5),
-  comments: z.string().optional(),
 });
 
 // GET - List criteria for a company
@@ -30,7 +30,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 
     const conditions = [eq(performanceReviewCriteria.companyId, auth.tenantId)];
 
-    if (category) conditions.push(eq(performanceReviewCriteria.category, category as any));
+    if (category) conditions.push(eq(performanceReviewCriteria.category, category as typeof performanceReviewCriteria.$inferSelect.category));
     if (isActive !== null && isActive !== undefined) {
       conditions.push(eq(performanceReviewCriteria.isActive, isActive === 'true'));
     }
@@ -54,6 +54,9 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 // POST - Create a new criteria
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
+    if (!PERFORMANCE_ADMIN_ROLES.has(auth.user.role)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     const body = await request.json();
     const validated = createCriteriaSchema.safeParse(body);
 
@@ -85,6 +88,9 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
 // PATCH - Update a criteria
 export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
+    if (!PERFORMANCE_ADMIN_ROLES.has(auth.user.role)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     const { searchParams } = new URL(request.url);
     const criteriaId = searchParams.get('id');
 
@@ -104,7 +110,10 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
     const [updatedCriteria] = await db
       .update(performanceReviewCriteria)
       .set(updateData)
-      .where(eq(performanceReviewCriteria.id, criteriaId))
+      .where(and(
+        eq(performanceReviewCriteria.id, criteriaId),
+        eq(performanceReviewCriteria.companyId, auth.tenantId)
+      ))
       .returning();
 
     if (!updatedCriteria) {
@@ -130,6 +139,9 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
 // DELETE - Delete a criteria
 export const DELETE = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
+    if (!PERFORMANCE_ADMIN_ROLES.has(auth.user.role)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     const { searchParams } = new URL(request.url);
     const criteriaId = searchParams.get('id');
 
@@ -142,7 +154,10 @@ export const DELETE = withTenantAuth(async (request: NextRequest, { auth }) => {
 
     const deleted = await db
       .delete(performanceReviewCriteria)
-      .where(eq(performanceReviewCriteria.id, criteriaId))
+      .where(and(
+        eq(performanceReviewCriteria.id, criteriaId),
+        eq(performanceReviewCriteria.companyId, auth.tenantId)
+      ))
       .returning();
 
     if (deleted.length === 0) {

@@ -50,9 +50,13 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 
     const conditions = [eq(performanceGoals.companyId, auth.tenantId)];
 
+    if (auth.user.role === 'EMPLEADO') {
+      conditions.push(eq(performanceGoals.userId, auth.user.id));
+    } else if (userId) {
+      conditions.push(eq(performanceGoals.userId, userId));
+    }
     if (id) conditions.push(eq(performanceGoals.id, id));
-    if (userId) conditions.push(eq(performanceGoals.userId, userId));
-    if (status) conditions.push(eq(performanceGoals.status, status as any));
+    if (status) conditions.push(eq(performanceGoals.status, status as typeof performanceGoals.$inferSelect.status));
     if (category) conditions.push(eq(performanceGoals.category, category));
     if (search) {
       conditions.push(or(
@@ -107,9 +111,15 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 // POST - Create a new goal
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
+    if (auth.user.role === 'READONLY') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     const body = await request.json();
     // userId from body for who the goal is assigned to; companyId from session
     const { userId: goalUserId, ...rest } = body;
+    if (auth.user.role === 'EMPLEADO' && goalUserId !== auth.user.id) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     const validated = createGoalSchema.safeParse(rest);
 
     if (!validated.success || !goalUserId) {
@@ -151,6 +161,9 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
 // PATCH - Update a goal
 export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
+    if (auth.user.role === 'READONLY') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     const { searchParams } = new URL(request.url);
     const goalId = searchParams.get('id');
 
@@ -171,7 +184,7 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
       );
     }
 
-    const updateData: any = {
+    const updateData: Record<string, unknown> = {
       ...validated.data,
       updatedAt: new Date(),
     };
@@ -186,13 +199,18 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
       updateData.completedDate = new Date();
     }
 
+    const updateWhere = [
+      eq(performanceGoals.id, goalId),
+      eq(performanceGoals.companyId, auth.tenantId),
+    ];
+    if (auth.user.role === 'EMPLEADO') {
+      updateWhere.push(eq(performanceGoals.userId, auth.user.id));
+    }
+
     const [updatedGoal] = await db
       .update(performanceGoals)
       .set(updateData)
-      .where(and(
-        eq(performanceGoals.id, goalId),
-        eq(performanceGoals.companyId, auth.tenantId)
-      ))
+      .where(and(...updateWhere))
       .returning();
 
     if (!updatedGoal) {
@@ -234,6 +252,9 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
 // DELETE - Delete a goal
 export const DELETE = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
+    if (auth.user.role === 'READONLY') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     const { searchParams } = new URL(request.url);
     const goalId = searchParams.get('id');
 
@@ -244,12 +265,17 @@ export const DELETE = withTenantAuth(async (request: NextRequest, { auth }) => {
       );
     }
 
+    const deleteWhere = [
+      eq(performanceGoals.id, goalId),
+      eq(performanceGoals.companyId, auth.tenantId),
+    ];
+    if (auth.user.role === 'EMPLEADO') {
+      deleteWhere.push(eq(performanceGoals.userId, auth.user.id));
+    }
+
     const deleted = await db
       .delete(performanceGoals)
-      .where(and(
-        eq(performanceGoals.id, goalId),
-        eq(performanceGoals.companyId, auth.tenantId)
-      ))
+      .where(and(...deleteWhere))
       .returning();
 
     if (deleted.length === 0) {

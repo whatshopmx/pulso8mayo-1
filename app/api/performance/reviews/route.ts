@@ -130,11 +130,34 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
     // Build conditions — always scoped to authenticated tenant
     const conditions = [eq(performanceReviews.companyId, auth.tenantId)];
 
+    if (auth.user.role === 'EMPLEADO') {
+      conditions.push(
+        or(
+          eq(performanceReviews.userId, auth.user.id),
+          eq(performanceReviews.reviewerId, auth.user.id)
+        )
+      );
+    }
+
     if (id) conditions.push(eq(performanceReviews.id, id));
     if (userId) conditions.push(eq(performanceReviews.userId, userId));
     if (reviewerId) conditions.push(eq(performanceReviews.reviewerId, reviewerId));
-    if (reviewType) conditions.push(eq(performanceReviews.reviewType, reviewType as any));
-    if (status) conditions.push(eq(performanceReviews.status, status as any));
+    if (reviewType) {
+      conditions.push(
+        eq(
+          performanceReviews.reviewType,
+          reviewType as typeof performanceReviews.$inferSelect['reviewType']
+        )
+      );
+    }
+    if (status) {
+      conditions.push(
+        eq(
+          performanceReviews.status,
+          status as typeof performanceReviews.$inferSelect['status']
+        )
+      );
+    }
     if (reviewPeriod) conditions.push(eq(performanceReviews.reviewPeriod, reviewPeriod));
     if (search) {
       conditions.push(or(
@@ -211,6 +234,9 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
 // POST - Create a new performance review
 export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
+    if (auth.user.role === 'READONLY') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     const body = await request.json();
     const validated = createReviewSchema.safeParse(body);
 
@@ -222,6 +248,15 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
     }
 
     const data = validated.data;
+    if (
+      auth.user.role === 'EMPLEADO' &&
+      (data.reviewType !== 'SELF' || data.userId !== auth.user.id)
+    ) {
+      return NextResponse.json(
+        { error: 'Solo puedes crear autoevaluaciones propias.' },
+        { status: 403 }
+      );
+    }
     const criteriaRatings = data.criteriaRatings ?? [];
 
     // Weighted criteria rating wins over manual stars when criteria responses exist
@@ -231,7 +266,9 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
     }
 
     // Never spread criteriaRatings into the reviews insert — it has no column
-    const { criteriaRatings: _ignored, status, ...reviewFields } = data;
+    const { status, ...restData } = data;
+    const { ...reviewFields } = restData;
+    delete reviewFields.criteriaRatings;
 
     const [newReview] = await db
       .insert(performanceReviews)
@@ -264,6 +301,9 @@ export const POST = withTenantAuth(async (request: NextRequest, { auth }) => {
 // PATCH - Update a performance review
 export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
+    if (auth.user.role === 'READONLY') {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
     const { searchParams } = new URL(request.url);
     const reviewId = searchParams.get('id');
 
@@ -285,17 +325,10 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
     }
 
     const { criteriaRatings, ...fields } = validated.data;
-    const updateData: any = {
+    const updateData: Record<string, unknown> = {
       ...fields,
       updatedAt: new Date(),
     };
-
-    // Replace criteria responses when provided — recompute weighted rating
-    if (criteriaRatings && criteriaRatings.length) {
-      updateData.overallRating = await computeWeightedRating(auth.tenantId, criteriaRatings);
-      await db.delete(performanceReviewResponses).where(eq(performanceReviewResponses.reviewId, reviewId));
-      await insertCriteriaResponses(reviewId, criteriaRatings);
-    }
 
     // Set timestamps based on status changes
     if (validated.data.status === 'SUBMITTED' && !updateData.submittedAt) {
@@ -305,13 +338,22 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
       updateData.completedAt = new Date();
     }
 
+    if (criteriaRatings && criteriaRatings.length) {
+      updateData.overallRating = await computeWeightedRating(auth.tenantId, criteriaRatings);
+    }
+
+    const updateWhere = [
+      eq(performanceReviews.id, reviewId),
+      eq(performanceReviews.companyId, auth.tenantId),
+    ];
+    if (auth.user.role === 'EMPLEADO') {
+      updateWhere.push(eq(performanceReviews.reviewerId, auth.user.id));
+    }
+
     const [updatedReview] = await db
       .update(performanceReviews)
       .set(updateData)
-      .where(and(
-        eq(performanceReviews.id, reviewId),
-        eq(performanceReviews.companyId, auth.tenantId)
-      ))
+      .where(and(...updateWhere))
       .returning();
 
     if (!updatedReview) {
@@ -319,6 +361,12 @@ export const PATCH = withTenantAuth(async (request: NextRequest, { auth }) => {
         { error: 'Performance review not found' },
         { status: 404 }
       );
+    }
+
+    // Replace criteria responses only after tenant-scoped review update succeeds
+    if (criteriaRatings && criteriaRatings.length) {
+      await db.delete(performanceReviewResponses).where(eq(performanceReviewResponses.reviewId, reviewId));
+      await insertCriteriaResponses(reviewId, criteriaRatings);
     }
 
     return NextResponse.json({

@@ -8,11 +8,27 @@ import {
 import { eq, and, sql } from 'drizzle-orm';
 import { withTenantAuth } from '@/lib/api/with-auth';
 
+const PERFORMANCE_STATS_MANAGER_ROLES: ReadonlySet<string> = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'GERENTE',
+  'SUPERVISOR',
+  'READONLY',
+]);
+
 // GET - Performance summary for the tenant (optionally filtered to one user)
 export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('userId');
+
+    if (!PERFORMANCE_STATS_MANAGER_ROLES.has(auth.user.role) && userId !== auth.user.id) {
+      return NextResponse.json(
+        { error: 'No tienes permisos para consultar estadísticas de desempeño de otros empleados.' },
+        { status: 403 }
+      );
+    }
 
     const reviewConditions = [eq(performanceReviews.companyId, auth.tenantId)];
     const goalConditions = [eq(performanceGoals.companyId, auth.tenantId)];
@@ -65,7 +81,7 @@ export const GET = withTenantAuth(async (request: NextRequest, { auth }) => {
         ? db
             .select({ id: users.id, name: users.name, email: users.email })
             .from(users)
-            .where(eq(users.id, userId))
+            .where(and(eq(users.id, userId), eq(users.companyId, auth.tenantId)))
             .limit(1)
         : Promise.resolve([] as { id: string; name: string | null; email: string | null }[]),
       db
