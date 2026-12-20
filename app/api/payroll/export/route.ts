@@ -30,7 +30,7 @@ const exportPayrollSchema = z
  */
 export async function POST(req: NextRequest) {
   try {
-    const { ctx } = await requirePermissionApi("reports", "read", {
+    const { ctx } = await requirePermissionApi("payroll", "read", {
       classification: "SENSITIVE",
       audit: { action: "EXPORT", req },
     });

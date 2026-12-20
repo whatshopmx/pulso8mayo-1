@@ -11,8 +11,8 @@ import { getPayrollRuns } from "@/lib/services/payroll-service";
  */
 export async function GET(req: NextRequest) {
   try {
-    const { ctx } = await requirePermissionApi("reports", "read", {
-      classification: "FINANCIAL",
+    const { ctx } = await requirePermissionApi("payroll", "read", {
+      classification: "SENSITIVE",
       audit: { action: "READ", req },
     });
 

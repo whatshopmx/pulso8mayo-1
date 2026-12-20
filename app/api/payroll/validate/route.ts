@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requirePermissionApi } from "@/lib/rbac/abac";
 import { ApiHandler } from "@/lib/api/response";
+import { assertBranchOfCompany } from "@/lib/branch-scope";
 import { validatePayrollPreStamping } from "@/lib/services/payroll-service";
 
 const validatePayrollSchema = z.object({
@@ -27,6 +28,10 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const data = validatePayrollSchema.parse(body);
+
+    if (data.branchId) {
+      await assertBranchOfCompany(ctx.userCompanyId, data.branchId);
+    }
 
     const validation = await validatePayrollPreStamping(
       ctx.userCompanyId,
