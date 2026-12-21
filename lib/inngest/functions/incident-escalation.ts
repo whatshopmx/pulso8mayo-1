@@ -167,3 +167,33 @@ export const incidentEscalationChainFn = inngest.createFunction(
     }
   }
 );
+
+const MAX_REMEDIATION_TIMEOUT_MINUTES = 7 * 24 * 60; // 7 días
+
+export const incidentRemediationTimeoutFn = inngest.createFunction(
+  {
+    id: "incident-remediation-timeout",
+    triggers: [{ event: "incident/remediation.started" }],
+    cancelOn: [{ event: "incident/resolved", match: "data.incidentId" }],
+    retries: 2,
+  },
+  async ({ event, step }) => {
+    const { incidentId, timeoutMinutes } = event.data as {
+      incidentId?: string;
+      timeoutMinutes?: number;
+    };
+    const numericMinutes = Number(timeoutMinutes);
+
+    if (!incidentId || !Number.isFinite(numericMinutes) || numericMinutes <= 0) {
+      return { timedOut: false, skipped: true, reason: "invalid_timeout" };
+    }
+
+    const sleepMinutes = Math.min(Math.round(numericMinutes), MAX_REMEDIATION_TIMEOUT_MINUTES);
+    await step.sleep("wait-remediation-timeout", `${sleepMinutes}m`);
+
+    return await step.run("enforce-remediation-timeout", async () => {
+      const { RemediationService } = await import("@/lib/services/remediation-service");
+      return await RemediationService.handleRemediationTimeout(incidentId);
+    });
+  }
+);

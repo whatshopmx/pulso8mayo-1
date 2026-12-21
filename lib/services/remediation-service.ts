@@ -49,6 +49,25 @@ export class RemediationService {
                 })
                 .where(eq(incidents.id, incident.id));
 
+            // Programar enforcement durable de timeoutMinutes vía Inngest
+            const rawTimeout = Number(protocol.timeoutMinutes);
+            const timeoutMinutes =
+                Number.isFinite(rawTimeout) && rawTimeout > 0 ? Math.round(rawTimeout) : 0;
+            if (timeoutMinutes > 0) {
+                try {
+                    const { inngest } = await import('@/lib/inngest/client');
+                    await inngest.send({
+                        name: 'incident/remediation.started',
+                        data: {
+                            incidentId: incident.id,
+                            timeoutMinutes,
+                        },
+                    });
+                } catch (err) {
+                    console.error('[RemediationService] Error scheduling remediation timeout:', err);
+                }
+            }
+
             // Check if first step is external_service (either legacy step.type or unified verification.type)
             const firstStep = protocol.steps[0];
             if (
@@ -684,6 +703,93 @@ export class RemediationService {
             console.error('[RemediationService] Error completing external service remediation:', error);
             throw error;
         }
+    }
+
+    /**
+     * Aplica el vencimiento de `timeoutMinutes` de un protocolo de remediación.
+     * Si el incidente sigue en `IN_REMEDIATION`, marca `remediationTimedOut`, cambia
+     * el estado a `ESCALATED` y dispara el nivel `remediation_failed` / `no_response`
+     * de `escalationChain` (o `incident/detected` si no hay cadena configurada).
+     */
+    static async handleRemediationTimeout(incidentId: string): Promise<{
+        timedOut: boolean;
+        skipped: boolean;
+        reason?: string;
+        via?: 'escalation_chain' | 'incident_detected';
+        level?: number;
+    }> {
+        const [incident] = await db
+            .select()
+            .from(incidents)
+            .where(eq(incidents.id, incidentId))
+            .limit(1);
+
+        if (!incident) {
+            return { timedOut: false, skipped: true, reason: 'not_found' };
+        }
+
+        if (incident.status !== 'IN_REMEDIATION') {
+            return { timedOut: false, skipped: true, reason: `status_${incident.status}` };
+        }
+
+        const existingMetadata = (incident.metadata ?? {}) as Record<string, unknown>;
+        await db
+            .update(incidents)
+            .set({
+                status: 'ESCALATED',
+                metadata: {
+                    ...existingMetadata,
+                    remediationTimedOut: true,
+                    remediationFailed: true,
+                    remediationTimedOutAt: new Date().toISOString(),
+                },
+                updatedAt: new Date(),
+            })
+            .where(eq(incidents.id, incidentId));
+
+        const escalationChain = Array.isArray(incident.escalationChain)
+            ? (incident.escalationChain as Array<{
+                  level?: number;
+                  triggerCondition?: string;
+                  triggerAfterMinutes?: number;
+                  afterMinutes?: number;
+                  notifyRoles?: string[];
+                  channel?: string;
+                  message?: string;
+              }>)
+            : [];
+
+        if (escalationChain.length > 0) {
+            const targetLevel =
+                escalationChain.find((l) => l.triggerCondition === 'remediation_failed') ??
+                escalationChain.find((l) => l.triggerCondition === 'no_response') ??
+                escalationChain[0];
+
+            const { EscalationService } = await import('./escalation-service');
+            await EscalationService.executeEscalationLevel(incidentId, {
+                afterMinutes: targetLevel.afterMinutes ?? targetLevel.triggerAfterMinutes ?? 0,
+                ...targetLevel,
+            });
+
+            return {
+                timedOut: true,
+                skipped: false,
+                via: 'escalation_chain',
+                level: targetLevel.level ?? 1,
+            };
+        }
+
+        const { inngest } = await import('@/lib/inngest/client');
+        await inngest.send({
+            name: 'incident/detected',
+            data: { incidentId },
+        });
+
+        return {
+            timedOut: true,
+            skipped: false,
+            via: 'incident_detected',
+        };
     }
 }
 

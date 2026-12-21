@@ -68,6 +68,11 @@ vi.mock('@/lib/services/compliance/nom035-service', () => ({
     createActionPlanFromWorkflow: mocks.createActionPlanFromWorkflow,
   },
 }));
+vi.mock('@/lib/inngest/client', () => ({
+  inngest: {
+    send: vi.fn().mockResolvedValue(undefined),
+  },
+}));
 
 import { IncidentEngine } from '@/lib/services/incident-engine';
 import { RemediationService } from '@/lib/services/remediation-service';
