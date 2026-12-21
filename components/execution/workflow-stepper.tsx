@@ -25,6 +25,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { PosUploadStep, isPosUploadStep } from '@/components/workflow/pos-upload-step';
+import {
+    RemediationWizard,
+    type AiResult,
+    type RemediationStep as WizardRemediationStep,
+} from '@/components/incidents/remediation-wizard';
 import { DateInput } from "@/components/ui/date-input";
 
 // Interface for props
@@ -80,11 +85,18 @@ interface StepOption {
     label?: string;
 }
 
-interface RemediationState {
-    active: boolean;
-    instruction?: string;
-    waitSeconds?: number;
-    stepIndex?: number;
+interface ActiveRemediationState {
+    incidentId: string;
+    title: string;
+    description?: string;
+    remediationProtocol: {
+        steps: WizardRemediationStep[];
+        maxAttempts?: number;
+    };
+    currentStep: number;
+    currentAttempt: number;
+    maxAttempts: number;
+    pendingNextStepId: string | null;
 }
 
 interface AIFeedback {
@@ -216,13 +228,8 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
   const { uploadPhotos, uploading: uploadingPhotos, progress: uploadProgress } = usePhotoUpload();
   const audioRecorder = useAudioRecorder();
 
-    // Remediation State
-    const [remediation, setRemediation] = useState<{
-        active: boolean;
-        instruction?: string;
-        waitSeconds?: number;
-        stepIndex?: number;
-    }>({ active: false });
+    // Remediation State (conectado a POST /api/incidents/[id]/remediate)
+    const [activeRemediation, setActiveRemediation] = useState<ActiveRemediationState | null>(null);
 
     // Get current step definition — fallback to first step if stepper.state.current is null
     const currentStepDef = steps.find((s) => s.id === stepper.state.current?.data.id) || steps[0];
@@ -558,7 +565,7 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
         
         setLoading(true);
         setAiFeedback(null);
-        setRemediation({ active: false });
+        setActiveRemediation(null);
 
         if (mode === 'preview') {
             await new Promise(resolve => setTimeout(resolve, 500));
@@ -633,24 +640,57 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
             if (!res.ok) throw new Error("Failed to submit step");
             const data = await res.json();
 
+            // Calcular estado local de avance (respuestas + pasos omitidos)
+            const nextResponses = {
+                ...stepResponses,
+                [currentStepDef.id]: typeof submitValue === 'string' ? submitValue : JSON.stringify(submitValue),
+            };
+            const serverSkipped: string[] = Array.isArray(data?.skippedStepIds) ? data.skippedStepIds : [];
+            const nextSkippedSet = new Set([...skippedStepIds, ...serverSkipped]);
+            const currentFullIdx = steps.findIndex((s) => s.id === currentStepDef.id);
+            const nextVisibleStep = steps
+                .slice(currentFullIdx + 1)
+                .find((s) => !nextSkippedSet.has(s.id) && evaluateStepVisibility(s, nextResponses));
+
             // Check for Remediation Protocols
             if (data.incidents && Array.isArray(data.incidents)) {
-                const remediationInc = data.incidents.find((i: any) => i.status === 'IN_REMEDIATION');
-                if (remediationInc && remediationInc.remediationProtocol) {
-                    const remSteps = remediationInc.remediationProtocol.steps || [];
-                    const firstStep = remSteps[0];
+                const remediationInc = data.incidents.find(
+                    (i: any) =>
+                        i.status === 'IN_REMEDIATION' &&
+                        Array.isArray(i.remediationProtocol?.steps) &&
+                        i.remediationProtocol.steps.length > 0
+                );
+                if (remediationInc) {
+                    const incMeta = (remediationInc.metadata ?? {}) as Record<string, unknown>;
+                    const maxAttempts =
+                        typeof incMeta.remediationMaxAttempts === 'number'
+                            ? incMeta.remediationMaxAttempts
+                            : remediationInc.remediationProtocol.maxAttempts ?? 2;
 
-                    if (firstStep) {
-                        toast.warning("Problema de cumplimiento detectado: se requiere remediación.");
-                        setRemediation({
-                            active: true,
-                            instruction: firstStep.instruction,
-                            waitSeconds: firstStep.waitSeconds || 0,
-                            stepIndex: 0
-                        });
-                        setLoading(false);
-                        return;
+                    setStepResponses(nextResponses);
+                    if (serverSkipped.length > 0) {
+                        setSkippedStepIds(Array.from(nextSkippedSet));
                     }
+
+                    toast.warning("Problema de cumplimiento detectado: completa el protocolo de remediación.");
+                    setActiveRemediation({
+                        incidentId: remediationInc.id,
+                        title: remediationInc.title || currentStepDef.title,
+                        description: remediationInc.description,
+                        remediationProtocol: remediationInc.remediationProtocol,
+                        currentStep:
+                            typeof incMeta.remediationCurrentStep === 'number'
+                                ? incMeta.remediationCurrentStep
+                                : 0,
+                        currentAttempt:
+                            typeof incMeta.remediationAttempts === 'number'
+                                ? incMeta.remediationAttempts
+                                : 0,
+                        maxAttempts,
+                        pendingNextStepId: nextVisibleStep?.id ?? null,
+                    });
+                    setLoading(false);
+                    return;
                 }
             }
 
@@ -668,12 +708,6 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
 
             toast.success("Paso completado");
             if (currentStepDef.type === 'STOCK_COUNT') setCompletedCounts(previous => [...previous, currentStepDef.id]);
-            const nextResponses = {
-                ...stepResponses,
-                [currentStepDef.id]: typeof submitValue === 'string' ? submitValue : JSON.stringify(submitValue),
-            };
-            const serverSkipped: string[] = Array.isArray(data?.skippedStepIds) ? data.skippedStepIds : [];
-            const nextSkippedSet = new Set([...skippedStepIds, ...serverSkipped]);
             setStepResponses(nextResponses);
             if (serverSkipped.length > 0) {
                 setSkippedStepIds(Array.from(nextSkippedSet));
@@ -682,12 +716,7 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
             setValue("");
             setEvidenceUrl("");
             setCheckboxValues({});
-            setRemediation({ active: false });
-
-            const currentFullIdx = steps.findIndex((s) => s.id === currentStepDef.id);
-            const nextVisibleStep = steps
-                .slice(currentFullIdx + 1)
-                .find((s) => !nextSkippedSet.has(s.id) && evaluateStepVisibility(s, nextResponses));
+            setActiveRemediation(null);
 
         if (!nextVisibleStep) {
           const instanceId = instance?.id;
@@ -713,12 +742,95 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
         }
     };
 
-    const handleRemediationRetry = () => {
-        setRemediation({ active: false });
+    const handleRemediationSubmitStep = async (
+        stepIndex: number,
+        remediationEvidence: unknown
+    ): Promise<{ success: boolean; message?: string; aiResult?: AiResult | null }> => {
+        if (!activeRemediation) {
+            return { success: false, message: 'No hay una remediación activa.' };
+        }
+
+        const res = await fetch(`/api/incidents/${activeRemediation.incidentId}/remediate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ stepIndex, evidence: remediationEvidence }),
+        });
+
+        const payload = await res.json().catch(() => null);
+        if (!res.ok) {
+            throw new Error(payload?.error || 'No se pudo validar la remediación.');
+        }
+
+        const succeeded = Boolean(payload?.success);
+        const exhausted = Boolean(payload?.progress?.failed);
+
+        setActiveRemediation((prev) => {
+            if (!prev) return prev;
+            if (succeeded) {
+                return {
+                    ...prev,
+                    currentStep: stepIndex + 1,
+                    currentAttempt: 0,
+                };
+            }
+            return {
+                ...prev,
+                currentAttempt: exhausted ? prev.maxAttempts : prev.currentAttempt + 1,
+            };
+        });
+
+        return {
+            success: succeeded,
+            message: payload?.message || payload?.reason,
+            aiResult: (payload?.aiResult ?? null) as AiResult | null,
+        };
+    };
+
+    const handleRemediationComplete = async () => {
+        const nextStepId = activeRemediation?.pendingNextStepId ?? null;
+        setActiveRemediation(null);
         setValue("");
         setEvidenceUrl("");
+        setCheckboxValues({});
         setAiFeedback(null);
-        toast.info("Corrige el problema e intenta de nuevo.");
+        toast.success("Incidente remediado y resuelto.");
+
+        if (!nextStepId) {
+            const instanceId = instance?.id;
+            if (instanceId) {
+                try {
+                    const checkRes = await fetch(`/api/inventory/stock-count/${instanceId}`);
+                    if (checkRes.ok) {
+                        window.location.href = `/dashboard/inventory/stock-count/${instanceId}/results`;
+                        return;
+                    }
+                } catch {}
+            }
+            window.location.reload();
+        } else {
+            stepper.navigation.goTo(nextStepId);
+        }
+    };
+
+    const handleRemediationCancel = () => {
+        const wasExhausted = activeRemediation
+            ? activeRemediation.currentAttempt >= activeRemediation.maxAttempts
+            : false;
+        const nextStepId = activeRemediation?.pendingNextStepId ?? null;
+        setActiveRemediation(null);
+        setAiFeedback(null);
+
+        if (wasExhausted) {
+            toast.warning("El incidente fue escalado al gerente de sucursal.");
+            if (nextStepId) {
+                stepper.navigation.goTo(nextStepId);
+            } else {
+                window.location.reload();
+            }
+            return;
+        }
+
+        toast.info("Puedes revisar el paso o retomar la remediación desde Incidentes.");
     };
 
     const currentVisibleIdx = visibleSteps.findIndex((s: any) => s.id === (stepper.state.current?.data.id || visibleSteps[0]?.id));
@@ -754,25 +866,26 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
                 })}
             </div>
 
+            {activeRemediation ? (
+                <div className="flex justify-center">
+                    <RemediationWizard
+                        key={activeRemediation.incidentId}
+                        incident={{
+                            id: activeRemediation.incidentId,
+                            title: activeRemediation.title,
+                            description: activeRemediation.description,
+                            remediationProtocol: activeRemediation.remediationProtocol,
+                        }}
+                        currentStep={activeRemediation.currentStep}
+                        currentAttempt={activeRemediation.currentAttempt}
+                        maxAttempts={activeRemediation.maxAttempts}
+                        onSubmitStep={handleRemediationSubmitStep}
+                        onComplete={() => void handleRemediationComplete()}
+                        onCancel={handleRemediationCancel}
+                    />
+                </div>
+            ) : (
             <Card className="relative overflow-hidden shadow-none">
-                {/* Remediation Overlay */}
-                {remediation.active && (
-                    <div className="absolute inset-0 z-50 bg-background/95 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center space-y-4 animate-in fade-in zoom-in-95 duration-200">
-                        <div className="h-12 w-12 rounded-full bg-yellow-100 flex items-center justify-center text-yellow-600 mb-2">
-                            <AlertCircle className="h-8 w-8" />
-                        </div>
-                        <h3 className="text-xl font-bold">Acción Requerida</h3>
-                        <p className="text-muted-foreground max-w-[280px]">
-                            {remediation.instruction || "Por favor corrige el problema antes de continuar."}
-                        </p>
-                        {remediation.waitSeconds && remediation.waitSeconds > 0 && (
-                            <RemediationTimer seconds={remediation.waitSeconds} onComplete={() => { }} />
-                        )}
-                        <Button onClick={handleRemediationRetry} className="w-full max-w-xs mt-4">
-                            <CheckCircle2 className="mr-2 h-4 w-4" /> Ya lo corregí
-                        </Button>
-                    </div>
-                )}
 
                 <CardHeader>
                     <CardTitle className="text-xl">{currentStepDef?.title}</CardTitle>
@@ -1263,6 +1376,7 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
                     </Button>
                 </CardFooter>
             </Card>
+            )}
         </div>
     );
 }
