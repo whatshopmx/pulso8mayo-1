@@ -632,6 +632,26 @@ export class WorkflowExecutionService {
         // Check for incidents if step is completed
         let incidents: any[] = [];
         if (data.status === 'COMPLETED') {
+            // Ejecutar acciones declaradas a nivel de paso (`step.actions`),
+            // desacopladas de incidentes y aisladas para nunca bloquear el flujo.
+            if (Array.isArray(currentStepDef?.actions) && currentStepDef.actions.length > 0) {
+                try {
+                    const { StepActionRunner } = await import('./step-action-runner');
+                    await StepActionRunner.runStepActions(currentStepDef, {
+                        instanceId,
+                        branchId: instance.branchId,
+                        companyId: template?.companyId ?? null,
+                        stepId,
+                        stepTitle: currentStepDef.title,
+                        stepValue: data.value,
+                        userId,
+                        previousStatus: savedStep?.status ?? null,
+                    });
+                } catch (error) {
+                    console.error('[WorkflowExecution] Error running step actions:', error);
+                }
+            }
+
             try {
                 const { IncidentEngine } = await import('./incident-engine');
                 incidents = await IncidentEngine.checkIncidentConditions(
