@@ -38,6 +38,37 @@ export interface IncidentData {
  * - Cancel escalations when incidents are resolved
  */
 
+/**
+ * Ordena los niveles de escalación por `triggerAfterMinutes` (y `level` como
+ * desempate) y calcula el delta incremental de espera respecto al nivel previo.
+ *
+ * Ejemplo: nivel 1 a 15 min y nivel 2 a 30 min → esperas de 15 min y 15 min
+ * (total 30 min en lugar de 45 min).
+ */
+export function computeIncrementalEscalationDelays(
+    chain: EscalationLevel[]
+): Array<{ level: EscalationLevel; deltaMinutes: number; targetMinutes: number }> {
+    if (!Array.isArray(chain) || chain.length === 0) return [];
+
+    const sorted = [...chain].sort((a, b) => {
+        const minA = Math.max(0, Number(a.triggerAfterMinutes ?? a.afterMinutes ?? 0) || 0);
+        const minB = Math.max(0, Number(b.triggerAfterMinutes ?? b.afterMinutes ?? 0) || 0);
+        if (minA !== minB) return minA - minB;
+        return (a.level ?? 0) - (b.level ?? 0);
+    });
+
+    let elapsedMinutes = 0;
+    return sorted.map((level) => {
+        const targetMinutes = Math.max(
+            0,
+            Number(level.triggerAfterMinutes ?? level.afterMinutes ?? 0) || 0
+        );
+        const deltaMinutes = Math.max(0, targetMinutes - elapsedMinutes);
+        elapsedMinutes = Math.max(elapsedMinutes, targetMinutes);
+        return { level, deltaMinutes, targetMinutes };
+    });
+}
+
 // In-memory store for scheduled escalations
 // In production, use a proper job queue like BullMQ or pg-boss
 const scheduledEscalations = new Map<string, NodeJS.Timeout[]>();
@@ -151,23 +182,45 @@ export class EscalationService {
     }
 
     /**
-     * Evaluates a trigger condition for escalation
+     * Evaluates a trigger condition for escalation.
+     * Supports all Builder conditions: `immediate`, `remediation_failed`,
+     * `no_response`, `no_technician_response`, and legacy `not_resolved_after_time`.
      */
-    private static evaluateTriggerCondition(condition: string, incident: IncidentData): boolean {
+    public static evaluateTriggerCondition(condition: string, incident: IncidentData): boolean {
         try {
-            // Handle common trigger conditions
-            if (condition === 'remediation_failed') {
-                const metadata = incident.metadata as any;
-                return metadata?.remediationAttempts >= metadata?.remediationMaxAttempts;
+            if (incident.status === 'RESOLVED') {
+                return false;
             }
 
-            if (condition === 'not_resolved_after_time') {
-                // Check if incident is still not resolved after certain time
-                return incident.status !== 'RESOLVED';
-            }
+            const metadata = (incident.metadata ?? {}) as Record<string, unknown>;
 
-            // Default: trigger if not resolved
-            return incident.status !== 'RESOLVED';
+            switch (condition) {
+                case 'immediate':
+                    return true;
+
+                case 'remediation_failed': {
+                    const attempts = Number(metadata.remediationAttempts ?? 0);
+                    const maxAttempts = Number(metadata.remediationMaxAttempts ?? 0);
+                    return Boolean(
+                        metadata.remediationFailed === true ||
+                        metadata.remediationTimedOut === true ||
+                        (maxAttempts > 0 && attempts >= maxAttempts)
+                    );
+                }
+
+                case 'no_response':
+                    return !metadata.acknowledgedAt && !metadata.respondedAt;
+
+                case 'no_technician_response':
+                    return (
+                        !metadata.technicianRespondedAt &&
+                        !metadata.externalServiceConfirmedAt
+                    );
+
+                case 'not_resolved_after_time':
+                default:
+                    return true;
+            }
         } catch (error) {
             console.error('[EscalationService] Error evaluating trigger condition:', error);
             return false;
@@ -175,7 +228,8 @@ export class EscalationService {
     }
 
     /**
-     * Sends notifications to users with specified roles
+     * Sends notifications to users with specified roles across whatsapp, email, or in-app
+     * via NotificationDispatcher.
      */
     static async notifyRoles(
         branchId: string,
@@ -184,7 +238,7 @@ export class EscalationService {
         channel: string = 'whatsapp'
     ) {
         try {
-            console.log(`[EscalationService] Notifying roles: ${roles.join(', ')}`);
+            console.log(`[EscalationService] Notifying roles: ${roles.join(', ')} via ${channel}`);
 
             // Get users with these roles in the branch
             const { users, branches } = await import('@/lib/db/schema');
@@ -202,7 +256,7 @@ export class EscalationService {
             }
 
             // Alcance: la empresa dueña de la sucursal. Se incluyen los usuarios
-            // sin sucursal asignada (roles corporativos como ADMIN) y se excluyen
+            // sin sucursal asignada (roles corporativos como ADMIN/OWNER) y se excluyen
             // los de otras sucursales para no filtrar el aviso a otro tenant.
             const usersToNotify = await db
                 .select()
@@ -219,27 +273,62 @@ export class EscalationService {
                 return;
             }
 
-            // Send notifications via NotificationService
-            // For now, we'll log the notifications
-            // Send notifications via WhatsAppService directly for now
-            // In production, integrate with actual NotificationService
-            const { WhatsAppService } = await import('@/lib/services/whatsapp-service');
+            const normalizedChannel = (channel || 'whatsapp').trim().toLowerCase();
+            const resolvedChannel: 'whatsapp' | 'email' | 'in-app' =
+                normalizedChannel === 'email'
+                    ? 'email'
+                    : normalizedChannel === 'in-app' || normalizedChannel === 'in_app'
+                      ? 'in-app'
+                      : 'whatsapp';
+
+            const { NotificationDispatcher } = await import('./notification-dispatcher');
+            const title = 'Alerta de incidente';
+            const template = {
+                id: 'incident_escalation_direct',
+                name: 'Alerta de Escalación',
+                eventType: 'incident' as const,
+                channels: [resolvedChannel],
+                whatsappTemplate: message,
+                emailSubject: title,
+                emailBody: `<p>${message.replace(/\n/g, '<br/>')}</p>`,
+                inAppTitle: title,
+                inAppMessage: message,
+            };
 
             for (const user of usersToNotify) {
-                if (channel === 'whatsapp' && user.phone) {
-                    console.log(`[EscalationService] Sending whatsapp to ${user.phone}:`, message);
-                    try {
-                        await WhatsAppService.sendMessage(user.phone, message);
-                    } catch (err) {
-                        console.error(`[EscalationService] Failed to send whatsapp to ${user.email}`, err);
-                    }
-                } else {
-                    console.log(`[EscalationService] Skipped ${channel} notification for ${user.email} (No phone or wrong channel)`);
+                try {
+                    await NotificationDispatcher.deliverChannel(
+                        resolvedChannel,
+                        {
+                            userId: user.id,
+                            title,
+                            message,
+                            type: 'warning',
+                            eventType: 'incident',
+                            metadata: {
+                                incidentTitle: message,
+                                severity: 'HIGH',
+                                branchId,
+                            },
+                        },
+                        template,
+                        {
+                            id: user.id,
+                            name: user.name ?? null,
+                            email: user.email,
+                            phone: user.phone ?? null,
+                            whatsappPhone: user.whatsappPhone ?? user.phone ?? null,
+                            role: user.role ?? null,
+                            companyId: user.companyId ?? branch.companyId,
+                            branchId: user.branchId ?? null,
+                        }
+                    );
+                } catch (err) {
+                    console.error(
+                        `[EscalationService] Failed to deliver ${resolvedChannel} to ${user.email}:`,
+                        err
+                    );
                 }
-
-                // Keep the TODO for future NotificationService integration
-                // const { NotificationService } = await import('./notification-service');
-                // await NotificationService.sendNotification(user.id, message, channel);
             }
         } catch (error) {
             console.error('[EscalationService] Error notifying roles:', error);

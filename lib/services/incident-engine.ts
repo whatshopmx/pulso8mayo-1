@@ -1243,6 +1243,18 @@ export class IncidentEngine {
     static async afterResolution(incidentId: string, instanceId: string): Promise<void> {
         const { EscalationService } = await import('./escalation-service');
         await EscalationService.cancelEscalation(incidentId);
+
+        // Emitir evento durable para cancelar cadenas de escalación y timers de remediación en Inngest
+        try {
+            const { inngest } = await import('@/lib/inngest/client');
+            await inngest.send({
+                name: 'incident/resolved',
+                data: { incidentId, instanceId },
+            });
+        } catch (err) {
+            console.error('[IncidentEngine] Error emitting incident/resolved:', err);
+        }
+
         await this.unblockInstanceIfClear(instanceId);
     }
 

@@ -2,7 +2,11 @@ import { inngest } from "@/lib/inngest/client";
 import { db } from "@/lib/db";
 import { incidents, users, branches, whatsappSessions } from "@/lib/db/schema";
 import { eq, and, or, inArray } from "drizzle-orm";
-import { EscalationService } from "@/lib/services/escalation-service";
+import {
+  EscalationService,
+  computeIncrementalEscalationDelays,
+  type EscalationLevel,
+} from "@/lib/services/escalation-service";
 import { getWhatsAppClient } from "@/lib/whatsapp/client-factory";
 
 async function sendWhatsAppNotification(userId: string, message: string) {
@@ -139,32 +143,48 @@ export const incidentEscalationChainFn = inngest.createFunction(
   {
     id: "incident-escalation-chain",
     triggers: [{ event: "incident/escalation.requested" }],
+    cancelOn: [{ event: "incident/resolved", match: "data.incidentId" }],
     retries: 3,
   },
   async ({ event, step }) => {
-    const { incidentId, chain } = event.data;
+    const { incidentId, chain } = event.data as {
+      incidentId: string;
+      chain: EscalationLevel[];
+    };
 
-    for (let i = 0; i < chain.length; i++) {
-      const level = chain[i];
-      const delayMinutes = level.triggerAfterMinutes || 0;
+    const schedule = computeIncrementalEscalationDelays(Array.isArray(chain) ? chain : []);
 
-      if (delayMinutes > 0) {
-        await step.sleep(`level-${level.level}-delay`, `${delayMinutes}m`);
+    for (let i = 0; i < schedule.length; i++) {
+      const { level, deltaMinutes } = schedule[i];
+      const levelId = level.level ?? i + 1;
+
+      if (deltaMinutes > 0) {
+        await step.sleep(`level-${levelId}-delay`, `${deltaMinutes}m`);
       }
 
-      await step.run(`execute-level-${level.level}`, async () => {
+      const outcome = await step.run(`execute-level-${levelId}`, async () => {
         const currentIncident = await db.query.incidents.findFirst({
           where: eq(incidents.id, incidentId),
           columns: { status: true },
         });
 
-        if (currentIncident?.status === "RESOLVED") {
-          throw new Error(`Incident ${incidentId} already resolved`);
+        if (!currentIncident || currentIncident.status === "RESOLVED") {
+          return {
+            stop: true,
+            reason: currentIncident ? "already_resolved" : "not_found",
+          };
         }
 
         await EscalationService.executeEscalationLevel(incidentId, level);
+        return { stop: false };
       });
+
+      if (outcome.stop) {
+        return { stopped: true, reason: outcome.reason };
+      }
     }
+
+    return { stopped: false, levelsProcessed: schedule.length };
   }
 );
 
