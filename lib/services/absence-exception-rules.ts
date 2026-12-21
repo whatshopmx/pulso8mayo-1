@@ -331,7 +331,7 @@ export function buildAbsenceExceptionInput(params: {
       history: nextHistory,
       impact:
         params.classification.classification === "APPROVED_ABSENCE"
-          ? "Falta confirmada que descuenta día pagadero en nómina (NOM-02.a)"
+          ? "Falta confirmada que descuenta día pagadero en nómina"
           : "Asistencia pendiente de confirmación o regularización antes de nómina",
     },
   };

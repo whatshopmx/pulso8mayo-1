@@ -68,7 +68,7 @@ export function clasificarAusencia(tipo: {
   if (!nombre) {
     return {
       tratamiento: "REVISAR",
-      base: "Tipo de permiso sin nombre: el adaptador no puede justificar su tratamiento (DIA-01).",
+      base: "Tipo de permiso sin nombre: no se puede determinar automáticamente su tratamiento.",
     };
   }
   if (/MATERNIDAD|MATERNITY/.test(nombre)) {
@@ -109,7 +109,7 @@ export function clasificarAusencia(tipo: {
   }
   return {
     tratamiento: "REVISAR",
-    base: "El nombre/isPaid del catálogo no basta para justificar el tratamiento jurídico; requiere revisión u override manual (DIA-01).",
+    base: "El tipo de permiso requiere revisión o confirmación manual para definir su tratamiento jurídico.",
   };
 }
 

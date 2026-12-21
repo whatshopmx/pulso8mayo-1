@@ -126,7 +126,7 @@ export function RoutinesCompliancePanel({ branchId }: { branchId: string }) {
             )}
           </CardTitle>
           <CardDescription>
-            Evaluación estricta OPE-03: una rutina solo acredita cumplimiento con ejecución completa, evidencia y verificación independiente.
+            Evaluación estricta: una rutina solo acredita cumplimiento con ejecución completa, evidencia y verificación independiente.
           </CardDescription>
         </div>
         <Button variant="outline" size="sm" onClick={load} disabled={loading} className="h-8 text-xs">
@@ -215,7 +215,7 @@ export function RoutinesCompliancePanel({ branchId }: { branchId: string }) {
                   {showBranchColumn && <TableHead>Sucursal</TableHead>}
                   <TableHead>Rutina</TableHead>
                   <TableHead>Turno / Hora</TableHead>
-                  <TableHead>Estado OPE-03</TableHead>
+                  <TableHead>Estado</TableHead>
                   <TableHead className="text-right">Acción</TableHead>
                 </TableRow>
               </TableHeader>

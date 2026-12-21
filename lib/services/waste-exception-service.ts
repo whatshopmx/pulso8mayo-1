@@ -182,7 +182,7 @@ export async function raisePeriodWasteException(
       recordedBy: params.closedBy,
       evaluation,
       title: `Merma del período ${params.periodStart}..${params.periodEnd} excede umbral (${pctLabel}% > ${thrLabel}%)`,
-      description: `Snapshot INV-04 v${params.snapshotVersion} con merma congelada de $${(
+      description: `Cierre de inventario v${params.snapshotVersion} con merma congelada de $${(
         params.wasteCostCents / 100
       ).toFixed(2)} MXN.`,
     },
@@ -395,7 +395,7 @@ export async function closeWasteExceptionWithEvidence(params: {
 
     if (!ev) {
       throw ApiError.conflict(
-        "La evidencia indicada no existe o no pertenece a la empresa; la excepción de merma permanece abierta (EXC-04.merma).",
+        "La evidencia indicada no existe o no pertenece a la empresa; la excepción de merma permanece abierta.",
       );
     }
 

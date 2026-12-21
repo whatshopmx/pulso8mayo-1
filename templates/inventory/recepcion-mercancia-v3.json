@@ -1,7 +1,7 @@
 {
   "id": "tpl-recepcion-mercancia-v3",
   "nombre": "📦 Recepción de Mercancía desde OC",
-  "descripcion": "Recepción completa de una orden de compra: inspección NOM-251 con AI, captura línea por línea de lo recibido (cantidad, lote, caducidad, costo unitario) y total de factura. Al completar, el extractor registra la recepción vía receiving-service: actualiza stock, lotes, costeo y las cantidades recibidas de la OC.",
+  "descripcion": "Recepción completa de una orden de compra: inspección NOM-251 con AI, captura línea por línea de lo recibido (cantidad, lote, caducidad, costo unitario) y total de factura. Al completar, registra automáticamente la recepción: actualiza stock, lotes, costeo y las cantidades recibidas de la OC.",
   "categoria": "CONTROL_CALIDAD",
   "tipo": "INVENTARIO",
   "version": 3,

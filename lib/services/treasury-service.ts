@@ -928,7 +928,7 @@ export class TreasuryService {
 
         if (!verifiedAccount) {
           throw ApiError.badRequest(
-            `El proveedor "${suppName}" no tiene una cuenta bancaria CLABE verificada. Se requiere validación previa contra fraude (Módulo 6.1).`
+            `El proveedor "${suppName}" no tiene una cuenta bancaria CLABE verificada. Se requiere validación previa contra fraude.`
           );
         }
 

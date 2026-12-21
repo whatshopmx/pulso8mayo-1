@@ -33,10 +33,10 @@ export async function closeCorrectivePlan(params: {
     throw ApiError.badRequest("La acción correctiva documentada debe tener al menos 4 caracteres.");
   }
   if (!params.evidenceId.trim()) {
-    throw ApiError.conflict("No se puede cerrar un plan correctivo sin evidencia verificada (CMP-01).");
+    throw ApiError.conflict("No se puede cerrar un plan correctivo sin evidencia verificada.");
   }
   if (!params.verifierId.trim()) {
-    throw ApiError.conflict("No se puede cerrar un plan correctivo sin verificador explícito (CMP-01).");
+    throw ApiError.conflict("No se puede cerrar un plan correctivo sin verificador explícito.");
   }
 
   return db.transaction(async (tx) => {
@@ -57,7 +57,7 @@ export async function closeCorrectivePlan(params: {
 
     if (plan.assignedTo && plan.assignedTo === params.verifierId) {
       throw ApiError.forbidden(
-        "Segregación de funciones (CMP-01): el verificador debe ser distinto del responsable asignado al plan.",
+        "Segregación de funciones: el verificador debe ser distinto del responsable asignado al plan.",
       );
     }
 
@@ -75,7 +75,7 @@ export async function closeCorrectivePlan(params: {
 
     if (!ev) {
       throw ApiError.conflict(
-        "La evidencia indicada no existe o pertenece a otra empresa; el plan permanece abierto (CMP-01).",
+        "La evidencia indicada no existe o pertenece a otra empresa; el plan permanece abierto.",
       );
     }
 

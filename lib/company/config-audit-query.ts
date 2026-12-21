@@ -265,7 +265,7 @@ export async function queryIntegratedConfigAudit(params: {
       scope: {
         table: "config_change_logs",
         aud02FinancialDomainsIncluded: false,
-        note: "Historial de configuración organizativa y controles operativos; los movimientos contables, de tesorería y de stock críticos de AUD-02 se consultan en sus bitácoras dedicadas.",
+        note: "Historial de configuración organizativa y controles operativos; los movimientos contables, de tesorería y de inventario críticos se consultan en sus bitácoras dedicadas.",
       },
     };
   });

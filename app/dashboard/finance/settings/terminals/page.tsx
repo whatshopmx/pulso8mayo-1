@@ -276,7 +276,7 @@ export default function TerminalsSettingsPage() {
         <ShieldCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
         <div className="space-y-1">
           <span className="font-semibold text-primary block">
-            Auditoría Anti-Fraude TPV (Módulo 6.2)
+            Auditoría Anti-Fraude TPV
           </span>
           <span className="text-muted-foreground leading-relaxed block">
             Todas las terminales físicas que operan en sala o barra deben estar inventariadas con su número de serie.

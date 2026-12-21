@@ -118,8 +118,8 @@ export function PosUploadStep({ branchId, workflowInstanceId, disabled, savedVal
     {error && <div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p>{sessionExpired && <a href="/sign-in" target="_blank" rel="noopener noreferrer" className="underline">Iniciar sesión en otra pestaña</a>}</div>}
     {!result && reference && <p className="text-sm">Archivo POS previamente registrado.</p>}
     {result && <section role="region" aria-label="Resultado del archivo POS" aria-live="polite" className={`space-y-2 rounded-md border p-3 text-sm ${!result.durable ? 'border-destructive' : pendingResult ? 'border-warning' : 'border-border'}`}>
-      <p className="font-semibold">{!result.durable ? 'Archivo sin almacenamiento durable' : pendingResult ? 'Archivo guardado con pendientes' : 'Archivo guardado'}</p>
-      {!result.durable && <p>El archivo no quedó guardado de forma durable. Vuelve a subirlo cuando el almacenamiento esté disponible.</p>}
+      <p className="font-semibold">{!result.durable ? 'Archivo no guardado permanentemente' : pendingResult ? 'Archivo guardado con pendientes' : 'Archivo guardado'}</p>
+      {!result.durable && <p>El archivo no se pudo guardar permanentemente. Vuelve a subirlo cuando el almacenamiento esté disponible.</p>}
       <p>{result.matchedCount ? `Vinculado a ${result.matchedCount} corte(s).` : 'No se encontraron cortes para vincular.'}</p>
       {result.sales ? <><p>{result.sales.inserted} nuevas · {result.sales.updated} corregidas · {result.sales.skipped} sin cambios</p>
         <p>{result.sales.revenueComplete === true ? 'Ingreso completo' : result.sales.revenueComplete === false ? 'Ingreso incompleto' : 'Cobertura de ingreso no disponible'}</p>

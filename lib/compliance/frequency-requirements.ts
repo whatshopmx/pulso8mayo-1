@@ -81,11 +81,11 @@ export interface FrequencyRequirement {
  * generan advertencia.
  */
 export const FREQUENCY_REQUIREMENTS: Record<string, FrequencyRequirement> = {
-    NOM_251: { min: 'DAILY', enforce: false, source: 'Valor operativo por confirmar (Q2)', reviewedAt: null },
-    NOM_035: { min: 'ANNUAL', enforce: false, source: 'Valor operativo por confirmar (Q2)', reviewedAt: null },
-    NOM_030: { min: 'MONTHLY', enforce: false, source: 'Valor operativo por confirmar (Q2)', reviewedAt: null },
-    NOM_019: { min: 'MONTHLY', enforce: false, source: 'Valor operativo por confirmar (Q2)', reviewedAt: null },
-    NOM_017: { min: 'MONTHLY', enforce: false, source: 'Valor operativo por confirmar (Q2)', reviewedAt: null },
+    NOM_251: { min: 'DAILY', enforce: false, source: 'Valor operativo por confirmar', reviewedAt: null },
+    NOM_035: { min: 'ANNUAL', enforce: false, source: 'Valor operativo por confirmar', reviewedAt: null },
+    NOM_030: { min: 'MONTHLY', enforce: false, source: 'Valor operativo por confirmar', reviewedAt: null },
+    NOM_019: { min: 'MONTHLY', enforce: false, source: 'Valor operativo por confirmar', reviewedAt: null },
+    NOM_017: { min: 'MONTHLY', enforce: false, source: 'Valor operativo por confirmar', reviewedAt: null },
 };
 
 /** Etiqueta legible de la norma, para los mensajes. */

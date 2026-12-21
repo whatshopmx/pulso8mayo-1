@@ -139,7 +139,7 @@ export async function acceptShiftHandoff(params: {
     }
     if (existing.handedOverBy === params.acceptedBy) {
       throw ApiError.forbidden(
-        "El receptor debe ser distinto de quien entrega el turno (OPE-03.handoff).",
+        "El receptor debe ser distinto de quien entrega el turno.",
       );
     }
     if (existing.status === "ACCEPTED") {

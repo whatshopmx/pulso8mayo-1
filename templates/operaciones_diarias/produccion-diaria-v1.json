@@ -1,7 +1,7 @@
 {
   "id": "tpl-produccion-diaria-v1",
   "nombre": "🍳 Producción Diaria",
-  "descripcion": "Registro de la producción diaria por receta (tag receta_activa). Al cerrar, el extractor descuenta insumos FEFO de los lotes, escribe production_results y convierte los faltantes en merma (Phase 4, plan conteo/producción/merma).",
+  "descripcion": "Registro de la producción diaria por receta activa. Al cerrar, descuenta automáticamente insumos FEFO de los lotes, registra los resultados de producción y convierte los faltantes en merma.",
   "tipo": "OPERACIONES",
   "version": 1,
   "requiereIA": false,

@@ -195,7 +195,7 @@ export function PaymentRequestsPanel({ branchId }: Props) {
             Solicitudes de Pago Trazables
           </CardTitle>
           <CardDescription>
-            Obligación única idempotente con aprobación segregada y ejecución independiente.
+            Obligación única sin duplicados con aprobación segregada y ejecución independiente.
           </CardDescription>
         </div>
         <div className="flex items-center gap-2">

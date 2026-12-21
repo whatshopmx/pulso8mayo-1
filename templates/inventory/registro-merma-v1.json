@@ -1,7 +1,7 @@
 {
   "id": "tpl-registro-merma-v1",
   "nombre": "🧾 Registro de Merma",
-  "descripcion": "Registro diario de merma física por SKU de alto valor: cantidad, motivo y evidencia fotográfica obligatoria. Al cerrar, el extractor persiste en inventory_waste (Phase 3, plan conteo/producción/merma).",
+  "descripcion": "Registro diario de merma física por SKU de alto valor: cantidad, motivo y evidencia fotográfica obligatoria. Al cerrar, las mermas se registran automáticamente en el inventario.",
   "tipo": "INVENTARIO",
   "version": 1,
   "requiereIA": false,

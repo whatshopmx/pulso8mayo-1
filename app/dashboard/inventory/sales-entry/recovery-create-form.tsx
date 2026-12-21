@@ -34,7 +34,7 @@ export function RecoveryCreateForm({ branchId, onCreated, onPendingChange }: {
     const reason = String(form.get("reason") ?? "").trim();
     setError(null);
     if (![branchId, ...Object.values(refs)].every(value => uuid.safeParse(value).success)) {
-      setError("Revisa los identificadores de venta y atestaciones; deben ser UUID válidos.");
+      setError("Revisa los identificadores de venta y atestaciones; deben tener un formato de ID válido.");
       return;
     }
     if (new Set([refs.saleAttestationId, refs.recipeAttestationId, refs.absenceAttestationId]).size !== 3) {
@@ -85,7 +85,7 @@ export function RecoveryCreateForm({ branchId, onCreated, onPendingChange }: {
           <div key={name} className="space-y-1">
             <Label htmlFor={`recovery-create-${name}`}>{label}</Label>
             <Input id={`recovery-create-${name}`} name={name} required autoComplete="off"
-              placeholder="Identificador UUID" className="font-mono text-sm" />
+              placeholder="ID del registro" className="font-mono text-sm" />
           </div>
         ))}
         <div className="space-y-1">

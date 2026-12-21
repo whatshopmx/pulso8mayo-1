@@ -143,7 +143,7 @@ export function PnlFrozenPanel() {
               {frozen.payload?.laborConsistentWithApprovedPayroll && (
                 <span className="inline-flex items-center gap-1 text-success-text">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  Nómina alineada a snapshot aprobado
+                  Nómina alineada al cierre aprobado
                 </span>
               )}
               {frozen.payload?.frozenAt && (

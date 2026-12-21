@@ -570,11 +570,11 @@ export function SalesEntryClient({
                   <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
                   <div>
                     <h4 className="font-semibold text-xs text-amber-800 dark:text-amber-300">
-                      Ventas bloqueadas por recuperación pendiente (PENDING_RECOVERY)
+                      Ventas bloqueadas por recuperación pendiente
                     </h4>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Se detectaron ventas históricas sin consumo demostrado. Debes completar o
-                      revisar el expediente de recuperación auditada (AUD-02) para desbloquear la
+                      revisar el expediente de recuperación auditada para desbloquear la
                       sucursal.
                     </p>
                   </div>

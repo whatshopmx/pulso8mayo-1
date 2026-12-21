@@ -141,7 +141,7 @@ export function AccountingFixedAssets({
           <div>
             <h3 className="text-sm font-semibold">Activos fijos y depreciación mensual</h3>
             <p className="text-xs text-muted-foreground">
-              Genera pólizas idempotentes por sucursal y mes sin exceder el costo de adquisición.
+              Genera pólizas sin duplicados por sucursal y mes sin exceder el costo de adquisición.
             </p>
           </div>
         </div>

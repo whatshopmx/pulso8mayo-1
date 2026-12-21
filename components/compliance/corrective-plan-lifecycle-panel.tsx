@@ -64,7 +64,7 @@ export function CorrectivePlanLifecyclePanel() {
   const handleClose = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!planId.trim() || actionSummary.trim().length < 4 || !evidenceId.trim()) {
-      setError("Para cerrar se requiere ID de plan, resumen de acción y UUID de evidencia verificada.");
+      setError("Para cerrar se requiere ID de plan, resumen de acción e ID de evidencia verificada.");
       return;
     }
     setSubmitting(true);
@@ -134,10 +134,10 @@ export function CorrectivePlanLifecyclePanel() {
       <CardHeader className="pb-3">
         <CardTitle className="text-base font-semibold flex items-center gap-2">
           <ClipboardCheck className="h-4 w-4 text-muted-foreground" />
-          Ciclo de Vida de Planes Correctivos (CMP-01)
+          Ciclo de Vida de Planes Correctivos
         </CardTitle>
         <CardDescription>
-          Cierre con evidencia real y verificador independiente, y reapertura conservando bitácora append-only.
+          Cierre con evidencia real y verificador independiente, y reapertura conservando historial completo.
         </CardDescription>
       </CardHeader>
 
@@ -147,7 +147,7 @@ export function CorrectivePlanLifecyclePanel() {
             <Label htmlFor="cp-id" className="text-xs">ID del Plan Correctivo</Label>
             <Input
               id="cp-id"
-              placeholder="UUID del plan correctivo"
+              placeholder="ID del plan correctivo"
               value={planId}
               onChange={(e) => setPlanId(e.target.value)}
               className="h-8 text-xs font-mono"
@@ -182,7 +182,7 @@ export function CorrectivePlanLifecyclePanel() {
               className="h-8 text-xs"
             />
             <Input
-              placeholder="UUID de evidencia verificada"
+              placeholder="ID de evidencia verificada"
               value={evidenceId}
               onChange={(e) => setEvidenceId(e.target.value)}
               className="h-8 text-xs font-mono"

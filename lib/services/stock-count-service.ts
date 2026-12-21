@@ -671,14 +671,14 @@ export class StockCountService {
             const countedBy = (data.completedBy as string | undefined) ?? locked.assigneeId ?? null;
             if ((locked.assigneeId && locked.assigneeId === userId) || (data.completedBy && data.completedBy === userId)) {
                 throw ApiError.forbidden(
-                    "Segregación de funciones (INV-03): quien realizó o cerró el conteo físico no puede aprobar ni aplicar los ajustes.",
+                    "Segregación de funciones: quien realizó o cerró el conteo físico no puede aprobar ni aplicar los ajustes.",
                 );
             }
 
             const currentVersion = Number(data.countVersion ?? 1);
             if (options?.expectedVersion !== undefined && options.expectedVersion !== currentVersion) {
                 throw ApiError.conflict(
-                    `Versión de revisión desactualizada (INV-03): esperada ${options.expectedVersion}, vigente ${currentVersion}.`,
+                    `Versión de revisión desactualizada: esperada ${options.expectedVersion}, vigente ${currentVersion}.`,
                 );
             }
             if (options?.expectedFingerprint && data.reviewFingerprint && options.expectedFingerprint !== data.reviewFingerprint) {
@@ -727,7 +727,7 @@ export class StockCountService {
                     const live = roundQty(liveByItem.get(r.itemId) ?? 0);
                     if (Math.abs(live - r.systemQuantity) >= STOCK_COUNT_EPS || live + r.variance < -STOCK_COUNT_EPS) {
                         throw ApiError.conflict(
-                            `Conteo obsoleto (INV-03): el saldo del producto cambió desde la captura (esperado ${r.systemQuantity}, actual ${live}). Realiza un nuevo conteo antes de ajustar.`,
+                            `Conteo obsoleto: el saldo del producto cambió desde la captura (esperado ${r.systemQuantity}, actual ${live}). Realiza un nuevo conteo antes de ajustar.`,
                         );
                     }
                 }
@@ -763,7 +763,7 @@ export class StockCountService {
 
             // AUD-02: la auditoría crítica es obligatoria; sin empresa no se aplica.
             if (!branch?.companyId) {
-                throw ApiError.conflict("No se pudo resolver la empresa de la sucursal; el ajuste no se aplicó (AUD-02).");
+                throw ApiError.conflict("No se pudo resolver la empresa de la sucursal; el ajuste no se aplicó.");
             }
             {
                 await AuditService.logCriticalInventoryAction(
@@ -848,7 +848,7 @@ export class StockCountService {
         (data.completedBy && data.completedBy === userId)
       ) {
         throw ApiError.forbidden(
-          'Segregación de funciones (INV-03): quien realizó o cerró el conteo físico no puede aprobar ni aplicar los ajustes.',
+          'Segregación de funciones: quien realizó o cerró el conteo físico no puede aprobar ni aplicar los ajustes.',
         );
       }
 
@@ -857,7 +857,7 @@ export class StockCountService {
         data.reviewFingerprint ?? computeStockCountReviewFingerprint(data.lotResults ?? []);
       if (options?.expectedVersion !== undefined && options.expectedVersion !== currentVersion) {
         throw ApiError.conflict(
-          `Versión de revisión desactualizada (INV-03): esperada ${options.expectedVersion}, vigente ${currentVersion}.`,
+          `Versión de revisión desactualizada: esperada ${options.expectedVersion}, vigente ${currentVersion}.`,
         );
       }
       if (options?.expectedFingerprint && options.expectedFingerprint !== currentFingerprint) {
@@ -899,7 +899,7 @@ export class StockCountService {
           .limit(1);
         if (newerMoves.length > 0) {
           throw ApiError.conflict(
-            'Conteo obsoleto (INV-03): se registraron movimientos posteriores al inicio del conteo en al menos un lote. Realiza un nuevo conteo antes de ajustar.',
+            'Conteo obsoleto: se registraron movimientos posteriores al inicio del conteo en al menos un lote. Realiza un nuevo conteo antes de ajustar.',
           );
         }
       }
@@ -922,7 +922,7 @@ export class StockCountService {
         const liveQty = Number(batch.currentQuantity);
         if (Math.abs(liveQty - row.systemQuantity) >= STOCK_COUNT_EPS || liveQty + row.variance < 0) {
           throw ApiError.conflict(
-            `Conteo obsoleto (INV-03): el saldo del lote cambió desde la captura (esperado ${row.systemQuantity}, actual ${liveQty}). Realiza un nuevo conteo antes de ajustar.`,
+            `Conteo obsoleto: el saldo del lote cambió desde la captura (esperado ${row.systemQuantity}, actual ${liveQty}). Realiza un nuevo conteo antes de ajustar.`,
           );
         }
       }
@@ -956,7 +956,7 @@ export class StockCountService {
 
       // AUD-02: la auditoría crítica es obligatoria; sin empresa no se aplica.
       if (!branch?.companyId) {
-        throw ApiError.conflict('No se pudo resolver la empresa de la sucursal; el ajuste no se aplicó (AUD-02).');
+        throw ApiError.conflict('No se pudo resolver la empresa de la sucursal; el ajuste no se aplicó.');
       }
       {
         await AuditService.logCriticalInventoryAction(

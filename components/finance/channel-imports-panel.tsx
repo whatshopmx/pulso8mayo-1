@@ -129,7 +129,7 @@ export function ChannelImportsPanel({ branches }: Props) {
         return;
       }
       const data = json?.data ?? json;
-      setFeedback(data?.created ? "Lote importado con hash SHA-256 verificado." : "Lote existente recuperado (idempotente).");
+      setFeedback(data?.created ? "Lote importado y verificado correctamente." : "Este lote ya había sido importado; se recuperó el registro existente.");
       setImportKey("");
       setCsvBody("");
       setShowImport(false);
@@ -178,7 +178,7 @@ export function ChannelImportsPanel({ branches }: Props) {
             Importaciones Multicanal (POS / Uber / Rappi / DiDi / Otros)
           </CardTitle>
           <CardDescription>
-            Historial idempotente por fuente con hash de archivo, conteo de filas válidas/con error y anulación auditable.
+            Historial sin duplicados por fuente con verificación de archivo, conteo de filas válidas/con error y anulación auditable.
           </CardDescription>
         </div>
         <div className="flex items-center gap-2">

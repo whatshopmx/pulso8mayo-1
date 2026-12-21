@@ -152,7 +152,7 @@ export async function freezeInventoryPeriodSnapshot(params: {
 
     if (pendingCountIds.length > 0) {
       throw ApiError.conflict(
-        `No se puede congelar el período: existen ${pendingCountIds.length} conteo(s) físico(s) pendientes de revisión/aprobación (INV-03).`,
+        `No se puede congelar el período: existen ${pendingCountIds.length} conteo(s) físico(s) pendientes de revisión/aprobación.`,
         { pendingStockCountIds: pendingCountIds },
       );
     }

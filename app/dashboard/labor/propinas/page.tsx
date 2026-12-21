@@ -63,7 +63,7 @@ export default function PropinasPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            <Coins className="h-7 w-7 text-warning-text" /> Distribución de Propinas Auditable (T21)
+            <Coins className="h-7 w-7 text-warning-text" /> Distribución de Propinas Auditable
           </h1>
           <p className="text-sm text-muted-foreground">
             Cálculo proporcional por horas trabajadas (LFT Art. 346), convirtiendo flujo informal en bitácora transparente.

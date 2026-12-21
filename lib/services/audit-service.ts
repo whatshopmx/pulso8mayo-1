@@ -68,7 +68,7 @@ export const CRITICAL_AUDIT_CATALOG: readonly CriticalAuditDescriptor[] = [
   { domain: 'LABOR', entityType: 'LEAVE_ENTITLEMENT', action: 'CREATE', description: 'Asignación administrativa de derechos de permiso', reasonRequired: true, transactionRequired: true },
   { domain: 'LABOR', entityType: 'LEAVE_ENTITLEMENT', action: 'UPDATE', description: 'Corrección administrativa de derechos de permiso', reasonRequired: true, transactionRequired: true },
   { domain: 'LABOR', entityType: 'SALARY', action: 'CREATE', description: 'Asignación de salario o contrato salarial', reasonRequired: true, transactionRequired: true },
-  { domain: 'LABOR', entityType: 'SALARY', action: 'UPDATE', description: 'Modificación de salario o deducciones (NOM-01)', reasonRequired: true, transactionRequired: true },
+  { domain: 'LABOR', entityType: 'SALARY', action: 'UPDATE', description: 'Modificación de salario o deducciones', reasonRequired: true, transactionRequired: true },
   { domain: 'LABOR', entityType: 'SALARY', action: 'DELETE', description: 'Baja o anulación de esquema salarial', reasonRequired: true, transactionRequired: true },
   { domain: 'LABOR', entityType: 'CONTRACT', action: 'UPDATE', description: 'Modificación de condiciones contractuales', reasonRequired: true, transactionRequired: true },
   { domain: 'LABOR', entityType: 'CONTRACT', action: 'DELETE', description: 'Rescisión o terminación contractual', reasonRequired: true, transactionRequired: true },
@@ -80,15 +80,15 @@ export const CRITICAL_AUDIT_CATALOG: readonly CriticalAuditDescriptor[] = [
   { domain: 'SECURITY', entityType: 'EXCEPTION', action: 'UPDATE', description: 'Override, resolución manual o reapertura de excepción', reasonRequired: true, transactionRequired: true },
 
   // Frente D / Finanzas, Bancos y Tesorería
-  { domain: 'FINANCE', entityType: 'FINANCIAL_CLOSE', action: 'UPDATE', description: 'FIN-02.a: Cierre o reapertura de período financiero', reasonRequired: true, transactionRequired: true },
+  { domain: 'FINANCE', entityType: 'FINANCIAL_CLOSE', action: 'UPDATE', description: 'Cierre o reapertura de período financiero', reasonRequired: true, transactionRequired: true },
   { domain: 'FINANCE', entityType: 'FINANCIAL_CLOSE', action: 'APPROVE', description: 'Aprobación de cierre contable y congelamiento de P&L', reasonRequired: true, transactionRequired: true },
-  { domain: 'FINANCE', entityType: 'DEPOSIT_CORRECTION', action: 'UPDATE', description: 'BAN-06.b: Corrección auditada de depósito contabilizado', reasonRequired: true, transactionRequired: true },
+  { domain: 'FINANCE', entityType: 'DEPOSIT_CORRECTION', action: 'UPDATE', description: 'Corrección auditada de depósito contabilizado', reasonRequired: true, transactionRequired: true },
   { domain: 'FINANCE', entityType: 'DEPOSIT_CORRECTION', action: 'DELETE', description: 'Reversa de depósito contabilizado', reasonRequired: true, transactionRequired: true },
-  { domain: 'FINANCE', entityType: 'APPROVAL_PURCHASE', action: 'APPROVE', description: 'APR-01: Aprobación de orden de compra', reasonRequired: true, transactionRequired: true },
-  { domain: 'FINANCE', entityType: 'APPROVAL_INVOICE', action: 'APPROVE', description: 'APR-01: Aprobación de factura de proveedor', reasonRequired: true, transactionRequired: true },
-  { domain: 'FINANCE', entityType: 'APPROVAL_EXPENSE', action: 'APPROVE', description: 'APR-01: Aprobación de gasto operativo', reasonRequired: true, transactionRequired: true },
-  { domain: 'FINANCE', entityType: 'APPROVAL_PAYMENT', action: 'APPROVE', description: 'APR-01: Aprobación de solicitud/dispersión de pago', reasonRequired: true, transactionRequired: true },
-  { domain: 'FINANCE', entityType: 'APPROVAL_PAYROLL', action: 'APPROVE', description: 'APR-01: Aprobación de nómina timbrada', reasonRequired: true, transactionRequired: true },
+  { domain: 'FINANCE', entityType: 'APPROVAL_PURCHASE', action: 'APPROVE', description: 'Aprobación de orden de compra', reasonRequired: true, transactionRequired: true },
+  { domain: 'FINANCE', entityType: 'APPROVAL_INVOICE', action: 'APPROVE', description: 'Aprobación de factura de proveedor', reasonRequired: true, transactionRequired: true },
+  { domain: 'FINANCE', entityType: 'APPROVAL_EXPENSE', action: 'APPROVE', description: 'Aprobación de gasto operativo', reasonRequired: true, transactionRequired: true },
+  { domain: 'FINANCE', entityType: 'APPROVAL_PAYMENT', action: 'APPROVE', description: 'Aprobación de solicitud/dispersión de pago', reasonRequired: true, transactionRequired: true },
+  { domain: 'FINANCE', entityType: 'APPROVAL_PAYROLL', action: 'APPROVE', description: 'Aprobación de nómina timbrada', reasonRequired: true, transactionRequired: true },
 ] as const;
 
 export function isCriticalInventoryAction(entityType: string, action: string): boolean {

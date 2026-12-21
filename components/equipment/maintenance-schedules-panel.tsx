@@ -90,10 +90,10 @@ export function MaintenanceSchedulesPanel() {
         <div>
           <CardTitle className="text-base font-semibold flex items-center gap-2">
             <CalendarClock className="h-4 w-4 text-muted-foreground" />
-            Recurrencias Programadas (OPE-01)
+            Recurrencias Programadas
           </CardTitle>
           <CardDescription>
-            Reglas recurrentes por equipo, zona y vigencia que generan órdenes de forma durable.
+            Reglas recurrentes por equipo, zona y vigencia que generan órdenes automáticamente.
           </CardDescription>
         </div>
         <Button variant="outline" size="sm" onClick={load} disabled={loading} className="h-8 text-xs">

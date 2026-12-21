@@ -124,7 +124,7 @@ export async function approvePaymentRequest(params: {
     if (!existing) throw ApiError.notFound("Solicitud de pago no encontrada.");
     if (existing.requestedBy === params.approvedBy) {
       throw ApiError.forbidden(
-        "Segregación de funciones (FIN-04): quien solicita el pago no puede aprobarlo.",
+        "Segregación de funciones: quien solicita el pago no puede aprobarlo.",
       );
     }
     if (existing.approvalStatus === "REJECTED") {
@@ -176,7 +176,7 @@ export async function recordPaymentRequestExecution(params: {
     if (!existing) throw ApiError.notFound("Solicitud de pago no encontrada.");
     if (existing.approvalStatus !== "APPROVED") {
       throw ApiError.conflict(
-        "La solicitud debe estar aprobada antes de ejecutar pagos (FIN-04).",
+        "La solicitud debe estar aprobada antes de ejecutar pagos.",
       );
     }
     if (params.amountCents > existing.remainingBalanceCents) {

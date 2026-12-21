@@ -249,7 +249,7 @@ export function validateWasteExceptionClosure(params: {
       ok: false,
       statusCode: 409,
       error:
-        "No se puede cerrar una excepción de merma sin adjuntar evidencia verificada (EXC-04.merma).",
+        "No se puede cerrar una excepción de merma sin adjuntar evidencia verificada.",
     };
   }
   const reason = (params.reason ?? "").trim();

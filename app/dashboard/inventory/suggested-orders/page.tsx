@@ -324,7 +324,7 @@ export default function SuggestedOrdersPage() {
               {isConsolidatedView ? "Necesidades consolidadas de la cadena" : "Artículos por reordenar"}
             </CardTitle>
             <CardDescription>
-              Basado en niveles PAR (INV-05), stock disponible e inventario ya en tránsito
+              Basado en niveles PAR, stock disponible e inventario ya en tránsito
             </CardDescription>
           </div>
           {!loading && activeCount > 0 && (

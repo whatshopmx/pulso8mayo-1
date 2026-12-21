@@ -193,7 +193,7 @@ export function RecoveryDialog({
 
   const handleApplyRecovery = async () => {
     if (!branchId || !activeProposalId || !auditReason || auditReason.trim().length < 4) {
-      setError("El motivo de auditoría AUD-02 debe tener al menos 4 caracteres.");
+      setError("El motivo de auditoría debe tener al menos 4 caracteres.");
       return;
     }
     setApplying(true);
@@ -232,7 +232,7 @@ export function RecoveryDialog({
             Recuperación Histórica de Ventas e Inventario
           </DialogTitle>
           <DialogDescription>
-            Resolución auditada (AUD-02) de ventas huérfanas legadas con segregación de funciones.
+            Resolución auditada de ventas históricas sin consumo registrado, con revisión independiente.
           </DialogDescription>
         </DialogHeader>
 
@@ -457,7 +457,7 @@ export function RecoveryDialog({
               {review.decision?.decision === "APPROVED" && (
                 <div className="rounded-md border p-3 space-y-3 bg-muted/10">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold">Aplicación Auditada (AUD-02)</span>
+                    <span className="text-sm font-semibold">Aplicación Auditada</span>
                     <Badge variant="outline" className="border-primary text-primary">
                       Listo para aplicar
                     </Badge>
@@ -472,11 +472,11 @@ export function RecoveryDialog({
                       </p>
                       <div className="space-y-1">
                         <Label htmlFor="audit-reason" className="text-xs">
-                          Motivo de Auditoría AUD-02 *
+                          Motivo de Auditoría *
                         </Label>
                         <Input
                           id="audit-reason"
-                          placeholder="Ej. Conciliación física y documental de venta legada corte 001"
+                          placeholder="Ej. Conciliación física y documental de venta histórica corte 001"
                           value={auditReason}
                           onChange={(e) => setAuditReason(e.target.value)}
                           disabled={applying}

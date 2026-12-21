@@ -54,7 +54,7 @@ export function evaluateFinancialCloseReadiness(
     blocking.push({
       code: "PENDING_STOCK_COUNTS",
       severity: "BLOCKING",
-      message: `Existen ${input.pendingStockCountCount} conteo(s) físico(s) sin aprobar (INV-03).`,
+      message: `Existen ${input.pendingStockCountCount} conteo(s) físico(s) sin aprobar.`,
     });
   }
   if ((input.unapprovedPayrollCount ?? 0) > 0) {

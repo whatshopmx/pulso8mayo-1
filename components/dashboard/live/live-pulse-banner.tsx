@@ -212,7 +212,7 @@ export function LivePulseBanner({ summary }: LivePulseBannerProps) {
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground">Riesgos Operativos</span>
               <span className="text-xs font-semibold text-muted-foreground">
-                M17 / NOM-251
+                NOM-251
               </span>
             </div>
             <div className="flex items-baseline justify-between mt-1">
