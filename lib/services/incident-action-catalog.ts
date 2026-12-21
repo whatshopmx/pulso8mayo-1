@@ -14,6 +14,8 @@
  * stepId), para que la sugerencia sea explicable y reproducible.
  */
 
+import { normalizeActions } from '@/lib/workflows/action-normalizer';
+
 export type SuggestionUrgency = 'HIGH' | 'MEDIUM' | 'LOW';
 
 /**
@@ -224,21 +226,12 @@ export interface DeclaredActionFollowUp {
  * aceptan ambas y se ignora cualquier otra cosa sin lanzar.
  */
 export function findDeclaredActionFollowUp(actions: unknown): DeclaredActionFollowUp | null {
-  if (!Array.isArray(actions)) return null;
-
-  for (const raw of actions) {
-    const type =
-      typeof raw === 'string'
-        ? raw
-        : raw && typeof raw === 'object' && typeof (raw as { type?: unknown }).type === 'string'
-          ? (raw as { type: string }).type
-          : null;
-
-    if (!type) continue;
-
-    const followUp = DECLARED_ACTION_FOLLOWUP[type];
+  for (const action of normalizeActions(actions)) {
+    const followUp =
+      DECLARED_ACTION_FOLLOWUP[action.rawType] ??
+      DECLARED_ACTION_FOLLOWUP[action.type];
     if (followUp) {
-      return { actionType: type, ...followUp };
+      return { actionType: action.type, ...followUp };
     }
   }
 
