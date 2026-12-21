@@ -10,6 +10,7 @@ import {
   purchaseOrderItems,
   incidents,
   branches,
+  equipmentAlerts,
   aggregatorSettlements
 } from "@/lib/db/schema";
 import { eq, and, or, isNull, ilike } from "drizzle-orm";
@@ -91,6 +92,50 @@ export function evaluateCompletionActionCondition(
   }
 
   return true;
+}
+
+export const SUPPORTED_COMPLETION_ACTION_TYPES = [
+  "UPDATE_INVENTORY",
+  "CREATE_CLAIM",
+  "SEND_NOTIFICATION",
+  "CREATE_REMEDIATION_PLAN",
+  "RECONCILE_AGGREGATOR_SETTLEMENTS",
+  "TRIGGER_NEXT_WORKFLOW",
+  "CREATE_MAINTENANCE_TICKET",
+  "CREATE_INCIDENT_RECORD",
+  "UPDATE_BRANCH_STATUS",
+  "UPDATE_EMPLOYEE_STATUS",
+] as const;
+
+const PRIORITY_TO_ALERT_SEVERITY: Record<string, string> = {
+  LOW: "LOW",
+  MEDIUM: "MEDIUM",
+  HIGH: "HIGH",
+  URGENT: "CRITICAL",
+  CRITICAL: "CRITICAL",
+};
+
+/**
+ * Localiza un paso por `config.role` en su definición (o respaldo por `stepId`
+ * legado) para desacoplar las acciones de cierre de IDs fijos como `paso-8`.
+ */
+export function findStepByRoleOrId<
+  T extends {
+    stepId?: string;
+    value?: unknown;
+    config?: Record<string, unknown>;
+    definition?: { config?: Record<string, unknown> } | null;
+  },
+>(steps: T[], role: string, fallbackStepId: string): T | undefined {
+  const normalizedRole = role.trim().toLowerCase();
+  const byRole = steps.find((step) => {
+    const stepRole =
+      step.definition?.config?.role ??
+      step.config?.role;
+    return typeof stepRole === "string" && stepRole.trim().toLowerCase() === normalizedRole;
+  });
+  if (byRole) return byRole;
+  return steps.find((step) => step.stepId === fallbackStepId);
 }
 
 export class WorkflowActionRunner {
@@ -188,8 +233,6 @@ export class WorkflowActionRunner {
   ): Promise<void> {
     console.log(`[WorkflowActionRunner] Executing action: ${action.type}`);
     
-    const instanceData = (instance.data as Record<string, any>) || {};
-    
     switch (action.type) {
       case "UPDATE_INVENTORY":
         await this.handleUpdateInventory(instance, steps, userId, tx);
@@ -211,9 +254,274 @@ export class WorkflowActionRunner {
         await this.handleReconcileAggregatorSettlements(instance, steps, userId);
         break;
 
+      case "TRIGGER_NEXT_WORKFLOW":
+        await this.handleTriggerNextWorkflow(action, instance, userId);
+        break;
+
+      case "CREATE_MAINTENANCE_TICKET":
+        await this.handleCreateMaintenanceTicket(action, instance, userId);
+        break;
+
+      case "CREATE_INCIDENT_RECORD":
+        await this.handleCreateIncidentRecord(action, instance, userId);
+        break;
+
+      case "UPDATE_BRANCH_STATUS":
+        await this.handleUpdateBranchStatus(action, instance, userId);
+        break;
+
+      case "UPDATE_EMPLOYEE_STATUS":
+        await this.handleUpdateEmployeeStatus(action, instance, userId);
+        break;
+
       default:
         console.warn(`[WorkflowActionRunner] Unsupported action type: ${action.type}`);
     }
+  }
+
+  private static async resolveCompanyId(instance: any, userId: string): Promise<string> {
+    const instanceData = (instance.data as Record<string, any>) || {};
+    if (typeof instanceData.companyId === "string" && instanceData.companyId) {
+      return instanceData.companyId;
+    }
+    if (userId) {
+      const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
+      if (user?.companyId) return user.companyId;
+    }
+    if (instance.branchId) {
+      const branch = await db.query.branches.findFirst({
+        where: eq(branches.id, instance.branchId),
+      });
+      if (branch?.companyId) return branch.companyId;
+    }
+    return "";
+  }
+
+  private static async handleTriggerNextWorkflow(
+    action: CompletionAction,
+    instance: any,
+    userId: string
+  ): Promise<void> {
+    const targetWorkflowId = action.workflowId?.trim();
+    if (!targetWorkflowId) {
+      console.warn("[WorkflowActionRunner] TRIGGER_NEXT_WORKFLOW omitido: falta workflowId");
+      return;
+    }
+
+    if (targetWorkflowId === instance.workflowTemplateId) {
+      console.warn(
+        `[WorkflowActionRunner] TRIGGER_NEXT_WORKFLOW rechazado para prevenir bucle infinito (workflowId=${targetWorkflowId})`
+      );
+      return;
+    }
+
+    const companyId = await this.resolveCompanyId(instance, userId);
+    if (!companyId || !instance.branchId) {
+      console.warn(
+        `[WorkflowActionRunner] TRIGGER_NEXT_WORKFLOW omitido: falta companyId/branchId en instancia ${instance.id}`
+      );
+      return;
+    }
+
+    const delaySeconds = Math.max(0, Math.round(Number(action.delay ?? 0) || 0));
+    const assigneeId = instance.assigneeId || userId || null;
+
+    if (delaySeconds > 0) {
+      const { inngest } = await import("@/lib/inngest/client");
+      await inngest.send({
+        name: "workflow/next.triggered",
+        data: {
+          templateId: targetWorkflowId,
+          branchId: instance.branchId,
+          companyId,
+          assigneeId,
+          delaySeconds,
+          sourceInstanceId: instance.id,
+        },
+      });
+      console.log(
+        `[WorkflowActionRunner] TRIGGER_NEXT_WORKFLOW agendado en Inngest (${targetWorkflowId}, delay=${delaySeconds}s)`
+      );
+      return;
+    }
+
+    const { WorkflowExecutionService } = await import("./workflow-execution-service");
+    await WorkflowExecutionService.createExecution(
+      targetWorkflowId,
+      instance.branchId,
+      assigneeId,
+      null,
+      undefined,
+      companyId
+    );
+    console.log(
+      `[WorkflowActionRunner] TRIGGER_NEXT_WORKFLOW creado inmediatamente (${targetWorkflowId})`
+    );
+  }
+
+  private static async handleCreateMaintenanceTicket(
+    action: CompletionAction,
+    instance: any,
+    userId: string
+  ): Promise<void> {
+    const companyId = await this.resolveCompanyId(instance, userId);
+    if (!companyId || !instance.branchId) {
+      console.warn(
+        `[WorkflowActionRunner] CREATE_MAINTENANCE_TICKET omitido: falta companyId/branchId en instancia ${instance.id}`
+      );
+      return;
+    }
+
+    const severity =
+      (action.priority ? PRIORITY_TO_ALERT_SEVERITY[action.priority.toUpperCase()] : undefined) ??
+      "MEDIUM";
+    const assignNote = action.assignTo ? `\nAsignado a: ${action.assignTo}` : "";
+
+    await db.insert(equipmentAlerts).values({
+      companyId,
+      branchId: instance.branchId,
+      equipmentId: action.equipmentId ?? null,
+      alertType: "EQUIPMENT_FAILURE",
+      severity,
+      title: `Ticket de mantenimiento (${instance.workflowTemplateId})`,
+      description:
+        `${action.message || "Ticket de mantenimiento generado al cerrar flujo."}${assignNote}\n\n` +
+        `Instancia: ${instance.id}`,
+      status: "ACTIVE",
+    });
+  }
+
+  private static async handleCreateIncidentRecord(
+    action: CompletionAction,
+    instance: any,
+    userId: string
+  ): Promise<void> {
+    const companyId = await this.resolveCompanyId(instance, userId);
+    if (!companyId || !instance.branchId) {
+      console.warn(
+        `[WorkflowActionRunner] CREATE_INCIDENT_RECORD omitido: falta companyId/branchId en instancia ${instance.id}`
+      );
+      return;
+    }
+
+    const severityMap: Record<string, "CRITICAL" | "HIGH" | "WARNING"> = {
+      URGENT: "CRITICAL",
+      CRITICAL: "CRITICAL",
+      HIGH: "HIGH",
+      MEDIUM: "WARNING",
+      LOW: "WARNING",
+    };
+    const severity =
+      (action.priority ? severityMap[action.priority.toUpperCase()] : undefined) ?? "WARNING";
+
+    await db.insert(incidents).values({
+      instanceId: instance.id,
+      stepId: "completion_action",
+      branchId: instance.branchId,
+      sourcePlaybookId: instance.workflowTemplateId || null,
+      severity,
+      status: "DETECTED",
+      title: action.message || `Registro formal de incidente (${instance.workflowTemplateId})`,
+      description:
+        action.message ||
+        `Incidente registrado automáticamente al completar el flujo ${instance.id}.`,
+      detectedBy: userId || instance.assigneeId || null,
+      metadata: {
+        source: "completion_action",
+        companyId,
+        workflowTemplateId: instance.workflowTemplateId,
+      },
+    });
+  }
+
+  private static async handleUpdateBranchStatus(
+    action: CompletionAction,
+    instance: any,
+    userId: string
+  ): Promise<void> {
+    const companyId = await this.resolveCompanyId(instance, userId);
+    if (!companyId || !instance.branchId) {
+      console.warn(
+        `[WorkflowActionRunner] UPDATE_BRANCH_STATUS omitido: falta companyId/branchId en instancia ${instance.id}`
+      );
+      return;
+    }
+
+    const status = (action.status || "OPEN").trim().toUpperCase();
+    const updatedAt = new Date().toISOString();
+    const instanceData = (instance.data as Record<string, unknown>) || {};
+
+    await db
+      .update(workflowInstances)
+      .set({
+        data: {
+          ...instanceData,
+          branchOperationalStatus: {
+            status,
+            branchId: instance.branchId,
+            companyId,
+            updatedAt,
+            updatedBy: userId || instance.assigneeId || "system",
+          },
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(workflowInstances.id, instance.id));
+
+    const actorId = userId || instance.assigneeId;
+    if (actorId) {
+      const { AuditService } = await import("./audit-service");
+      await AuditService.logEmployeeAction({
+        userId: actorId,
+        action: "UPDATE",
+        entityType: "BRANCH_STATUS",
+        entityId: instance.branchId,
+        newValue: { status, instanceId: instance.id, companyId, updatedAt },
+        performedBy: actorId,
+        reason: action.message || `Estatus operativo de sucursal actualizado a ${status}`,
+      });
+    }
+  }
+
+  private static async handleUpdateEmployeeStatus(
+    action: CompletionAction,
+    instance: any,
+    userId: string
+  ): Promise<void> {
+    const targetEmployeeId = instance.assigneeId || userId;
+    if (!targetEmployeeId) {
+      console.warn(
+        `[WorkflowActionRunner] UPDATE_EMPLOYEE_STATUS omitido: sin empleado asociado en instancia ${instance.id}`
+      );
+      return;
+    }
+
+    const companyId = await this.resolveCompanyId(instance, userId);
+    const status = (action.status || "VERIFIED").trim().toUpperCase();
+    const validForMinutes = Math.max(0, Math.round(Number(action.validFor ?? 480) || 0));
+    const verifiedAt = new Date();
+    const expiresAt =
+      validForMinutes > 0
+        ? new Date(verifiedAt.getTime() + validForMinutes * 60_000).toISOString()
+        : null;
+
+    const { AuditService } = await import("./audit-service");
+    await AuditService.logEmployeeAction({
+      userId: targetEmployeeId,
+      action: "UPDATE",
+      entityType: "EMPLOYEE_STATUS",
+      entityId: instance.id,
+      newValue: {
+        status,
+        validForMinutes,
+        verifiedAt: verifiedAt.toISOString(),
+        expiresAt,
+        branchId: instance.branchId,
+        companyId,
+      },
+      performedBy: userId || "system",
+      reason: action.message || `Estatus del colaborador actualizado a ${status}`,
+    });
   }
 
   private static async handleCreateRemediationPlan(
@@ -382,18 +690,18 @@ export class WorkflowActionRunner {
     if (templateId === "tpl-recepcion-mercancia-v2" || templateId.includes("recepcion")) {
       console.log(`[WorkflowActionRunner] Processing Merchandise Reception workflow execution`);
 
-      // Parse fields from steps
-      const decisionStep = steps.find(s => s.stepId === "paso-8");
+      // Parse fields from steps (prefer config.role, fallback to legacy stepId)
+      const decisionStep = findStepByRoleOrId(steps, "decision", "paso-8");
       const decisionValue = decisionStep?.value ? String(decisionStep.value).replace(/"/g, "") : "Aceptar";
       const isRejected = decisionValue === "Rechazar";
 
-      const tempStep = steps.find(s => s.stepId === "paso-3");
+      const tempStep = findStepByRoleOrId(steps, "temperature", "paso-3");
       const temperature = tempStep?.value ? Number(String(tempStep.value).replace(/"/g, "")) : undefined;
 
-      const notesStep = steps.find(s => s.stepId === "paso-10");
+      const notesStep = findStepByRoleOrId(steps, "notes", "paso-10");
       const notes = notesStep?.value ? String(notesStep.value).replace(/"/g, "") : "Recepción mediante Workflow";
 
-      const supplierNameStep = steps.find(s => s.stepId === "paso-1");
+      const supplierNameStep = findStepByRoleOrId(steps, "supplier", "paso-1");
       const supplierName = supplierNameStep?.value ? String(supplierNameStep.value).replace(/"/g, "") : null;
 
       // Find supplier by name if possible
@@ -513,15 +821,15 @@ export class WorkflowActionRunner {
   private static async handleCreateClaim(instance: any, steps: any[], userId: string): Promise<void> {
     const instanceData = (instance.data as Record<string, any>) || {};
     
-    // Parse fields from steps
-    const decisionStep = steps.find(s => s.stepId === "paso-8");
+    // Parse fields from steps (prefer config.role, fallback to legacy stepId)
+    const decisionStep = findStepByRoleOrId(steps, "decision", "paso-8");
     const decisionValue = decisionStep?.value ? String(decisionStep.value).replace(/"/g, "") : null;
 
     // Only create claim if decision was "Rechazar" or if explicitly required
     if (decisionValue === "Rechazar" || instanceData.forceClaim === true) {
       console.log(`[WorkflowActionRunner] Decision was 'Rechazar'. Creating Supplier Claim...`);
 
-      const supplierNameStep = steps.find(s => s.stepId === "paso-1");
+      const supplierNameStep = findStepByRoleOrId(steps, "supplier", "paso-1");
       const supplierName = supplierNameStep?.value ? String(supplierNameStep.value).replace(/"/g, "") : null;
 
       let supplierId = instanceData.supplierId || null;

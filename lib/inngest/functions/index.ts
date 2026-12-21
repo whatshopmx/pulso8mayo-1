@@ -44,7 +44,7 @@ export { handleIncidentWorkflowFn } from "./incident-escalation";
 export { incidentEscalationChainFn } from "./incident-escalation";
 export { incidentRemediationTimeoutFn } from "./incident-escalation";
 export { stepReminderFn } from "./step-reminder";
-export { executeWorkflowFn } from "./workflow-executor";
+export { executeWorkflowFn, triggerNextWorkflowFn } from "./workflow-executor";
 export { announcementBroadcastFn } from "./announcement-broadcast";
 export { processDomainEvent, processCorporateTwinUpdate } from "./operational-twin";
 export { recalculateExecutiveTwin } from "./recalculate-executive-twin";

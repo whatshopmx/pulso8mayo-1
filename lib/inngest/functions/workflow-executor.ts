@@ -152,3 +152,48 @@ export const executeWorkflowFn = inngest.createFunction(
     }
   }
 );
+
+const MAX_NEXT_WORKFLOW_DELAY_SECONDS = 7 * 24 * 60 * 60;
+
+export const triggerNextWorkflowFn = inngest.createFunction(
+  {
+    id: "trigger-next-workflow",
+    triggers: [{ event: "workflow/next.triggered" }],
+    retries: 2,
+  },
+  async ({ event, step }) => {
+    const data = event.data as {
+      templateId: string;
+      branchId: string;
+      companyId: string;
+      assigneeId?: string | null;
+      delaySeconds?: number;
+      sourceInstanceId?: string;
+    };
+
+    const rawDelay = Number(data.delaySeconds ?? 0);
+    const delaySeconds =
+      Number.isFinite(rawDelay) && rawDelay > 0
+        ? Math.min(Math.round(rawDelay), MAX_NEXT_WORKFLOW_DELAY_SECONDS)
+        : 0;
+
+    if (delaySeconds > 0) {
+      await step.sleep("wait-next-workflow-delay", `${delaySeconds}s`);
+    }
+
+    return await step.run("create-next-workflow-execution", async () => {
+      const { WorkflowExecutionService } = await import(
+        "@/lib/services/workflow-execution-service"
+      );
+      const created = await WorkflowExecutionService.createExecution(
+        data.templateId,
+        data.branchId,
+        data.assigneeId ?? null,
+        null,
+        undefined,
+        data.companyId
+      );
+      return { instanceId: created.id, templateId: data.templateId };
+    });
+  }
+);
