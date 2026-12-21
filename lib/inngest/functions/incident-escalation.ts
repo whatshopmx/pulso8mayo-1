@@ -176,7 +176,7 @@ export const incidentEscalationChainFn = inngest.createFunction(
         }
 
         await EscalationService.executeEscalationLevel(incidentId, level);
-        return { stop: false };
+        return { stop: false, reason: null as string | null };
       });
 
       if (outcome.stop) {

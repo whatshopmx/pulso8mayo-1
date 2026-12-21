@@ -297,9 +297,9 @@ export function LogicRuleCard({ rule, onUpdate, onDelete }: LogicRuleCardProps) 
                                                             type="number"
                                                             className="text-xs h-7"
                                                             value={
-                                                                ((action as unknown as Record<string, unknown>)[field.name] as number | string | undefined) ??
-                                                                field.defaultValue ??
-                                                                ''
+                                                                (((action as unknown as Record<string, unknown>)[field.name] ??
+                                                                    field.defaultValue ??
+                                                                    '') as string | number)
                                                             }
                                                             onChange={(e) => updateActionAt({ [field.name]: parseInt(e.target.value, 10) })}
                                                         />
