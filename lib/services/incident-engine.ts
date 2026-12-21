@@ -5,13 +5,17 @@ import {
     renderIncidentTemplate,
     type IncidentTemplateVars,
 } from '@/lib/whatsapp/templates/incident-templates';
+import {
+    normalizeActions,
+    type NormalizedAction,
+} from '@/lib/workflows/action-normalizer';
 
 export interface LogicRule {
     id?: string;
     condition: string;
     severity?: string;
     action?: string;
-    actions?: string[];
+    actions?: Array<string | Record<string, unknown>>;
     description?: string;
     remediationStepId?: string;
     message?: string;
@@ -59,6 +63,30 @@ const YES_NO_VOCABULARY: Record<string, boolean> = {
     si: true, 'sí': true, yes: true, true: true,
     no: false, false: false,
 };
+
+/**
+ * Normaliza comparaciones legadas contra literales exactos de sí/no
+ * (`valor == 'si'`, `value == "No"`, `value != 'false'`) a su booleano
+ * correspondiente, porque `normalizeValue` colapsa respuestas sí/no a boolean.
+ * No afecta opciones de texto compuesto como `'No apto'` o `'No - más de 12 meses'`.
+ */
+function normalizeLegacyBooleanComparisons(expression: string): string {
+    return expression
+        .replace(
+            /([!=]==?)\s*(['"])(si|sí|yes|true|no|false)\2/gi,
+            (_match, operator: string, _quote: string, literal: string) => {
+                const boolValue = YES_NO_VOCABULARY[literal.toLowerCase()];
+                return `${operator} ${boolValue}`;
+            }
+        )
+        .replace(
+            /(['"])(si|sí|yes|true|no|false)\1\s*([!=]==?)/gi,
+            (_match, _quote: string, literal: string, operator: string) => {
+                const boolValue = YES_NO_VOCABULARY[literal.toLowerCase()];
+                return `${boolValue} ${operator}`;
+            }
+        );
+}
 
 /**
  * Tokens prohibidos en una condición.
@@ -192,13 +220,14 @@ export class IncidentEngine {
             return false;
         }
 
+        const normalizedExpression = normalizeLegacyBooleanComparisons(expression);
         const scope = this.buildEvaluationScope(context);
         // Los nombres pasados a `new Function` deben ser identificadores válidos;
         // una clave como "ai_result.passed" haría fallar toda la evaluación.
         const names = Object.keys(scope).filter(name => IDENTIFIER_PATTERN.test(name));
 
         try {
-            const evaluate = new Function(...names, `"use strict"; return (${expression});`);
+            const evaluate = new Function(...names, `"use strict"; return (${normalizedExpression});`);
             return Boolean(evaluate(...names.map(name => scope[name])));
         } catch (error) {
             // Una condición no evaluable es un error de autoría de la plantilla, no
@@ -227,10 +256,12 @@ export class IncidentEngine {
      */
     private static buildEvaluationScope(context: Record<string, unknown>): Record<string, unknown> {
         const aiResult = (context.ai_result ?? {}) as Record<string, unknown>;
+        const normalizedValue = this.normalizeValue(context.value);
 
         return {
             ...context,
-            value: this.normalizeValue(context.value),
+            value: normalizedValue,
+            valor: normalizedValue,
             ai_result: aiResult,
             gps_validation: context.gps_validation ?? {},
             ai_verification_failed: aiResult.passed === false,
@@ -338,6 +369,11 @@ export class IncidentEngine {
         }
     ) {
         try {
+            // Las reglas de aprobación explícita (`severity === 'PASS'`) nunca crean incidentes.
+            if ((rule.severity ?? '').toUpperCase() === 'PASS') {
+                return null;
+            }
+
             // Get workflow instance details
             const [instance] = await db
                 .select()
@@ -428,18 +464,21 @@ export class IncidentEngine {
                 (incident as any).status = 'IN_REMEDIATION';
             }
 
+            // Normalizar acciones una sola vez (soporta strings legados y objetos RuleAction del Builder)
+            const normalizedActions = normalizeActions(rule.actions);
+
             // Ejecutar las acciones declaradas por la regla (BLOCK, NOTIFY, …)
             await this.executeRuleActions(incident, rule, {
                 instanceId,
                 stepId,
                 userId: context.userId,
-            });
+            }, normalizedActions);
 
             // Trigger NOM-035 / NOM-251 action plan auto-generation if action/rule specifies it or if critical
-            const planActions = ['CREATE_REMEDIATION_PLAN', 'GENERATE_ACTION_PLAN'];
-            const hasRemediationPlanAction = Array.isArray(rule.actions)
-                && rule.actions.some(a => planActions.includes(a));
-            if (hasRemediationPlanAction || rule.severity === 'CRITICAL') {
+            const hasRemediationPlanAction = normalizedActions.some(
+                (action) => action.type === 'GENERATE_ACTION_PLAN'
+            );
+            if (hasRemediationPlanAction || severity === 'CRITICAL') {
                 try {
                     const { NOM035Service } = await import('./compliance/nom035-service');
                     await NOM035Service.createActionPlanFromWorkflow(
@@ -469,13 +508,15 @@ export class IncidentEngine {
     private static async executeRuleActions(
         incident: typeof incidents.$inferSelect,
         rule: LogicRule,
-        context: { instanceId: string; stepId: string; userId?: string }
+        context: { instanceId: string; stepId: string; userId?: string },
+        preNormalizedActions?: NormalizedAction[]
     ): Promise<void> {
-        if (!Array.isArray(rule.actions) || rule.actions.length === 0) return;
+        const normalizedActions = preNormalizedActions ?? normalizeActions(rule.actions);
+        if (normalizedActions.length === 0) return;
 
-        for (const action of rule.actions) {
+        for (const action of normalizedActions) {
             try {
-                switch (action) {
+                switch (action.type) {
                     case 'BLOCK':
                         await this.blockWorkflowInstance(context.instanceId, incident);
                         break;
@@ -498,7 +539,7 @@ export class IncidentEngine {
                         break;
 
                     case 'SCHEDULE_COMPLIANCE_SERVICE': {
-                        const serviceType = rule.complianceServiceType;
+                        const serviceType = action.complianceServiceType || rule.complianceServiceType;
                         if (!serviceType) {
                             console.warn(
                                 `[IncidentEngine] SCHEDULE_COMPLIANCE_SERVICE omitida en la regla ${rule.id}: ` +
@@ -510,7 +551,7 @@ export class IncidentEngine {
                         await RemediationService.handleExternalServiceStep(incident, {
                             type: 'external_service',
                             complianceServiceType: serviceType,
-                            instruction: rule.message || `Coordinar servicio externo: ${serviceType}`,
+                            instruction: action.message || rule.message || `Coordinar servicio externo: ${serviceType}`,
                         });
                         break;
                     }
@@ -528,7 +569,7 @@ export class IncidentEngine {
                         break;
 
                     case 'CREATE_MAINTENANCE_TICKET':
-                        await this.createMaintenanceAlert(incident, rule);
+                        await this.createMaintenanceAlert(incident, rule, action);
                         break;
 
                     // Ya resueltas fuera de este switch
@@ -538,12 +579,12 @@ export class IncidentEngine {
 
                     default:
                         console.warn(
-                            `[IncidentEngine] Acción "${action}" declarada en la regla ${rule.id} sin ` +
+                            `[IncidentEngine] Acción "${action.rawType}" declarada en la regla ${rule.id} sin ` +
                             `implementación: no existe la entidad destino en el sistema. Incidente ${incident.id}.`
                         );
                 }
             } catch (error) {
-                console.error(`[IncidentEngine] Error ejecutando acción "${action}":`, error);
+                console.error(`[IncidentEngine] Error ejecutando acción "${action.rawType}":`, error);
             }
         }
     }
@@ -613,14 +654,21 @@ export class IncidentEngine {
      * respuestas anónimas de NOM-035.
      */
     private static async notifyForAction(
-        action: string,
+        action: NormalizedAction,
         incident: typeof incidents.$inferSelect,
         rule: LogicRule
     ): Promise<void> {
         const { EscalationService } = await import('./escalation-service');
-        const isAnonymous = action === 'NOTIFY_RH_ANONYMOUS';
-        const roles = rule.notifyRoles
-            ?? (action === 'NOTIFY' ? ['GERENTE'] : ['ADMIN']);
+        const isAnonymous = action.type === 'NOTIFY_RH_ANONYMOUS';
+        const roles =
+            action.target && action.target.length > 0
+                ? action.target
+                : rule.notifyRoles && rule.notifyRoles.length > 0
+                  ? rule.notifyRoles
+                  : action.type === 'NOTIFY'
+                    ? ['GERENTE']
+                    : ['ADMIN'];
+        const channel = action.channel || 'whatsapp';
 
         /**
          * El aviso sale de la plantilla, no de una interpolacion suelta.
@@ -632,10 +680,12 @@ export class IncidentEngine {
          * capturado y a quien reporto, y esa decision no es de la plantilla.
          */
         const message = isAnonymous
-            ? `🔒 Reporte anónimo (${incident.severity}): ${incident.title}`
-            : renderIncidentTemplate('detected', await this.buildTemplateVars(incident)).whatsapp;
+            ? `🔒 Reporte anónimo (${incident.severity}): ${action.message || incident.title}`
+            : action.message
+              ? action.message
+              : renderIncidentTemplate('detected', await this.buildTemplateVars(incident)).whatsapp;
 
-        await EscalationService.notifyRoles(incident.branchId, roles, message, 'whatsapp');
+        await EscalationService.notifyRoles(incident.branchId, roles, message, channel);
     }
 
     /**
@@ -685,7 +735,8 @@ export class IncidentEngine {
      */
     private static async createMaintenanceAlert(
         incident: typeof incidents.$inferSelect,
-        rule: LogicRule
+        rule: LogicRule,
+        action?: NormalizedAction
     ): Promise<void> {
         const [branch] = await db
             .select({ companyId: branches.companyId })
@@ -714,7 +765,7 @@ export class IncidentEngine {
             .values({
                 companyId: branch.companyId,
                 branchId: incident.branchId,
-                equipmentId: rule.equipmentId ?? null,
+                equipmentId: action?.equipmentId ?? rule.equipmentId ?? null,
                 alertType: 'EQUIPMENT_FAILURE',
                 severity: severityMap[incident.severity] ?? 'MEDIUM',
                 title: incident.title,
@@ -734,13 +785,13 @@ export class IncidentEngine {
      * violación de descanso) contra el empleado que disparó el incidente.
      */
     private static async logLaborEvent(
-        action: string,
+        action: NormalizedAction,
         incident: typeof incidents.$inferSelect,
         rule: LogicRule
     ): Promise<void> {
         if (!incident.detectedBy) {
             console.warn(
-                `[IncidentEngine] ${action} omitida en el incidente ${incident.id}: ` +
+                `[IncidentEngine] ${action.type} omitida en el incidente ${incident.id}: ` +
                 `no hay empleado asociado (detectedBy vacío)`
             );
             return;
@@ -750,11 +801,11 @@ export class IncidentEngine {
         await AuditService.logEmployeeAction({
             userId: incident.detectedBy,
             action: 'CREATE',
-            entityType: action,
+            entityType: action.type,
             entityId: incident.id,
             newValue: { ruleId: rule.id, severity: incident.severity, title: incident.title },
             performedBy: 'system',
-            reason: rule.message || incident.title,
+            reason: action.message || rule.message || incident.title,
         });
     }
 
@@ -922,11 +973,20 @@ export class IncidentEngine {
                 return [];
             }
 
-            console.log(`[IncidentEngine] ${matchedRules.length} rule(s) matched for step ${currentStepId}`);
+            const incidentRules = matchedRules.filter(
+                (rule) => (rule.severity ?? '').toUpperCase() !== 'PASS'
+            );
+
+            if (incidentRules.length === 0) {
+                console.log('[IncidentEngine] Only PASS rules matched for step:', currentStepId);
+                return [];
+            }
+
+            console.log(`[IncidentEngine] ${incidentRules.length} incident rule(s) matched for step ${currentStepId}`);
 
             // Create incidents for matched rules
             const createdIncidents = [];
-            for (const rule of matchedRules) {
+            for (const rule of incidentRules) {
                 const incident = await this.createIncident(
                     instanceId,
                     currentStepId,
@@ -938,7 +998,9 @@ export class IncidentEngine {
                         branchId: instance.branchId,
                     }
                 );
-                createdIncidents.push(incident);
+                if (incident) {
+                    createdIncidents.push(incident);
+                }
             }
 
             return createdIncidents;
