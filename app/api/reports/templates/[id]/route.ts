@@ -4,6 +4,23 @@ import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { reportTemplates } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
+import type { Role } from "@/lib/permissions";
+
+const REPORT_TEMPLATE_READ_ROLES: ReadonlySet<Role> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+  "READONLY",
+]);
+
+const REPORT_TEMPLATE_WRITE_ROLES: ReadonlySet<Role> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+]);
 
 export async function GET(
   _request: NextRequest,
@@ -13,6 +30,14 @@ export async function GET(
     const session = await auth.api.getSession({ headers: await headers() });
     if (!session?.user?.companyId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+    if (!REPORT_TEMPLATE_READ_ROLES.has(role)) {
+      return NextResponse.json(
+        { error: "No tienes permisos para consultar plantillas de reportes" },
+        { status: 403 }
+      );
     }
 
     const { id } = await params;
@@ -49,6 +74,14 @@ export async function PUT(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+    if (!REPORT_TEMPLATE_WRITE_ROLES.has(role)) {
+      return NextResponse.json(
+        { error: "No tienes permisos para modificar plantillas de reportes" },
+        { status: 403 }
+      );
+    }
+
     const { id } = await params;
 
     const existing = await db
@@ -80,7 +113,12 @@ export async function PUT(
     const [template] = await db
       .update(reportTemplates)
       .set(updateData)
-      .where(eq(reportTemplates.id, id))
+      .where(
+        and(
+          eq(reportTemplates.id, id),
+          eq(reportTemplates.companyId, session.user.companyId)
+        )
+      )
       .returning();
 
     return NextResponse.json({ template });
@@ -100,6 +138,14 @@ export async function DELETE(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+    if (!REPORT_TEMPLATE_WRITE_ROLES.has(role)) {
+      return NextResponse.json(
+        { error: "No tienes permisos para eliminar plantillas de reportes" },
+        { status: 403 }
+      );
+    }
+
     const { id } = await params;
 
     const existing = await db
@@ -117,7 +163,14 @@ export async function DELETE(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    await db.delete(reportTemplates).where(eq(reportTemplates.id, id));
+    await db
+      .delete(reportTemplates)
+      .where(
+        and(
+          eq(reportTemplates.id, id),
+          eq(reportTemplates.companyId, session.user.companyId)
+        )
+      );
 
     return NextResponse.json({ success: true });
   } catch (error) {

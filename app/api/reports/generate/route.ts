@@ -8,10 +8,20 @@ import ExcelJS from "exceljs";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { format as formatDate, subDays } from "date-fns";
-import { resolveBranchScope } from "@/lib/branch-scope";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
 import type { Role } from "@/lib/permissions";
 import { createChildLogger } from "@/lib/logger";
 import { toDisplayDate } from "@/lib/business-date";
+
+const REPORT_GENERATE_ROLES: ReadonlySet<Role> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+  "READONLY",
+]);
 
 const log = createChildLogger("api:reports:generate");
 
@@ -68,6 +78,13 @@ export async function POST(request: NextRequest) {
     if (!session?.user?.companyId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const role = ((session.user as { role?: Role }).role || "EMPLEADO") as Role;
+    if (!REPORT_GENERATE_ROLES.has(role)) {
+      return NextResponse.json(
+        { error: "No tienes permisos para generar o exportar reportes." },
+        { status: 403 }
+      );
+    }
     companyId = session.user.companyId;
     executedBy = session.user.id;
 
@@ -82,8 +99,8 @@ export async function POST(request: NextRequest) {
     }
 
     const alcance = resolveBranchScope(
-      ((session.user as any).role || "EMPLEADO") as Role,
-      (session.user as any).branchId ?? null,
+      role,
+      (session.user as { branchId?: string | null }).branchId ?? null,
       sucursalPedida ?? null
     );
 
@@ -95,6 +112,9 @@ export async function POST(request: NextRequest) {
     }
 
     const branchId = alcance.kind === "BRANCH" ? alcance.branchId : null;
+    if (branchId) {
+      await assertBranchOfCompany(session.user.companyId, branchId);
+    }
 
     reportIdRegistro = reportId;
     contextoRegistro = { format, dateFrom, dateTo, branchId: branchId ?? "ALL" };
@@ -177,6 +197,9 @@ export async function POST(request: NextRequest) {
 
     return archivo;
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     log.error({ err: error, reportId: reportIdRegistro }, "falló la generación del reporte");
 
     if (companyId && executedBy && reportIdRegistro) {

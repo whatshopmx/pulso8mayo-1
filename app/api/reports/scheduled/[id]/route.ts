@@ -4,6 +4,16 @@ import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { reportTemplates } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import { isApiError } from "@/lib/api/error";
+import type { Role } from "@/lib/permissions";
+
+const SCHEDULED_REPORT_WRITE_ROLES: ReadonlySet<Role> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+]);
 
 interface ScheduleConfig {
   frequency?: string;
@@ -41,6 +51,14 @@ export async function PUT(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+    if (!SCHEDULED_REPORT_WRITE_ROLES.has(role)) {
+      return NextResponse.json(
+        { error: "No tienes permisos para modificar reportes programados" },
+        { status: 403 }
+      );
+    }
+
     const { id } = await params;
 
     const existing = await db
@@ -59,6 +77,22 @@ export async function PUT(
     }
 
     const body: Record<string, unknown> = await request.json();
+    const targetBranchId =
+      typeof body.branchId === "string" ? body.branchId : existing[0].branchId ?? null;
+    const scope = resolveBranchScope(role, session.user.branchId ?? null, targetBranchId);
+    if (
+      scope.kind === "NONE" ||
+      (scope.kind === "BRANCH" && targetBranchId && targetBranchId !== scope.branchId)
+    ) {
+      return NextResponse.json(
+        { error: "No tienes permisos para modificar reportes de otra sucursal" },
+        { status: 403 }
+      );
+    }
+    if (typeof body.branchId === "string" && body.branchId) {
+      await assertBranchOfCompany(session.user.companyId, body.branchId);
+    }
+
     const updateData: Record<string, unknown> = {};
 
     if (body.name !== undefined) updateData.name = body.name;
@@ -70,17 +104,25 @@ export async function PUT(
     if (body.deliveryEmails !== undefined) updateData.deliveryEmails = body.deliveryEmails;
     if (body.schedule !== undefined) {
       updateData.schedule = body.schedule;
-      updateData.nextRunAt = calculateNextRunDate(body.schedule, new Date());
+      updateData.nextRunAt = calculateNextRunDate(body.schedule as ScheduleConfig, new Date());
     }
 
     const [report] = await db
       .update(reportTemplates)
       .set(updateData)
-      .where(eq(reportTemplates.id, id))
+      .where(
+        and(
+          eq(reportTemplates.id, id),
+          eq(reportTemplates.companyId, session.user.companyId)
+        )
+      )
       .returning();
 
     return NextResponse.json({ report });
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("[SCHEDULED_REPORTS_PUT]", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -94,6 +136,14 @@ export async function DELETE(
     const session = await auth.api.getSession({ headers: await headers() });
     if (!session?.user?.companyId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const role = ((session.user as { role?: Role }).role ?? "EMPLEADO") as Role;
+    if (!SCHEDULED_REPORT_WRITE_ROLES.has(role)) {
+      return NextResponse.json(
+        { error: "No tienes permisos para eliminar reportes programados" },
+        { status: 403 }
+      );
     }
 
     const { id } = await params;
@@ -113,7 +163,25 @@ export async function DELETE(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    await db.delete(reportTemplates).where(eq(reportTemplates.id, id));
+    const scope = resolveBranchScope(role, session.user.branchId ?? null, existing[0].branchId ?? null);
+    if (
+      scope.kind === "NONE" ||
+      (scope.kind === "BRANCH" && existing[0].branchId && existing[0].branchId !== scope.branchId)
+    ) {
+      return NextResponse.json(
+        { error: "No tienes permisos para eliminar reportes de otra sucursal" },
+        { status: 403 }
+      );
+    }
+
+    await db
+      .delete(reportTemplates)
+      .where(
+        and(
+          eq(reportTemplates.id, id),
+          eq(reportTemplates.companyId, session.user.companyId)
+        )
+      );
 
     return NextResponse.json({ success: true });
   } catch (error) {
