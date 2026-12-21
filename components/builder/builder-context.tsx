@@ -69,6 +69,11 @@ export interface RuleAction {
     assignTo?: string;
     item?: string;
     quantity?: number;
+    target?: string | string[];
+    channel?: string;
+    notifyRoles?: string[];
+    complianceServiceType?: string;
+    equipmentId?: string;
 }
 
 export interface LogicRule {
@@ -79,7 +84,9 @@ export interface LogicRule {
     message: string;
     remediationProtocol?: RemediationProtocol;
     escalationChain?: EscalationStep[];
-    actions?: RuleAction[];
+    actions?: Array<RuleAction | string>;
+    notifyRoles?: string[];
+    complianceServiceType?: string;
 }
 
 export interface WorkflowStep {

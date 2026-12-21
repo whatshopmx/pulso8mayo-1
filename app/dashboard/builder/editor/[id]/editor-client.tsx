@@ -27,16 +27,47 @@ import {
 } from "@/components/ui/alert-dialog";
 
 // Wrapper component to access context
-function EditorHeader({ id, initialTitle, initialSettings, canEditPrivileged }: { id: string, initialTitle?: string, initialSettings?: any, canEditPrivileged: boolean }) {
+function EditorHeader({
+    id,
+    initialTitle,
+    initialSteps,
+    initialSettings,
+    initialUpdatedAt,
+    canEditPrivileged,
+}: {
+    id: string;
+    initialTitle?: string;
+    initialSteps: WorkflowStep[];
+    initialSettings?: any;
+    initialUpdatedAt?: string;
+    canEditPrivileged: boolean;
+}) {
     const { steps, undo, redo, canUndo, canRedo } = useBuilder();
     const [title, setTitle] = useState(initialTitle || "Flujo sin título");
     const [isSaving, setIsSaving] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const [showPreview, setShowPreview] = useState(false);
     const [isDirty, setIsDirty] = useState(false);
+    const [hasConflict, setHasConflict] = useState(false);
     const [showExitDialog, setShowExitDialog] = useState(false);
-    const lastSavedRef = useRef({ title: initialTitle || "Flujo sin título", steps: "" });
+    const lastSavedRef = useRef({
+        title: initialTitle || "Flujo sin título",
+        steps: JSON.stringify(initialSteps),
+    });
+    const expectedUpdatedAtRef = useRef<string | undefined>(initialUpdatedAt);
     const router = useRouter();
+
+    useEffect(() => {
+        const nextTitle = initialTitle || "Flujo sin título";
+        setTitle(nextTitle);
+        lastSavedRef.current = {
+            title: nextTitle,
+            steps: JSON.stringify(initialSteps),
+        };
+        expectedUpdatedAtRef.current = initialUpdatedAt;
+        setHasConflict(false);
+        setIsDirty(false);
+    }, [id, initialTitle, initialSteps, initialUpdatedAt]);
 
     const checkDirty = useCallback(() => {
         const stepsJson = JSON.stringify(steps);
@@ -69,17 +100,47 @@ function EditorHeader({ id, initialTitle, initialSettings, canEditPrivileged }: 
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     name: title,
-                    steps: steps
+                    steps: steps,
+                    ...(expectedUpdatedAtRef.current
+                        ? { expectedUpdatedAt: expectedUpdatedAtRef.current }
+                        : {}),
                 })
             });
 
-            if (!response.ok) throw new Error('Failed to save');
+            const payload = await response.json().catch(() => null);
 
+            if (response.status === 409) {
+                setHasConflict(true);
+                toast.error(
+                    payload?.error || "La plantilla cambió desde que la abriste. Recarga para ver la versión actual.",
+                    {
+                        duration: 10000,
+                        action: {
+                            label: "Recargar",
+                            onClick: () => window.location.reload(),
+                        },
+                    }
+                );
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error(payload?.error || 'Failed to save');
+            }
+
+            if (payload?.updatedAt) {
+                expectedUpdatedAtRef.current =
+                    typeof payload.updatedAt === 'string'
+                        ? payload.updatedAt
+                        : new Date(payload.updatedAt).toISOString();
+            }
+
+            setHasConflict(false);
             lastSavedRef.current = { title, steps: JSON.stringify(steps) };
             setIsDirty(false);
             if (!isAutosave) toast.success("Plantilla guardada");
         } catch (error) {
-            toast.error("Error al guardar la plantilla");
+            toast.error(error instanceof Error ? error.message : "Error al guardar la plantilla");
             console.error(error);
         } finally {
             setIsSaving(false);
@@ -90,12 +151,12 @@ function EditorHeader({ id, initialTitle, initialSettings, canEditPrivileged }: 
     const autosaveRef = useRef<NodeJS.Timeout | null>(null);
     useEffect(() => {
         if (autosaveRef.current) clearTimeout(autosaveRef.current);
-        if (!isDirty) return;
+        if (!isDirty || hasConflict) return;
         autosaveRef.current = setTimeout(() => {
             handleSave(true);
         }, 3000);
         return () => { if (autosaveRef.current) clearTimeout(autosaveRef.current); };
-    }, [isDirty, handleSave]);
+    }, [isDirty, hasConflict, handleSave]);
 
     // Keyboard shortcuts: Ctrl+Z (undo), Ctrl+Shift+Z / Ctrl+Y (redo), Ctrl+S (save)
     useEffect(() => {
@@ -231,6 +292,12 @@ function EditorHeader({ id, initialTitle, initialSettings, canEditPrivileged }: 
                 templateId={id}
                 initialSettings={initialSettings}
                 canEditPrivileged={canEditPrivileged}
+                onSaved={(nextUpdatedAt) => {
+                    if (nextUpdatedAt) {
+                        expectedUpdatedAtRef.current = nextUpdatedAt;
+                        setHasConflict(false);
+                    }
+                }}
             />
 
             <WorkflowPreviewModal
@@ -248,15 +315,23 @@ interface EditorClientProps {
     initialSteps: WorkflowStep[];
     title?: string;
     initialSettings?: any;
+    initialUpdatedAt?: string;
     /** ADMIN+ (AD-3). Debajo de eso el servidor rechaza los campos privilegiados. */
     canEditPrivileged: boolean;
 }
 
-export default function EditorClient({ id, initialSteps, title, initialSettings, canEditPrivileged }: EditorClientProps) {
+export default function EditorClient({ id, initialSteps, title, initialSettings, initialUpdatedAt, canEditPrivileged }: EditorClientProps) {
     return (
         <BuilderProvider initialSteps={initialSteps}>
             <div className="flex h-[calc(100vh-4rem)] flex-col">
-                <EditorHeader id={id} initialTitle={title} initialSettings={initialSettings} canEditPrivileged={canEditPrivileged} />
+                <EditorHeader
+                    id={id}
+                    initialTitle={title}
+                    initialSteps={initialSteps}
+                    initialSettings={initialSettings}
+                    initialUpdatedAt={initialUpdatedAt}
+                    canEditPrivileged={canEditPrivileged}
+                />
                 <div className="flex flex-1 overflow-hidden">
                     <Toolbox />
                     <Canvas />

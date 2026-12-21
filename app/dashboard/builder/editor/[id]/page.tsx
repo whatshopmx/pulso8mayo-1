@@ -117,6 +117,7 @@ export default async function EditorPage({ params }: { params: Promise<{ id: str
             title={template.name}
             initialSteps={steps}
             initialSettings={initialSettings}
+            initialUpdatedAt={template.updatedAt ? template.updatedAt.toISOString() : undefined}
             canEditPrivileged={roleIsAtLeast(userRole ?? '', 'ADMIN')}
         />
     );

@@ -53,6 +53,7 @@ interface WorkflowSettingsModalProps {
      * que solo cambia la programación no debe chocar contra el gate.
      */
     canEditPrivileged?: boolean;
+    onSaved?: (updatedAt?: string) => void;
 }
 
 interface AICofig {
@@ -181,7 +182,7 @@ interface Trigger {
     conditions: Record<string, any>;
 }
 
-export function WorkflowSettingsModal({ open, onClose, templateId, initialSettings, canEditPrivileged = false }: WorkflowSettingsModalProps) {
+export function WorkflowSettingsModal({ open, onClose, templateId, initialSettings, canEditPrivileged = false, onSaved }: WorkflowSettingsModalProps) {
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
 
@@ -386,6 +387,7 @@ export function WorkflowSettingsModal({ open, onClose, templateId, initialSettin
             for (const warning of (payload?.warnings ?? []) as string[]) {
                 toast.warning(warning, { duration: 10000 });
             }
+            onSaved?.(typeof payload?.updatedAt === 'string' ? payload.updatedAt : undefined);
             onClose();
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'Error al guardar la configuración');
@@ -487,11 +489,24 @@ export function WorkflowSettingsModal({ open, onClose, templateId, initialSettin
 
                         {/* Workflow Metadata */}
                         <div className="space-y-4 border-t pt-4">
-                            <h3 className="font-semibold">Metadatos del Flujo</h3>
+                            <div className="flex items-center justify-between">
+                                <h3 className="font-semibold">Metadatos del Flujo</h3>
+                                {!canEditPrivileged && (
+                                    <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded">
+                                        Versión, Activo y Normas: Solo Administradores
+                                    </span>
+                                )}
+                            </div>
                             <div className="grid grid-cols-4 gap-4">
                                 <div className="space-y-2">
                                     <Label className="text-xs">Versión</Label>
-                                    <Input type="number" value={version} onChange={(e) => setVersion(parseInt(e.target.value))} className="text-sm" />
+                                    <Input
+                                        type="number"
+                                        value={version}
+                                        onChange={(e) => setVersion(parseInt(e.target.value))}
+                                        disabled={!canEditPrivileged}
+                                        className="text-sm"
+                                    />
                                 </div>
                                 <div className="space-y-2">
                                     <Label className="text-xs">Duración (est.)</Label>
@@ -512,12 +527,26 @@ export function WorkflowSettingsModal({ open, onClose, templateId, initialSettin
                             </div>
 
                             <div className="space-y-2">
-                                <Label className="text-xs">Estándares de Cumplimiento (NOM-XXX)</Label>
+                                <div className="flex items-center justify-between">
+                                    <Label className="text-xs">Estándares de Cumplimiento (NOM-XXX)</Label>
+                                    {!canEditPrivileged && (
+                                        <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded">
+                                            Solo Administradores
+                                        </span>
+                                    )}
+                                </div>
                                 <div className="flex flex-wrap gap-2">
                                     {['NOM-251', 'NOM-035', 'NOM-030', 'NOM-019', 'NOM-017', 'LFT'].map(norm => (
-                                        <button key={norm} onClick={() => {
-                                            setCumplimientoNormativo(prev => prev.includes(norm) ? prev.filter(n => n !== norm) : [...prev, norm]);
-                                        }} className={`px-2 py-1 rounded-md text-xs border ${cumplimientoNormativo.includes(norm) ? 'bg-primary text-primary-foreground' : 'bg-background'}`}>
+                                        <button
+                                            key={norm}
+                                            type="button"
+                                            disabled={!canEditPrivileged}
+                                            onClick={() => {
+                                                if (!canEditPrivileged) return;
+                                                setCumplimientoNormativo(prev => prev.includes(norm) ? prev.filter(n => n !== norm) : [...prev, norm]);
+                                            }}
+                                            className={`px-2 py-1 rounded-md text-xs border disabled:opacity-50 disabled:cursor-not-allowed ${cumplimientoNormativo.includes(norm) ? 'bg-primary text-primary-foreground' : 'bg-background'}`}
+                                        >
                                             {norm}
                                         </button>
                                     ))}
@@ -591,11 +620,18 @@ export function WorkflowSettingsModal({ open, onClose, templateId, initialSettin
 
                         {/* Compliance Configuration */}
                         <div className="space-y-4 border-t pt-4">
-                            <h3 className="font-semibold">Configuración de Cumplimiento</h3>
+                            <div className="flex items-center justify-between">
+                                <h3 className="font-semibold">Configuración de Cumplimiento</h3>
+                                {!canEditPrivileged && (
+                                    <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded">
+                                        Solo Administradores
+                                    </span>
+                                )}
+                            </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label className="text-xs">Tipo de Cumplimiento</Label>
-                                    <Select value={complianceType} onValueChange={setComplianceType}>
+                                    <Select value={complianceType} onValueChange={setComplianceType} disabled={!canEditPrivileged}>
                                         <SelectTrigger className="text-sm"><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                         <SelectContent>
                                             {COMPLIANCE_TYPES.map(c => (
@@ -606,7 +642,7 @@ export function WorkflowSettingsModal({ open, onClose, templateId, initialSettin
                                 </div>
                                 <div className="space-y-2">
                                     <Label className="text-xs">Sección Regulatoria</Label>
-                                    <Select value={regulationSection} onValueChange={setRegulationSection}>
+                                    <Select value={regulationSection} onValueChange={setRegulationSection} disabled={!canEditPrivileged}>
                                         <SelectTrigger className="text-sm"><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                         <SelectContent>
                                             {REGULATION_SECTIONS.map(s => (
@@ -619,7 +655,7 @@ export function WorkflowSettingsModal({ open, onClose, templateId, initialSettin
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label className="text-xs">Frecuencia Requerida</Label>
-                                    <Select value={requiredFrequency} onValueChange={setRequiredFrequency}>
+                                    <Select value={requiredFrequency} onValueChange={setRequiredFrequency} disabled={!canEditPrivileged}>
                                         <SelectTrigger className="text-sm"><SelectValue placeholder="Seleccionar..." /></SelectTrigger>
                                         <SelectContent>
                                             {FREQUENCIES_COMPLIANCE.map(f => (
@@ -631,15 +667,15 @@ export function WorkflowSettingsModal({ open, onClose, templateId, initialSettin
                             </div>
                             <div className="flex flex-wrap gap-4">
                                 <div className="flex items-center gap-2">
-                                    <Switch checked={auditable} onCheckedChange={setAuditable} />
+                                    <Switch checked={auditable} onCheckedChange={setAuditable} disabled={!canEditPrivileged} />
                                     <Label className="text-xs">Auditable</Label>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <Switch checked={evidenceRequired} onCheckedChange={setEvidenceRequired} />
+                                    <Switch checked={evidenceRequired} onCheckedChange={setEvidenceRequired} disabled={!canEditPrivileged} />
                                     <Label className="text-xs">Requiere Evidencia</Label>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <Switch checked={criticalForCompliance} onCheckedChange={setCriticalForCompliance} />
+                                    <Switch checked={criticalForCompliance} onCheckedChange={setCriticalForCompliance} disabled={!canEditPrivileged} />
                                     <Label className="text-xs">Crítico para Cumplimiento</Label>
                                 </div>
                             </div>

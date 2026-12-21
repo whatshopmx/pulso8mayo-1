@@ -411,6 +411,25 @@ export const STEP_ACTION_TYPES: StepActionType[] = [
     label: 'Agendar Servicio de Cumplimiento',
     description: 'Agenda un servicio externo de cumplimiento',
     fields: [
+      {
+        name: 'complianceServiceType',
+        label: 'Tipo de Servicio',
+        type: 'select',
+        required: true,
+        defaultValue: 'FUMIGATION',
+        options: [
+          { value: 'FUMIGATION', label: 'Fumigación' },
+          { value: 'PEST_CONTROL', label: 'Control de Plagas' },
+          { value: 'FIRE_SYSTEM_CHECK', label: 'Sistema Contra Incendios' },
+          { value: 'GAS_INSPECTION', label: 'Inspección de Gas' },
+          { value: 'ELECTRICAL_INSPECTION', label: 'Inspección Eléctrica' },
+          { value: 'WATER_QUALITY', label: 'Calidad del Agua' },
+          { value: 'AIR_QUALITY', label: 'Calidad del Aire' },
+          { value: 'HYGIENE_AUDIT', label: 'Auditoría de Higiene' },
+          { value: 'SAFETY_INSPECTION', label: 'Inspección de Seguridad' },
+          { value: 'OTHER', label: 'Otro Servicio' },
+        ],
+      },
       { name: 'message', label: 'Nota', type: 'multiline' },
     ],
   },
@@ -427,6 +446,7 @@ export const STEP_ACTION_TYPES: StepActionType[] = [
     label: 'Notificar a RH',
     description: 'Envía una notificación al departamento de RH',
     fields: [
+      { name: 'notifyRoles', label: 'Roles a Notificar', type: 'tags', placeholder: 'ADMIN, GERENTE, RH' },
       { name: 'message', label: 'Mensaje', type: 'multiline' },
     ],
   },
@@ -435,6 +455,7 @@ export const STEP_ACTION_TYPES: StepActionType[] = [
     label: 'Notificar a RH (Anónimo)',
     description: 'Notificación anónima a RH (NOM-035)',
     fields: [
+      { name: 'notifyRoles', label: 'Roles a Notificar', type: 'tags', placeholder: 'ADMIN, OWNER' },
       { name: 'message', label: 'Mensaje', type: 'multiline' },
     ],
   },

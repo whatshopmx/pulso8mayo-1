@@ -307,6 +307,7 @@ export async function POST(
         // guardado que no incluyera complianceConfig lo ponía en null: ahora que
         // el gate hace que un Gerente no mande los campos privilegiados, eso
         // habría borrado la configuración del administrador en cada guardado.
+        const templateUpdatedAt = new Date();
         await db
             .update(workflowTemplates)
             .set({
@@ -318,7 +319,7 @@ export async function POST(
                 complianceConfig: data.complianceConfig ?? template.complianceConfig,
                 completionActions: data.completionActions ?? template.completionActions,
                 cumplimientoNormativo: data.cumplimientoNormativo ?? template.cumplimientoNormativo,
-                updatedAt: new Date(),
+                updatedAt: templateUpdatedAt,
             })
             .where(eq(workflowTemplates.id, templateId));
 
@@ -381,7 +382,11 @@ export async function POST(
             );
         }
 
-        return NextResponse.json({ success: true, warnings: frequencyCheck.warnings });
+        return NextResponse.json({
+            success: true,
+            updatedAt: templateUpdatedAt.toISOString(),
+            warnings: frequencyCheck.warnings,
+        });
 
     } catch (error: any) {
         console.error('[API] Error saving schedule settings:', error);
