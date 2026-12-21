@@ -42,6 +42,7 @@ export { handleBreakStartWorkflowFn } from "./labor-workflows";
 export { handleBreakEndWorkflowFn } from "./labor-workflows";
 export { handleIncidentWorkflowFn } from "./incident-escalation";
 export { incidentEscalationChainFn } from "./incident-escalation";
+export { stepReminderFn } from "./step-reminder";
 export { executeWorkflowFn } from "./workflow-executor";
 export { announcementBroadcastFn } from "./announcement-broadcast";
 export { processDomainEvent, processCorporateTwinUpdate } from "./operational-twin";

@@ -522,6 +522,11 @@ export class IncidentEngine {
                         break;
 
                     case 'ESCALATE':
+                        if (action.message) {
+                            await this.mergeIncidentMetadata(incident.id, {
+                                escalationReason: action.message,
+                            });
+                        }
                         // Con cadena definida, createIncident ya despachó el evento
                         // durable; sin cadena se usa el flujo por defecto, que
                         // avisa al supervisor y escala a los 30 min sin respuesta.
@@ -535,7 +540,22 @@ export class IncidentEngine {
                         break;
 
                     case 'REQUIRE_REMEDIATION':
-                        await this.mergeIncidentMetadata(incident.id, { requiresRemediation: true });
+                        await this.mergeIncidentMetadata(incident.id, {
+                            requiresRemediation: true,
+                            ...(action.message ? { remediationInstructions: action.message } : {}),
+                        });
+                        break;
+
+                    case 'AUTO_REMINDER':
+                        await this.scheduleAutoReminder(action, incident, rule, context);
+                        break;
+
+                    case 'SEND_HOME_PROTOCOL':
+                        await this.executeSendHomeProtocol(action, incident, rule);
+                        break;
+
+                    case 'AUTO_REJECT':
+                        await this.executeAutoReject(action, incident, rule);
                         break;
 
                     case 'SCHEDULE_COMPLIANCE_SERVICE': {
@@ -756,9 +776,21 @@ export class IncidentEngine {
         const severityMap: Record<string, string> = {
             FATAL: 'CRITICAL',
             CRITICAL: 'CRITICAL',
+            URGENT: 'CRITICAL',
             HIGH: 'HIGH',
+            MEDIUM: 'MEDIUM',
             WARNING: 'MEDIUM',
+            LOW: 'LOW',
         };
+        const resolvedSeverity =
+            (action?.priority ? severityMap[action.priority.toUpperCase()] : undefined) ??
+            severityMap[incident.severity] ??
+            'MEDIUM';
+
+        const baseDescription = action?.message
+            ? `${action.message}\n\n${incident.description ?? ''}`.trim()
+            : (incident.description ?? '');
+        const assignNote = action?.assignTo ? `\nAsignado a: ${action.assignTo}` : '';
 
         const [alert] = await db
             .insert(equipmentAlerts)
@@ -767,17 +799,170 @@ export class IncidentEngine {
                 branchId: incident.branchId,
                 equipmentId: action?.equipmentId ?? rule.equipmentId ?? null,
                 alertType: 'EQUIPMENT_FAILURE',
-                severity: severityMap[incident.severity] ?? 'MEDIUM',
+                severity: resolvedSeverity,
                 title: incident.title,
                 description:
-                    `${incident.description ?? ''}\n\n` +
+                    `${baseDescription}${assignNote}\n\n` +
                     `Generada automáticamente por el incidente ${incident.id} ` +
                     `(regla ${rule.id ?? 'sin id'}, paso ${incident.stepId}).`,
                 status: 'ACTIVE',
             })
             .returning();
 
+        await this.mergeIncidentMetadata(incident.id, {
+            maintenanceAlertId: alert.id,
+            maintenancePriority: resolvedSeverity,
+            ...(action?.assignTo ? { maintenanceAssignTo: action.assignTo } : {}),
+        });
+
         console.log(`[IncidentEngine] Alerta de mantenimiento ${alert.id} creada por incidente ${incident.id}`);
+    }
+
+    /**
+     * Agenda un recordatorio durable en Inngest sin bloquear la respuesta HTTP del paso.
+     */
+    private static async scheduleAutoReminder(
+        action: NormalizedAction,
+        incident: typeof incidents.$inferSelect,
+        rule: LogicRule,
+        context: { instanceId: string; stepId: string; userId?: string }
+    ): Promise<void> {
+        const { inngest } = await import('@/lib/inngest/client');
+        const delaySeconds = Math.max(0, Math.round(action.delay ?? 30));
+        const message = action.message || rule.message || incident.title;
+        const targetRoles =
+            action.target && action.target.length > 0
+                ? action.target
+                : rule.notifyRoles && rule.notifyRoles.length > 0
+                  ? rule.notifyRoles
+                  : ['GERENTE'];
+        const channel = action.channel || 'whatsapp';
+
+        await inngest.send({
+            name: 'workflow/reminder.requested',
+            data: {
+                instanceId: context.instanceId,
+                branchId: incident.branchId,
+                stepId: context.stepId,
+                incidentId: incident.id,
+                delaySeconds,
+                message,
+                targetRoles,
+                channel,
+                userId: context.userId,
+            },
+        });
+
+        await this.mergeIncidentMetadata(incident.id, {
+            autoReminder: {
+                delaySeconds,
+                message,
+                targetRoles,
+                channel,
+                scheduledAt: new Date().toISOString(),
+            },
+        });
+    }
+
+    /**
+     * Registra el protocolo de envío a casa por incumplimiento de higiene/salud,
+     * dejando rastro en metadata, auditoría laboral y notificación a gerencia.
+     */
+    private static async executeSendHomeProtocol(
+        action: NormalizedAction,
+        incident: typeof incidents.$inferSelect,
+        rule: LogicRule
+    ): Promise<void> {
+        const instructions = action.message || rule.message || incident.title;
+        const triggeredAt = new Date().toISOString();
+
+        await this.mergeIncidentMetadata(incident.id, {
+            sendHomeProtocol: {
+                triggered: true,
+                instructions,
+                triggeredAt,
+            },
+        });
+
+        if (incident.detectedBy) {
+            const { AuditService } = await import('./audit-service');
+            await AuditService.logEmployeeAction({
+                userId: incident.detectedBy,
+                action: 'CREATE',
+                entityType: 'SEND_HOME_PROTOCOL',
+                entityId: incident.id,
+                newValue: {
+                    ruleId: rule.id,
+                    severity: incident.severity,
+                    instructions,
+                },
+                performedBy: 'system',
+                reason: instructions,
+            });
+        }
+
+        const { EscalationService } = await import('./escalation-service');
+        const roles =
+            action.target && action.target.length > 0
+                ? action.target
+                : rule.notifyRoles && rule.notifyRoles.length > 0
+                  ? rule.notifyRoles
+                  : ['GERENTE', 'ADMIN'];
+        await EscalationService.notifyRoles(
+            incident.branchId,
+            roles,
+            `🏠 Protocolo de envío a casa activado (${incident.severity}): ${instructions}`,
+            action.channel || 'whatsapp'
+        );
+    }
+
+    /**
+     * Registra un rechazo automático en metadata, auditoría y notificación operativa.
+     */
+    private static async executeAutoReject(
+        action: NormalizedAction,
+        incident: typeof incidents.$inferSelect,
+        rule: LogicRule
+    ): Promise<void> {
+        const reason = action.message || rule.message || incident.title;
+        const rejectedAt = new Date().toISOString();
+
+        await this.mergeIncidentMetadata(incident.id, {
+            autoRejected: true,
+            autoRejectReason: reason,
+            autoRejectedAt: rejectedAt,
+        });
+
+        if (incident.detectedBy) {
+            const { AuditService } = await import('./audit-service');
+            await AuditService.logEmployeeAction({
+                userId: incident.detectedBy,
+                action: 'CREATE',
+                entityType: 'AUTO_REJECT',
+                entityId: incident.id,
+                newValue: {
+                    ruleId: rule.id,
+                    severity: incident.severity,
+                    reason,
+                },
+                performedBy: 'system',
+                reason,
+            });
+        }
+
+        const { EscalationService } = await import('./escalation-service');
+        const roles =
+            action.target && action.target.length > 0
+                ? action.target
+                : rule.notifyRoles && rule.notifyRoles.length > 0
+                  ? rule.notifyRoles
+                  : ['GERENTE'];
+        await EscalationService.notifyRoles(
+            incident.branchId,
+            roles,
+            `⛔ Rechazo automático (${incident.severity}): ${reason}`,
+            action.channel || 'whatsapp'
+        );
     }
 
     /**
