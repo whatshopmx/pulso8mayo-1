@@ -1,7 +1,10 @@
 
-import { auth } from "@/lib/auth";
 import { SmartLinkService } from "@/lib/services/smart-link-service";
-import { headers } from "next/headers";
+import { requireExecutionAccess, assertExecutionInScope } from "@/lib/workflows/execution-access";
+import { isApiError } from "@/lib/api/error";
+import { db } from "@/lib/db";
+import { workflowInstances } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -14,19 +17,19 @@ const generateSchema = z.object({
 
 export async function POST(req: Request) {
     try {
-        const session = await auth.api.getSession({
-            headers: await headers()
-        });
-
-        if (!session?.user) {
-            return new NextResponse("Unauthorized", { status: 401 });
-        }
+        const actor = await requireExecutionAccess("update");
 
         const body = await req.json();
         const { instanceId, templateId, sessionId, expiresInMinutes } = generateSchema.parse(body);
 
-        // Optional: Check if user has permission to generate links for this instance/branch
-        // For now, we assume if they can access the API and have valid IDs, it's allowed.
+        const instance = await db.query.workflowInstances.findFirst({
+            where: eq(workflowInstances.id, instanceId),
+        });
+        if (!instance) {
+            return NextResponse.json({ error: "Instancia no encontrada" }, { status: 404 });
+        }
+
+        await assertExecutionInScope(actor, instance);
 
         const result = await SmartLinkService.createSmartLink(
             instanceId,
@@ -37,6 +40,9 @@ export async function POST(req: Request) {
 
         return NextResponse.json(result);
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Error generating smart link:", error);
         if (error instanceof z.ZodError) {
             return new NextResponse("Invalid request data", { status: 400 });

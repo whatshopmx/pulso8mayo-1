@@ -1,11 +1,21 @@
 import { NextRequest } from "next/server";
 import { ApiHandler } from "@/lib/api/response";
-import { requireTenant } from "@/lib/tenant-context";
+import { ApiError } from "@/lib/api/error";
+import { requireAuth, requireTenant } from "@/lib/tenant-context";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { shiftTemplates, plannedShifts } from "@/lib/db/schema";
-import { eq, and, gte, lte } from "drizzle-orm";
+import { shiftTemplates } from "@/lib/db/schema";
+import { eq, and } from "drizzle-orm";
 import { z } from "zod";
-import { addDays, parseISO, format, eachDayOfInterval, isWithinInterval } from "date-fns";
+
+const SHIFT_TEMPLATE_WRITE_ROLES: ReadonlySet<Role> = new Set([
+    "SUPER_ADMIN",
+    "OWNER",
+    "ADMIN",
+    "GERENTE",
+    "SUPERVISOR",
+]);
 
 // Schema para crear plantilla
 const createTemplateSchema = z.object({
@@ -19,14 +29,6 @@ const createTemplateSchema = z.object({
     validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
-// Schema para generar turnos desde plantilla
-const generateFromTemplateSchema = z.object({
-    templateId: z.string().uuid(),
-    userIds: z.array(z.string()),
-    validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-});
-
 /**
  * GET /api/shift-templates
  * Obtiene plantillas de turnos recurrentes
@@ -34,14 +36,37 @@ const generateFromTemplateSchema = z.object({
 export async function GET(req: NextRequest) {
     try {
         const tenant = await requireTenant();
+        const { user } = await requireAuth();
+        if (!tenant.id) {
+            return ApiHandler.success([]);
+        }
         const searchParams = req.nextUrl.searchParams;
-        const branchId = searchParams.get("branchId");
+        const requestedBranchId = searchParams.get("branchId") || null;
         const isActive = searchParams.get("isActive");
+
+        const scope = resolveBranchScope(
+            user.role as Role,
+            user.branchId ?? tenant.branchId ?? null,
+            requestedBranchId
+        );
+        if (
+            scope.kind === "NONE" ||
+            (scope.kind === "BRANCH" && requestedBranchId && requestedBranchId !== scope.branchId)
+        ) {
+            return ApiHandler.error(
+                ApiError.forbidden("No tienes permisos para consultar plantillas de otra sucursal.")
+            );
+        }
+
+        const effectiveBranchId = scope.kind === "BRANCH" ? scope.branchId : null;
+        if (effectiveBranchId) {
+            await assertBranchOfCompany(tenant.id, effectiveBranchId);
+        }
 
         const conditions = [eq(shiftTemplates.companyId, tenant.id)];
         
-        if (branchId) {
-            conditions.push(eq(shiftTemplates.branchId, branchId));
+        if (effectiveBranchId) {
+            conditions.push(eq(shiftTemplates.branchId, effectiveBranchId));
         }
         
         if (isActive !== null) {
@@ -49,7 +74,7 @@ export async function GET(req: NextRequest) {
         }
 
         const templates = await db.query.shiftTemplates.findMany({
-            where: conditions ? and(...conditions) : undefined,
+            where: and(...conditions),
             orderBy: (templates, { asc }) => [asc(templates.name)],
         });
 
@@ -67,8 +92,31 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
     try {
         const tenant = await requireTenant();
+        const { user } = await requireAuth();
+        if (!tenant.id) {
+            return ApiHandler.error(ApiError.forbidden("Empresa no asignada."));
+        }
+
+        const role = user.role as Role;
+        if (!SHIFT_TEMPLATE_WRITE_ROLES.has(role)) {
+            return ApiHandler.error(
+                ApiError.forbidden("No tienes permisos para crear plantillas de turno.")
+            );
+        }
+
         const body = await req.json();
         const data = createTemplateSchema.parse(body);
+
+        const scope = resolveBranchScope(role, user.branchId ?? tenant.branchId ?? null, data.branchId);
+        if (
+            scope.kind === "NONE" ||
+            (scope.kind === "BRANCH" && scope.branchId !== data.branchId)
+        ) {
+            return ApiHandler.error(
+                ApiError.forbidden("No tienes permisos para crear plantillas en otra sucursal.")
+            );
+        }
+        await assertBranchOfCompany(tenant.id, data.branchId);
 
         // Validar que endTime > startTime o sea turno nocturno
         const startHour = parseInt(data.startTime.replace(":", ""));
@@ -93,19 +141,19 @@ export async function POST(req: NextRequest) {
         const [newTemplate] = await db.insert(shiftTemplates).values({
             ...data,
             companyId: tenant.id,
-            createdBy: tenant.userId,
+            createdBy: user.id ?? tenant.userId,
             branchId: data.branchId,
             validUntil: data.validUntil || null,
         }).returning();
 
         return ApiHandler.success(newTemplate);
-  } catch (error) {
-    console.error("Error creating template:", error);
-    if (error instanceof z.ZodError) {
-      return ApiHandler.error(new Error(`Validación: ${error.issues.map(e => e.message).join(", ")}`), { status: 400 });
+    } catch (error) {
+        console.error("Error creating template:", error);
+        if (error instanceof z.ZodError) {
+            return ApiHandler.error(new Error(`Validación: ${error.issues.map(e => e.message).join(", ")}`), { status: 400 });
+        }
+        return ApiHandler.error(error);
     }
-    return ApiHandler.error(error);
-  }
 }
 
 /**
@@ -115,6 +163,18 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
     try {
         const tenant = await requireTenant();
+        const { user } = await requireAuth();
+        if (!tenant.id) {
+            return ApiHandler.error(ApiError.forbidden("Empresa no asignada."));
+        }
+
+        const role = user.role as Role;
+        if (!SHIFT_TEMPLATE_WRITE_ROLES.has(role)) {
+            return ApiHandler.error(
+                ApiError.forbidden("No tienes permisos para eliminar plantillas de turno.")
+            );
+        }
+
         const searchParams = req.nextUrl.searchParams;
         const id = searchParams.get("id");
 
@@ -122,10 +182,27 @@ export async function DELETE(req: NextRequest) {
             return ApiHandler.error(new Error("Template ID is required"), { status: 400 });
         }
 
-        // Desactivar en lugar de eliminar
+        const existing = await db.query.shiftTemplates.findFirst({
+            where: and(eq(shiftTemplates.id, id), eq(shiftTemplates.companyId, tenant.id)),
+        });
+        if (!existing) {
+            return ApiHandler.error(ApiError.notFound("Plantilla no encontrada."));
+        }
+
+        const scope = resolveBranchScope(role, user.branchId ?? tenant.branchId ?? null, existing.branchId ?? null);
+        if (
+            scope.kind === "NONE" ||
+            (scope.kind === "BRANCH" && existing.branchId && existing.branchId !== scope.branchId)
+        ) {
+            return ApiHandler.error(
+                ApiError.forbidden("No tienes permisos para eliminar plantillas de otra sucursal.")
+            );
+        }
+
+        // Desactivar en lugar de eliminar — siempre acotado a tenant
         const [updatedTemplate] = await db.update(shiftTemplates)
             .set({ isActive: false, updatedAt: new Date() })
-            .where(eq(shiftTemplates.id, id))
+            .where(and(eq(shiftTemplates.id, id), eq(shiftTemplates.companyId, tenant.id)))
             .returning();
 
         return ApiHandler.success(updatedTemplate);

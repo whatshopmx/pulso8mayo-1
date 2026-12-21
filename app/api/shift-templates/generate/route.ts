@@ -1,11 +1,22 @@
 import { NextRequest } from "next/server";
 import { ApiHandler } from "@/lib/api/response";
-import { requireTenant } from "@/lib/tenant-context";
+import { ApiError } from "@/lib/api/error";
+import { requireAuth, requireTenant } from "@/lib/tenant-context";
+import { resolveBranchScope } from "@/lib/branch-scope";
+import type { Role } from "@/lib/permissions";
 import { db } from "@/lib/db";
-import { shiftTemplates, plannedShifts } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { shiftTemplates, plannedShifts, users } from "@/lib/db/schema";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { addDays, parseISO, format, eachDayOfInterval } from "date-fns";
+import { parseISO, format, eachDayOfInterval } from "date-fns";
+
+const SHIFT_GENERATE_ROLES: ReadonlySet<Role> = new Set([
+    "SUPER_ADMIN",
+    "OWNER",
+    "ADMIN",
+    "GERENTE",
+    "SUPERVISOR",
+]);
 
 // Schema para generar turnos desde plantilla
 const generateFromTemplateSchema = z.object({
@@ -20,21 +31,57 @@ const generateFromTemplateSchema = z.object({
  * Genera turnos concretos desde una plantilla para un rango de fechas
  */
 export async function POST(req: NextRequest) {
-  try {
-    const tenant = await requireTenant();
-    if (!tenant.id) {
-      return ApiHandler.error(new Error("No company assigned"), { status: 403 });
-    }
-    const body = await req.json();
+    try {
+        const tenant = await requireTenant();
+        const { user } = await requireAuth();
+        if (!tenant.id) {
+            return ApiHandler.error(new Error("No company assigned"), { status: 403 });
+        }
+
+        const role = user.role as Role;
+        if (!SHIFT_GENERATE_ROLES.has(role)) {
+            return ApiHandler.error(
+                ApiError.forbidden("No tienes permisos para generar turnos desde plantillas.")
+            );
+        }
+
+        const body = await req.json();
         const data = generateFromTemplateSchema.parse(body);
 
-        // Obtener la plantilla
+        // Obtener la plantilla acotada estrictamente al tenant
         const template = await db.query.shiftTemplates.findFirst({
-            where: eq(shiftTemplates.id, data.templateId),
+            where: and(
+                eq(shiftTemplates.id, data.templateId),
+                eq(shiftTemplates.companyId, tenant.id)
+            ),
         });
 
         if (!template) {
-            return ApiHandler.error(new Error("Plantilla no encontrada"), { status: 404 });
+            return ApiHandler.error(ApiError.notFound("Plantilla no encontrada"));
+        }
+
+        const scope = resolveBranchScope(role, user.branchId ?? tenant.branchId ?? null, template.branchId ?? null);
+        if (
+            scope.kind === "NONE" ||
+            (scope.kind === "BRANCH" && template.branchId && template.branchId !== scope.branchId)
+        ) {
+            return ApiHandler.error(
+                ApiError.forbidden("No tienes permisos para generar turnos en otra sucursal.")
+            );
+        }
+
+        // Verificar que todos los userIds pertenezcan a la empresa
+        const uniqueUserIds = Array.from(new Set(data.userIds));
+        if (uniqueUserIds.length > 0) {
+            const validUsers = await db
+                .select({ id: users.id })
+                .from(users)
+                .where(and(eq(users.companyId, tenant.id), inArray(users.id, uniqueUserIds)));
+            if (validUsers.length !== uniqueUserIds.length) {
+                return ApiHandler.error(
+                    ApiError.forbidden("Uno o más usuarios no pertenecen a tu empresa.")
+                );
+            }
         }
 
         // Generar todas las fechas en el rango
@@ -52,22 +99,22 @@ export async function POST(req: NextRequest) {
         // Crear turnos para cada usuario y fecha válida
         const shiftsToCreate = [];
 
-        for (const userId of data.userIds) {
+        for (const userId of uniqueUserIds) {
             for (const date of validDates) {
                 const dateStr = format(date, "yyyy-MM-dd");
 
-      shiftsToCreate.push({
-        companyId: tenant.id,
-        userId,
-        branchId: template.branchId || tenant.id!, // Fallback a company si no hay branch
-        shiftDate: dateStr,
-        startTime: template.startTime,
-        endTime: template.endTime,
-        role: template.role,
-        templateId: template.id,
-        status: "DRAFT" as const,
-        createdBy: tenant.userId,
-      });
+                shiftsToCreate.push({
+                    companyId: tenant.id,
+                    userId,
+                    branchId: template.branchId || tenant.id!, // Fallback a company si no hay branch
+                    shiftDate: dateStr,
+                    startTime: template.startTime,
+                    endTime: template.endTime,
+                    role: template.role,
+                    templateId: template.id,
+                    status: "DRAFT" as const,
+                    createdBy: user.id ?? tenant.userId,
+                });
             }
         }
 
@@ -83,13 +130,13 @@ export async function POST(req: NextRequest) {
             shifts: createdShifts,
             count: createdShifts.length,
             datesGenerated: validDates.length,
-            usersCount: data.userIds.length,
+            usersCount: uniqueUserIds.length,
         });
-  } catch (error) {
-    console.error("Error generating shifts from template:", error);
-    if (error instanceof z.ZodError) {
-      return ApiHandler.error(new Error(`Validación: ${error.issues.map(e => e.message).join(", ")}`), { status: 400 });
+    } catch (error) {
+        console.error("Error generating shifts from template:", error);
+        if (error instanceof z.ZodError) {
+            return ApiHandler.error(new Error(`Validación: ${error.issues.map(e => e.message).join(", ")}`), { status: 400 });
+        }
+        return ApiHandler.error(error);
     }
-    return ApiHandler.error(error);
-  }
 }
