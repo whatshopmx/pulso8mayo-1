@@ -49,10 +49,18 @@ export class RemediationService {
                 })
                 .where(eq(incidents.id, incident.id));
 
-            // Check if first step is external_service
+            // Check if first step is external_service (either legacy step.type or unified verification.type)
             const firstStep = protocol.steps[0];
-            if (firstStep.type === 'external_service') {
-                return await this.handleExternalServiceStep(incident, firstStep);
+            if (
+                firstStep.type === 'external_service' ||
+                firstStep.verification?.type === 'external_service'
+            ) {
+                return await this.handleExternalServiceStep(incident, {
+                    ...firstStep,
+                    complianceServiceType:
+                        firstStep.complianceServiceType ||
+                        firstStep.verification?.complianceServiceType,
+                });
             }
 
             console.log('[RemediationService] Remediation started, first step:', firstStep.instruction);
@@ -315,8 +323,16 @@ export class RemediationService {
                         .where(eq(incidents.id, incidentId));
 
                     // Check if next step requires external service
-                    if (nextStep.type === 'external_service') {
-                        return await this.handleExternalServiceStep(incident, nextStep);
+                    if (
+                        nextStep.type === 'external_service' ||
+                        nextStep.verification?.type === 'external_service'
+                    ) {
+                        return await this.handleExternalServiceStep(incident, {
+                            ...nextStep,
+                            complianceServiceType:
+                                nextStep.complianceServiceType ||
+                                nextStep.verification?.complianceServiceType,
+                        });
                     }
 
                     console.log('[RemediationService] Moving to next step:', nextStepIndex);
@@ -475,26 +491,40 @@ export class RemediationService {
             }
 
             if (verification.type === 'value_comparison') {
-                // Compare new value against target
+                // Compare new value against target (coercing numeric strings to numbers
+                // so "10" <= "4" compares numerically as 10 <= 4 instead of lexicographically)
                 const target = verification.target;
                 const operator = verification.operator || '==';
+                const numValue = typeof newValue === 'number'
+                    ? newValue
+                    : typeof newValue === 'string' && newValue.trim() !== ''
+                        ? Number(newValue)
+                        : Number.NaN;
+                const numTarget = typeof target === 'number'
+                    ? target
+                    : typeof target === 'string' && target.trim() !== ''
+                        ? Number(target)
+                        : Number.NaN;
+                const useNumeric = Number.isFinite(numValue) && Number.isFinite(numTarget);
+                const lhs = useNumeric ? numValue : newValue;
+                const rhs = useNumeric ? numTarget : target;
 
                 let passed = false;
                 switch (operator) {
                     case '==':
-                        passed = newValue == target;
+                        passed = lhs == rhs;
                         break;
                     case '>':
-                        passed = newValue > target;
+                        passed = lhs > rhs;
                         break;
                     case '<':
-                        passed = newValue < target;
+                        passed = lhs < rhs;
                         break;
                     case '>=':
-                        passed = newValue >= target;
+                        passed = lhs >= rhs;
                         break;
                     case '<=':
-                        passed = newValue <= target;
+                        passed = lhs <= rhs;
                         break;
                 }
 

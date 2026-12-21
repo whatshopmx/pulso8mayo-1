@@ -34,13 +34,27 @@ export interface ConditionalBranch {
     targetStepId: string;
 }
 
+export type RemediationVerificationType =
+    | 'manual'
+    | 'ai_photo_verification'
+    | 'value_comparison'
+    | 'external_service';
+
+export interface RemediationStepVerification {
+    type: RemediationVerificationType;
+    prompt?: string;
+    targetCondition?: string;
+    target?: number | string;
+    operator?: '==' | '>' | '<' | '>=' | '<=';
+    complianceServiceType?: string;
+}
+
 export interface RemediationStep {
+    type?: string;
     instruction: string;
     waitSeconds: number;
-    verification?: {
-        type: string;
-        targetCondition: string;
-    };
+    complianceServiceType?: string;
+    verification?: RemediationStepVerification;
 }
 
 export interface EscalationStep {

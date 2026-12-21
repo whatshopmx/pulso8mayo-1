@@ -454,14 +454,17 @@ export class IncidentEngine {
                 });
             }
 
-            // Start remediation if protocol exists
+            // Start remediation if protocol exists (guard legacy string protocols)
             if (rule.remediationProtocol) {
                 // Import dynamically to avoid circular dependency
                 const { RemediationService } = await import('./remediation-service');
-                // We know this updates the DB, so we should update our local object too
-                // or refetch, but updating local object is faster
-                await RemediationService.startRemediationProtocol(incident);
-                (incident as any).status = 'IN_REMEDIATION';
+                const startedRemediation = await RemediationService.startRemediationProtocol(incident);
+                if (startedRemediation) {
+                    (incident as { status: string }).status =
+                        (startedRemediation as { requiresExternalService?: boolean }).requiresExternalService
+                            ? 'AWAITING_EXTERNAL'
+                            : 'IN_REMEDIATION';
+                }
             }
 
             // Normalizar acciones una sola vez (soporta strings legados y objetos RuleAction del Builder)
