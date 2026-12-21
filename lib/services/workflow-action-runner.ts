@@ -12,7 +12,7 @@ import {
   branches,
   aggregatorSettlements
 } from "@/lib/db/schema";
-import { eq, and, ilike } from "drizzle-orm";
+import { eq, and, or, isNull, ilike } from "drizzle-orm";
 import { InventoryService } from "./inventory-service";
 import { StockCountService } from "./stock-count-service";
 import { SupplierClaimService } from "./supplier-claim-service";
@@ -20,15 +20,77 @@ import { NotificationDispatcher } from "./notification-dispatcher";
 import { ExceptionService } from "./exception-service";
 import { createAndReconcileAggregatorSettlement } from "./aggregator-settlement-service";
 import { extractAggregatorSettlement } from "./aggregator-settlement-extraction";
+import { normalizeTargetList } from "@/lib/workflows/action-normalizer";
 import { formatCents } from "@/lib/utils";
 import { v4 as uuidv4 } from "uuid";
 
-interface CompletionAction {
+export interface CompletionAction {
   type: string;
   condition?: string;
   message?: string;
-  target?: string;
+  target?: string | string[];
   channel?: string;
+  workflowId?: string;
+  delay?: number;
+  priority?: string;
+  assignTo?: string;
+  status?: string;
+  validFor?: number;
+  equipmentId?: string;
+}
+
+export interface CompletionConditionContext {
+  incidents: Array<{ severity?: string | null; status?: string | null }>;
+  steps: Array<{ stepId?: string; value?: unknown; definition?: unknown }>;
+  instanceData?: Record<string, unknown>;
+}
+
+/**
+ * Evalúa la condición declarada en una `CompletionAction` (`always`, `issues_found`,
+ * `severity=CRITICAL`, `failed_critical`, `rejected`) antes de ejecutarla.
+ */
+export function evaluateCompletionActionCondition(
+  condition: string | undefined | null,
+  ctx: CompletionConditionContext
+): boolean {
+  if (!condition || !condition.trim()) return true;
+  const normalized = condition.trim().toLowerCase();
+
+  if (normalized === "always") return true;
+
+  if (normalized === "issues_found" || normalized === "issues_detected") {
+    return ctx.incidents.some(
+      (inc) => (inc.status ?? "").toUpperCase() !== "RESOLVED"
+    );
+  }
+
+  if (normalized === "failed_critical") {
+    return ctx.incidents.some(
+      (inc) => (inc.severity ?? "").toUpperCase() === "CRITICAL"
+    );
+  }
+
+  if (normalized.startsWith("severity=")) {
+    const expectedSeverity = normalized.slice("severity=".length).trim().toUpperCase();
+    return ctx.incidents.some(
+      (inc) => (inc.severity ?? "").toUpperCase() === expectedSeverity
+    );
+  }
+
+  if (normalized === "rejected") {
+    if (ctx.instanceData?.rejected === true || ctx.instanceData?.forceClaim === true) {
+      return true;
+    }
+    return ctx.steps.some((step) => {
+      const raw =
+        typeof step.value === "string"
+          ? step.value.replace(/"/g, "").trim().toLowerCase()
+          : "";
+      return raw === "rechazar" || raw === "rejected";
+    });
+  }
+
+  return true;
 }
 
 export class WorkflowActionRunner {
@@ -84,9 +146,29 @@ export class WorkflowActionRunner {
 
       console.log(`[WorkflowActionRunner] Found ${actions.length} completion action(s)`);
 
+      const needsIncidentLookup = actions.some(
+        (action) => Boolean(action.condition && action.condition.trim())
+      );
+      const instanceIncidents = needsIncidentLookup
+        ? await db.query.incidents.findMany({
+            where: eq(incidents.instanceId, instanceId),
+          })
+        : [];
+
       // Run each action
       for (const action of actions) {
         try {
+          const shouldRun = evaluateCompletionActionCondition(action.condition, {
+            incidents: instanceIncidents,
+            steps,
+            instanceData,
+          });
+          if (!shouldRun) {
+            console.log(
+              `[WorkflowActionRunner] Skipping action ${action.type}: condition "${action.condition}" not met`
+            );
+            continue;
+          }
           await this.executeAction(action, instance, steps, userId, tx);
         } catch (actionError) {
           console.error(`[WorkflowActionRunner] Error executing action ${action.type}:`, actionError);
@@ -479,23 +561,41 @@ export class WorkflowActionRunner {
     instance: any,
     userId: string
   ): Promise<void> {
-    const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
-    const companyId = user?.companyId || "";
+    const instanceData = (instance.data as Record<string, any>) || {};
+    const user = userId
+      ? await db.query.users.findFirst({ where: eq(users.id, userId) })
+      : null;
     const branchId = instance.branchId;
+
+    let companyId = user?.companyId || instanceData.companyId || "";
+    if (!companyId && branchId) {
+      const branch = await db.query.branches.findFirst({
+        where: eq(branches.id, branchId),
+      });
+      companyId = branch?.companyId || "";
+    }
 
     if (!companyId) return;
 
-    // Find users with target roles (e.g. GERENTE, OWNER) in the same company
-    const targetRoles = action.target ? action.target.split(",").map(r => r.trim().toUpperCase()) : ["GERENTE"];
-    
+    // Aceptar `target` tanto como `string[]` (Builder UI) como `string` separado por comas
+    const normalizedTargets = normalizeTargetList(action.target);
+    const targetRoles =
+      normalizedTargets && normalizedTargets.length > 0
+        ? normalizedTargets.map((r) => r.toUpperCase())
+        : ["GERENTE"];
+
+    // Incluir roles corporativos sin sucursal asignada (ADMIN/OWNER con branchId IS NULL)
     const targetUsers = await db.query.users.findMany({
       where: and(
         eq(users.companyId, companyId),
-        eq(users.branchId, branchId)
+        or(eq(users.branchId, branchId), isNull(users.branchId)),
+        isNull(users.deletedAt)
       ),
     });
 
-    const filteredUsers = targetUsers.filter(u => u.role && targetRoles.includes(u.role.toUpperCase()));
+    const filteredUsers = targetUsers.filter(
+      (u) => u.role && targetRoles.includes(u.role.toUpperCase())
+    );
 
     if (filteredUsers.length === 0) {
       console.log(`[WorkflowActionRunner] No target users found with roles: ${targetRoles.join(", ")}`);
@@ -504,22 +604,68 @@ export class WorkflowActionRunner {
 
     const title = `Flujo Completado: ${instance.id}`;
     const message = action.message || `El flujo de trabajo ha sido completado por ${user?.name || "un usuario"}.`;
+    const explicitChannel = action.channel?.trim().toLowerCase();
+    const resolvedChannel: "whatsapp" | "email" | "in-app" | null =
+      explicitChannel === "whatsapp"
+        ? "whatsapp"
+        : explicitChannel === "email"
+          ? "email"
+          : explicitChannel === "in-app" || explicitChannel === "in_app"
+            ? "in-app"
+            : null;
 
-    console.log(`[WorkflowActionRunner] Sending completion notifications to ${filteredUsers.length} users`);
+    console.log(
+      `[WorkflowActionRunner] Sending completion notifications to ${filteredUsers.length} users` +
+      (resolvedChannel ? ` via ${resolvedChannel}` : "")
+    );
 
     for (const targetUser of filteredUsers) {
-      await NotificationDispatcher.sendNotification({
+      const payload = {
         userId: targetUser.id,
         title,
         message,
-        type: "info",
-        eventType: "workflow_assignment", // Using generic workflow assignment event template
+        type: "info" as const,
+        eventType: "workflow_assignment" as const,
         metadata: {
           workflowName: instance.id,
           userName: targetUser.name,
-          dueDate: new Date().toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" }),
-        }
-      });
+          dueDate: new Date().toLocaleDateString("es-MX", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+          }),
+        },
+      };
+
+      if (resolvedChannel) {
+        await NotificationDispatcher.deliverChannel(
+          resolvedChannel,
+          payload,
+          {
+            id: "workflow_completion_direct",
+            name: "Notificación de Cierre de Flujo",
+            eventType: "workflow_assignment",
+            channels: [resolvedChannel],
+            whatsappTemplate: message,
+            emailSubject: title,
+            emailBody: `<p>${message.replace(/\n/g, "<br/>")}</p>`,
+            inAppTitle: title,
+            inAppMessage: message,
+          },
+          {
+            id: targetUser.id,
+            name: targetUser.name ?? null,
+            email: targetUser.email,
+            phone: targetUser.phone ?? null,
+            whatsappPhone: targetUser.whatsappPhone ?? targetUser.phone ?? null,
+            role: targetUser.role ?? null,
+            companyId: targetUser.companyId ?? companyId,
+            branchId: targetUser.branchId ?? null,
+          }
+        );
+      } else {
+        await NotificationDispatcher.sendNotification(payload);
+      }
     }
   }
 }
