@@ -159,7 +159,7 @@ describe("NOM-04.b — Timbrado CFDI desde snapshot inmutable aprobado", () => {
         header: makeHeader([incomplete]),
         payslip: incomplete,
       })
-    ).toThrow(/NOM-06/);
+    ).toThrow(/completitud para timbrado/);
 
     const badRfc = makePayslip({ rfc: "INVALIDO" });
     expect(() =>

@@ -364,7 +364,7 @@ export const CATALOGO_OPERATIVO: PoliticaOperativa[] = [
       { valor: "MIXTO", titulo: "Mixto", caso: null },
     ],
     decisionPendiente:
-      "Decidido y verificado el 14-10-2026 (C21): la dimensión permanece descriptiva " +
+      "Verificado el 14-10-2026: la dimensión permanece descriptiva " +
       "porque el producto no cuenta con integración de dispersión bancaria directa ni " +
       "mecanismos de pago automatizado hacia cuentas de nómina. La UI no promete pagos " +
       "automatizados y documenta honestamente el esquema operativo del grupo sin enviar dinero real.",

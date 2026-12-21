@@ -541,7 +541,7 @@ export function buildTimbradoInputFromPayslipSnapshot(input: {
 
   if (!payslip.completeness?.canStamp || !payslip.completeness?.canApprove) {
     throw ApiError.badRequest(
-      `El snapshot del empleado ${payslip.employeeName || payslip.userId} no cumple completitud NOM-06 para timbrado.`
+      `El recibo del empleado ${payslip.employeeName || payslip.userId} no cumple los requisitos de completitud para timbrado.`
     );
   }
   const rfc = payslip.rfc?.trim().toUpperCase();

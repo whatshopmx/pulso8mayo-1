@@ -22,7 +22,7 @@ export const LABOR_LAW_SEED_RULES: NewLaborLawCalendarRule[] = [
     {
         ...previousRegime, effectiveFrom: "2020-01-01", effectiveTo: "2024-12-31",
         minimumWageMxn: null, umaDailyMxn: null, sourceDofUrl: null, sourcePublishedOn: null,
-        legalNote: "Historial monetario no cargado: bloquear cálculos fiscales exigibles. Topes operativos heredados: triple 3h y descanso 12h no se acreditan aquí como mandatos legales (revisión LEG-03).",
+        legalNote: "Historial monetario no cargado: bloquear cálculos fiscales exigibles. Topes operativos heredados: triple 3h y descanso 12h no se acreditan aquí como mandatos legales.",
     },
     {
         ...previousRegime, effectiveFrom: "2025-01-01", effectiveTo: "2025-01-31",

@@ -130,14 +130,14 @@ export function validateHistoricalCorrectionProtocolInput(
     throw new HistoricalCorrectionProtocolError(
       "INSUFFICIENT_ROLE",
       403,
-      `Aprobar correcciones históricas REC-03B requiere rol >= ADMIN (rol actual: ${input.approverRole || "NINGUNO"}).`,
+      `Aprobar correcciones históricas requiere rol >= ADMIN (rol actual: ${input.approverRole || "NINGUNO"}).`,
     );
   }
   if (input.countedBy.trim() === input.approverId.trim()) {
     throw new HistoricalCorrectionProtocolError(
       "SELF_APPROVAL",
       403,
-      "Segregación de funciones (REC-03B): quien ejecuta el conteo no puede aprobar la corrección histórica.",
+      "Segregación de funciones: quien ejecuta el conteo no puede aprobar la corrección histórica.",
     );
   }
   if (!(input.reason?.trim().length >= 10)) {
@@ -151,7 +151,7 @@ export function validateHistoricalCorrectionProtocolInput(
     throw new HistoricalCorrectionProtocolError(
       "BACKUP_REQUIRED",
       400,
-      "REC-03B exige referencia de respaldo verificado (backupReference, mínimo 6 caracteres) antes de modificar datos.",
+      "Se requiere referencia de respaldo verificado (mínimo 6 caracteres) antes de modificar datos.",
     );
   }
 }
@@ -198,7 +198,7 @@ export async function applyHistoricalCorrectionProtocol(
     throw new HistoricalCorrectionProtocolError(
       "NOT_SUFFICIENT",
       409,
-      "El lote ya no presenta diferencia de recepción atribuible a H01.",
+      "El lote ya no presenta diferencia de recepción pendiente de corrección histórica.",
     );
   }
 
@@ -218,7 +218,7 @@ export async function applyHistoricalCorrectionProtocol(
     throw new HistoricalCorrectionProtocolError(
       "NOT_SUFFICIENT",
       409,
-      "Lote ambiguo retenido: requiere conteo físico y resolución fuera de H01 (no se aplican saldos supuestos).",
+      "Lote ambiguo retenido: requiere conteo físico y resolución manual (no se aplican saldos supuestos).",
       evaluation.reasons,
     );
   }

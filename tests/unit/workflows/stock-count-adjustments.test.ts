@@ -94,7 +94,7 @@ describe('aprobar ajustes del conteo por lote (INV-03)', () => {
         later_count: 0, marker_count: 0, report_ref: 'r', report_id: 'r', report_branch_id: 'branch',
         report_company_id: 'c', report_line_quantities: [1],
       }] });
-    await expect(StockCountService.applyStockCountAdjustments('instance', 'gerente')).rejects.toThrow(/REC-03B/);
+    await expect(StockCountService.applyStockCountAdjustments('instance', 'gerente')).rejects.toThrow(/corrección histórica/);
     expect([...stock]).toEqual([['a', 2], ['b', 3]]);
   });
   it('audita en la misma transacción con versión, huella, contador y aprobador (AUD-02)', async () => {

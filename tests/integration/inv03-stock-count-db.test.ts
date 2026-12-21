@@ -422,7 +422,7 @@ describeDb("INV-03 — Conteo → revisión → ajuste (V2 Neon PostgreSQL real)
         expectedVersion: 1,
         expectedFingerprint: h01Count.fp,
       }),
-    ).rejects.toThrow(/REC-03B/);
+    ).rejects.toThrow(/corrección histórica/);
 
     const [bH01After] = await owner
       .select()

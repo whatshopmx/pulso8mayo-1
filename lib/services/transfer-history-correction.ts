@@ -440,14 +440,14 @@ export function validateTransferHistoryCorrection(input: ApplyTransferHistoryInp
   }
   if (!input.actorRole || !roleIsAtLeast(input.actorRole, 'ADMIN')) {
     throw new TransferHistoryCorrectionError('INSUFFICIENT_ROLE', 403,
-      `Aplicar correcciones históricas QSR-11 requiere rol >= ADMIN (rol actual: ${input.actorRole || 'NINGUNO'}).`);
+      `Aplicar correcciones históricas requiere rol >= ADMIN (rol actual: ${input.actorRole || 'NINGUNO'}).`);
   }
   if (!(input.reason?.trim().length >= 10)) {
     throw new TransferHistoryCorrectionError('INVALID_INPUT', 400, 'El motivo explícito debe tener al menos 10 caracteres.');
   }
   if (!(input.backupReference?.trim().length >= 6)) {
     throw new TransferHistoryCorrectionError('BACKUP_REQUIRED', 400,
-      'QSR-11 exige referencia de respaldo verificado (backupReference, mínimo 6 caracteres).');
+      'Se requiere referencia de respaldo verificado (mínimo 6 caracteres).');
   }
   if (!Array.isArray(input.approvals) || input.approvals.length === 0) {
     throw new TransferHistoryCorrectionError('INVALID_INPUT', 400, 'Se requiere al menos una partida aprobada explícitamente.');
@@ -670,7 +670,7 @@ async function insertCorrection(
       status: line.transferStatus,
       primaryBatchId: line.primaryBatchId,
       allocations: [],
-      note: 'Sin desglose por lote: defecto P0-01 previo a 0186.',
+      note: 'Sin desglose por lote en el registro histórico original.',
     },
     newValue: {
       transferItemId: line.transferItemId,

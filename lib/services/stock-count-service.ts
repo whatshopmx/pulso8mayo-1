@@ -915,7 +915,7 @@ export class StockCountService {
         const overcount = await lockAndEvaluateBatchForOvercount(tx, row.batchId);
         if (overcount.found && overcount.evaluation && overcount.evaluation.evidence !== 'ALREADY_CORRECTED') {
           throw ApiError.conflict(
-            `Lote heredado afectado por anomalía histórica H01 (${overcount.evaluation.evidence}): el lote ${row.batchId} debe seguir el protocolo REC-03B antes de aplicar ajustes de conteo.`,
+            `Lote histórico con diferencia de recepción pendiente (${overcount.evaluation.evidence}): el lote ${row.batchId} debe pasar por corrección histórica antes de aplicar ajustes de conteo.`,
           );
         }
         // INV-03: conteo obsoleto no pisa un saldo nuevo aunque el resultado no quede negativo.
