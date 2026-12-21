@@ -468,6 +468,7 @@ export class WorkflowExecutionService {
         }
 
         let template: any = null;
+        let templateSteps: WorkflowStep[] = [];
         if (instance) {
             template = await db.query.workflowTemplates.findFirst({
                 where: eq(workflowTemplates.id, instance.workflowTemplateId)
@@ -479,8 +480,8 @@ export class WorkflowExecutionService {
             }
 
             if (template) {
-                const steps = (typeof template.steps === 'string' ? JSON.parse(template.steps) : template.steps) as WorkflowStep[];
-                currentStepDef = steps.find(s => s.id === stepId);
+                templateSteps = (typeof template.steps === 'string' ? JSON.parse(template.steps) : template.steps) as WorkflowStep[];
+                currentStepDef = templateSteps.find(s => s.id === stepId);
             }
         }
 
@@ -712,6 +713,7 @@ export class WorkflowExecutionService {
 
 
             // --- CONDITIONAL BRANCHING LOGIC ---
+            const skippedStepIds: string[] = [];
             if (currentStepDef && currentStepDef.branches && currentStepDef.branches.length > 0) {
                 try {
                     const { IncidentEngine } = await import('./incident-engine');
@@ -722,50 +724,34 @@ export class WorkflowExecutionService {
                         const isMatch = IncidentEngine.evaluateCondition(branch.condition, {
                             value: data.value,
                             ai_result: aiAnalysis,
-                            // Add more context if needed
                         });
 
                         if (isMatch) {
                             console.log(`[WorkflowExecution] Branch matched: ${branch.condition} -> Skip to ${branch.targetStepId}`);
 
-                            // Find steps to skip
-                            // We need the full list of steps from the template to know the order
-                            // We fetched 'steps' earlier but didn't store it in a variable accessible here.
-                            // Let's re-fetch or use a more optimal way. 
-                            const template = await db.query.workflowTemplates.findFirst({
-                                where: eq(workflowTemplates.id, (instance as any).workflowTemplateId)
-                            });
+                            const allSteps = templateSteps;
+                            const currentIndex = allSteps.findIndex(s => s.id === stepId);
+                            const targetIndex = allSteps.findIndex(s => s.id === branch.targetStepId);
 
-                            if (template) {
-                                const allSteps = template.steps as unknown as WorkflowStep[];
-                                const currentIndex = allSteps.findIndex(s => s.id === stepId);
-                                const targetIndex = allSteps.findIndex(s => s.id === branch.targetStepId);
+                            if (currentIndex !== -1 && targetIndex !== -1 && targetIndex > currentIndex) {
+                                const stepsToSkip = allSteps.slice(currentIndex + 1, targetIndex);
+                                const stepIdsToSkip = stepsToSkip.map(s => s.id);
 
-                                if (currentIndex !== -1 && targetIndex !== -1 && targetIndex > currentIndex) {
-                                    // Identify steps between current and target (exclusive of both)
-                                    // Actually, we want to skip everything BETWEEN current and target.
-                                    // e.g. Current=1, Target=4. Skip 2 and 3.
-                                    // Current is already COMPLETED. Target should remain PENDING.
+                                if (stepIdsToSkip.length > 0) {
+                                    await db.update(workflowInstanceSteps)
+                                        .set({
+                                            status: 'SKIPPED',
+                                            completedAt: new Date(),
+                                            completedBy: 'system'
+                                        })
+                                        .where(and(
+                                            eq(workflowInstanceSteps.instanceId, instanceId),
+                                            inArray(workflowInstanceSteps.stepId, stepIdsToSkip),
+                                            eq(workflowInstanceSteps.status, 'PENDING')
+                                        ));
 
-                                    const stepsToSkip = allSteps.slice(currentIndex + 1, targetIndex);
-                                    const stepIdsToSkip = stepsToSkip.map(s => s.id);
-
-                                    if (stepIdsToSkip.length > 0) {
-                                        const { inArray } = await import('drizzle-orm');
-                                        await db.update(workflowInstanceSteps)
-                                            .set({
-                                                status: 'SKIPPED',
-                                                completedAt: new Date(),
-                                                completedBy: 'system'
-                                            })
-                                            .where(and(
-                                                eq(workflowInstanceSteps.instanceId, instanceId),
-                                                inArray(workflowInstanceSteps.stepId, stepIdsToSkip),
-                                                eq(workflowInstanceSteps.status, 'PENDING') // Only skip if pending
-                                            ));
-
-                                        console.log(`[WorkflowExecution] Skipped ${stepIdsToSkip.length} steps: ${stepIdsToSkip.join(', ')}`);
-                                    }
+                                    skippedStepIds.push(...stepIdsToSkip);
+                                    console.log(`[WorkflowExecution] Skipped ${stepIdsToSkip.length} steps: ${stepIdsToSkip.join(', ')}`);
                                 }
                             }
                             break; // Stop after first match
@@ -775,10 +761,84 @@ export class WorkflowExecutionService {
                     console.error('[WorkflowExecution] Error processing branches:', err);
                 }
             }
+
+            // --- CONDITIONAL VISIBILITY LOGIC (`step.conditionalLogic`) ---
+            const hasConditionalSteps = templateSteps.some((s) =>
+                Boolean((s as unknown as { conditionalLogic?: { fieldId?: string } }).conditionalLogic?.fieldId)
+            );
+            if (hasConditionalSteps) {
+                try {
+                    const { findHiddenStepIdsToSkip } = await import('@/lib/workflows/step-visibility');
+                    const instanceStepRows = await db.query.workflowInstanceSteps.findMany({
+                        where: eq(workflowInstanceSteps.instanceId, instanceId),
+                    });
+
+                    const orderedDefs = [...instanceStepRows]
+                        .sort((a, b) =>
+                            (a.stepOrder ?? templateSteps.findIndex((t) => t.id === a.stepId)) -
+                            (b.stepOrder ?? templateSteps.findIndex((t) => t.id === b.stepId))
+                        )
+                        .map((row) => {
+                            const def = (row.definition ?? templateSteps.find((t) => t.id === row.stepId)) as
+                                | { id?: string; conditionalLogic?: { fieldId?: string; operator?: string; value?: unknown } | null }
+                                | undefined;
+                            return {
+                                id: row.stepId,
+                                conditionalLogic: def?.conditionalLogic ?? null,
+                            };
+                        });
+
+                    const hiddenStepIds = findHiddenStepIdsToSkip(
+                        orderedDefs,
+                        instanceStepRows.map((row) => ({
+                            stepId: row.stepId,
+                            status: row.status,
+                            value: row.value,
+                        }))
+                    );
+
+                    if (hiddenStepIds.length > 0) {
+                        await db.update(workflowInstanceSteps)
+                            .set({
+                                status: 'SKIPPED',
+                                completedAt: new Date(),
+                                completedBy: 'system',
+                            })
+                            .where(and(
+                                eq(workflowInstanceSteps.instanceId, instanceId),
+                                inArray(workflowInstanceSteps.stepId, hiddenStepIds),
+                                eq(workflowInstanceSteps.status, 'PENDING')
+                            ));
+
+                        for (const hiddenId of hiddenStepIds) {
+                            if (!skippedStepIds.includes(hiddenId)) {
+                                skippedStepIds.push(hiddenId);
+                            }
+                        }
+                        console.log(`[WorkflowExecution] Auto-skipped hidden steps via conditionalLogic: ${hiddenStepIds.join(', ')}`);
+                    }
+                } catch (err) {
+                    console.error('[WorkflowExecution] Error processing conditionalLogic:', err);
+                }
+            }
             // -----------------------------------
 
             // Check if we should auto-advance currentStepId or status of instance
             await this.checkProgress(instanceId, userId);
+
+            // Check if any incident triggers remediation
+            const remediationRequired = incidents.some((inc: any) =>
+                inc.remediationProtocol &&
+                (inc.status === 'IN_REMEDIATION' || inc.status === 'DETECTED')
+            );
+
+            return {
+                step: updatedStep,
+                incidents,
+                aiAnalysis,
+                remediationRequired,
+                skippedStepIds,
+            };
         }
 
         // Check if any incident triggers remediation
@@ -791,7 +851,8 @@ export class WorkflowExecutionService {
             step: updatedStep,
             incidents,
             aiAnalysis,
-            remediationRequired
+            remediationRequired,
+            skippedStepIds: [] as string[],
         };
     }
 

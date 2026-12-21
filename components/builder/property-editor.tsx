@@ -456,7 +456,13 @@ export function PropertyEditor() {
                                         </Label>
                                         {getStepCategory(step.type) === 'YESNO' ? (
                                             <Select
-                                                value={branch.condition}
+                                                value={
+                                                    branch.condition === "valor == 'si'"
+                                                        ? 'value == true'
+                                                        : branch.condition === "valor == 'no'"
+                                                          ? 'value == false'
+                                                          : branch.condition
+                                                }
                                                 onValueChange={(v) => {
                                                     const newBranches = [...step.branches!];
                                                     newBranches[idx] = { ...newBranches[idx], condition: v };
@@ -467,13 +473,17 @@ export function PropertyEditor() {
                                                     <SelectValue placeholder="Selecciona una condición..." />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                    <SelectItem value="valor == 'si'" className="text-xs">Si responde "Sí"</SelectItem>
-                                                    <SelectItem value="valor == 'no'" className="text-xs">Si responde "No"</SelectItem>
+                                                    <SelectItem value="value == true" className="text-xs">Si responde &quot;Sí&quot;</SelectItem>
+                                                    <SelectItem value="value == false" className="text-xs">Si responde &quot;No&quot;</SelectItem>
                                                 </SelectContent>
                                             </Select>
                                         ) : (step.options && step.options.length > 0) ? (
                                             <Select
-                                                value={branch.condition}
+                                                value={
+                                                    branch.condition.startsWith('valor == ')
+                                                        ? branch.condition.replace(/^valor == /, 'value == ')
+                                                        : branch.condition
+                                                }
                                                 onValueChange={(v) => {
                                                     const newBranches = [...step.branches!];
                                                     newBranches[idx] = { ...newBranches[idx], condition: v };
@@ -485,15 +495,15 @@ export function PropertyEditor() {
                                                 </SelectTrigger>
                                                 <SelectContent>
                                                     {step.options.map((opt) => (
-                                                        <SelectItem key={opt} value={`valor == '${opt}'`} className="text-xs">
-                                                            Si se selecciona "{opt}"
+                                                        <SelectItem key={opt} value={`value == '${opt}'`} className="text-xs">
+                                                            Si se selecciona &quot;{opt}&quot;
                                                         </SelectItem>
                                                     ))}
                                                 </SelectContent>
                                             </Select>
                                         ) : (
                                             <Input
-                                                placeholder="Condición (ej. valor == 'opcion')"
+                                                placeholder="Condición (ej. value == 'opcion')"
                                                 value={branch.condition}
                                                 onChange={(e) => {
                                                     const newBranches = [...step.branches!];

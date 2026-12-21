@@ -15,6 +15,10 @@ import { usePhotoUpload } from "@/components/shared/use-photo-upload";
 import { useAudioRecorder } from "@/components/shared/use-audio-recorder";
 import { StockCountGrid, type StockCountGridHandle } from "@/components/inventory/stock-count-grid";
 import { normalizeStockCount, type StockCountRow } from "@/lib/workflows/stock-count-grid";
+import {
+    evaluateStepVisibility,
+    type StepConditionalLogic,
+} from "@/lib/workflows/step-visibility";
 
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -32,6 +36,8 @@ interface WorkflowStep {
     config?: Record<string, unknown>;
     smartLinkTarget?: string;
     required?: boolean;
+    conditionalLogic?: StepConditionalLogic;
+    branches?: Array<{ id?: string; condition: string; targetStepId: string }>;
     metadata?: Record<string, any> & { entityType?: "purchase_order" | "invoice" };
 }
 
@@ -49,7 +55,7 @@ interface WorkflowInstance {
 interface WorkflowStepExecution {
     id: string;
     stepId: string;
-    status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
+    status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED' | 'SKIPPED';
     value?: string;
     evidenceUrl?: string;
     completedAt?: string;
@@ -105,9 +111,19 @@ export function WorkflowStepper({ steps, existingSteps, mode = 'execution', ...p
         if (mode === 'preview') return steps[0]?.id;
         if (props.instance.status === 'COMPLETED') return steps[0]?.id;
 
+        const initialResponses: Record<string, unknown> = {};
+        for (const es of existingSteps) {
+            if (es.status === 'COMPLETED') {
+                initialResponses[es.stepId] = es.value;
+            }
+        }
+
         const firstIncomplete = steps.find(s => {
             const existing = existingSteps.find(es => es.stepId === s.id);
-            return !existing || existing.status !== 'COMPLETED';
+            if (existing?.status === 'COMPLETED' || existing?.status === 'SKIPPED') {
+                return false;
+            }
+            return evaluateStepVisibility(s, initialResponses);
         });
 
         return firstIncomplete ? firstIncomplete.id : steps[steps.length - 1]?.id || steps[0]?.id;
@@ -183,6 +199,18 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
     const [autoSaveLoading] = useState(false);
     const [lastSaved] = useState<Date | null>(null);
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+    const [stepResponses, setStepResponses] = useState<Record<string, unknown>>(() => {
+        const map: Record<string, unknown> = {};
+        for (const es of existingSteps) {
+            if (es.status === 'COMPLETED') {
+                map[es.stepId] = es.value;
+            }
+        }
+        return map;
+    });
+    const [skippedStepIds, setSkippedStepIds] = useState<string[]>(() =>
+        existingSteps.filter((es) => es.status === 'SKIPPED').map((es) => es.stepId)
+    );
   const [cameraOpen, setCameraOpen] = useState(false);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const { uploadPhotos, uploading: uploadingPhotos, progress: uploadProgress } = usePhotoUpload();
@@ -314,12 +342,18 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
         setHasUnsavedChanges(true);
     };
 
+    const visibleSteps = useMemo(() => {
+        const skippedSet = new Set(skippedStepIds);
+        return steps.filter((s) => !skippedSet.has(s.id) && evaluateStepVisibility(s, stepResponses));
+    }, [steps, skippedStepIds, stepResponses]);
+
     // Progress calculation
     const progress = useMemo(() => {
-        const total = steps.length;
-        const currentIdx = steps.findIndex((s) => s.id === stepper.state.current?.data.id);
-        return total > 0 ? ((currentIdx) / total) * 100 : 0;
-    }, [stepper.state.current?.data.id, steps]);
+        const total = visibleSteps.length;
+        const currentVisibleIdx = visibleSteps.findIndex((s) => s.id === stepper.state.current?.data.id);
+        const safeIdx = currentVisibleIdx >= 0 ? currentVisibleIdx : 0;
+        return total > 0 ? (safeIdx / total) * 100 : 0;
+    }, [stepper.state.current?.data.id, visibleSteps]);
 
     // Validation: can the current step be submitted?
     const canSubmit = useMemo(() => {
@@ -530,11 +564,26 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
             await new Promise(resolve => setTimeout(resolve, 500));
             toast.success("Paso verificado (Modo Preview)");
 
-            if (stepper.state.isLast) {
+            let previewValue: unknown = value;
+            if (currentStepDef.type === 'CHECKBOX') {
+                previewValue = JSON.stringify(checkboxValues);
+            } else if (currentStepDef.type === 'INFO') {
+                previewValue = "ACKNOWLEDGED";
+            }
+            const nextResponses = { ...stepResponses, [currentStepDef.id]: previewValue };
+            setStepResponses(nextResponses);
+
+            const currentFullIdx = steps.findIndex((s) => s.id === currentStepDef.id);
+            const nextVisible = steps
+                .slice(currentFullIdx + 1)
+                .find((s) => evaluateStepVisibility(s, nextResponses));
+
+            if (!nextVisible) {
                 toast.success("Workflow Completado (Preview)");
+                setStepResponses({});
                 stepper.navigation.goTo(steps[0].id);
             } else {
-                stepper.navigation.next();
+                stepper.navigation.goTo(nextVisible.id);
             }
 
             setValue("");
@@ -619,12 +668,28 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
 
             toast.success("Paso completado");
             if (currentStepDef.type === 'STOCK_COUNT') setCompletedCounts(previous => [...previous, currentStepDef.id]);
+            const nextResponses = {
+                ...stepResponses,
+                [currentStepDef.id]: typeof submitValue === 'string' ? submitValue : JSON.stringify(submitValue),
+            };
+            const serverSkipped: string[] = Array.isArray(data?.skippedStepIds) ? data.skippedStepIds : [];
+            const nextSkippedSet = new Set([...skippedStepIds, ...serverSkipped]);
+            setStepResponses(nextResponses);
+            if (serverSkipped.length > 0) {
+                setSkippedStepIds(Array.from(nextSkippedSet));
+            }
+
             setValue("");
             setEvidenceUrl("");
             setCheckboxValues({});
             setRemediation({ active: false });
 
-        if (stepper.state.isLast) {
+            const currentFullIdx = steps.findIndex((s) => s.id === currentStepDef.id);
+            const nextVisibleStep = steps
+                .slice(currentFullIdx + 1)
+                .find((s) => !nextSkippedSet.has(s.id) && evaluateStepVisibility(s, nextResponses));
+
+        if (!nextVisibleStep) {
           const instanceId = instance?.id;
           if (instanceId) {
             try {
@@ -637,7 +702,7 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
           }
           window.location.reload();
         } else {
-                stepper.navigation.next();
+                stepper.navigation.goTo(nextVisibleStep.id);
             }
 
         } catch (error) {
@@ -656,14 +721,15 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
         toast.info("Corrige el problema e intenta de nuevo.");
     };
 
-    const currentIdx = steps.findIndex((s: any) => s.id === (stepper.state.current?.data.id || steps[0]?.id));
+    const currentVisibleIdx = visibleSteps.findIndex((s: any) => s.id === (stepper.state.current?.data.id || visibleSteps[0]?.id));
+    const displayStepIdx = currentVisibleIdx >= 0 ? currentVisibleIdx : 0;
 
     return (
         <div className={`${currentStepDef.type === 'STOCK_COUNT' ? 'max-w-4xl' : 'max-w-md'} mx-auto p-4 space-y-6`}>
             {/* Progress */}
             <div className="space-y-2">
                 <div className="flex justify-between text-sm text-muted-foreground">
-                    <span>Paso {currentIdx + 1} de {steps.length}</span>
+                    <span>Paso {displayStepIdx + 1} de {Math.max(visibleSteps.length, 1)}</span>
                     <span>{Math.round(progress)}%</span>
                 </div>
                 <Progress value={progress} className="h-2" />
@@ -671,10 +737,10 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
 
             {/* Step Indicator Dots */}
             <div className="flex justify-center gap-1.5">
-                {steps.map((s: any) => {
+                {visibleSteps.map((s: any) => {
                     const existing = existingSteps.find((es: any) => es.stepId === s.id);
-                    const isCompleted = existing?.status === 'COMPLETED';
-                    const isCurrent = s.id === (stepper.state.current?.data.id || steps[0]?.id);
+                    const isCompleted = existing?.status === 'COMPLETED' || s.id in stepResponses;
+                    const isCurrent = s.id === (stepper.state.current?.data.id || visibleSteps[0]?.id);
                     return (
                         <div
                             key={s.id}
@@ -1172,12 +1238,28 @@ function StepperContent({ useStepper, steps, initialStep, token, executionId, ex
 
                 </CardContent>
                 <CardFooter className="flex justify-between gap-3">
-                    <Button variant="ghost" onClick={async () => { try { await countGridRef.current?.flush(); stepper.navigation.prev(); } catch { toast.error('Guarda el borrador antes de cambiar de categoría'); } }} disabled={loading || posPending || stepper.state.isFirst}>
+                    <Button
+                        variant="ghost"
+                        onClick={async () => {
+                            try {
+                                await countGridRef.current?.flush();
+                                const prevVisible = displayStepIdx > 0 ? visibleSteps[displayStepIdx - 1] : null;
+                                if (prevVisible) {
+                                    stepper.navigation.goTo(prevVisible.id);
+                                } else {
+                                    stepper.navigation.prev();
+                                }
+                            } catch {
+                                toast.error('Guarda el borrador antes de cambiar de categoría');
+                            }
+                        }}
+                        disabled={loading || posPending || displayStepIdx <= 0}
+                    >
                         Atrás
                     </Button>
                     <Button onClick={handleNext} disabled={loading || !canSubmit} className="flex-1">
                         {loading && <Loader2 className="animate-spin mr-2 h-4 w-4" />}
-                        {stepper.state.isLast ? (currentStepDef.type === 'STOCK_COUNT' ? "Guardar para revisión" : "Completar Workflow") : "Siguiente Paso"} <ArrowRight className="ml-2 h-4 w-4" />
+                        {displayStepIdx >= visibleSteps.length - 1 ? (currentStepDef.type === 'STOCK_COUNT' ? "Guardar para revisión" : "Completar Workflow") : "Siguiente Paso"} <ArrowRight className="ml-2 h-4 w-4" />
                     </Button>
                 </CardFooter>
             </Card>
