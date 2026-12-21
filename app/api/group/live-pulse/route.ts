@@ -1,8 +1,19 @@
 import { withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
-import { resolveBranchScope } from "@/lib/branch-scope";
+import { ApiError } from "@/lib/api/error";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
 import { businessDateIso } from "@/lib/business-date";
 import { LiveCommandService } from "@/lib/services/live-command-service";
+import type { Role } from "@/lib/permissions";
+
+const LIVE_PULSE_READ_ROLES: ReadonlySet<Role> = new Set([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+  "READONLY",
+]);
 
 /**
  * GET /api/group/live-pulse?branchId=
@@ -12,10 +23,17 @@ import { LiveCommandService } from "@/lib/services/live-command-service";
  * ventas del día y alertas de rush para las 3 a 15 sucursales.
  */
 export const GET = withTenantAuth(async (req, { auth }) => {
+  const role = auth.user.role as Role;
+  if (!LIVE_PULSE_READ_ROLES.has(role)) {
+    return ApiHandler.error(
+      ApiError.forbidden("No tienes permisos para consultar el pulso operativo en vivo.")
+    );
+  }
+
   const { searchParams } = new URL(req.url);
   const requestedBranchId = searchParams.get("branchId");
 
-  const scope = resolveBranchScope(auth.user.role, auth.user.branchId, requestedBranchId);
+  const scope = resolveBranchScope(role, auth.user.branchId, requestedBranchId);
 
   if (scope.kind === "NONE") {
     return ApiHandler.success({
@@ -32,7 +50,16 @@ export const GET = withTenantAuth(async (req, { auth }) => {
     });
   }
 
+  if (scope.kind === "BRANCH" && requestedBranchId && requestedBranchId !== scope.branchId) {
+    return ApiHandler.error(
+      ApiError.forbidden("No tienes permisos para consultar el pulso en vivo de otra sucursal.")
+    );
+  }
+
   const targetBranchId = scope.kind === "BRANCH" ? scope.branchId : undefined;
+  if (targetBranchId) {
+    await assertBranchOfCompany(auth.tenantId, targetBranchId);
+  }
 
   const livePulse = await LiveCommandService.getLivePulse(auth.tenantId, targetBranchId);
 
