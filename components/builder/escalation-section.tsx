@@ -4,9 +4,11 @@ import React, { useState } from 'react';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { EscalationStep } from './builder-context';
+import { SUPPORTED_ESCALATION_CHANNELS } from '@/lib/workflow-actions';
 
 interface EscalationSectionProps {
     escalationChain: EscalationStep[];
@@ -14,12 +16,6 @@ interface EscalationSectionProps {
 }
 
 const ROLES = ['EMPLEADO', 'GERENTE', 'OWNER', 'SUPERVISOR'];
-const CHANNELS = [
-    { value: 'whatsapp', label: 'WhatsApp' },
-    { value: 'call_priority', label: 'Llamada Prioritaria' },
-    { value: 'email', label: 'Correo' },
-    { value: 'sms', label: 'SMS' }
-];
 const TRIGGER_CONDITIONS = [
     { value: 'immediate', label: 'Inmediato' },
     { value: 'remediation_failed', label: 'Remediación fallida' },
@@ -44,6 +40,7 @@ export function EscalationSection({ escalationChain, onUpdate }: EscalationSecti
         };
 
         onUpdate([...escalationChain, newLevel]);
+        setExpanded(true);
     };
 
     const updateLevel = (index: number, updates: Partial<EscalationStep>) => {
@@ -96,98 +93,122 @@ export function EscalationSection({ escalationChain, onUpdate }: EscalationSecti
 
             {expanded && escalationChain.length > 0 && (
                 <div className="space-y-2 pl-2">
-                    {escalationChain.map((level, idx) => (
-                        <div key={idx} className="border rounded p-2 space-y-2 bg-muted/20">
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs font-semibold">Nivel {level.level}</span>
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    onClick={() => removeLevel(idx)}
-                                    className="h-5 w-5 p-0"
-                                >
-                                    <Trash2 className="h-3 w-3" />
-                                </Button>
-                            </div>
+                    {escalationChain.map((level, idx) => {
+                        const isChannelSupported = SUPPORTED_ESCALATION_CHANNELS.some(
+                            (ch) => ch.value === level.channel
+                        );
 
-                            <div className="grid grid-cols-2 gap-2">
-                                <div className="space-y-1">
-                                    <Label className="text-xs">Disparar después (min)</Label>
-                                    <Input
-                                        type="number"
-                                        value={level.triggerAfterMinutes}
-                                        onChange={(e) => updateLevel(idx, { triggerAfterMinutes: parseInt(e.target.value) })}
-                                        className="text-xs h-7"
-                                    />
+                        return (
+                            <div key={idx} className="border rounded p-2 space-y-2 bg-muted/20">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-semibold">Nivel {level.level}</span>
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => removeLevel(idx)}
+                                        className="h-5 w-5 p-0"
+                                    >
+                                        <Trash2 className="h-3 w-3" />
+                                    </Button>
                                 </div>
+
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div className="space-y-1">
+                                        <Label className="text-xs">Disparar después (min)</Label>
+                                        <Input
+                                            type="number"
+                                            min={0}
+                                            value={level.triggerAfterMinutes}
+                                            onChange={(e) =>
+                                                updateLevel(idx, {
+                                                    triggerAfterMinutes: Math.max(0, parseInt(e.target.value, 10) || 0),
+                                                })
+                                            }
+                                            className="text-xs h-7"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label className="text-xs">Condición de Disparo</Label>
+                                        <Select
+                                            value={level.triggerCondition}
+                                            onValueChange={(v) => updateLevel(idx, { triggerCondition: v })}
+                                        >
+                                            <SelectTrigger className="text-xs h-7">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {TRIGGER_CONDITIONS.map(cond => (
+                                                    <SelectItem key={cond.value} value={cond.value} className="text-xs">
+                                                        {cond.label}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                </div>
+
                                 <div className="space-y-1">
-                                    <Label className="text-xs">Condición de Disparo</Label>
+                                    <Label className="text-xs">Notificar a Roles</Label>
+                                    <div className="flex flex-wrap gap-1">
+                                        {ROLES.map(role => (
+                                            <button
+                                                key={role}
+                                                type="button"
+                                                onClick={() => toggleRole(idx, role)}
+                                                className={`text-xs px-2 py-1 rounded border ${level.notifyRoles.includes(role)
+                                                    ? 'bg-primary text-primary-foreground'
+                                                    : 'bg-background'
+                                                    }`}
+                                            >
+                                                {role}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="space-y-1">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <Label className="text-xs">Canal</Label>
+                                        {!isChannelSupported && level.channel && (
+                                            <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                                                Sin ejecución automática aún
+                                            </Badge>
+                                        )}
+                                    </div>
                                     <Select
-                                        value={level.triggerCondition}
-                                        onValueChange={(v) => updateLevel(idx, { triggerCondition: v })}
+                                        value={level.channel}
+                                        onValueChange={(v) => updateLevel(idx, { channel: v })}
                                     >
                                         <SelectTrigger className="text-xs h-7">
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            {TRIGGER_CONDITIONS.map(cond => (
-                                                <SelectItem key={cond.value} value={cond.value} className="text-xs">
-                                                    {cond.label}
+                                            {SUPPORTED_ESCALATION_CHANNELS.map(ch => (
+                                                <SelectItem key={ch.value} value={ch.value} className="text-xs">
+                                                    {ch.label}
                                                 </SelectItem>
                                             ))}
+                                            {!isChannelSupported && level.channel && (
+                                                <SelectItem value={level.channel} disabled className="text-xs">
+                                                    {level.channel} (Sin ejecución automática aún)
+                                                </SelectItem>
+                                            )}
                                         </SelectContent>
                                     </Select>
                                 </div>
-                            </div>
 
-                            <div className="space-y-1">
-                                <Label className="text-xs">Notificar a Roles</Label>
-                                <div className="flex flex-wrap gap-1">
-                                    {ROLES.map(role => (
-                                        <button
-                                            key={role}
-                                            onClick={() => toggleRole(idx, role)}
-                                            className={`text-xs px-2 py-1 rounded border ${level.notifyRoles.includes(role)
-                                                    ? 'bg-primary text-primary-foreground'
-                                                    : 'bg-background'
-                                                }`}
-                                        >
-                                            {role}
-                                        </button>
-                                    ))}
+                                <div className="space-y-1">
+                                    <Label className="text-xs">Mensaje</Label>
+                                    <Input
+                                        placeholder="Mensaje de alerta..."
+                                        value={level.message}
+                                        onChange={(e) => updateLevel(idx, { message: e.target.value })}
+                                        className="text-xs h-7"
+                                    />
                                 </div>
                             </div>
-
-                            <div className="space-y-1">
-                                <Label className="text-xs">Canal</Label>
-                                <Select
-                                    value={level.channel}
-                                    onValueChange={(v) => updateLevel(idx, { channel: v })}
-                                >
-                                    <SelectTrigger className="text-xs h-7">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {CHANNELS.map(ch => (
-                                            <SelectItem key={ch.value} value={ch.value} className="text-xs">
-                                                {ch.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-
-                            <div className="space-y-1">
-                                <Label className="text-xs">Mensaje</Label>
-                                <Input
-                                    placeholder="Mensaje de alerta..."
-                                    value={level.message}
-                                    onChange={(e) => updateLevel(idx, { message: e.target.value })}
-                                    className="text-xs h-7"
-                                />
-                            </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
         </div>

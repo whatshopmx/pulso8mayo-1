@@ -7,11 +7,16 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Trash2, ChevronDown, ChevronRight, Plus } from 'lucide-react';
 import { LogicRule, RuleAction } from './builder-context';
 import { RemediationSection } from './remediation-section';
 import { EscalationSection } from './escalation-section';
-import { STEP_ACTION_TYPES, getStepActionType, getDefaultActionFields } from '@/lib/workflow-actions';
+import {
+    getSelectableRuleActions,
+    getStepActionType,
+    getDefaultActionFields,
+} from '@/lib/workflow-actions';
 
 function RolesTagsInput({
     value,
@@ -182,6 +187,8 @@ export function LogicRuleCard({ rule, onUpdate, onDelete }: LogicRuleCardProps) 
                                     const actionDef = getStepActionType(
                                         action.type === 'NOTIFY' ? 'SEND_NOTIFICATION' : action.type
                                     );
+                                    const selectableActions = getSelectableRuleActions();
+                                    const isUnsupported = !actionDef || !actionDef.supportedInRuntime;
                                     const updateActionAt = (patch: Partial<RuleAction>) => {
                                         const newActions = rule.actions!.map((item, i) => {
                                             const obj: RuleAction =
@@ -199,10 +206,17 @@ export function LogicRuleCard({ rule, onUpdate, onDelete }: LogicRuleCardProps) 
                                     };
                                     return (
                                         <div key={idx} className="border rounded p-2 space-y-2 bg-muted/20">
-                                            <div className="flex items-center justify-between">
-                                                <span className="text-xs font-medium">
-                                                    {actionDef?.label || action.type}
-                                                </span>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-1.5 min-w-0">
+                                                    <span className="text-xs font-medium truncate">
+                                                        {actionDef?.label || action.type}
+                                                    </span>
+                                                    {isUnsupported && (
+                                                        <Badge variant="outline" className="text-[10px] shrink-0 text-muted-foreground">
+                                                            Sin ejecución automática aún
+                                                        </Badge>
+                                                    )}
+                                                </div>
                                                 <Button
                                                     size="sm"
                                                     variant="ghost"
@@ -210,7 +224,7 @@ export function LogicRuleCard({ rule, onUpdate, onDelete }: LogicRuleCardProps) 
                                                         const newActions = rule.actions!.filter((_, i) => i !== idx);
                                                         onUpdate({ actions: newActions });
                                                     }}
-                                                    className="h-5 w-5 p-0"
+                                                    className="h-5 w-5 p-0 shrink-0"
                                                 >
                                                     <Trash2 className="h-3 w-3" />
                                                 </Button>
@@ -223,7 +237,7 @@ export function LogicRuleCard({ rule, onUpdate, onDelete }: LogicRuleCardProps) 
                                                     newActions[idx] = { type: v, ...defaults } as RuleAction;
                                                     const rulePatch: Partial<LogicRule> = { actions: newActions };
                                                     if (v === 'SCHEDULE_COMPLIANCE_SERVICE' && defaults.complianceServiceType) {
-                                                        rulePatch.complianceServiceType = defaults.complianceServiceType;
+                                                        rulePatch.complianceServiceType = String(defaults.complianceServiceType);
                                                     }
                                                     onUpdate(rulePatch);
                                                 }}
@@ -232,11 +246,16 @@ export function LogicRuleCard({ rule, onUpdate, onDelete }: LogicRuleCardProps) 
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                    {STEP_ACTION_TYPES.map(at => (
+                                                    {selectableActions.map(at => (
                                                         <SelectItem key={at.type} value={at.type}>
                                                             {at.label}
                                                         </SelectItem>
                                                     ))}
+                                                    {isUnsupported && (
+                                                        <SelectItem value={action.type} disabled>
+                                                            {actionDef?.label || action.type} (Sin ejecución automática aún)
+                                                        </SelectItem>
+                                                    )}
                                                 </SelectContent>
                                             </Select>
                                             {actionDef && actionDef.fields.map(field => (

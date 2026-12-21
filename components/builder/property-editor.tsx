@@ -14,7 +14,7 @@ import { Trash2, Plus, Info, HelpCircle } from 'lucide-react';
 import { LogicRule, RuleAction } from './builder-context';
 import { LogicRuleCard } from './logic-rule-card';
 import { useStockCountCategories } from './stock-count-wizard';
-import { STEP_ACTION_TYPES, getStepActionType } from '@/lib/workflow-actions';
+import { getSelectableStepActions, getStepActionType, getDefaultActionFields } from '@/lib/workflow-actions';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -859,14 +859,30 @@ export function PropertyEditor() {
 
                     return (
                         <div className="space-y-2">
-                            {stepActions.map((action, idx) => {
+                            {stepActions.map((rawAction, idx) => {
+                                const action: RuleAction =
+                                    typeof rawAction === 'string'
+                                        ? { type: rawAction }
+                                        : rawAction;
                                 const actionDef = getStepActionType(action.type);
+                                const selectableStepActions = getSelectableStepActions();
+                                const isUnsupported =
+                                    !actionDef ||
+                                    !actionDef.supportedInRuntime ||
+                                    actionDef.supportedInStepRunner === false;
                                 return (
                                     <div key={idx} className="border rounded p-2 space-y-2 bg-muted/20">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-xs font-medium">
-                                                {actionDef?.label || action.type}
-                                            </span>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                <span className="text-xs font-medium truncate">
+                                                    {actionDef?.label || action.type}
+                                                </span>
+                                                {isUnsupported && (
+                                                    <span className="text-[10px] px-1.5 py-0.5 rounded border text-muted-foreground shrink-0">
+                                                        Sin ejecución automática aún
+                                                    </span>
+                                                )}
+                                            </div>
                                             <Button
                                                 size="sm"
                                                 variant="ghost"
@@ -875,7 +891,7 @@ export function PropertyEditor() {
                                                     newActions.splice(idx, 1);
                                                     updateStep(step.id, { actions: newActions });
                                                 }}
-                                                className="h-5 w-5 p-0"
+                                                className="h-5 w-5 p-0 shrink-0"
                                             >
                                                 <Trash2 className="h-3 w-3" />
                                             </Button>
@@ -884,7 +900,7 @@ export function PropertyEditor() {
                                             value={action.type}
                                             onValueChange={(v) => {
                                                 const newActions = [...stepActions];
-                                                newActions[idx] = { type: v };
+                                                newActions[idx] = { type: v, ...getDefaultActionFields(v) } as RuleAction;
                                                 updateStep(step.id, { actions: newActions });
                                             }}
                                         >
@@ -892,11 +908,16 @@ export function PropertyEditor() {
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                {STEP_ACTION_TYPES.map(at => (
+                                                {selectableStepActions.map(at => (
                                                     <SelectItem key={at.type} value={at.type}>
                                                         {at.label}
                                                     </SelectItem>
                                                 ))}
+                                                {isUnsupported && (
+                                                    <SelectItem value={action.type} disabled>
+                                                        {actionDef?.label || action.type} (Sin ejecución automática aún)
+                                                    </SelectItem>
+                                                )}
                                             </SelectContent>
                                         </Select>
                                         {actionDef && actionDef.fields.map(field => (

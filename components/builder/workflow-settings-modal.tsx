@@ -18,9 +18,9 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { Loader2, Calendar, Clock, Users, Zap, Plus, X, Trash2, ChevronDown, ChevronRight } from 'lucide-react';
 import {
-    COMPLETION_ACTION_TYPES,
     ACTION_GROUP_LABELS,
     getCompletionActionType,
+    getSelectableCompletionActions,
     getDefaultActionFields,
     type ActionGroup,
 } from '@/lib/workflow-actions';
@@ -690,30 +690,40 @@ export function WorkflowSettingsModal({ open, onClose, templateId, initialSettin
                                 <Select onValueChange={(v) => { addCompletionAction(v); }} value="">
                                     <SelectTrigger className="text-sm"><SelectValue placeholder="Agregar acción..." /></SelectTrigger>
                                     <SelectContent>
-                                        {(Object.keys(ACTION_GROUP_LABELS) as ActionGroup[]).map(group => (
-                                            <SelectGroup key={group}>
-                                                <SelectLabel className="text-xs font-semibold text-muted-foreground">
-                                                    {ACTION_GROUP_LABELS[group]}
-                                                </SelectLabel>
-                                                {COMPLETION_ACTION_TYPES
-                                                    .filter(a => a.group === group)
-                                                    .map(actionType => (
+                                        {(Object.keys(ACTION_GROUP_LABELS) as ActionGroup[]).map(group => {
+                                            const groupActions = getSelectableCompletionActions().filter(a => a.group === group);
+                                            if (groupActions.length === 0) return null;
+                                            return (
+                                                <SelectGroup key={group}>
+                                                    <SelectLabel className="text-xs font-semibold text-muted-foreground">
+                                                        {ACTION_GROUP_LABELS[group]}
+                                                    </SelectLabel>
+                                                    {groupActions.map(actionType => (
                                                         <SelectItem key={actionType.type} value={actionType.type}>
                                                             {actionType.label}
                                                         </SelectItem>
                                                     ))}
-                                            </SelectGroup>
-                                        ))}
+                                                </SelectGroup>
+                                            );
+                                        })}
                                     </SelectContent>
                                 </Select>
 
                                 {completionActions.map((action, idx) => {
                                     const actionDef = getCompletionActionType(action.type);
+                                    const isUnsupported = !actionDef || !actionDef.supportedInRuntime;
                                     return (
                                         <div key={idx} className="border rounded p-3 space-y-2 bg-muted/20">
-                                            <div className="flex items-center justify-between">
-                                                <span className="text-sm font-medium">{actionDef?.label || action.type}</span>
-                                                <Button size="sm" variant="ghost" onClick={() => removeCompletionAction(idx)} className="h-6 w-6 p-0"><Trash2 className="h-3 w-3" /></Button>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <span className="text-sm font-medium truncate">{actionDef?.label || action.type}</span>
+                                                    {isUnsupported && (
+                                                        <Badge variant="outline" className="text-[10px] shrink-0 text-muted-foreground">
+                                                            Sin ejecución automática aún
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                                <Button size="sm" variant="ghost" onClick={() => removeCompletionAction(idx)} className="h-6 w-6 p-0 shrink-0"><Trash2 className="h-3 w-3" /></Button>
                                             </div>
                                             {actionDef && actionDef.fields.length > 0 ? (
                                                 <div className="grid grid-cols-2 gap-2">
