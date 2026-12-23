@@ -6,6 +6,7 @@ import { requireTenant, requireAuth } from "@/lib/tenant-context";
 import { assertBranchOfCompany } from "@/lib/branch-scope";
 import { resolveEquipmentScope } from "@/lib/equipment/scope";
 import { z } from "zod";
+import { equipmentDateSchema, equipmentPriceSchema, equipmentTypeSchema } from "@/lib/equipment/input";
 
 const EQUIPMENT_WRITE_ROLES: ReadonlySet<string> = new Set([
   "SUPER_ADMIN",
@@ -18,7 +19,7 @@ const EQUIPMENT_WRITE_ROLES: ReadonlySet<string> = new Set([
 const createEquipmentSchema = z.object({
   name: z.string().min(1, "El nombre es requerido"),
   equipmentCode: z.string().min(1, "El código es requerido"),
-  type: z.string().min(1, "El tipo es requerido"),
+  type: equipmentTypeSchema,
   brand: z.string().optional(),
   model: z.string().optional(),
   serialNumber: z.string().optional(),
@@ -26,14 +27,14 @@ const createEquipmentSchema = z.object({
   location: z.string().optional(),
   area: z.string().optional(),
   specifications: z.record(z.string(), z.unknown()).optional(),
-  purchaseDate: z.string().optional(),
-  purchasePrice: z.number().optional(),
+  purchaseDate: equipmentDateSchema.optional(),
+  purchasePrice: equipmentPriceSchema.optional(),
   vendor: z.string().optional(),
   vendorContact: z.string().optional(),
   invoiceNumber: z.string().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE', 'UNDER_MAINTENANCE', 'OUT_OF_ORDER', 'DISPOSED']).optional(),
   maintenanceFrequency: z.string().optional(),
-  nextMaintenanceDate: z.string().optional(),
+  nextMaintenanceDate: equipmentDateSchema.optional(),
   isCritical: z.boolean().optional(),
   notes: z.string().optional(),
 });

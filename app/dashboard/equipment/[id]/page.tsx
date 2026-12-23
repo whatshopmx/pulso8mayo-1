@@ -294,9 +294,10 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
                 <DialogTitle>Editar Equipo</DialogTitle>
               </DialogHeader>
               <EquipmentForm
+                equipmentId={equipment.id}
                 initialData={{
                   ...equipment,
-                  purchasePrice: equipment.purchasePrice ? String(equipment.purchasePrice / 100) : "",
+                  purchasePrice: equipment.purchasePrice != null ? String(equipment.purchasePrice / 100) : "",
                 }}
                 onSuccess={handleEquipmentUpdated}
               />

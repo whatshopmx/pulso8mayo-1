@@ -73,15 +73,15 @@ export interface UpdateEquipmentInput {
   location?: string;
   area?: string;
   specifications?: Record<string, unknown>;
-  purchaseDate?: Date;
-  purchasePrice?: number;
+  purchaseDate?: Date | null;
+  purchasePrice?: number | null;
   vendor?: string;
   vendorContact?: string;
   invoiceNumber?: string;
   status?: string;
   statusReason?: string;
   maintenanceFrequency?: string;
-  nextMaintenanceDate?: Date;
+  nextMaintenanceDate?: Date | null;
   lastMaintenanceDate?: Date;
   isCritical?: boolean;
   notes?: string;

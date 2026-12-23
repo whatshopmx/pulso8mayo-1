@@ -27,6 +27,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 import { equipmentTypes, maintenanceFrequencies, equipmentAreas } from "@/lib/equipment-constants";
 import { DateInput } from "@/components/ui/date-input";
+import { equipmentDateSchema, equipmentPriceTextSchema, equipmentPriceToCents } from "@/lib/equipment/input";
 
 const formSchema = z.object({
   name: z.string().min(1, "El nombre es requerido"),
@@ -38,13 +39,13 @@ const formSchema = z.object({
   assetTag: z.string().optional(),
   location: z.string().optional(),
   area: z.string().optional(),
-  purchaseDate: z.string().optional(),
-  purchasePrice: z.string().optional(),
+  purchaseDate: equipmentDateSchema.or(z.literal("")).optional(),
+  purchasePrice: equipmentPriceTextSchema.optional(),
   vendor: z.string().optional(),
   vendorContact: z.string().optional(),
   invoiceNumber: z.string().optional(),
   maintenanceFrequency: z.string().optional(),
-  nextMaintenanceDate: z.string().optional(),
+  nextMaintenanceDate: equipmentDateSchema.or(z.literal("")).optional(),
   isCritical: z.boolean(),
   notes: z.string().optional(),
 });
@@ -52,11 +53,12 @@ const formSchema = z.object({
 type FormData = z.infer<typeof formSchema>;
 
 interface EquipmentFormProps {
+  equipmentId?: string;
   initialData?: Partial<FormData>;
   onSuccess: () => void;
 }
 
-export function EquipmentForm({ initialData, onSuccess }: EquipmentFormProps) {
+export function EquipmentForm({ equipmentId, initialData, onSuccess }: EquipmentFormProps) {
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -72,13 +74,13 @@ export function EquipmentForm({ initialData, onSuccess }: EquipmentFormProps) {
       assetTag: initialData?.assetTag || "",
       location: initialData?.location || "",
       area: initialData?.area || "",
-      purchaseDate: initialData?.purchaseDate || "",
+      purchaseDate: initialData?.purchaseDate?.slice(0, 10) || "",
       purchasePrice: initialData?.purchasePrice || "",
       vendor: initialData?.vendor || "",
       vendorContact: initialData?.vendorContact || "",
       invoiceNumber: initialData?.invoiceNumber || "",
       maintenanceFrequency: initialData?.maintenanceFrequency || "MONTHLY",
-      nextMaintenanceDate: initialData?.nextMaintenanceDate || "",
+      nextMaintenanceDate: initialData?.nextMaintenanceDate?.slice(0, 10) || "",
       isCritical: initialData?.isCritical || false,
       notes: initialData?.notes || "",
     },
@@ -88,30 +90,38 @@ export function EquipmentForm({ initialData, onSuccess }: EquipmentFormProps) {
     try {
       setIsSubmitting(true);
       
-      const response = await fetch("/api/equipment", {
-        method: "POST",
+      // Preserve an existing timestamp when its civil date was not edited.
+      const dateValue = (value: string | undefined, original?: string) => {
+        if (!value) return equipmentId ? null : undefined;
+        if (original?.slice(0, 10) === value) return original;
+        return new Date(value).toISOString();
+      };
+      const response = await fetch(equipmentId ? `/api/equipment/${equipmentId}` : "/api/equipment", {
+        method: equipmentId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...data,
-        purchasePrice: data.purchasePrice ? parseInt(String(data.purchasePrice)) * 100 : undefined,
-      }),
+        body: JSON.stringify({
+          ...data,
+          purchaseDate: dateValue(data.purchaseDate, initialData?.purchaseDate),
+          nextMaintenanceDate: dateValue(data.nextMaintenanceDate, initialData?.nextMaintenanceDate),
+          purchasePrice: data.purchasePrice ? equipmentPriceToCents(data.purchasePrice) : equipmentId ? null : undefined,
+        }),
       });
 
       if (!response.ok) {
         const error = await response.json();
-        throw new Error(error.message || "Error al crear el equipo");
+        throw new Error(error.error?.message || error.message || "No se pudo guardar el equipo");
       }
 
       toast({
         title: "Éxito",
-        description: "Equipo creado correctamente",
+        description: equipmentId ? "Equipo actualizado correctamente" : "Equipo creado correctamente",
       });
       
       onSuccess();
     } catch (error) {
       toast({
         title: "Error",
-        description: error instanceof Error ? error.message : "Error al crear el equipo",
+        description: error instanceof Error ? error.message : "No se pudo guardar el equipo",
         variant: "destructive",
       });
     } finally {
@@ -161,7 +171,7 @@ export function EquipmentForm({ initialData, onSuccess }: EquipmentFormProps) {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Tipo *</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <Select onValueChange={field.onChange} defaultValue={field.value} disabled={Boolean(equipmentId)}>
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue placeholder="Selecciona el tipo" />
@@ -306,7 +316,7 @@ export function EquipmentForm({ initialData, onSuccess }: EquipmentFormProps) {
                   <FormItem>
                     <FormLabel>Precio de Compra ($)</FormLabel>
                     <FormControl>
-                      <Input type="number" placeholder="0.00" {...field} />
+                      <Input type="number" min="0" step="0.01" placeholder="0.00" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

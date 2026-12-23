@@ -1,0 +1,44 @@
+# Reglas operativas de Equipos
+
+Fecha: 2026-12-23. Base: plan aprobado por el usuario en esta conversación. Este documento especifica el comportamiento objetivo; su implementación se verifica por tarea.
+
+## Registro
+
+- Crear usa POST y genera identidad nueva. Editar usa PUT sobre el ID autorizado y conserva identidad, catálogo e historial; no genera citas iniciales.
+- Fechas opcionales omitidas conservan el valor; null lo elimina. Una fecha del formulario sin cambios conserva el instante guardado. Las fechas nuevas del selector civil usan medianoche UTC, compatible con la visualización civil existente del módulo.
+- Precio en API/base: centavos enteros no negativos, dentro del rango integer de PostgreSQL. Formulario: pesos con hasta dos decimales, sin separadores de miles. Vacío en alta significa no capturado; vacío en edición elimina precio.
+- El tipo del equipo no cambia desde edición hasta que exista una política explícita de reclasificación y catálogo. El selector se deshabilita al editar.
+
+## Programación y cierre
+
+- Programar crea SCHEDULED; no certifica ejecución. Eliminar el interruptor de ejecución inmediata mientras no exista un flujo distinto.
+- Cerrar exige actor autorizado, trabajo realizado y costos coherentes. Mediciones reales pueden ser desconocidas; nunca se rellenan con estimaciones.
+- Cierre idéntico repetido conserva resultado, fecha y costos. Un cierre contradictorio o transición prohibida responde conflicto. Actualizar orden, activo y recurrencia en una transacción.
+- Recurrencia anclada a fecha programada por defecto. Un cierre antiguo no retrocede el cursor que ya avanzó el generador. La próxima visita del activo es la mínima entre trabajo pendiente y próximas recurrencias activas.
+- Una orden pendiente vencida sigue pendiente; se distingue fecha de orden abierta de la próxima ocurrencia aún no generada. Con dos recurrencias no prevalece la última fila procesada.
+
+## Baja y garantías
+
+- Baja conserva historial; impide generar órdenes nuevas, desactiva recurrencias y cancela citas SCHEDULED pendientes con motivo de baja. Si hay trabajo IN_PROGRESS, rechazar baja y pedir resolverlo antes; no cancelar trabajo ejecutándose silenciosamente.
+- Alertas de mantenimiento futuro del activo se descartan con motivo de baja; se conserva su rastro. Alertas documentales de garantía conservan su historial y no crean nuevas notificaciones para activos DISPOSED.
+- Garantía identificada por registro, con inicio no posterior al fin. Umbral cero significa alertar al vencer; reintentos no duplican alertas.
+
+## Cumplimiento y recomendaciones
+
+- Firmar conformidad respeta rol y estado del flujo existente; cierre, historial y próxima fecha vinculados se confirman juntos. Antes de imponer evidencia adicional obligatoria, evaluar la política ya existente por tipo de OS; no inventar requisitos documentales.
+- Mantener umbrales económicos existentes hasta revisión específica. El resultado es recomendación explicable y muestra cobertura de datos. Correctivo resuelto antiguo no se interpreta como tarea actual pendiente por sí solo.
+
+## Autorización y escenarios de aceptación
+
+Servidor controla empresa, sucursal y rol en cada escritura. Mandos autorizados crean/editan; empleado y solo lectura no modifican. Interfaz acompaña esta regla, sin sustituirla.
+
+| Escenario | Resultado objetivo |
+|---|---|
+| Editar con fecha sin cambios | Mismo ID, conteo e instante. |
+| Cerrar tarde una ocurrencia antigua | Historial real y cursor que no retrocede. |
+| Dos recurrencias para un activo | Próxima visita mínima consistente. |
+| Repetir cierre | No cambia fecha/costo ni duplica historial. |
+| Baja con trabajo iniciado | Conflicto y resolución explícita antes de baja. |
+| Fallar historial al firmar OS | Cierre revertido; reintento consistente. |
+
+Pendiente de decisión futura, sin bloquear registro: evidencia adicional específica por clase de servicio y nuevos umbrales económicos. No se implementan requisitos nuevos sobre estos puntos sin una decisión explícita.

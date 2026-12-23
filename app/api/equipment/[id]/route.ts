@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api/error";
 import { requireTenant, requireAuth } from "@/lib/tenant-context";
 import { resolveEquipmentScope } from "@/lib/equipment/scope";
 import { z } from "zod";
+import { equipmentDateSchema, equipmentPriceSchema } from "@/lib/equipment/input";
 
 const EQUIPMENT_WRITE_ROLES: ReadonlySet<string> = new Set([
   "SUPER_ADMIN",
@@ -24,16 +25,16 @@ const updateEquipmentSchema = z.object({
   location: z.string().optional(),
   area: z.string().optional(),
   specifications: z.record(z.string(), z.unknown()).optional(),
-  purchaseDate: z.string().datetime().optional(),
-  purchasePrice: z.number().optional(),
+  purchaseDate: equipmentDateSchema.nullable().optional(),
+  purchasePrice: equipmentPriceSchema.nullable().optional(),
   vendor: z.string().optional(),
   vendorContact: z.string().optional(),
   invoiceNumber: z.string().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE', 'UNDER_MAINTENANCE', 'OUT_OF_ORDER', 'DISPOSED']).optional(),
   statusReason: z.string().optional(),
   maintenanceFrequency: z.string().optional(),
-  nextMaintenanceDate: z.string().datetime().optional(),
-  lastMaintenanceDate: z.string().datetime().optional(),
+  nextMaintenanceDate: equipmentDateSchema.nullable().optional(),
+  lastMaintenanceDate: equipmentDateSchema.optional(),
   isCritical: z.boolean().optional(),
   notes: z.string().optional(),
 });
@@ -115,8 +116,8 @@ export async function PUT(
       tenant.id,
       {
         ...data,
-        purchaseDate: data.purchaseDate ? new Date(data.purchaseDate) : undefined,
-        nextMaintenanceDate: data.nextMaintenanceDate ? new Date(data.nextMaintenanceDate) : undefined,
+        purchaseDate: data.purchaseDate === null ? null : data.purchaseDate ? new Date(data.purchaseDate) : undefined,
+        nextMaintenanceDate: data.nextMaintenanceDate === null ? null : data.nextMaintenanceDate ? new Date(data.nextMaintenanceDate) : undefined,
         lastMaintenanceDate: data.lastMaintenanceDate ? new Date(data.lastMaintenanceDate) : undefined,
       },
       tenant.userId
