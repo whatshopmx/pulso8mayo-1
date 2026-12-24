@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { isApiError } from "@/lib/api/error";
-import { enforceBranchScope } from "@/lib/branch-scope";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
 import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import { CFDIParserService } from "@/lib/services/cfdi-parser";
 import { InvoiceMatchingService } from "@/lib/services/invoice-matching-service";
@@ -50,11 +50,24 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        const branchId = enforceBranchScope(
-            role,
-            session.user.branchId,
-            (formData.get("branchId") as string | null) ?? null
-        );
+        const requestedBranchId = ((formData.get("branchId") as string | null) ?? "").trim() || null;
+        const scope = resolveBranchScope(role, session.user.branchId, requestedBranchId);
+        if (scope.kind === "NONE") {
+            return NextResponse.json(
+                { error: "No tienes una sucursal asignada" },
+                { status: 403 }
+            );
+        }
+        if (scope.kind === "BRANCH" && requestedBranchId && requestedBranchId !== scope.branchId) {
+            return NextResponse.json(
+                { error: "No tienes acceso a esta sucursal" },
+                { status: 403 }
+            );
+        }
+        const branchId = scope.kind === "BRANCH" ? scope.branchId : null;
+        if (branchId && requestedBranchId) {
+            await assertBranchOfCompany(tenantId, branchId);
+        }
 
         // El destino lo declara el cliente de forma explícita y este endpoint
         // solo admite compras de inventario.
@@ -140,7 +153,7 @@ export async function POST(req: NextRequest) {
                 }
 
                 // 2. Fetch active purchase orders for this supplier if matched
-                let matchingPOs: any[] = [];
+                let matchingPOs: Array<{ id: string; poNumber: string; status: string; total: number | null }> = [];
                 if (matchedSupplier) {
                     const pos = await tx.select()
                         .from(purchaseOrders)

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { withCompanyContext } from "@/lib/db/tenant-context";
-import { channelPackagingRules, inventoryItems } from "@/lib/db/schema";
+import { channelPackagingRules, inventoryItems, recipes } from "@/lib/db/schema";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { hasPermission, type Role } from "@/lib/permissions";
 import { isApiError } from "@/lib/api/error";
@@ -62,6 +62,15 @@ export async function POST(req: NextRequest) {
         .where(and(eq(inventoryItems.id, body.itemId), eq(inventoryItems.companyId, tenantId)))
         .limit(1);
       if (!item) return null;
+
+      if (body.scope === "PER_RECIPE" && body.recipeId) {
+        const [recipe] = await tx
+          .select({ id: recipes.id })
+          .from(recipes)
+          .where(and(eq(recipes.id, body.recipeId), eq(recipes.companyId, tenantId)))
+          .limit(1);
+        if (!recipe) return null;
+      }
 
       const [row] = await tx
         .insert(channelPackagingRules)

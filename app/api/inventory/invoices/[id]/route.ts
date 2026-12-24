@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { isApiError } from "@/lib/api/error";
-import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
+import { resolveBranchScope } from "@/lib/branch-scope";
+import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import { InvoiceMatchingService } from "@/lib/services/invoice-matching-service";
 
 const associateSchema = z.object({
@@ -23,7 +24,7 @@ interface RouteParams {
  */
 export async function PATCH(req: NextRequest, { params }: RouteParams) {
     try {
-        const { user } = await requireTenantAuth();
+        const { user, tenantId } = await requireTenantAuth();
 
         const canUpdate =
             user.role === "ADMIN" && user.functionalProfile !== undefined
@@ -42,6 +43,21 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
         }
 
         const { id } = await params;
+        const existing = await InvoiceMatchingService.getInvoiceDetail(id, tenantId);
+        if (!existing) {
+            return NextResponse.json(
+                { error: "Factura no encontrada" },
+                { status: 404 }
+            );
+        }
+        const scope = resolveBranchScope(user.role as Role, user.branchId, existing.invoice.branchId);
+        if (scope.kind === "NONE" || (scope.kind === "BRANCH" && existing.invoice.branchId && existing.invoice.branchId !== scope.branchId)) {
+            return NextResponse.json(
+                { error: "No tienes acceso a esta sucursal" },
+                { status: 403 }
+            );
+        }
+
         const body = await req.json().catch(() => ({}));
         const parsed = associateSchema.safeParse(body);
 

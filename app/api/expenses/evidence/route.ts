@@ -1,9 +1,10 @@
-import { withTenantAuth } from "@/lib/api/with-auth";
+import { withRoleAuth } from "@/lib/api/with-auth";
 import { hasFunctionalActorPermission } from "@/lib/permissions";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { isR2Configured, uploadToR2, generateFileKey, generatePresignedUrl } from "@/lib/storage/r2-client";
 
+const ROLES_FINANZAS = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE", "SUPERVISOR"] as const;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"];
 
@@ -13,7 +14,7 @@ const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "a
  * fallback local `local://` cuando no hay credenciales — dev). El URL se
  * envía después en POST /api/expenses como `evidenceUrl`.
  */
-export const POST = withTenantAuth(async (req, { auth }) => {
+export const POST = withRoleAuth([...ROLES_FINANZAS], async (req, { auth }) => {
   if (
     auth.user.role === "ADMIN" &&
     auth.user.functionalProfile !== undefined &&

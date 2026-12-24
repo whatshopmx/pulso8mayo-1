@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { PurchaseOrderService } from "@/lib/services/purchase-order-service";
-import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
 
 const createPOSchema = z.object({
@@ -50,7 +51,25 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const branchId = searchParams.get("branchId") || undefined;
+    const requestedBranchId = searchParams.get("branchId") || undefined;
+    const scope = resolveBranchScope(user.role as Role, user.branchId, requestedBranchId);
+    if (scope.kind === "NONE") {
+      return NextResponse.json(
+        (searchParams.get("type") || "po") === "requisition"
+          ? { requisitions: [] }
+          : { orders: [], total: 0 }
+      );
+    }
+    if (scope.kind === "BRANCH" && requestedBranchId && requestedBranchId !== scope.branchId) {
+      return NextResponse.json(
+        { error: "No tienes acceso a esta sucursal" },
+        { status: 403 }
+      );
+    }
+    const branchId = scope.kind === "BRANCH" ? scope.branchId : undefined;
+    if (branchId) {
+      await assertBranchOfCompany(tenantId, branchId);
+    }
     const supplierId = searchParams.get("supplierId") || undefined;
     const status = searchParams.get("status") || undefined;
     const limit = parseInt(searchParams.get("limit") || "50");
@@ -118,9 +137,18 @@ export async function POST(req: NextRequest) {
 
     if (type === "requisition") {
       const data = createRequisitionSchema.parse(body);
+      const reqScope = resolveBranchScope(user.role as Role, user.branchId, data.branchId);
+      if (reqScope.kind === "NONE") {
+        return NextResponse.json({ error: "No tienes una sucursal asignada" }, { status: 403 });
+      }
+      if (reqScope.kind === "BRANCH" && data.branchId !== reqScope.branchId) {
+        return NextResponse.json({ error: "No tienes acceso a esta sucursal" }, { status: 403 });
+      }
+      const effectiveReqBranchId = reqScope.kind === "BRANCH" ? reqScope.branchId : data.branchId;
+      await assertBranchOfCompany(tenantId, effectiveReqBranchId);
       const result = await PurchaseOrderService.createRequisition({
         companyId: tenantId,
-        branchId: data.branchId,
+        branchId: effectiveReqBranchId,
         requestedBy: user.id,
         actorRole: user.role,
         notes: data.notes,
@@ -131,9 +159,21 @@ export async function POST(req: NextRequest) {
     }
 
     const data = createPOSchema.parse(body);
+    const requestedPoBranchId = data.branchId || sessionBranchId || undefined;
+    const poScope = resolveBranchScope(user.role as Role, user.branchId, requestedPoBranchId);
+    if (poScope.kind === "NONE") {
+      return NextResponse.json({ error: "No tienes una sucursal asignada" }, { status: 403 });
+    }
+    if (poScope.kind === "BRANCH" && data.branchId && data.branchId !== poScope.branchId) {
+      return NextResponse.json({ error: "No tienes acceso a esta sucursal" }, { status: 403 });
+    }
+    const effectivePoBranchId = poScope.kind === "BRANCH" ? poScope.branchId : requestedPoBranchId;
+    if (effectivePoBranchId) {
+      await assertBranchOfCompany(tenantId, effectivePoBranchId);
+    }
     const result = await PurchaseOrderService.createPO({
       companyId: tenantId,
-      branchId: body.branchId || sessionBranchId!,
+      branchId: effectivePoBranchId!,
       supplierId: data.supplierId,
       requestedBy: user.id,
       actorRole: user.role,

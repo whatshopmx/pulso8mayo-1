@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantAuth } from "@/lib/api/with-auth";
-import { isApiError } from "@/lib/api/error";
+import { ApiError, isApiError } from "@/lib/api/error";
 import { enforceBranchScope } from "@/lib/branch-scope";
 import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import { AuditService } from "@/lib/services/audit-service";
 import { updateSupplierPaymentTerms } from "@/lib/services/accounts-payable-service";
 import { withCompanyContext } from "@/lib/db/tenant-context";
-import { suppliers } from "@/lib/db/schema";
+import { suppliers, payees } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { z } from "zod";
 
@@ -134,6 +134,17 @@ export async function PATCH(
             });
 
             if (!existingSupplier) return null;
+
+            if (validatedData.payeeId) {
+                const [validPayee] = await tx
+                    .select({ id: payees.id })
+                    .from(payees)
+                    .where(and(eq(payees.id, validatedData.payeeId), eq(payees.companyId, tenantId)))
+                    .limit(1);
+                if (!validPayee) {
+                    throw ApiError.badRequest("La contraparte seleccionada no existe para esta empresa.");
+                }
+            }
 
             const [updatedSupplier] = await tx.update(suppliers)
                 .set({

@@ -2,7 +2,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { isApiError } from "@/lib/api/error";
-import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
 import { SupplierScorecardService } from "@/lib/services/supplier-scorecard-service";
 
 export async function GET(
@@ -30,7 +31,24 @@ export async function GET(
     }
 
     const { searchParams } = new URL(req.url);
-    const branchId = searchParams.get("branchId") || sessionBranchId || undefined;
+    const requestedBranchId = searchParams.get("branchId") || undefined;
+    const scope = resolveBranchScope(user.role as Role, user.branchId ?? sessionBranchId, requestedBranchId);
+    if (scope.kind === "NONE") {
+      return NextResponse.json(
+        { error: "No tienes una sucursal asignada" },
+        { status: 403 }
+      );
+    }
+    if (scope.kind === "BRANCH" && requestedBranchId && requestedBranchId !== scope.branchId) {
+      return NextResponse.json(
+        { error: "No tienes acceso a esta sucursal" },
+        { status: 403 }
+      );
+    }
+    const branchId = scope.kind === "BRANCH" ? scope.branchId : undefined;
+    if (branchId) {
+      await assertBranchOfCompany(tenantId, branchId);
+    }
     const daysParam = searchParams.get("days");
     const days = daysParam ? parseInt(daysParam, 10) : 90;
 

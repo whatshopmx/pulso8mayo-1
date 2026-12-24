@@ -8,8 +8,7 @@ import { NextRequest } from "next/server";
 import { withTenantAuth } from "@/lib/api/with-auth";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
-import { hasPermission } from "@/lib/permissions";
-import type { Role } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import {
   listItemSuppliers,
   setPrimarySupplier,
@@ -17,10 +16,32 @@ import {
   clearSupplierPreference,
 } from "@/lib/services/supplier-preference-service";
 
+const SUPPLIER_PREF_READ_ROLES = new Set<Role>([
+  "SUPER_ADMIN",
+  "OWNER",
+  "ADMIN",
+  "GERENTE",
+  "SUPERVISOR",
+]);
+
 /** GET /api/inventory/products/[id]/suppliers */
 export const GET = withTenantAuth(
-  async (_req: NextRequest, { auth, params }: any) => {
-    const { id } = await params;
+  async (_req: NextRequest, { auth, params }) => {
+    const role = auth.user.role as Role;
+    const canRead =
+      role === "ADMIN" && auth.user.functionalProfile !== undefined
+        ? hasFunctionalActorPermission(
+            { role, functionalProfile: auth.user.functionalProfile },
+            "suppliers",
+            "read",
+          )
+        : SUPPLIER_PREF_READ_ROLES.has(role) && hasPermission(role, "inventory", "read");
+
+    if (!canRead) {
+      throw ApiError.forbidden("No tienes permisos para consultar los proveedores del insumo");
+    }
+
+    const { id } = await (params as unknown as Promise<{ id: string }>);
     const proveedores = await listItemSuppliers(auth.tenantId, id);
     return ApiHandler.success({ suppliers: proveedores });
   }
@@ -34,10 +55,20 @@ export const GET = withTenantAuth(
  * inventario, igual que editar el producto.
  */
 export const PATCH = withTenantAuth(
-  async (req: NextRequest, { auth, params }: any) => {
-    const { id } = await params;
+  async (req: NextRequest, { auth, params }) => {
+    const { id } = await (params as unknown as Promise<{ id: string }>);
+    const role = auth.user.role as Role;
 
-    if (!hasPermission(auth.user.role as Role, "inventory", "update")) {
+    const canUpdate =
+      role === "ADMIN" && auth.user.functionalProfile !== undefined
+        ? hasFunctionalActorPermission(
+            { role, functionalProfile: auth.user.functionalProfile },
+            "suppliers",
+            "update",
+          )
+        : hasPermission(role, "inventory", "update");
+
+    if (!canUpdate) {
       throw ApiError.forbidden("No tienes permiso para cambiar los proveedores del insumo");
     }
 

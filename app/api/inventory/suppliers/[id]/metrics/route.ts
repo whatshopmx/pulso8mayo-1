@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { isApiError } from "@/lib/api/error";
-import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
 import { withCompanyContext } from "@/lib/db/tenant-context";
 import { purchaseOrders, supplierClaims } from "@/lib/db/schema";
-import { eq, and, desc, not } from "drizzle-orm";
+import { eq, and, desc } from "drizzle-orm";
 
 export async function GET(
     req: NextRequest,
@@ -30,7 +31,35 @@ export async function GET(
             );
         }
 
+        const { searchParams } = new URL(req.url);
+        const requestedBranchId = searchParams.get("branchId") || undefined;
+        const scope = resolveBranchScope(user.role as Role, user.branchId, requestedBranchId);
+        if (scope.kind === "NONE") {
+            return NextResponse.json(
+                { error: "No tienes una sucursal asignada" },
+                { status: 403 }
+            );
+        }
+        if (scope.kind === "BRANCH" && requestedBranchId && requestedBranchId !== scope.branchId) {
+            return NextResponse.json(
+                { error: "No tienes acceso a esta sucursal" },
+                { status: 403 }
+            );
+        }
+        const branchId = scope.kind === "BRANCH" ? scope.branchId : undefined;
+        if (branchId) {
+            await assertBranchOfCompany(tenantId, branchId);
+        }
+
         const { pos, claimsList } = await withCompanyContext({ companyId: tenantId, actorId: user.id }, async (tx) => {
+            const poConditions = [
+                eq(purchaseOrders.supplierId, supplierId),
+                eq(purchaseOrders.companyId, tenantId),
+            ];
+            if (branchId) {
+                poConditions.push(eq(purchaseOrders.branchId, branchId));
+            }
+
             const orders = await tx.select({
                 id: purchaseOrders.id,
                 poNumber: purchaseOrders.poNumber,
@@ -40,13 +69,16 @@ export async function GET(
                 createdAt: purchaseOrders.createdAt,
             })
             .from(purchaseOrders)
-            .where(
-                and(
-                    eq(purchaseOrders.supplierId, supplierId),
-                    eq(purchaseOrders.companyId, tenantId)
-                )
-            )
+            .where(and(...poConditions))
             .orderBy(desc(purchaseOrders.createdAt));
+
+            const claimConditions = [
+                eq(supplierClaims.supplierId, supplierId),
+                eq(supplierClaims.companyId, tenantId),
+            ];
+            if (branchId) {
+                claimConditions.push(eq(supplierClaims.branchId, branchId));
+            }
 
             const claims = await tx.select({
                 id: supplierClaims.id,
@@ -58,12 +90,7 @@ export async function GET(
                 createdAt: supplierClaims.createdAt,
             })
             .from(supplierClaims)
-            .where(
-                and(
-                    eq(supplierClaims.supplierId, supplierId),
-                    eq(supplierClaims.companyId, tenantId)
-                )
-            )
+            .where(and(...claimConditions))
             .orderBy(desc(supplierClaims.createdAt));
 
             return { pos: orders, claimsList: claims };

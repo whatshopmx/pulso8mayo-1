@@ -5,7 +5,7 @@ import { withCompanyContext } from "@/lib/db/tenant-context";
 import { inventoryItems, recipes, recipeItems } from "@/lib/db/schema";
 import { RecipeService } from "@/lib/services/recipe-service";
 import { updateRecipeSchema } from "@/lib/validators/recipes";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 export async function GET(
@@ -118,6 +118,42 @@ export async function PUT(
                     }
                 }
 
+                const ingredientIds = Array.from(
+                    new Set(validated.items.filter(i => !i.isSubRecipe).map(i => i.itemId))
+                );
+                if (ingredientIds.length > 0) {
+                    const ownedIngredients = await tx
+                        .select({ id: inventoryItems.id })
+                        .from(inventoryItems)
+                        .where(
+                            and(
+                                inArray(inventoryItems.id, ingredientIds),
+                                eq(inventoryItems.companyId, session.user.companyId!),
+                            )
+                        );
+                    if (ownedIngredients.length !== ingredientIds.length) {
+                        return { kind: "invalid_item" as const };
+                    }
+                }
+
+                const subRecipeIds = Array.from(
+                    new Set(validated.items.filter(i => i.isSubRecipe).map(i => i.itemId))
+                );
+                if (subRecipeIds.length > 0) {
+                    const ownedSubRecipes = await tx
+                        .select({ id: recipes.id })
+                        .from(recipes)
+                        .where(
+                            and(
+                                inArray(recipes.id, subRecipeIds),
+                                eq(recipes.companyId, session.user.companyId!),
+                            )
+                        );
+                    if (ownedSubRecipes.length !== subRecipeIds.length) {
+                        return { kind: "invalid_item" as const };
+                    }
+                }
+
                 // 1. Update recipe header
                 await tx.update(recipes)
                     .set({
@@ -163,6 +199,12 @@ export async function PUT(
         if (updateOutcome.kind === "invalid_output") {
             return NextResponse.json(
                 { error: "El insumo de salida (outputItemId) no pertenece a esta empresa" },
+                { status: 400 }
+            );
+        }
+        if (updateOutcome.kind === "invalid_item") {
+            return NextResponse.json(
+                { error: "Uno o más insumos o subrecetas no pertenecen a esta empresa" },
                 { status: 400 }
             );
         }

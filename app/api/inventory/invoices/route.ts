@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { isApiError } from "@/lib/api/error";
-import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
 import { withCompanyContext } from "@/lib/db/tenant-context";
 import { invoices, suppliers, purchaseOrders } from "@/lib/db/schema";
 import { eq, desc, and, sql } from "drizzle-orm";
@@ -40,6 +41,21 @@ export async function GET(req: NextRequest) {
         const { searchParams } = new URL(req.url);
         const id = searchParams.get("id");
         const uuid = searchParams.get("uuid");
+        const requestedBranchId = searchParams.get("branchId") || undefined;
+        const scope = resolveBranchScope(user.role as Role, user.branchId, requestedBranchId);
+        if (scope.kind === "NONE") {
+            if (id || uuid) {
+                return NextResponse.json({ error: "No tienes una sucursal asignada" }, { status: 403 });
+            }
+            return NextResponse.json({ success: true, invoices: [] });
+        }
+        if (scope.kind === "BRANCH" && requestedBranchId && requestedBranchId !== scope.branchId) {
+            return NextResponse.json({ error: "No tienes acceso a esta sucursal" }, { status: 403 });
+        }
+        const effectiveBranchId = scope.kind === "BRANCH" ? scope.branchId : undefined;
+        if (effectiveBranchId && requestedBranchId) {
+            await assertBranchOfCompany(tenantId, effectiveBranchId);
+        }
         const requested = searchParams.get("destination");
         if (requested && requested !== "ALL" && !DESTINATIONS.includes(requested as typeof DESTINATIONS[number])) {
             return NextResponse.json({ error: "Destino de documento inválido" }, { status: 400 });
@@ -54,6 +70,10 @@ export async function GET(req: NextRequest) {
                 return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
             }
 
+            if (scope.kind === "BRANCH" && detail.invoice.branchId && detail.invoice.branchId !== scope.branchId) {
+                return NextResponse.json({ error: "No tienes acceso a esta sucursal" }, { status: 403 });
+            }
+
             return NextResponse.json({ success: true, ...detail });
         }
 
@@ -64,6 +84,7 @@ export async function GET(req: NextRequest) {
                 tx
                     .select({
                         id: invoices.id,
+                        branchId: invoices.branchId,
                         uuid: invoices.uuid,
                         folio: invoices.folio,
                         serie: invoices.serie,
@@ -81,6 +102,10 @@ export async function GET(req: NextRequest) {
 
             if (!found) {
                 return NextResponse.json({ error: "No existe una factura con ese folio fiscal" }, { status: 404 });
+            }
+
+            if (scope.kind === "BRANCH" && found.branchId && found.branchId !== scope.branchId) {
+                return NextResponse.json({ error: "No tienes acceso a esta sucursal" }, { status: 403 });
             }
 
             return NextResponse.json({ success: true, invoice: found });
@@ -111,6 +136,7 @@ export async function GET(req: NextRequest) {
             .leftJoin(purchaseOrders, eq(invoices.purchaseOrderId, purchaseOrders.id))
             .where(and(
                 eq(invoices.companyId, session.user.companyId),
+                effectiveBranchId ? eq(invoices.branchId, effectiveBranchId) : undefined,
                 !destination ? sql`${invoices.destination} NOT IN ('OPERATING_EXPENSE', 'SERVICE_ORDER')`
                     : destination === "ALL" ? undefined
                     : eq(invoices.destination, destination),

@@ -1,12 +1,12 @@
 import { withCompanyContext } from "@/lib/db/tenant-context";
-import { inventoryItems, inventoryBatches, inventoryPriceHistory } from "@/lib/db/schema";
+import { inventoryItems, inventoryBatches, inventoryPriceHistory, suppliers } from "@/lib/db/schema";
 import { eq, desc, and, sql, inArray } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
 import { hasPermission, type Role } from "@/lib/permissions";
 import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
-import { isApiError } from "@/lib/api/error";
+import { ApiError, isApiError } from "@/lib/api/error";
 
 const createProductSchema = z.object({
   name: z.string().min(1),
@@ -146,6 +146,17 @@ export async function POST(req: Request) {
     const result = await withCompanyContext(
       { companyId: user.companyId, actorId: user.id },
       async (tx) => {
+        if (data.supplierId) {
+          const [ownedSupplier] = await tx
+            .select({ id: suppliers.id })
+            .from(suppliers)
+            .where(and(eq(suppliers.id, data.supplierId), eq(suppliers.companyId, user.companyId!)))
+            .limit(1);
+          if (!ownedSupplier) {
+            throw ApiError.badRequest("El proveedor seleccionado no existe para esta empresa.");
+          }
+        }
+
         if (data.isHighValue) {
           const rows = await tx
             .select({ n: sql<number>`count(*)` })
@@ -187,6 +198,12 @@ export async function POST(req: Request) {
 
     return NextResponse.json(result.item);
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
+    }
     console.error("Failed to create product", error);
     return NextResponse.json(
       { error: "Error interno del servidor" },

@@ -1,9 +1,34 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { dailySalesCuts } from "@/lib/db/schema";
 import { requirePermissionApi } from "@/lib/rbac/abac";
+import { resolveBranchScope } from "@/lib/branch-scope";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { TpvBatchService } from "@/lib/services/tpv-batch-service";
+import type { Role } from "@/lib/permissions";
+
+async function assertCutInScope(
+  ctx: { userCompanyId: string; userRole: Role; userBranchId: string | null },
+  cutId: string
+) {
+  const [cut] = await db
+    .select({ id: dailySalesCuts.id, branchId: dailySalesCuts.branchId })
+    .from(dailySalesCuts)
+    .where(and(eq(dailySalesCuts.id, cutId), eq(dailySalesCuts.companyId, ctx.userCompanyId)))
+    .limit(1);
+
+  if (!cut) {
+    throw ApiError.notFound("Corte de ventas no encontrado.");
+  }
+
+  const scope = resolveBranchScope(ctx.userRole, ctx.userBranchId, cut.branchId);
+  if (scope.kind === "NONE" || (scope.kind === "BRANCH" && cut.branchId !== scope.branchId)) {
+    throw ApiError.forbidden("No tienes acceso a esta sucursal.");
+  }
+}
 
 const batchItemSchema = z.object({
   terminalId: z.string().uuid("ID de terminal inválido"),
@@ -43,6 +68,8 @@ export async function GET(
       audit: { action: "READ", req },
     });
 
+    await assertCutInScope(ctx, id);
+
     const result = await TpvBatchService.getBatchesForCut(
       ctx.userCompanyId,
       id
@@ -69,6 +96,8 @@ export async function POST(
       classification: "FINANCIAL",
       audit: { action: "UPDATE", req },
     });
+
+    await assertCutInScope(ctx, id);
 
     const body = await req.json();
     const parsed = saveBatchesSchema.safeParse(body);

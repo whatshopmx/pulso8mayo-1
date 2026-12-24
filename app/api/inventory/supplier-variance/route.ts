@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireTenant, requireAuth } from "@/lib/tenant-context";
-import { hasPermission } from "@/lib/permissions";
+import { requireTenantAuth } from "@/lib/api/with-auth";
+import { isApiError } from "@/lib/api/error";
+import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
 import { db } from "@/lib/db";
 import { receivingReports, receivingReportItems, inventoryItems, suppliers } from "@/lib/db/schema";
 import { eq, and, gte, sql } from "drizzle-orm";
@@ -13,14 +15,44 @@ import { eq, and, gte, sql } from "drizzle-orm";
  */
 export async function GET(req: NextRequest) {
   try {
-    const tenant = await requireTenant();
-    const { user } = await requireAuth();
-    if (!tenant.id) return NextResponse.json({ error: "Sin empresa" }, { status: 403 });
-    if (!hasPermission(user.role, "inventory", "read")) {
+    const { user, tenantId } = await requireTenantAuth();
+
+    const canRead =
+      user.role === "ADMIN" && user.functionalProfile !== undefined
+        ? hasFunctionalActorPermission(
+            { role: user.role, functionalProfile: user.functionalProfile },
+            "suppliers",
+            "read",
+          )
+        : hasPermission(user.role, "inventory", "read");
+
+    if (!canRead) {
       return NextResponse.json({ error: "Sin permisos" }, { status: 403 });
     }
 
+    const { searchParams } = new URL(req.url);
+    const requestedBranchId = searchParams.get("branchId") || undefined;
+    const scope = resolveBranchScope(user.role as Role, user.branchId, requestedBranchId);
+    if (scope.kind === "NONE") {
+      return NextResponse.json({ suppliers: [] });
+    }
+    if (scope.kind === "BRANCH" && requestedBranchId && requestedBranchId !== scope.branchId) {
+      return NextResponse.json({ error: "No tienes acceso a esta sucursal" }, { status: 403 });
+    }
+    const branchId = scope.kind === "BRANCH" ? scope.branchId : undefined;
+    if (branchId) {
+      await assertBranchOfCompany(tenantId, branchId);
+    }
+
     const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const conditions = [
+      eq(receivingReports.companyId, tenantId),
+      gte(receivingReports.receivedAt, ninetyDaysAgo),
+      sql`${receivingReportItems.orderedQuantity} IS NOT NULL`,
+    ];
+    if (branchId) {
+      conditions.push(eq(receivingReports.branchId, branchId));
+    }
 
     const rows = await db
       .select({
@@ -37,13 +69,7 @@ export async function GET(req: NextRequest) {
       .innerJoin(receivingReports, eq(receivingReportItems.receivingReportId, receivingReports.id))
       .leftJoin(suppliers, eq(receivingReports.supplierId, suppliers.id))
       .leftJoin(inventoryItems, eq(receivingReportItems.itemId, inventoryItems.id))
-      .where(
-        and(
-          eq(receivingReports.companyId, tenant.id),
-          gte(receivingReports.receivedAt, ninetyDaysAgo),
-          sql`${receivingReportItems.orderedQuantity} IS NOT NULL`
-        )
-      );
+      .where(and(...conditions));
 
     const bySupplier = new Map<string, {
       supplierId: string;
@@ -116,6 +142,9 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ suppliers: result });
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("Failed to compute supplier variance", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
   }

@@ -9,6 +9,7 @@ vi.mock("@/lib/api/with-auth", () => ({
 
 vi.mock("@/lib/branch-scope", () => ({
   enforceBranchScope: vi.fn((_role, _sb, reqBranch) => reqBranch ?? "44444444-4444-4444-8444-444444444444"),
+  resolveBranchScope: vi.fn((_role, _sb, reqBranch) => (reqBranch ? { kind: "BRANCH", branchId: reqBranch } : { kind: "ALL" })),
   assertBranchOfCompany: vi.fn(async () => undefined),
 }));
 

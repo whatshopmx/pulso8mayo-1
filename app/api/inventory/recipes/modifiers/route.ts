@@ -65,6 +65,15 @@ export async function POST(req: NextRequest) {
         .limit(1);
       if (!item) return null;
 
+      if (body.action === "REPLACE" && body.replaceItemId) {
+        const [replaceItem] = await tx
+          .select({ id: inventoryItems.id })
+          .from(inventoryItems)
+          .where(and(eq(inventoryItems.id, body.replaceItemId), eq(inventoryItems.companyId, tenantId)))
+          .limit(1);
+        if (!replaceItem) return null;
+      }
+
       const [created] = await tx
         .insert(recipeModifiers)
         .values({

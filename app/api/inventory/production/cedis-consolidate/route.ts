@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { hasPermission, type Role } from "@/lib/permissions";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
 import { consolidateRequisitionsForCedis } from "@/lib/services/cedis-consolidation-service";
 
@@ -32,6 +33,15 @@ export async function POST(req: NextRequest) {
     }
 
     const body = consolidateSchema.parse(await req.json());
+    const scope = resolveBranchScope(role, user.branchId, body.cedisBranchId);
+    if (scope.kind === "NONE" || (scope.kind === "BRANCH" && scope.branchId !== body.cedisBranchId)) {
+      return NextResponse.json(
+        { error: "No tienes acceso a la sucursal CEDIS seleccionada." },
+        { status: 403 },
+      );
+    }
+    await assertBranchOfCompany(tenantId, body.cedisBranchId);
+
     const targetDate = body.targetDate
       ? new Date(`${body.targetDate}T00:00:00.000Z`)
       : new Date();

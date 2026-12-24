@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { PurchaseOrderService } from "@/lib/services/purchase-order-service";
-import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
+import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
+import { resolveBranchScope } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
 
 const transitionSchema = z.object({
@@ -49,6 +50,11 @@ export async function GET(_req: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: "Orden de compra no encontrada" }, { status: 404 });
     }
 
+    const scope = resolveBranchScope(user.role as Role, user.branchId, po.branchId);
+    if (scope.kind === "NONE" || (scope.kind === "BRANCH" && po.branchId && po.branchId !== scope.branchId)) {
+      return NextResponse.json({ error: "No tienes acceso a esta sucursal" }, { status: 403 });
+    }
+
     return NextResponse.json(po);
   } catch (error: unknown) {
     console.error("Failed to fetch purchase order", error);
@@ -67,6 +73,16 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
     const { user, tenantId } = await requireTenantAuth();
 
     const { id } = await params;
+    const existingPo = await PurchaseOrderService.getPO(id);
+    if (!existingPo || existingPo.companyId !== tenantId) {
+      return NextResponse.json({ error: "Orden de compra no encontrada" }, { status: 404 });
+    }
+
+    const scope = resolveBranchScope(user.role as Role, user.branchId, existingPo.branchId);
+    if (scope.kind === "NONE" || (scope.kind === "BRANCH" && existingPo.branchId && existingPo.branchId !== scope.branchId)) {
+      return NextResponse.json({ error: "No tienes acceso a esta sucursal" }, { status: 403 });
+    }
+
     const body = await req.json();
 
     const hasFunctionalProfile = user.role === "ADMIN" && user.functionalProfile !== undefined;

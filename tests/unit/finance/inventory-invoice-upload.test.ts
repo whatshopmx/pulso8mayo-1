@@ -26,7 +26,7 @@ vi.mock("@/lib/services/invoice-matching-service", () => ({
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const companyId = id(1), foreignCompanyId = id(2), branchId = id(3), supplierId = id(4), itemId = id(5);
 const poUniqueId = id(6), poFirstId = id(7), poSecondId = id(8), receivingId = id(9);
-const tables = [schema.invoices, schema.invoiceLines, schema.suppliers, schema.inventoryItems,
+const tables = [schema.branches, schema.invoices, schema.invoiceLines, schema.suppliers, schema.inventoryItems,
   schema.purchaseOrders, schema.receivingReports, schema.recurringContracts, schema.serviceOrders];
 
 const xml = (uuid: string, folio = "123") => `<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4"
@@ -86,6 +86,7 @@ beforeEach(async () => {
   associateCalls.length = 0;
   vi.mocked(getSession).mockResolvedValue({ user: { id: "actor", companyId, role: "ADMIN", branchId: null } } as never);
   for (const table of tables) await pg.exec(`delete from "${getTableConfig(table as PgTable).name}"`);
+  await connection.insert(schema.branches).values({ id: branchId, companyId, name: "Sucursal Centro" } as never);
   await connection.insert(schema.suppliers).values({ id: supplierId, companyId, name: "Harina del Centro", taxId: "AAA010101AAA" } as never);
   await connection.insert(schema.inventoryItems).values({ id: itemId, companyId, name: "Harina", sku: "HAR-001" } as never);
 });

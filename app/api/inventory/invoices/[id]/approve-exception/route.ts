@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantAuth } from "@/lib/api/with-auth";
 import { isApiError } from "@/lib/api/error";
-import { hasFunctionalActorPermission, hasPermission, roleIsAtLeast } from "@/lib/permissions";
+import { resolveBranchScope } from "@/lib/branch-scope";
+import { hasFunctionalActorPermission, hasPermission, roleIsAtLeast, type Role } from "@/lib/permissions";
 import { InvoiceMatchingService } from "@/lib/services/invoice-matching-service";
 import { z } from "zod";
 
@@ -32,6 +33,15 @@ export async function POST(
         { error: "No tienes permisos de auditoría para autorizar excepciones en 3-Way Match" },
         { status: 403 }
       );
+    }
+
+    const existing = await InvoiceMatchingService.getInvoiceDetail(invoiceId, tenantId);
+    if (!existing) {
+      return NextResponse.json({ error: "Factura no encontrada" }, { status: 404 });
+    }
+    const scope = resolveBranchScope(user.role as Role, user.branchId, existing.invoice.branchId);
+    if (scope.kind === "NONE" || (scope.kind === "BRANCH" && existing.invoice.branchId && existing.invoice.branchId !== scope.branchId)) {
+      return NextResponse.json({ error: "No tienes acceso a esta sucursal" }, { status: 403 });
     }
 
     const body = await req.json();

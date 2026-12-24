@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantAuth } from "@/lib/api/with-auth";
-import { isApiError } from "@/lib/api/error";
+import { ApiError, isApiError } from "@/lib/api/error";
 import { hasFunctionalActorPermission, hasPermission } from "@/lib/permissions";
 import { withCompanyContext } from "@/lib/db/tenant-context";
-import { supplierItems, inventoryItems } from "@/lib/db/schema";
+import { supplierItems, inventoryItems, suppliers } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { z } from "zod";
 
@@ -112,8 +112,26 @@ export async function POST(
 
         const priceInCents = data.price ? Math.round(data.price * 100) : null;
 
-        const [newItem] = await withCompanyContext({ companyId: tenantId, actorId: user.id }, (tx) =>
-            tx.insert(supplierItems).values({
+        const [newItem] = await withCompanyContext({ companyId: tenantId, actorId: user.id }, async (tx) => {
+            const [ownedSupplier] = await tx
+                .select({ id: suppliers.id })
+                .from(suppliers)
+                .where(and(eq(suppliers.id, supplierId), eq(suppliers.companyId, tenantId)))
+                .limit(1);
+            if (!ownedSupplier) {
+                throw ApiError.notFound("Proveedor no encontrado");
+            }
+
+            const [ownedItem] = await tx
+                .select({ id: inventoryItems.id })
+                .from(inventoryItems)
+                .where(and(eq(inventoryItems.id, data.itemId), eq(inventoryItems.companyId, tenantId)))
+                .limit(1);
+            if (!ownedItem) {
+                throw ApiError.notFound("Insumo no encontrado");
+            }
+
+            return tx.insert(supplierItems).values({
                 companyId: tenantId,
                 supplierId,
                 itemId: data.itemId,
@@ -132,8 +150,8 @@ export async function POST(
                     updatedAt: new Date(),
                 }
             })
-            .returning()
-        );
+            .returning();
+        });
 
         return NextResponse.json({
             success: true,
@@ -217,6 +235,9 @@ export async function DELETE(
         });
 
     } catch (error) {
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
         console.error("Unlink supplier item error:", error);
         return NextResponse.json(
             { error: "Failed to unlink item" },

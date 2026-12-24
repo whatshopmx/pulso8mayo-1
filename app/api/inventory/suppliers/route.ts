@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantAuth } from "@/lib/api/with-auth";
-import { isApiError } from "@/lib/api/error";
+import { ApiError, isApiError } from "@/lib/api/error";
 import { enforceBranchScope } from "@/lib/branch-scope";
 import { hasFunctionalActorPermission, hasPermission, type Role } from "@/lib/permissions";
-import { InventoryService } from "@/lib/services/inventory-service";
 import { AuditService } from "@/lib/services/audit-service";
 import { withCompanyContext } from "@/lib/db/tenant-context";
 import { suppliers, payees } from "@/lib/db/schema";
@@ -138,12 +137,23 @@ export async function POST(req: NextRequest) {
         const body = await req.json();
         const validatedData = supplierSchema.parse(body);
 
-        const [supplier] = await withCompanyContext({ companyId: tenantId, actorId: user.id }, (tx) =>
-            tx.insert(suppliers).values({
+        const [supplier] = await withCompanyContext({ companyId: tenantId, actorId: user.id }, async (tx) => {
+            if (validatedData.payeeId) {
+                const [validPayee] = await tx
+                    .select({ id: payees.id })
+                    .from(payees)
+                    .where(and(eq(payees.id, validatedData.payeeId), eq(payees.companyId, tenantId)))
+                    .limit(1);
+                if (!validPayee) {
+                    throw ApiError.badRequest("La contraparte seleccionada no existe para esta empresa.");
+                }
+            }
+
+            return tx.insert(suppliers).values({
                 companyId: tenantId,
                 ...validatedData,
-            }).returning()
-        );
+            }).returning();
+        });
 
         AuditService.logInventoryAction({
             companyId: tenantId,

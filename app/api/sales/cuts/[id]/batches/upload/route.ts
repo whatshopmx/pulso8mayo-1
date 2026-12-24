@@ -1,5 +1,9 @@
 import { NextRequest } from "next/server";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { dailySalesCuts } from "@/lib/db/schema";
 import { requirePermissionApi } from "@/lib/rbac/abac";
+import { resolveBranchScope } from "@/lib/branch-scope";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import {
@@ -8,6 +12,8 @@ import {
   generateFileKey,
   generatePresignedUrl,
 } from "@/lib/storage/r2-client";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_TYPES = [
@@ -30,10 +36,26 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
+    if (!UUID_RE.test(id)) {
+      throw ApiError.badRequest("Identificador de corte inválido.");
+    }
     const { ctx } = await requirePermissionApi("reports", "update", {
       classification: "FINANCIAL",
       audit: { action: "UPDATE", req },
     });
+
+    const [cut] = await db
+      .select({ id: dailySalesCuts.id, branchId: dailySalesCuts.branchId })
+      .from(dailySalesCuts)
+      .where(and(eq(dailySalesCuts.id, id), eq(dailySalesCuts.companyId, ctx.userCompanyId)))
+      .limit(1);
+    if (!cut) {
+      throw ApiError.notFound("Corte de ventas no encontrado.");
+    }
+    const scope = resolveBranchScope(ctx.userRole, ctx.userBranchId, cut.branchId);
+    if (scope.kind === "NONE" || (scope.kind === "BRANCH" && cut.branchId !== scope.branchId)) {
+      throw ApiError.forbidden("No tienes acceso a esta sucursal.");
+    }
 
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
