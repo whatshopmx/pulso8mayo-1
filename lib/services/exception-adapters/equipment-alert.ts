@@ -1,7 +1,7 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { equipmentAlerts } from "@/lib/db/schema";
+import { equipmentAlerts, exceptions } from "@/lib/db/schema";
 import { ExceptionService } from "../exception-service";
 import { normalizeEquipmentSeverity } from "./shared";
 import type { AdapterScope, ExceptionAdapter } from "./types";
@@ -58,6 +58,16 @@ export const equipmentAlertAdapter: ExceptionAdapter = {
           detectedAt: r.detectedAt,
         },
       });
+    }
+    // Reflect source completion without bypassing exception verification/closure.
+    const finished = await db.select({ id: exceptions.id, status: equipmentAlerts.status }).from(exceptions)
+      .innerJoin(equipmentAlerts, and(eq(exceptions.companyId, equipmentAlerts.companyId), eq(exceptions.branchId, equipmentAlerts.branchId), eq(exceptions.subjectType, SUBJECT_TYPE), sql`${exceptions.subjectId}::text = ${equipmentAlerts.id}::text`))
+      .where(and(eq(exceptions.companyId, companyId), inArray(equipmentAlerts.status, ["RESOLVED", "DISMISSED"]),
+        notInArray(exceptions.status, ["CLOSED", "CANCELLED"]), branchId ? eq(equipmentAlerts.branchId, branchId) : undefined,
+        sql`coalesce(${exceptions.metadata}->>'sourceStatus', '') <> ${equipmentAlerts.status}`));
+    for (const row of finished) {
+      await db.update(exceptions).set({ metadata: sql`coalesce(${exceptions.metadata}, '{}'::jsonb) || ${JSON.stringify({ sourceStatus: row.status })}::jsonb`, updatedAt: new Date() })
+        .where(and(eq(exceptions.id, row.id), eq(exceptions.companyId, companyId)));
     }
     return rows.length;
   },

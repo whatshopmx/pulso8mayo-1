@@ -1,300 +1,99 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { 
-  AlertTriangle, 
-  CheckCircle2, 
-  Clock,
-  Wrench,
-  Shield,
-  Bell,
-  Eye,
-  Check
-} from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useTenant } from "@/hooks/use-tenant";
 import { toDisplayDate } from "@/lib/business-date";
+import { apiErrorMessage } from "@/lib/api/error";
 
 interface EquipmentAlert {
-  id: string;
-  alertType: string;
-  severity: string;
-  title: string;
-  description?: string;
-  dueDate?: string;
-  status: string;
-  equipment?: {
-    name: string;
-    equipmentCode: string;
-  };
-  service?: {
-    serviceName: string;
-  };
+  id: string; alertType: string; severity: string; title: string; description?: string; dueDate?: string; status: string;
+  equipment?: { name: string; equipmentCode: string } | null;
+  service?: { serviceName: string } | null;
 }
-
-const alertTypeLabels: Record<string, string> = {
-  MAINTENANCE_DUE: "Mantenimiento Pendiente",
-  WARRANTY_EXPIRING: "Garantía por Vencer",
-  SERVICE_DUE: "Servicio Programado",
-  EQUIPMENT_FAILURE: "Falla de Equipo",
-};
-
-const severityConfig: Record<string, { color: string; icon: React.ReactNode }> = {
-  LOW: { 
-    color: "bg-blue-100 text-blue-800", 
-    icon: <Bell className="w-4 h-4" /> 
-  },
-  MEDIUM: { 
-    color: "bg-yellow-100 text-yellow-800", 
-    icon: <Clock className="w-4 h-4" /> 
-  },
-  HIGH: { 
-    color: "bg-orange-100 text-orange-800", 
-    icon: <AlertTriangle className="w-4 h-4" /> 
-  },
-  CRITICAL: { 
-    color: "bg-red-100 text-red-800", 
-    icon: <AlertTriangle className="w-4 h-4" /> 
-  },
-};
+interface AlertList { alerts: EquipmentAlert[]; scope: { kind: string }; canWrite: boolean }
+const types: Record<string, string> = { MAINTENANCE_DUE: "Mantenimientos", WARRANTY_EXPIRING: "Garantías", SERVICE_DUE: "Servicios", EQUIPMENT_FAILURE: "Fallas" };
 
 export function EquipmentAlerts({ branchId: propBranchId }: { branchId?: string | null } = {}) {
-  const { toast } = useToast();
-  const { tenant } = useTenant();
-  const branchId = propBranchId !== undefined ? propBranchId : tenant?.branchId;
-  const [alerts, setAlerts] = useState<EquipmentAlert[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { tenant, isLoading: tenantLoading } = useTenant();
+  const branch = (propBranchId !== undefined ? propBranchId : tenant?.branchId) || "ALL";
+  return <ScopedEquipmentAlerts key={JSON.stringify([tenant?.id, tenant?.userId, tenant?.branchId, branch])} tenant={tenant} tenantLoading={tenantLoading} branch={branch} />;
+}
 
-  useEffect(() => {
-    fetchAlerts();
-  }, [branchId]);
-
-  const fetchAlerts = async () => {
-    try {
-      setIsLoading(true);
-      // This would call a real endpoint in production
-      // For now, we'll simulate with empty data
-      setAlerts([]);
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: "No se pudieron cargar las alertas",
-        variant: "destructive",
+function ScopedEquipmentAlerts({ tenant, tenantLoading, branch }: {
+  tenant: ReturnType<typeof useTenant>["tenant"]; tenantLoading: boolean; branch: string;
+}) {
+  const queryClient = useQueryClient();
+  const [resolving, setResolving] = useState<EquipmentAlert | null>(null);
+  const [notes, setNotes] = useState("");
+  const query = useQuery({
+    queryKey: ["equipment-alerts", tenant?.id, tenant?.userId, tenant?.branchId, branch], enabled: !tenantLoading && Boolean(tenant?.id), retry: false,
+    queryFn: async ({ signal }): Promise<AlertList> => {
+      const response = await fetch(`/api/equipment/alerts?branchId=${encodeURIComponent(branch)}`, { signal });
+      const body = await response.json();
+      if (!response.ok) throw new Error(apiErrorMessage(body, "No se pudieron cargar las alertas."));
+      if (!Array.isArray(body.data?.alerts) || !["ALL", "BRANCH", "NONE"].includes(body.data?.scope?.kind) || typeof body.data?.canWrite !== "boolean") throw new Error("La respuesta de alertas no es válida.");
+      return body.data;
+    },
+  });
+  const mutation = useMutation({
+    mutationFn: async ({ id, action, notes }: { id: string; action: "ACKNOWLEDGE" | "RESOLVE"; notes?: string }) => {
+      const response = await fetch(`/api/equipment/alerts/${encodeURIComponent(id)}?branchId=${encodeURIComponent(branch)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, notes }),
       });
-    } finally {
-      setIsLoading(false);
-    }
-  };
+      const body = await response.json();
+      if (!response.ok) throw new Error(apiErrorMessage(body, "No se pudo actualizar la alerta."));
+    },
+    onSuccess: async () => {
+      setResolving(null); setNotes("");
+      await queryClient.invalidateQueries({ queryKey: ["equipment-alerts"] });
+    },
+  });
 
-  const handleAcknowledge = async (alertId: string) => {
-    try {
-      // Would call API to acknowledge
-      toast({
-        title: "Éxito",
-        description: "Alerta reconocida",
-      });
-      fetchAlerts();
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: "No se pudo reconocer la alerta",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleResolve = async (alertId: string) => {
-    try {
-      // Would call API to resolve
-      toast({
-        title: "Éxito",
-        description: "Alerta resuelta",
-      });
-      fetchAlerts();
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: "No se pudo resolver la alerta",
-        variant: "destructive",
-      });
-    }
-  };
-
-  const activeAlerts = alerts.filter(a => a.status === 'ACTIVE');
-  const acknowledgedAlerts = alerts.filter(a => a.status === 'ACKNOWLEDGED');
-
-  const groupedAlerts = {
-    maintenance: activeAlerts.filter(a => a.alertType === 'MAINTENANCE_DUE'),
-    warranty: activeAlerts.filter(a => a.alertType === 'WARRANTY_EXPIRING'),
-    service: activeAlerts.filter(a => a.alertType === 'SERVICE_DUE'),
-    failure: activeAlerts.filter(a => a.alertType === 'EQUIPMENT_FAILURE'),
-  };
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold">Alertas y Notificaciones</h2>
-        <p className="text-muted-foreground">
-          Gestiona alertas de mantenimiento, garantías y servicios
-        </p>
-      </div>
-
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card className="bg-blue-50 border-blue-200">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Mantenimientos</p>
-                <p className="text-2xl font-bold">{groupedAlerts.maintenance.length}</p>
-              </div>
-              <Wrench className="w-8 h-8 text-blue-500" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-purple-50 border-purple-200">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Garantías</p>
-                <p className="text-2xl font-bold">{groupedAlerts.warranty.length}</p>
-              </div>
-              <Shield className="w-8 h-8 text-purple-500" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-green-50 border-green-200">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Servicios</p>
-                <p className="text-2xl font-bold">{groupedAlerts.service.length}</p>
-              </div>
-              <CheckCircle2 className="w-8 h-8 text-green-500" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-red-50 border-red-200">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Fallos</p>
-                <p className="text-2xl font-bold">{groupedAlerts.failure.length}</p>
-              </div>
-              <AlertTriangle className="w-8 h-8 text-red-500" />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Active Alerts Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Bell className="w-5 h-5" />
-            Alertas Activas
-          </CardTitle>
-          <CardDescription>
-            Alertas que requieren atención
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="flex items-center justify-center h-48">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-            </div>
-          ) : activeAlerts.length === 0 ? (
-            <div className="text-center py-12">
-              <CheckCircle2 className="w-12 h-12 text-green-500 mx-auto mb-4" />
-              <h3 className="text-lg font-medium">No hay alertas activas</h3>
-              <p className="text-muted-foreground">
-                Todo está en orden. No hay alertas pendientes.
-              </p>
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Tipo</TableHead>
-                  <TableHead>Severidad</TableHead>
-                  <TableHead>Título</TableHead>
-                  <TableHead>Equipo/Servicio</TableHead>
-                  <TableHead>Fecha Límite</TableHead>
-                  <TableHead className="w-[150px]">Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {activeAlerts.map((alert) => {
-                  const severity = severityConfig[alert.severity] || severityConfig.MEDIUM;
-                  const alertLabel = alertTypeLabels[alert.alertType] || alert.alertType;
-                  
-                  return (
-                    <TableRow key={alert.id}>
-                      <TableCell>
-                        <Badge variant="outline">
-                          {alertLabel}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge className={severity.color}>
-                          <span className="flex items-center gap-1">
-                            {severity.icon}
-                            {alert.severity}
-                          </span>
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="font-medium">{alert.title}</TableCell>
-                      <TableCell>
-                        {alert.equipment?.name || alert.service?.serviceName || "-"}
-                      </TableCell>
-                      <TableCell>
-                        {alert.dueDate 
-                          ? toDisplayDate(alert.dueDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })
-                          : "-"
-                        }
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleAcknowledge(alert.id)}
-                          >
-                            <Eye className="w-4 h-4 mr-1" />
-                            Ver
-                          </Button>
-                          <Button
-                            variant="default"
-                            size="sm"
-                            onClick={() => handleResolve(alert.id)}
-                          >
-                            <Check className="w-4 h-4 mr-1" />
-                            Resolver
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+  if (tenantLoading) return <p role="status">Cargando alertas…</p>;
+  if (!tenant?.id) return <p role="alert">No se pudo determinar tu empresa.</p>;
+  if (query.isPending) return <p role="status">Cargando alertas…</p>;
+  if (query.isError) return <div role="alert"><p>{query.error.message}</p><Button variant="outline" onClick={() => void query.refetch()}>Reintentar</Button></div>;
+  if (query.data.scope.kind === "NONE") return <p>No tienes una sucursal asignada para consultar alertas.</p>;
+  const alerts = query.data.alerts;
+  return <div className="space-y-6">
+    <div><h2 className="text-2xl font-bold">Alertas y Notificaciones</h2><p className="text-muted-foreground">Mantenimiento, garantías y servicios pendientes de atención</p></div>
+    <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      {Object.entries(types).map(([type, label]) => <Card key={type}><CardHeader><CardTitle className="text-sm">{label}</CardTitle></CardHeader>
+        <CardContent className="text-2xl font-semibold">{alerts.filter(alert => alert.alertType === type).length}</CardContent></Card>)}
     </div>
-  );
+    {mutation.isError && !resolving && <p role="alert" className="text-destructive">{mutation.error.message}</p>}
+    <Card><CardHeader><CardTitle>Alertas pendientes</CardTitle></CardHeader><CardContent>
+      {alerts.length === 0 ? <p>No hay alertas activas ni reconocidas en este alcance.</p> : <div className="overflow-x-auto"><Table>
+        <TableHeader><TableRow><TableHead>Alerta</TableHead><TableHead>Equipo/Servicio</TableHead><TableHead>Severidad</TableHead><TableHead>Estado</TableHead><TableHead>Fecha límite</TableHead><TableHead>Acciones</TableHead></TableRow></TableHeader>
+        <TableBody>{alerts.map(alert => <TableRow key={alert.id}>
+          <TableCell><p className="font-medium">{alert.title}</p><p className="text-sm text-muted-foreground">{alert.description}</p></TableCell>
+          <TableCell>{alert.equipment?.name || alert.service?.serviceName || "—"}</TableCell>
+          <TableCell><Badge variant="outline">{alert.severity}</Badge></TableCell>
+          <TableCell>{alert.status === "ACKNOWLEDGED" ? "Reconocida" : "Activa"}</TableCell>
+          <TableCell>{alert.dueDate ? toDisplayDate(alert.dueDate).toLocaleDateString("es-MX") : "—"}</TableCell>
+          <TableCell>{query.data.canWrite && <div className="flex gap-2">
+            {alert.status === "ACTIVE" && <Button variant="outline" size="sm" disabled={mutation.isPending} onClick={() => mutation.mutate({ id: alert.id, action: "ACKNOWLEDGE" })}>Reconocer</Button>}
+            <Button size="sm" disabled={mutation.isPending} onClick={() => { mutation.reset(); setResolving(alert); setNotes(""); }}>Resolver</Button>
+          </div>}</TableCell>
+        </TableRow>)}</TableBody>
+      </Table></div>}
+    </CardContent></Card>
+    <Dialog open={resolving !== null} onOpenChange={open => { if (!open && !mutation.isPending) setResolving(null); }}>
+      <DialogContent><DialogHeader><DialogTitle>Resolver alerta — {resolving?.title}</DialogTitle></DialogHeader>
+        <form className="space-y-4" onSubmit={event => { event.preventDefault(); if (resolving && !mutation.isPending) mutation.mutate({ id: resolving.id, action: "RESOLVE", notes: notes.trim() }); }}>
+          <Label htmlFor="alert-resolution">Resolución</Label><Textarea id="alert-resolution" required maxLength={2000} value={notes} onChange={event => setNotes(event.target.value)} />
+          {mutation.isError && <p role="alert" className="text-destructive">{mutation.error.message}</p>}
+          <Button type="submit" disabled={mutation.isPending || !notes.trim()}>Confirmar resolución</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  </div>;
 }
