@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, getTableColumns } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { equipmentMaintenanceHistory, branchEquipments } from "@/lib/db/schema";
+import { equipmentMaintenanceHistory, branchEquipments, serviceProviders } from "@/lib/db/schema";
 import { ApiError } from "@/lib/api/error";
 import { ApiHandler } from "@/lib/api/response";
 import { requireTenant, requireAuth } from "@/lib/tenant-context";
@@ -47,16 +47,14 @@ const createMaintenanceSchema = z.object({
     "CALIBRATION",
     "EMERGENCY",
   ]),
-  scheduledDate: z.string().min(1, "La fecha programada es requerida."),
+  scheduledDate: z.iso.datetime({ offset: true }),
   description: z.string().min(1, "La descripción es requerida."),
   providerType: z.enum(["INTERNAL", "EXTERNAL", "CERTIFIED"]).optional(),
-  providerId: z.string().uuid().optional().nullable(),
+  providerId: z.preprocess(value => value === "" ? undefined : value, z.string().uuid().optional().nullable()),
   providerName: z.string().optional().nullable(),
   providerContact: z.string().optional().nullable(),
   technicianName: z.string().optional().nullable(),
   technicianLicense: z.string().optional().nullable(),
-  estimatedDuration: z.number().optional().nullable(),
-  isScheduled: z.boolean().optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -151,10 +149,32 @@ export async function POST(request: NextRequest) {
       scope,
     });
 
+    let providerName = data.providerName;
+    let providerContact = data.providerContact;
+    if (data.providerId) {
+      const [provider] = await db.select().from(serviceProviders).where(and(
+        eq(serviceProviders.id, data.providerId),
+        eq(serviceProviders.companyId, tenant.id),
+        eq(serviceProviders.isActive, true),
+      )).limit(1);
+      if (!provider || provider.providerType !== (data.providerType ?? "INTERNAL")) {
+        throw ApiError.badRequest("El proveedor no está disponible para este tipo de mantenimiento en tu empresa.");
+      }
+      // History stores a provider snapshot, not a providerId column.
+      providerName = provider.name;
+      providerContact = provider.phone || provider.email || data.providerContact;
+    }
+
     const [created] = await db
       .insert(equipmentMaintenanceHistory)
       .values({
-        ...data,
+        maintenanceType: data.maintenanceType,
+        description: data.description,
+        providerType: data.providerType ?? "INTERNAL",
+        providerName,
+        providerContact,
+        technicianName: data.technicianName,
+        technicianLicense: data.technicianLicense,
         equipmentId: equipment.id,
         companyId: tenant.id,
         branchId: equipment.branchId,

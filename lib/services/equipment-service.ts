@@ -182,69 +182,68 @@ export class EquipmentService {
    * Auto-creates/updates catalog entry and links via catalogId
    */
   async createEquipment(data: CreateEquipmentInput, createdBy: string) {
-    let catalogId = data.catalogId;
+    return db.transaction(async (tx) => {
+      let catalogId = data.catalogId;
 
-    if (!catalogId) {
-      const existingCatalog = await db
-        .select({ id: equipmentCatalog.id })
-        .from(equipmentCatalog)
-        .where(and(
-          eq(equipmentCatalog.companyId, data.companyId),
-          eq(equipmentCatalog.name, data.name),
-          eq(equipmentCatalog.type, data.type as any),
-        ))
-        .limit(1);
+      if (!catalogId) {
+        const existingCatalog = await tx
+          .select({ id: equipmentCatalog.id })
+          .from(equipmentCatalog)
+          .where(and(
+            eq(equipmentCatalog.companyId, data.companyId),
+            eq(equipmentCatalog.name, data.name),
+            eq(equipmentCatalog.type, data.type as any),
+          ))
+          .limit(1);
 
-      if (existingCatalog.length > 0) {
-        catalogId = existingCatalog[0].id;
-      } else {
-        const [catalogEntry] = await db
-          .insert(equipmentCatalog)
-          .values({
-            companyId: data.companyId,
-            name: data.name,
-            type: data.type as any,
-            brand: data.brand || null,
-            model: data.model || null,
-            specifications: data.specifications || {},
-            defaultMaintenanceFrequency: data.maintenanceFrequency || null,
-            defaultMaintenanceTasks: [],
-            createdBy,
-          } as any)
-          .returning();
-        catalogId = catalogEntry.id;
+        if (existingCatalog.length > 0) {
+          catalogId = existingCatalog[0].id;
+        } else {
+          const [catalogEntry] = await tx
+            .insert(equipmentCatalog)
+            .values({
+              companyId: data.companyId,
+              name: data.name,
+              type: data.type as any,
+              brand: data.brand || null,
+              model: data.model || null,
+              specifications: data.specifications || {},
+              defaultMaintenanceFrequency: data.maintenanceFrequency || null,
+              defaultMaintenanceTasks: [],
+              createdBy,
+            } as any)
+            .returning();
+          catalogId = catalogEntry.id;
+        }
       }
-    }
 
-    const [equipment] = await db
-      .insert(branchEquipments)
-      .values({
-        ...data,
-        catalogId,
-        createdBy,
-      } as any)
-      .returning();
+      const [equipment] = await tx
+        .insert(branchEquipments)
+        .values({
+          ...data,
+          catalogId,
+          createdBy,
+        } as any)
+        .returning();
 
-    // Create initial maintenance record if nextMaintenanceDate is provided
-    if (data.nextMaintenanceDate) {
-      await db.insert(equipmentMaintenanceHistory).values({
-        id: uuidv4(),
-        equipmentId: equipment.id,
-        companyId: data.companyId,
-        branchId: data.branchId,
-        maintenanceType: 'PREVENTIVE',
-        status: 'SCHEDULED',
-        scheduledDate: data.nextMaintenanceDate,
-        description: `Mantenimiento preventivo programado - Frecuencia: ${data.maintenanceFrequency || 'Mensual'}`,
-        providerType: 'INTERNAL',
-        createdBy,
-      });
-    }
+      // Create initial maintenance record if nextMaintenanceDate is provided
+      if (data.nextMaintenanceDate) {
+        await tx.insert(equipmentMaintenanceHistory).values({
+          id: uuidv4(),
+          equipmentId: equipment.id,
+          companyId: data.companyId,
+          branchId: data.branchId,
+          maintenanceType: 'PREVENTIVE',
+          status: 'SCHEDULED',
+          scheduledDate: data.nextMaintenanceDate,
+          description: `Mantenimiento preventivo programado - Frecuencia: ${data.maintenanceFrequency || 'Mensual'}`,
+          providerType: 'INTERNAL',
+          createdBy,
+        });
+      }
 
-    // Create alert if warranty is expiring soon
-    await this.checkAndCreateWarrantyAlert(equipment.id, data.companyId, data.branchId);
-
-    return equipment;
+      return equipment;
+    });
   }
 
   /**

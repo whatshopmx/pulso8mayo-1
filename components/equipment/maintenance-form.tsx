@@ -23,7 +23,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 import { maintenanceTypes, providerTypes } from "@/lib/equipment-constants";
@@ -52,8 +51,6 @@ const formSchema = z.object({
   providerContact: z.string().optional(),
   technicianName: z.string().optional(),
   technicianLicense: z.string().optional(),
-  estimatedDuration: z.number().optional(),
-  isScheduled: z.boolean(),
 });
 
 type FormData = z.infer<typeof formSchema>;
@@ -84,8 +81,6 @@ export function MaintenanceForm({ initialData, equipmentId: defaultEquipmentId, 
       providerContact: initialData?.providerContact || "",
       technicianName: initialData?.technicianName || "",
       technicianLicense: initialData?.technicianLicense || "",
-      estimatedDuration: initialData?.estimatedDuration || 60,
-      isScheduled: initialData?.isScheduled ?? true,
     },
   });
 
@@ -135,13 +130,14 @@ export function MaintenanceForm({ initialData, equipmentId: defaultEquipmentId, 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...data,
+          providerId: data.providerType === "INTERNAL" ? undefined : data.providerId || undefined,
           scheduledDate: new Date(data.scheduledDate).toISOString(),
         }),
       });
 
       if (!response.ok) {
         const error = await response.json();
-        throw new Error(error.error || "Error al crear el mantenimiento");
+        throw new Error(error.error?.message || "Error al crear el mantenimiento");
       }
 
       toast({
@@ -248,23 +244,6 @@ export function MaintenanceForm({ initialData, equipmentId: defaultEquipmentId, 
               )}
             />
 
-            <FormField
-              control={form.control}
-              name="estimatedDuration"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Duración Estimada (minutos)</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="number"
-                      {...field}
-                      onChange={(e) => field.onChange(e.target.value ? parseInt(e.target.value) : undefined)}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
           </div>
         </div>
 

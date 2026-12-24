@@ -139,9 +139,19 @@ export async function GET(req: NextRequest) {
       await assertBranchOfCompany(tenant.id, scope.branchId);
     }
 
+    const filterValue = (key: string) => {
+      const value = url.searchParams.get(key);
+      return !value || value === "ALL" ? undefined : value;
+    };
+    const filters = z.object({
+      status: z.enum(['ACTIVE', 'INACTIVE', 'UNDER_MAINTENANCE', 'OUT_OF_ORDER', 'DISPOSED']).optional(),
+      type: equipmentTypeSchema.optional(),
+    }).parse({ status: filterValue("status"), type: filterValue("type") });
+
     const equipment = await equipmentService.getEquipmentByScope({
       companyId: tenant.id,
       scope,
+      filters,
     });
 
     return ApiHandler.success(equipment);

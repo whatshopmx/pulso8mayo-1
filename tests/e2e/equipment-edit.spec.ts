@@ -13,8 +13,10 @@ test.beforeAll(async () => {
   const entry = `import React from 'react'; import {createRoot} from 'react-dom/client';
     import Detail from '@/app/dashboard/equipment/[id]/page';
     import {EquipmentForm} from '@/components/equipment/equipment-form';
+    import {MaintenanceForm} from '@/components/equipment/maintenance-form';
     const params=Promise.resolve({id:'equipment-1'});
-    createRoot(document.getElementById('root')).render(location.search.includes('create')
+    createRoot(document.getElementById('root')).render(location.search.includes('maintenance')
+      ? React.createElement(MaintenanceForm,{onSuccess:()=>document.title='Programado'}) : location.search.includes('create')
       ? React.createElement(EquipmentForm,{onSuccess:()=>document.title='Creado'}) : React.createElement(Detail,{params}));`;
   const instance = await createServer({ configFile: false, root, appType: "custom",
     cacheDir: path.join(root, ".tmp/equipment-browser-vite"),
@@ -112,4 +114,25 @@ test("edición conserva precio cero y permite borrar la fecha opcional", async (
   await dialog.getByRole("button", { name: "Guardar Equipo" }).click();
   await expect(dialog).toHaveCount(0);
   expect(row.purchasePrice).toBe(0); expect(row.nextMaintenanceDate).toBeNull();
+});
+
+test("programa mantenimiento interno sin proveedor ni duración simulada", async ({ page }) => {
+  let body: Record<string, unknown> | undefined;
+  const id = "33333333-3333-4333-8333-333333333333";
+  await page.route("**/api/equipment", route => route.fulfill({ json: { data: [{ id, name: "Horno", equipmentCode: "HOR-1" }] } }));
+  await page.route("**/api/equipment/providers", route => route.fulfill({ json: { data: [] } }));
+  await page.route("**/api/equipment/maintenance", route => {
+    body = route.request().postDataJSON();
+    return route.fulfill({ status: 201, json: { data: { id: "order", ...body } } });
+  });
+  await page.goto(url + "?maintenance");
+  await page.getByLabel("Equipo", { exact: false }).click();
+  await page.getByRole("option", { name: "Horno (HOR-1)", exact: true }).click();
+  await page.getByLabel("Descripción del Trabajo", { exact: false }).fill("Revisión interna");
+  await page.getByRole("button", { name: "Programar Mantenimiento", exact: true }).click();
+  await expect(page).toHaveTitle("Programado");
+  expect(body?.equipmentId).toBe(id);
+  expect(body).not.toHaveProperty("providerId");
+  expect(body).not.toHaveProperty("estimatedDuration");
+  expect(body).not.toHaveProperty("isScheduled");
 });
