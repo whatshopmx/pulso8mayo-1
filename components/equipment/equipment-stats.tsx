@@ -18,6 +18,7 @@ import { getEquipmentTypeLabel } from "@/lib/equipment-constants";
 
 interface EquipmentStats {
   total: number;
+  disposed?: number;
   active: number;
   underMaintenance: number;
   outOfOrder: number;
@@ -61,6 +62,7 @@ export function EquipmentStats({ branchId: propBranchId }: EquipmentStatsProps =
 
       setStats({
         total: data.total,
+        disposed: data.disposed,
         active: data.active,
         underMaintenance: data.underMaintenance,
         outOfOrder: data.outOfOrder,
@@ -129,6 +131,9 @@ export function EquipmentStats({ branchId: propBranchId }: EquipmentStatsProps =
           />
         ))}
       </MetricGrid>
+      {typeof stats.disposed === "number" && stats.disposed > 0 && (
+        <p className="text-sm text-muted-foreground">El total incluye {stats.disposed} equipo(s) dado(s) de baja.</p>
+      )}
 
       {topTypes.length > 0 && (
         <Card>

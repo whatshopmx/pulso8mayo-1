@@ -42,6 +42,7 @@ import { useToast } from "@/hooks/use-toast";
 import { EquipmentForm } from "@/components/equipment/equipment-form";
 import { EquipmentMaintenanceAnalyticsCard } from "@/components/equipment/equipment-maintenance-analytics-card";
 import { toDisplayDate } from "@/lib/business-date";
+import { useQueryClient } from "@tanstack/react-query";
 
 interface Equipment {
   id: string;
@@ -160,6 +161,7 @@ const maintenanceTypeLabels: Record<string, string> = {
 };
 
 export default function EquipmentDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const queryClient = useQueryClient();
   const router = useRouter();
   const { toast } = useToast();
   const [equipment, setEquipment] = useState<Equipment | null>(null);
@@ -193,6 +195,7 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
   };
 
   const handleEquipmentUpdated = () => {
+    void queryClient.invalidateQueries({ queryKey: ["equipment"] });
     setIsEditDialogOpen(false);
     fetchEquipment(equipmentId);
     toast({
@@ -209,6 +212,7 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
         method: "DELETE",
       });
       if (!response.ok) throw new Error("Failed to delete equipment");
+      await queryClient.invalidateQueries({ queryKey: ["equipment"] });
       toast({
         title: "Éxito",
         description: "Equipo dado de baja correctamente",

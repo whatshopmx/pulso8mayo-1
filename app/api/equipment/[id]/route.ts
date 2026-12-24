@@ -120,7 +120,7 @@ export async function PUT(
         nextMaintenanceDate: data.nextMaintenanceDate === null ? null : data.nextMaintenanceDate ? new Date(data.nextMaintenanceDate) : undefined,
         lastMaintenanceDate: data.lastMaintenanceDate ? new Date(data.lastMaintenanceDate) : undefined,
       },
-      tenant.userId
+      user.id
     );
     
     return ApiHandler.success(actualizado);
@@ -153,7 +153,7 @@ export async function DELETE(
       scope,
     });
 
-    const baja = await equipmentService.deleteEquipment(equipment.id, tenant.id, tenant.userId);
+    const baja = await equipmentService.deleteEquipment(equipment.id, tenant.id, user.id);
     
     return ApiHandler.success(baja);
   } catch (error) {

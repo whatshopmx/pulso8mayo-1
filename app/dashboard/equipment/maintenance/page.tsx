@@ -25,6 +25,8 @@ import { Plus, Search, Wrench, Calendar, Clock, CheckCircle2 } from "lucide-reac
 import { useToast } from "@/hooks/use-toast";
 import { MaintenanceForm } from "@/components/equipment/maintenance-form";
 import { MaintenanceSchedulesPanel } from "@/components/equipment/maintenance-schedules-panel";
+import { MaintenanceCloseForm } from "@/components/equipment/maintenance-close-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { toDisplayDate } from "@/lib/business-date";
 
 interface MaintenanceRecord {
@@ -40,10 +42,13 @@ interface MaintenanceRecord {
 }
 
 export default function EquipmentMaintenancePage() {
+  const queryClient = useQueryClient();
   const [records, setRecords] = useState<MaintenanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [closing, setClosing] = useState<MaintenanceRecord | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -53,6 +58,7 @@ export default function EquipmentMaintenancePage() {
   const fetchMaintenance = async () => {
     try {
       const res = await fetch("/api/equipment/maintenance");
+      if (!res.ok) throw new Error("No se pudo cargar el historial");
       if (res.ok) {
         const data = await res.json();
         setRecords(data);
@@ -141,12 +147,13 @@ export default function EquipmentMaintenancePage() {
                     <TableHead>Fecha Programada</TableHead>
                     <TableHead>Estado</TableHead>
                     <TableHead>Proveedor</TableHead>
+                    <TableHead>Acciones</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredRecords.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={5} className="text-center py-8">
+                      <TableCell colSpan={6} className="text-center py-8">
                         <Calendar className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
                         <p className="text-muted-foreground">No hay registros de mantenimiento</p>
                       </TableCell>
@@ -159,6 +166,10 @@ export default function EquipmentMaintenancePage() {
                         <TableCell>{toDisplayDate(record.scheduledDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}</TableCell>
                         <TableCell>{getStatusBadge(record.status)}</TableCell>
                         <TableCell>{record.providerName || "-"}</TableCell>
+                        <TableCell>
+                          {["SCHEDULED", "IN_PROGRESS", "OVERDUE"].includes(record.status) &&
+                            <Button variant="outline" size="sm" onClick={() => setClosing(record)} aria-label={`Cerrar mantenimiento de ${record.equipmentName}`}>Cerrar</Button>}
+                        </TableCell>
                       </TableRow>
                     ))
                   )}
@@ -256,7 +267,18 @@ export default function EquipmentMaintenancePage() {
         </TabsContent>
       </Tabs>
 
-      <MaintenanceSchedulesPanel />
+      <MaintenanceSchedulesPanel key={refreshVersion} />
+      <Dialog open={closing !== null} onOpenChange={open => { if (!open) setClosing(null); }}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader><DialogTitle>Cerrar mantenimiento — {closing?.equipmentName}</DialogTitle></DialogHeader>
+          {closing && <MaintenanceCloseForm equipmentId={closing.equipmentId} maintenanceId={closing.id} onSuccess={() => {
+            setClosing(null);
+            setRefreshVersion(value => value + 1);
+            void queryClient.invalidateQueries({ queryKey: ["equipment"] });
+            void fetchMaintenance();
+          }} />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

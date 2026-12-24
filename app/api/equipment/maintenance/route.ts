@@ -165,9 +165,7 @@ export async function POST(request: NextRequest) {
       providerContact = provider.phone || provider.email || data.providerContact;
     }
 
-    const [created] = await db
-      .insert(equipmentMaintenanceHistory)
-      .values({
+    const created = await equipmentService.createMaintenance({
         maintenanceType: data.maintenanceType,
         description: data.description,
         providerType: data.providerType ?? "INTERNAL",
@@ -178,11 +176,8 @@ export async function POST(request: NextRequest) {
         equipmentId: equipment.id,
         companyId: tenant.id,
         branchId: equipment.branchId,
-        status: "SCHEDULED",
         scheduledDate: new Date(data.scheduledDate),
-        createdBy: user.id,
-      })
-      .returning();
+      }, user.id);
 
     // Programar no es haber mantenido: `lastMaintenanceDate` sólo lo fija el
     // cierre real. Actualizarlo aquí marcaba como mantenido un equipo por una

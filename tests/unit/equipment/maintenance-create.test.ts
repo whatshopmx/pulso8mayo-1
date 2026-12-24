@@ -8,7 +8,10 @@ vi.mock("@/lib/tenant-context", () => ({
   requireAuth: async () => ({ user: { id: "actor", role: mocks.role, branchId: null } }),
   requireTenant: async () => ({ id: "company", branchId: null }),
 }));
-vi.mock("@/lib/services/equipment-service", () => ({ equipmentService: { getEquipmentInScope: mocks.get } }));
+vi.mock("@/lib/services/equipment-service", () => ({ equipmentService: {
+  getEquipmentInScope: mocks.get,
+  createMaintenance: async (data: object, actor: string) => (await mocks.values({ ...data, createdBy: actor, status: "SCHEDULED" }).returning())[0],
+} }));
 vi.mock("@/lib/db", () => ({ db: {
   insert: () => ({ values: mocks.values }),
   select: () => ({ from: () => ({ where: () => ({ limit: async () => mocks.provider ? [mocks.provider] : [] }) }) }),

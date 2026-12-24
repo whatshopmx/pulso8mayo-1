@@ -19,7 +19,6 @@
 import { and, desc, eq, isNull, lte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
-  branchEquipments,
   equipmentMaintenanceHistory,
   equipmentMaintenanceSchedules,
   users,
@@ -32,8 +31,8 @@ import {
   validateMaintenanceScheduleInput,
   type MaintenanceFrequency,
   type MaintenanceType,
-  type NextOccurrenceAnchor,
 } from "./maintenance-schedule-rules";
+import { assertEquipmentOperable, lockMaintenanceEquipment, syncNextMaintenanceDate } from "./equipment-maintenance-lifecycle";
 
 export type MaintenanceScheduleRow = typeof equipmentMaintenanceSchedules.$inferSelect;
 export type MaintenanceOrderRow = typeof equipmentMaintenanceHistory.$inferSelect;
@@ -81,28 +80,9 @@ export async function createMaintenanceSchedule(
   }
 
   return db.transaction(async (tx) => {
-    const [equipment] = await tx
-      .select({
-        id: branchEquipments.id,
-        companyId: branchEquipments.companyId,
-        branchId: branchEquipments.branchId,
-        location: branchEquipments.location,
-      })
-      .from(branchEquipments)
-      .where(
-        and(
-          eq(branchEquipments.id, input.equipmentId),
-          eq(branchEquipments.companyId, input.companyId),
-        ),
-      )
-      .limit(1);
-
-    if (!equipment) {
-      throw ApiError.notFound("Equipo no encontrado para la empresa.");
-    }
-    if (equipment.branchId !== input.branchId) {
-      throw ApiError.forbidden("El equipo pertenece a otra sucursal.");
-    }
+    const asset = await lockMaintenanceEquipment(tx, input.equipmentId, input.companyId, input.branchId);
+    assertEquipmentOperable(asset.status);
+    const equipment = asset;
 
     if (input.assigneeId) {
       const [assignee] = await tx
@@ -149,6 +129,7 @@ export async function createMaintenanceSchedule(
       })
       .returning();
 
+    await syncNextMaintenanceDate(tx, input.equipmentId, input.companyId);
     return created;
   });
 }
@@ -175,6 +156,11 @@ export async function updateMaintenanceSchedule(params: {
   }>;
 }): Promise<MaintenanceScheduleRow> {
   return db.transaction(async (tx) => {
+    const [ref] = await tx.select({ equipmentId: equipmentMaintenanceSchedules.equipmentId }).from(equipmentMaintenanceSchedules)
+      .where(and(eq(equipmentMaintenanceSchedules.id, params.scheduleId), eq(equipmentMaintenanceSchedules.companyId, params.companyId)));
+    if (!ref) throw ApiError.notFound("Programación de mantenimiento no encontrada.");
+    const asset = await lockMaintenanceEquipment(tx, ref.equipmentId, params.companyId, params.branchId);
+    assertEquipmentOperable(asset.status);
     const [existing] = await tx
       .select()
       .from(equipmentMaintenanceSchedules)
@@ -282,6 +268,7 @@ export async function updateMaintenanceSchedule(params: {
       .where(eq(equipmentMaintenanceSchedules.id, existing.id))
       .returning();
 
+    await syncNextMaintenanceDate(tx, asset.id, params.companyId);
     return updated;
   });
 }
@@ -358,15 +345,23 @@ export async function generateDueMaintenanceOrders(params: {
 
   for (const cand of candidates) {
     await db.transaction(async (tx) => {
+      const [ref] = await tx.select({ equipmentId: equipmentMaintenanceSchedules.equipmentId, companyId: equipmentMaintenanceSchedules.companyId })
+        .from(equipmentMaintenanceSchedules).where(eq(equipmentMaintenanceSchedules.id, cand.id));
+      if (!ref) return;
+      const asset = await lockMaintenanceEquipment(tx, ref.equipmentId, ref.companyId);
       const [schedule] = await tx
         .select()
         .from(equipmentMaintenanceSchedules)
         .where(eq(equipmentMaintenanceSchedules.id, cand.id))
         .for("update");
 
-      if (!schedule || !isScheduleDue(schedule, now)) {
+      if (!schedule) return;
+      if (asset.status === "DISPOSED") {
+        await tx.update(equipmentMaintenanceSchedules).set({ isActive: false, updatedAt: new Date() })
+          .where(eq(equipmentMaintenanceSchedules.id, schedule.id));
         return;
       }
+      if (!isScheduleDue(schedule, now)) return;
 
       const dueDate = schedule.nextScheduledDate!;
       const occurrenceKey = buildMaintenanceOccurrenceKey(schedule.id, dueDate);
@@ -390,7 +385,7 @@ export async function generateDueMaintenanceOrders(params: {
           maintenanceType: schedule.maintenanceType,
           status: "SCHEDULED",
           scheduledDate: dueDate,
-          durationMinutes: schedule.estimatedDurationMinutes ?? null,
+          durationMinutes: null,
           description,
           providerType: schedule.providerType,
           createdBy: schedule.assigneeId ?? schedule.createdBy,
@@ -425,13 +420,7 @@ export async function generateDueMaintenanceOrders(params: {
         })
         .where(eq(equipmentMaintenanceSchedules.id, schedule.id));
 
-      await tx
-        .update(branchEquipments)
-        .set({
-          nextMaintenanceDate: nextDate,
-          updatedAt: new Date(),
-        })
-        .where(eq(branchEquipments.id, schedule.equipmentId));
+      await syncNextMaintenanceDate(tx, schedule.equipmentId, schedule.companyId);
     });
   }
 
@@ -444,112 +433,6 @@ export async function generateDueMaintenanceOrders(params: {
   };
 }
 
-/**
- * Cierra una orden de mantenimiento y aplica la regla explícita de siguiente
- * ocurrencia sobre su programación padre (cuando `anchorMode === "COMPLETED_DATE"`
- * o cuando la programación todavía apuntaba a esta misma fecha).
- */
-export async function completeScheduledMaintenanceOrder(params: {
-  companyId: string;
-  branchId: string;
-  orderId: string;
-  actorId: string;
-  workPerformed: string;
-  completedDate?: Date;
-  durationMinutes?: number | null;
-  partsCost?: number | null;
-  laborCost?: number | null;
-  anchorMode?: NextOccurrenceAnchor;
-}): Promise<{ order: MaintenanceOrderRow; nextScheduledDate: Date | null }> {
-  const completedDate = params.completedDate ?? new Date();
-  const anchorMode = params.anchorMode ?? "SCHEDULED_DATE";
+export { completeEquipmentMaintenance as completeScheduledMaintenanceOrder } from "./equipment-maintenance-lifecycle";
 
-  return db.transaction(async (tx) => {
-    const [order] = await tx
-      .select()
-      .from(equipmentMaintenanceHistory)
-      .where(
-        and(
-          eq(equipmentMaintenanceHistory.id, params.orderId),
-          eq(equipmentMaintenanceHistory.companyId, params.companyId),
-        ),
-      )
-      .for("update");
-
-    if (!order) {
-      throw ApiError.notFound("Orden de mantenimiento no encontrada.");
-    }
-    if (order.branchId !== params.branchId) {
-      throw ApiError.forbidden("La orden pertenece a otra sucursal.");
-    }
-
-    const totalCost =
-      params.partsCost !== undefined || params.laborCost !== undefined
-        ? (params.partsCost ?? 0) + (params.laborCost ?? 0)
-        : order.totalCost;
-
-    let nextScheduledDate: Date | null = null;
-    if (order.scheduleId) {
-      const [schedule] = await tx
-        .select()
-        .from(equipmentMaintenanceSchedules)
-        .where(eq(equipmentMaintenanceSchedules.id, order.scheduleId))
-        .for("update");
-
-      if (schedule) {
-        const resolved = resolveNextScheduledOccurrence({
-          scheduledDate: order.scheduledDate,
-          completedDate,
-          frequency: schedule.frequency as MaintenanceFrequency,
-          customDays: schedule.customDays,
-          effectiveUntil: schedule.effectiveUntil,
-          anchorMode,
-        });
-        nextScheduledDate = resolved.nextDate;
-
-        await tx
-          .update(equipmentMaintenanceSchedules)
-          .set({
-            lastExecutedDate: completedDate,
-            nextScheduledDate: resolved.nextDate,
-            isActive: resolved.deactivate ? false : schedule.isActive,
-            updatedBy: params.actorId,
-            updatedAt: new Date(),
-          })
-          .where(eq(equipmentMaintenanceSchedules.id, schedule.id));
-      }
-    }
-
-    const [updatedOrder] = await tx
-      .update(equipmentMaintenanceHistory)
-      .set({
-        status: "COMPLETED",
-        completedDate,
-        workPerformed: params.workPerformed,
-        durationMinutes: params.durationMinutes ?? order.durationMinutes,
-        partsCost: params.partsCost ?? order.partsCost,
-        laborCost: params.laborCost ?? order.laborCost,
-        totalCost,
-        nextMaintenanceDate: nextScheduledDate,
-        updatedBy: params.actorId,
-        updatedAt: new Date(),
-      })
-      .where(eq(equipmentMaintenanceHistory.id, order.id))
-      .returning();
-
-    await tx
-      .update(branchEquipments)
-      .set({
-        lastMaintenanceDate: completedDate,
-        nextMaintenanceDate: nextScheduledDate,
-        updatedBy: params.actorId,
-        updatedAt: new Date(),
-      })
-      .where(eq(branchEquipments.id, order.equipmentId));
-
-    return { order: updatedOrder, nextScheduledDate };
-  });
-}
-
-/** Exposición de helper para pruebas/operación con SQL crudo. */
 export const _sqlRef = sql;

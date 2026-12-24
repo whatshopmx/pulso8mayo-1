@@ -39,9 +39,10 @@ const completeMaintenanceSchema = z.object({
     cost: z.number().optional(),
     partNumber: z.string().optional(),
   })).optional(),
-  partsCost: z.number().optional(),
-  laborCost: z.number().optional(),
-  totalCost: z.number().optional(),
+  partsCost: z.number().int().min(0).max(2147483647).optional(),
+  laborCost: z.number().int().min(0).max(2147483647).optional(),
+  totalCost: z.number().int().min(0).max(2147483647).optional(),
+  durationMinutes: z.number().int().min(0).max(2147483647).nullable().optional(),
   findings: z.string().optional(),
   recommendations: z.string().optional(),
   nextMaintenanceDate: z.string().datetime().optional(),
@@ -135,7 +136,7 @@ export async function POST(
         ...data,
         scheduledDate: new Date(data.scheduledDate),
       },
-      tenant.userId
+      user.id
     );
     
     return ApiHandler.success(maintenance, 201);
@@ -188,11 +189,12 @@ export async function PUT(
       tenant.id,
       {
         ...validatedData,
+        approvedBy: validatedData.approvedBy ? user.id : undefined,
         nextMaintenanceDate: validatedData.nextMaintenanceDate 
           ? new Date(validatedData.nextMaintenanceDate) 
           : undefined,
       },
-      tenant.userId
+      user.id
     );
     
     return ApiHandler.success(maintenance);

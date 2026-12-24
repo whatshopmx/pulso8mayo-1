@@ -14,16 +14,19 @@ test.beforeAll(async () => {
     import Detail from '@/app/dashboard/equipment/[id]/page';
     import {EquipmentForm} from '@/components/equipment/equipment-form';
     import {MaintenanceForm} from '@/components/equipment/maintenance-form';
+    import MaintenancePage from '@/app/dashboard/equipment/maintenance/page';
+    import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
     const params=Promise.resolve({id:'equipment-1'});
-    createRoot(document.getElementById('root')).render(location.search.includes('maintenance')
+    const view = location.search.includes('close-page') ? React.createElement(MaintenancePage) : location.search.includes('maintenance')
       ? React.createElement(MaintenanceForm,{onSuccess:()=>document.title='Programado'}) : location.search.includes('create')
-      ? React.createElement(EquipmentForm,{onSuccess:()=>document.title='Creado'}) : React.createElement(Detail,{params}));`;
+      ? React.createElement(EquipmentForm,{onSuccess:()=>document.title='Creado'}) : React.createElement(Detail,{params});
+    createRoot(document.getElementById('root')).render(React.createElement(QueryClientProvider,{client:new QueryClient()},view));`;
   const instance = await createServer({ configFile: false, root, appType: "custom",
     cacheDir: path.join(root, ".tmp/equipment-browser-vite"),
     esbuild: { jsx: "automatic" }, css: { postcss: { plugins: [] } },
     resolve: { alias: { "@": root }, dedupe: ["react", "react-dom"] },
     optimizeDeps: { entries: [], noDiscovery: true, include: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime",
-      "react-hook-form", "@hookform/resolvers/zod", "zod", "date-fns", "date-fns/locale", "react-day-picker",
+      "react-hook-form", "@hookform/resolvers/zod", "zod", "date-fns", "date-fns/locale", "react-day-picker", "@tanstack/react-query",
       "lucide-react", "radix-ui", "@radix-ui/react-slot", "@radix-ui/react-dialog", "@radix-ui/react-select", "@radix-ui/react-label",
       "@radix-ui/react-popover", "@radix-ui/react-tabs", "@radix-ui/react-switch", "class-variance-authority", "clsx", "tailwind-merge"] },
     plugins: [{ name: "equipment-fixture", enforce: "pre",
@@ -135,4 +138,63 @@ test("programa mantenimiento interno sin proveedor ni duración simulada", async
   expect(body).not.toHaveProperty("providerId");
   expect(body).not.toHaveProperty("estimatedDuration");
   expect(body).not.toHaveProperty("isScheduled");
+});
+
+test("programa, cierra y recarga con historial y recurrencias actualizados", async ({ page }) => {
+  const equipmentId = "33333333-3333-4333-8333-333333333333";
+  const orderId = "44444444-4444-4444-8444-444444444444";
+  let rows: Array<Record<string, unknown>> = [];
+  let scheduleReads = 0;
+  let closeBody: Record<string, unknown> | undefined;
+  await page.route("**/api/equipment", route => route.fulfill({ json: { data: [{ id: equipmentId, name: "Horno", equipmentCode: "HOR-1" }] } }));
+  await page.route("**/api/equipment/providers", route => route.fulfill({ json: { data: [] } }));
+  await page.route("**/api/equipment/maintenance/schedules", route => { scheduleReads++; return route.fulfill({ json: { data: { schedules: [] } } }); });
+  await page.route("**/api/equipment/maintenance", route => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON();
+      rows = [{ id: orderId, ...body, status: "SCHEDULED", equipmentName: "Horno" }];
+      return route.fulfill({ status: 201, json: { data: rows[0] } });
+    }
+    return route.fulfill({ json: rows });
+  });
+  await page.route(`**/api/equipment/${equipmentId}/maintenance`, route => {
+    closeBody = route.request().postDataJSON();
+    rows = rows.map(row => ({ ...row, ...closeBody, status: "COMPLETED", completedDate: new Date().toISOString() }));
+    return route.fulfill({ json: { data: rows[0] } });
+  });
+  await page.goto(url + "?close-page");
+  await page.getByRole("button", { name: "Nuevo Mantenimiento", exact: true }).click();
+  const create = page.getByRole("dialog");
+  await create.getByLabel("Equipo", { exact: false }).click();
+  await page.getByRole("option", { name: "Horno (HOR-1)", exact: true }).click();
+  await create.getByLabel("Descripción del Trabajo", { exact: false }).fill("Revisión completa");
+  await create.getByRole("button", { name: "Programar Mantenimiento", exact: true }).click();
+  await page.getByRole("button", { name: "Cerrar mantenimiento de Horno" }).click();
+  const close = page.getByRole("dialog");
+  await expect(close.getByRole("button", { name: "Confirmar cierre" })).toBeDisabled();
+  await close.getByLabel("Trabajo realizado", { exact: true }).fill("Revisión terminada");
+  await close.getByLabel("Refacciones ($)", { exact: true }).fill("1250.75");
+  await close.getByLabel("Mano de obra ($)", { exact: true }).fill("0");
+  await close.getByLabel("Duración real", { exact: false }).fill("30");
+  await close.getByRole("button", { name: "Confirmar cierre" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("Completado", { exact: true })).toBeVisible();
+  expect(closeBody).toMatchObject({ maintenanceId: orderId, partsCost: 125075, laborCost: 0, durationMinutes: 30 });
+  await expect.poll(() => scheduleReads).toBeGreaterThanOrEqual(2);
+  await page.reload();
+  await expect(page.getByText("Completado", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cerrar mantenimiento de Horno" })).toHaveCount(0);
+});
+
+test("un conflicto de cierre permanece visible y no completa la orden", async ({ page }) => {
+  await page.route("**/api/equipment/maintenance/schedules", route => route.fulfill({ json: { data: { schedules: [] } } }));
+  await page.route("**/api/equipment/maintenance", route => route.fulfill({ json: [{ id: "order", equipmentId: "equipment-1", equipmentName: "Horno", status: "SCHEDULED", maintenanceType: "PREVENTIVE", description: "Revisión", scheduledDate: "2027-01-15T12:00:00Z" }] }));
+  await page.route("**/api/equipment/equipment-1/maintenance", route => route.fulfill({ status: 409, json: { error: { message: "La orden ya cambió" } } }));
+  await page.goto(url + "?close-page");
+  await page.getByRole("button", { name: "Cerrar mantenimiento de Horno" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Trabajo realizado", { exact: true }).fill("Intento de cierre");
+  await dialog.getByRole("button", { name: "Confirmar cierre" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("La orden ya cambió");
+  await expect(dialog).toBeVisible();
 });

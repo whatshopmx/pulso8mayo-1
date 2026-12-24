@@ -26,6 +26,7 @@ import { assertBranchOfCompany } from '@/lib/branch-scope';
 import { assertScopeCoversBranch } from '@/lib/equipment/scope';
 import { ApiError } from '@/lib/api/error';
 import { v4 as uuidv4 } from 'uuid';
+import { assertEquipmentOperable, completeEquipmentMaintenance, disposeEquipment, lockMaintenanceEquipment, syncNextMaintenanceDate, type MaintenanceCompletionInput } from './equipment-maintenance-lifecycle';
 
 /** Una fila de inventario tal como sale de la base. */
 export type EquipmentRow = typeof branchEquipments.$inferSelect;
@@ -182,6 +183,7 @@ export class EquipmentService {
    * Auto-creates/updates catalog entry and links via catalogId
    */
   async createEquipment(data: CreateEquipmentInput, createdBy: string) {
+    if (data.status === 'DISPOSED' && data.nextMaintenanceDate) throw ApiError.conflict('Un equipo dado de baja no puede programar mantenimiento.');
     return db.transaction(async (tx) => {
       let catalogId = data.catalogId;
 
@@ -415,19 +417,24 @@ export class EquipmentService {
     data: UpdateEquipmentInput,
     updatedBy: string
   ) {
-    const [updated] = await db
-      .update(branchEquipments)
-      .set({
-        ...data,
-        updatedBy,
-        updatedAt: new Date(),
-      } as any)
-      .where(and(
-        eq(branchEquipments.id, equipmentId),
-        eq(branchEquipments.companyId, companyId)
-      ))
-      .returning();
-    return updated;
+    if (data.status === 'DISPOSED') throw ApiError.badRequest('Usa la acción Dar de baja para cancelar la programación de forma segura.');
+    return db.transaction(async tx => {
+      const asset = await lockMaintenanceEquipment(tx, equipmentId, companyId);
+      assertEquipmentOperable(asset.status);
+      const [updated] = await tx
+        .update(branchEquipments)
+        .set({
+          ...data,
+          updatedBy,
+          updatedAt: new Date(),
+        } as any)
+        .where(and(
+          eq(branchEquipments.id, equipmentId),
+          eq(branchEquipments.companyId, companyId)
+        ))
+        .returning();
+      return updated;
+    });
   }
 
   /**
@@ -437,19 +444,7 @@ export class EquipmentService {
    * ajeno era la versión destructiva del mismo agujero.
    */
   async deleteEquipment(equipmentId: string, companyId: string, updatedBy: string) {
-    const [updated] = await db
-      .update(branchEquipments)
-      .set({
-        status: 'DISPOSED',
-        updatedBy,
-        updatedAt: new Date(),
-      })
-      .where(and(
-        eq(branchEquipments.id, equipmentId),
-        eq(branchEquipments.companyId, companyId)
-      ))
-      .returning();
-    return updated;
+    return disposeEquipment(equipmentId, companyId, updatedBy);
   }
 
   /**
@@ -507,15 +502,17 @@ export class EquipmentService {
    * Create maintenance record
    */
   async createMaintenance(data: CreateMaintenanceInput, createdBy: string) {
-    const maintenanceData: Record<string, unknown> = {
-      ...data,
-      createdBy,
-    };
-    const [maintenance] = await db
-      .insert(equipmentMaintenanceHistory)
-      .values(maintenanceData as any)
-      .returning();
-    return maintenance;
+    return db.transaction(async tx => {
+      const asset = await lockMaintenanceEquipment(tx, data.equipmentId, data.companyId, data.branchId);
+      assertEquipmentOperable(asset.status);
+      const [maintenance] = await tx.insert(equipmentMaintenanceHistory).values({
+        ...data, maintenanceType: data.maintenanceType as typeof equipmentMaintenanceHistory.$inferInsert.maintenanceType,
+        providerType: data.providerType as typeof equipmentMaintenanceHistory.$inferInsert.providerType,
+        createdBy,
+      }).returning();
+      await syncNextMaintenanceDate(tx, asset.id, asset.companyId);
+      return maintenance;
+    });
   }
 
   /**
@@ -569,55 +566,11 @@ export class EquipmentService {
   async completeMaintenance(
     maintenanceId: string,
     companyId: string,
-    data: {
-      workPerformed: string;
-      tasksCompleted?: unknown[];
-      partsUsed?: unknown[];
-      partsCost?: number;
-      laborCost?: number;
-      totalCost?: number;
-      findings?: string;
-      recommendations?: string;
-      nextMaintenanceDate?: Date;
-      beforePhotos?: string[];
-      afterPhotos?: string[];
-      documents?: string[];
-      signatureUrl?: string;
-      approvedBy?: string;
-    },
+    data: MaintenanceCompletionInput,
     updatedBy: string
   ) {
-    const [updated] = await db
-      .update(equipmentMaintenanceHistory)
-      .set({
-        ...data,
-        status: 'COMPLETED',
-        completedDate: new Date(),
-        updatedBy,
-        updatedAt: new Date(),
-      })
-      .where(and(
-        eq(equipmentMaintenanceHistory.id, maintenanceId),
-        eq(equipmentMaintenanceHistory.companyId, companyId)
-      ))
-      .returning();
-
-    // Update equipment last maintenance date
-    if (updated) {
-      await db
-        .update(branchEquipments)
-        .set({
-          lastMaintenanceDate: updated.completedDate,
-          nextMaintenanceDate: data.nextMaintenanceDate,
-          updatedAt: new Date(),
-        })
-        .where(and(
-          eq(branchEquipments.id, updated.equipmentId),
-          eq(branchEquipments.companyId, companyId)
-        ));
-    }
-
-    return updated;
+    const result = await completeEquipmentMaintenance({ ...data, orderId: maintenanceId, companyId, actorId: updatedBy });
+    return result.order;
   }
 
   /**
@@ -951,7 +904,8 @@ export class EquipmentService {
     const conditions = [];
     if (branchId && branchId !== 'ALL' && branchId !== 'all') {
       conditions.push(eq(branchEquipments.branchId, branchId));
-    } else if (companyId) {
+    }
+    if (companyId) {
       conditions.push(eq(branchEquipments.companyId, companyId));
     }
 
@@ -962,6 +916,7 @@ export class EquipmentService {
 
     const stats = {
       total: equipment.length,
+      disposed: equipment.filter(e => e.status === 'DISPOSED').length,
       active: equipment.filter(e => e.status === 'ACTIVE').length,
       underMaintenance: equipment.filter(e => e.status === 'UNDER_MAINTENANCE').length,
       outOfOrder: equipment.filter(e => e.status === 'OUT_OF_ORDER').length,
