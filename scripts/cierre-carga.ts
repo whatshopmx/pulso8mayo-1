@@ -134,8 +134,8 @@ async function runScale(spec: ScaleSpec) {
     const companyB = randomUUID();
     const branchIdsA = Array.from({ length: spec.branchesA }, () => randomUUID());
     const branchIdsB = Array.from({ length: spec.branchesB }, () => randomUUID());
-    const branchSetA = new Set(branchIdsA);
-    const branchSetB = new Set(branchIdsB);
+    const branchSetA = new Set<string>(branchIdsA);
+    const branchSetB = new Set<string>(branchIdsB);
 
     const password = `Rc15-${randomUUID()}`;
     const hashed = await hashPassword(password);
