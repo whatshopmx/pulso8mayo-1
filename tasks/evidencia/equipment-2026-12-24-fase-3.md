@@ -34,7 +34,8 @@ Para conservar incrementos de hasta cinco archivos se separó el trabajo compart
 | `pnpm.cmd exec tsc --noEmit --project .tmp/equipment-phase3-tsconfig.json` con heap de 8 GB | Exit 0. Configuración temporal enfoca archivos funcionales de Equipos y dependencias; no certifica tipos de todo el repositorio. |
 | ESLint focalizado en servicios nuevos, rutas, formulario, página y tests | Exit 0; seis advertencias previas en la página de mantenimiento. |
 | `git diff --check` en archivos afectados | Exit 0. |
-| Build completo con heap de 8 GB y red autorizada | Compilación finalizada en 11 minutos; revisión global de TypeScript en curso. |
+| Build completo con heap de 8 GB y red autorizada | Compilación finalizada en 11 minutos. Exit 1: TypeScript falla en `tests/integration/helpers/sales-runtime-next-server.ts:40:76` (string/AddressInfo, propiedad port). Archivo con cambios previos ajenos; no se modificó. |
+| `pnpm.cmd exec tsc --noEmit --project .tmp/equipment-existing-build-blocker-tsconfig.json` | Exit 1: reproduce aisladamente TS2339 en ese mismo helper. |
 
 ## Escenarios cubiertos con SQL
 
@@ -46,4 +47,4 @@ PGlite ejercita SQL real y transacciones, pero usa una conexión embebida. Promi
 
 Navegador monta componentes reales con respuestas HTTP controladas; rutas y persistencia se comprueban por separado con SQL y sesión de prueba. No se declara validación de autenticación Next completa ni de integraciones externas.
 
-T07–T09 implementadas con estas verificaciones focalizadas. Checkpoint general pendiente del resultado del build y revisión de fase. T10–T18 pendientes.
+T07–T09 implementadas con estas verificaciones focalizadas, commit `fac98c31`. Checkpoint general bloqueado por el error de tipos del helper ajeno y pendiente de revisión de fase. No se declara build aprobado. T10–T18 pendientes.
