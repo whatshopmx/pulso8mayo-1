@@ -1,17 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { 
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -20,9 +13,11 @@ import {
   AlertTriangle,
   Clock
 } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
+import { useQuery } from "@tanstack/react-query";
+import { businessDateIso, parseCivilDate } from "@/lib/business-date";
+import { apiErrorMessage } from "@/lib/api/error";
 import { useTenant } from "@/hooks/use-tenant";
-import { format, addMonths, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay } from "date-fns";
+import { format, addMonths, subMonths, startOfMonth, endOfMonth, isSameDay } from "date-fns";
 import { es } from "date-fns/locale";
 
 interface MaintenanceEvent {
@@ -37,52 +32,31 @@ interface MaintenanceEvent {
 }
 
 export function MaintenanceCalendar({ branchId: propBranchId }: { branchId?: string | null } = {}) {
-  const { toast } = useToast();
   const { tenant } = useTenant();
   const branchId = propBranchId !== undefined ? propBranchId : tenant?.branchId;
-  const [currentDate, setCurrentDate] = useState(new Date());
-  const [events, setEvents] = useState<MaintenanceEvent[]>([]);
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
-  const [view, setView] = useState<"month" | "week">("month");
-  const [isLoading, setIsLoading] = useState(false);
-
-  useEffect(() => {
-    if (branchId) {
-      fetchEvents();
-    }
-  }, [branchId, currentDate]);
-
-  const fetchEvents = async () => {
-    try {
-      setIsLoading(true);
-      // Get upcoming maintenance for the month
-      const response = await fetch(`/api/equipment/maintenance/upcoming?branchId=${branchId}&days=60`);
-      if (!response.ok) throw new Error("Failed to fetch maintenance");
-      
-      const data = await response.json();
-      const events = (data.data || []).map((item: any) => ({
-        id: item.maintenance.id,
-        equipmentId: item.equipment.id,
-        equipmentName: item.equipment.name,
-        equipmentCode: item.equipment.equipmentCode,
-        date: new Date(item.maintenance.scheduledDate),
-        type: item.maintenance.maintenanceType,
-        status: item.maintenance.status,
-        isOverdue: new Date(item.maintenance.scheduledDate) < new Date() && 
-                   item.maintenance.status === 'SCHEDULED',
+  const [currentDate, setCurrentDate] = useState(() => parseCivilDate(businessDateIso()));
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(() => parseCivilDate(businessDateIso()));
+  const start = format(startOfMonth(currentDate), "yyyy-MM-dd");
+  const end = format(endOfMonth(currentDate), "yyyy-MM-dd");
+  const query = useQuery({
+    queryKey: ["equipment-calendar", tenant?.id, tenant?.userId, tenant?.branchId, branchId ?? "ALL", start, end],
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({ start, end });
+      if (branchId) params.set("branchId", branchId);
+      const response = await fetch("/api/equipment/maintenance/upcoming?" + params, { signal });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(apiErrorMessage(body, "No se pudo cargar el calendario de mantenimientos."));
+      if (!Array.isArray(body?.data)) throw new Error("La respuesta del calendario no es v?lida.");
+      return body.data.map((item: { maintenance: {id:string;scheduledDate:string;maintenanceType:string;status:string}; equipment:{id:string;name:string;equipmentCode:string} }): MaintenanceEvent => ({
+        id: item.maintenance.id, equipmentId: item.equipment.id, equipmentName: item.equipment.name,
+        equipmentCode: item.equipment.equipmentCode, date: parseCivilDate(businessDateIso(new Date(item.maintenance.scheduledDate))),
+        type: item.maintenance.maintenanceType, status: item.maintenance.status,
+        isOverdue: item.maintenance.status === "OVERDUE" || (item.maintenance.status === "SCHEDULED" && businessDateIso(new Date(item.maintenance.scheduledDate)) < businessDateIso()),
       }));
-      
-      setEvents(events);
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: "No se pudo cargar el calendario de mantenimientos",
-        variant: "destructive",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    }, retry: false,
+  });
+  const events = query.data ?? [];
+  const isLoading = query.isPending;
 
   const getEventsForDate = (date: Date) => {
     return events.filter(event => isSameDay(event.date, date));
@@ -134,13 +108,13 @@ export function MaintenanceCalendar({ branchId: propBranchId }: { branchId?: str
             Calendario de Mantenimientos
           </CardTitle>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="icon" onClick={prevMonth}>
+            <Button variant="outline" size="icon" aria-label="Mes anterior" onClick={prevMonth}>
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <span className="text-lg font-medium min-w-[150px] text-center">
               {format(currentDate, "MMMM yyyy", { locale: es })}
             </span>
-            <Button variant="outline" size="icon" onClick={nextMonth}>
+            <Button variant="outline" size="icon" aria-label="Mes siguiente" onClick={nextMonth}>
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
@@ -188,7 +162,7 @@ export function MaintenanceCalendar({ branchId: propBranchId }: { branchId?: str
                 }
               </h3>
               
-              {isLoading ? (
+              {query.isError ? (<div role="alert" className="space-y-2 border rounded-lg p-4"><p>No se pudo cargar el calendario de mantenimientos.</p><Button variant="outline" onClick={() => void query.refetch()}>Reintentar</Button></div>) : isLoading ? (
                 <div className="flex items-center justify-center h-48">
                   <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
                 </div>
