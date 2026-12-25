@@ -54,36 +54,36 @@ export interface ShiftSessionSummary {
     };
 }
 
-// Ley Federal de Trabajo - México
-// Artículo 67: Jornada nocturna es de 22:00 a 06:00
-// Artículo 68: Horas extras diurnas = 100% extra (2x)
-// Artículo 69: Horas extras nocturnas = 150% extra (3x)
-// Artículo 71: Día séptimo (domingo) = 25% extra mínimo
-// After 48 hours/week = overtime
+// Ley Federal del Trabajo (LFT) - México
+// Art. 60: Diurna (06:00-20:00), Nocturna (20:00-06:00), Mixta (< 3.5h nocturnas; >= 3.5h se reputa nocturna)
+// Art. 61: Duración máxima: 8h diurna, 7.5h mixta, 7h nocturna
+// Arts. 66-68: Primeras 9h extra semanales = 2x (doble); excedente = 3x (triple)
+// Art. 71: Prima dominical = +25% mínimo
+// Arts. 74-75: Días de descanso obligatorio = 3x (salario normal + doble)
 
 const OVERTIME_RULES: OvertimeRule[] = [
     {
         id: "diurnal_overtime",
         name: "Horas Extras Diurnas",
-        description: "Horas extras trabajadas durante el día (6:00 - 22:00)",
+        description: "Horas extras trabajadas en horario diurno (06:00 - 20:00, Art. 60-61 LFT)",
         multiplier: 2.0,
         appliesTo: "diurnal",
-        thresholdMinutes: 480, // After 8 hours normal work
+        thresholdMinutes: 480, // Después de 8h diurnas (7.5h en jornada mixta)
         maxMinutes: undefined
     },
     {
         id: "nocturnal_overtime",
         name: "Horas Extras Nocturnas",
-        description: "Horas extras trabajadas durante la noche (22:00 - 6:00)",
+        description: "Horas extras trabajadas en horario nocturno (20:00 - 06:00, Art. 60-61 LFT)",
         multiplier: 3.0,
         appliesTo: "nocturnal",
-        thresholdMinutes: 420, // After 7 hours night work
+        thresholdMinutes: 420, // Después de 7h en jornada nocturna
         maxMinutes: undefined
     },
     {
         id: "holiday_overtime",
         name: "Horas en Día Festivo",
-        description: "Horas trabajadas en día festivo",
+        description: "Horas trabajadas en día de descanso obligatorio (Art. 74-75 LFT)",
         multiplier: 3.0,
         appliesTo: "holiday",
         thresholdMinutes: 0, // All hours on holiday are 3x
@@ -92,10 +92,10 @@ const OVERTIME_RULES: OvertimeRule[] = [
     {
         id: "weekly_overtime",
         name: "Horas Extras Semanales",
-        description: "Horas trabajadas después de 48 horas semanales",
+        description: "Horas trabajadas que exceden el límite semanal vigente (Art. 66-68 LFT)",
         multiplier: 2.0,
         appliesTo: "weekly",
-        thresholdMinutes: 2880, // 48 hours * 60 minutes
+        thresholdMinutes: 2880, // 48 hours * 60 minutes (2026; transición gradual a 40h en 2030)
         maxMinutes: undefined
     }
 ];
@@ -109,10 +109,12 @@ function toDayKey(value: Date | string): string {
     return `${y}-${m}-${d}`;
 }
 
-const NIGHT_SHIFT_START = 22; // 22:00
-const NIGHT_SHIFT_END = 6; // 06:00
-const MAX_DAILY_HOURS_DIURNAL = 8;
-const MAX_DAILY_HOURS_NOCTURNAL = 7;
+const NIGHT_SHIFT_START = 20; // 20:00 (Art. 60 LFT)
+const NIGHT_SHIFT_END = 6; // 06:00 (Art. 60 LFT)
+const MIXED_TO_NIGHT_THRESHOLD_MINUTES = 210; // 3.5 horas (Art. 60 LFT)
+const MAX_DAILY_HOURS_DIURNAL = 8; // 480 min (Art. 61 LFT)
+const MAX_DAILY_HOURS_MIXED = 7.5; // 450 min (Art. 61 LFT)
+const MAX_DAILY_HOURS_NOCTURNAL = 7; // 420 min (Art. 61 LFT)
 
 export class LaborCalculator {
     /**
@@ -284,8 +286,18 @@ export class LaborCalculator {
             return { diurnal, nocturnal, holiday, weekly };
         }
 
-        // Apply daily thresholds (8h diurnal, 7h nocturnal)
-        const maxDaily = isNightShift ? MAX_DAILY_HOURS_NOCTURNAL * 60 : MAX_DAILY_HOURS_DIURNAL * 60;
+        // Apply daily thresholds per LFT Art. 60-61:
+        // - Nocturna (>= 3.5h entre 20:00-06:00): 7h (420 min)
+        // - Mixta (> 0 y < 3.5h entre 20:00-06:00): 7.5h (450 min)
+        // - Diurna (06:00-20:00): 8h (480 min)
+        const nightMinutes = this.calculateNightMinutes(startTime, endTime);
+        const effectiveNightShift = isNightShift || nightMinutes >= MIXED_TO_NIGHT_THRESHOLD_MINUTES;
+        const isMixedShift = !effectiveNightShift && nightMinutes > 0;
+        const maxDaily = effectiveNightShift
+            ? MAX_DAILY_HOURS_NOCTURNAL * 60
+            : isMixedShift
+                ? MAX_DAILY_HOURS_MIXED * 60
+                : MAX_DAILY_HOURS_DIURNAL * 60;
 
         if (totalMinutes <= maxDaily) {
             // No daily overtime! Regular hours stay regular, overtime is 0.
@@ -294,13 +306,12 @@ export class LaborCalculator {
 
         // Overtime applies ONLY to minutes exceeding maxDaily
         const overtimeMinutes = totalMinutes - maxDaily;
-        const nightMinutes = this.calculateNightMinutes(startTime, endTime);
 
-        if (isNightShift) {
-            // Night shift: overtime is nocturnal (3x)
+        if (effectiveNightShift) {
+            // Night shift: overtime is nocturnal
             nocturnal = overtimeMinutes;
         } else {
-            // Day shift: if shift extended past 22:00, count night portion as nocturnal
+            // Day / mixed shift: if shift extended past 20:00, count night portion as nocturnal
             const nightOvertime = Math.min(overtimeMinutes, nightMinutes);
             const dayOvertime = Math.max(0, overtimeMinutes - nightOvertime);
             diurnal = dayOvertime;
@@ -323,7 +334,7 @@ export class LaborCalculator {
     }
 
     /**
-     * Calculate minutes worked during night shift (22:00 - 06:00)
+     * Calculate minutes worked during night hours (20:00 - 06:00, LFT Art. 60)
      */
     private static calculateNightMinutes(start: Date, end: Date): number {
         let nightMinutes = 0;
@@ -341,14 +352,10 @@ export class LaborCalculator {
     }
 
     /**
-     * Check if shift spans night hours
+     * Check if shift qualifies as nocturnal under LFT Art. 60 (>= 3.5h between 20:00 and 06:00)
      */
     private static isNightShift(start: Date, end: Date): boolean {
-        const startHour = start.getHours();
-        const endHour = end.getHours();
-
-        // Shift is nocturnal if it's primarily during 22:00 - 06:00
-        return startHour >= NIGHT_SHIFT_START || endHour < NIGHT_SHIFT_END;
+        return this.calculateNightMinutes(start, end) >= MIXED_TO_NIGHT_THRESHOLD_MINUTES;
     }
 
     /**

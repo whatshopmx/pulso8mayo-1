@@ -43,6 +43,37 @@ describe("LaborCalculator - Simulation & Dynamic Weekly Thresholds", () => {
         expect(overtimeSession.nocturnal).toBe(0);
     });
 
+    it("applies LFT Art. 60-61 night window (20:00-06:00) and mixed shift 7.5h limit", () => {
+        // Turno mixto restaurante 15:00-23:00 (3h nocturnas < 3.5h => límite 7.5h = 450 min)
+        // Trabajó 8h (480 min) => 30 min extra
+        const mixedStart = new Date(2026, 8, 10, 15, 0, 0);
+        const mixedEnd = new Date(2026, 8, 10, 23, 0, 0);
+        expect((LaborCalculator as any).isNightShift(mixedStart, mixedEnd)).toBe(false);
+        const mixedResult = (LaborCalculator as any).calculateSessionOvertime(
+            mixedStart,
+            mixedEnd,
+            480,
+            false,
+            false
+        );
+        expect(mixedResult.diurnal + mixedResult.nocturnal).toBe(30);
+
+        // Turno cierre bar 18:00-02:00 (6h nocturnas >= 3.5h => jornada nocturna 7h = 420 min)
+        // Trabajó 8h (480 min) => 60 min extra nocturnas
+        const nightStart = new Date(2026, 8, 10, 18, 0, 0);
+        const nightEnd = new Date(2026, 8, 11, 2, 0, 0);
+        expect((LaborCalculator as any).isNightShift(nightStart, nightEnd)).toBe(true);
+        const nightResult = (LaborCalculator as any).calculateSessionOvertime(
+            nightStart,
+            nightEnd,
+            480,
+            true,
+            false
+        );
+        expect(nightResult.nocturnal).toBe(60);
+        expect(nightResult.diurnal).toBe(0);
+    });
+
     it("calculates ISO week key correctly", () => {
         const getWeekKey = (LaborCalculator as any).getWeekKey;
         const wednesday = new Date("2026-09-16T12:00:00Z");
