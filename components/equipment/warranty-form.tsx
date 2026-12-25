@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { v4 as uuidv4 } from "uuid";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -10,7 +11,7 @@ import { apiErrorMessage } from "@/lib/api/error";
 import { warrantyInputSchema } from "@/lib/equipment/warranty";
 
 export function WarrantyForm({ equipmentId, onSuccess }: { equipmentId: string; onSuccess: () => void }) {
-  const [requestKey] = useState(() => crypto.randomUUID());
+  const [requestKey] = useState(() => uuidv4());
   const submitting = useRef(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -296,6 +296,38 @@ test("registra garantía desde el expediente y conserva el historial y documento
   await expect(page.getByText("Fabricante actual", { exact: true })).toBeVisible();
 });
 
+test("abre garantía aunque el navegador no exponga crypto.randomUUID", async ({page}) => {
+  const errors: string[] = [];
+  const keys: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.addInitScript(() => {
+    Object.defineProperty(globalThis.crypto, "randomUUID", {value:undefined, configurable:true});
+  });
+  await page.route("**/api/equipment/equipment-1", route => route.fulfill({json:{data:equipment()}}));
+  await page.route("**/api/equipment/equipment-1/maintenance/analytics", route => route.fulfill({json:{data:{analytics:null}}}));
+  await page.route("**/api/equipment/equipment-1/warranty", route => {
+    keys.push(route.request().headers()["idempotency-key"]);
+    return route.fulfill({json:keys.length === 1 ? {} : {data:{id:"warranty"}}});
+  });
+  await page.goto(url);
+  await page.getByRole("tab",{name:"Garantías",exact:true}).click();
+  await page.getByRole("button",{name:"Agregar Garantía",exact:true}).click();
+  await expect(page.getByRole("dialog",{name:"Registrar garantía"})).toBeVisible();
+  await expect(page.getByLabel("Proveedor de la garantía",{exact:true})).toBeVisible();
+  const dialog=page.getByRole("dialog",{name:"Registrar garantía"});
+  await dialog.getByLabel("Proveedor de la garantía",{exact:true}).fill("Fabricante");
+  await dialog.getByLabel("Inicio de la garantía").fill("01/01/2026");
+  await dialog.getByLabel("Vencimiento de la garantía").fill("31/12/2030");
+  await dialog.getByRole("button",{name:"Guardar garantía"}).click();
+  await expect(dialog.getByRole("alert")).toContainText("No se pudo confirmar el registro");
+  await dialog.getByRole("button",{name:"Guardar garantía"}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  expect(keys[1]).toBe(keys[0]);
+  expect(errors).toEqual([]);
+});
+
 
 test("solo lectura no ofrece editar, dar de baja ni agregar garantía", async ({ page }) => {
   await page.addInitScript(() => { (window as unknown as { __equipmentRole: string }).__equipmentRole = "READONLY"; });
