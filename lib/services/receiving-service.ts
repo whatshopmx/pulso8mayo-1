@@ -198,8 +198,8 @@ export async function processReceiving(
     for (const itemData of validatedData.items) {
         if (itemById.has(itemData.itemId)) continue;
         const item = await InventoryService.getItem(itemData.itemId);
-        if (!item) {
-            throw new Error(`Item not found: ${itemData.itemId}`);
+        if (!item || (companyId && item.companyId && item.companyId !== companyId)) {
+            throw ApiError.notFound(`Item not found: ${itemData.itemId}`);
         }
         itemById.set(itemData.itemId, item);
     }
@@ -210,7 +210,7 @@ export async function processReceiving(
         !canAuthorizeTemperatureException &&
         validatedData.items.some((it) => it.temperatureExceptionReason)
     ) {
-        throw new Error(
+        throw ApiError.forbidden(
             "Sólo un usuario con permiso de inventario puede autorizar una excepción de temperatura."
         );
     }
@@ -227,7 +227,7 @@ export async function processReceiving(
         const names = missingReadings
             .map((id) => itemById.get(id)?.name ?? id)
             .join(", ");
-        throw new Error(
+        throw ApiError.badRequest(
             `Falta la lectura de temperatura de: ${names}. Es obligatoria para productos refrigerados/congelados; captura la lectura o registra una excepción autorizada.`
         );
     }
@@ -240,14 +240,14 @@ export async function processReceiving(
             purchaseOrderId: invoices.purchaseOrderId,
         })
             .from(invoices)
-            .where(eq(invoices.id, validatedData.invoiceId))
+            .where(and(eq(invoices.id, validatedData.invoiceId), eq(invoices.companyId, companyId)))
             .limit(1);
 
         if (!linkedInvoice) {
-            throw new Error("Factura no encontrada");
+            throw ApiError.notFound("Factura no encontrada");
         }
         if (validatedData.supplierId && linkedInvoice.supplierId && linkedInvoice.supplierId !== validatedData.supplierId) {
-            throw new Error("La factura está asociada a otro proveedor");
+            throw ApiError.badRequest("La factura está asociada a otro proveedor");
         }
     }
 
@@ -320,23 +320,32 @@ export async function processReceiving(
                 }
 
                 // Unit conversion: if received unit differs from item base unit, convert (fail explicitly if missing)
+                const originalQuantity = quantity;
+                const originalUnit = unit ?? item.unit ?? null;
+                const originalUnitCostCents = unitCostCents;
+                let conversionFactor = 1;
+                let convertedTotalCents: number | null = null;
+
                 if (unit && item.unit && unit !== item.unit) {
                     const convertedQty = await UnitConversionService.convert(quantity, unit, item.unit, companyId);
                     if (convertedQty === null) {
-                        throw new Error(
+                        throw ApiError.badRequest(
                             `Falta conversión de unidad de "${unit}" a "${item.unit}" para el insumo "${item.name}". Configura la conversión antes de recibir.`
                         );
                     }
-                    // H07: el costo debe dividirse por el factor para que el valor
-                    // total recibido se conserve.
-                    const factor = quantity > 0 ? convertedQty / quantity : 1;
+                    // H07 / G-REC-VAL: el costo debe dividirse por el factor para que el valor
+                    // total recibido se conserve exactamente sin deriva de redondeo.
+                    conversionFactor = quantity > 0 ? convertedQty / quantity : 1;
                     const converted = convertReceivedAmount({
                         quantity,
                         unitCostCents,
-                        factor,
+                        factor: conversionFactor,
                     });
                     quantity = converted.quantity;
                     unitCostCents = converted.unitCostCents;
+                    if (originalUnitCostCents !== null) {
+                        convertedTotalCents = converted.totalCents;
+                    }
                 }
 
                 // Check for PO discrepancy
@@ -399,6 +408,11 @@ export async function processReceiving(
                         temperature: temperature,
                         temperatureReadingMissing: temperatureCheck.missingReading,
                         temperatureExceptionReason: itemData.temperatureExceptionReason ?? null,
+                        temperatureExceptionAuthorizedBy: itemData.temperatureExceptionReason ? actor.user.id : null,
+                        originalQuantity,
+                        originalUnit,
+                        originalUnitCostCents,
+                        conversionFactor,
                     }
                 }, {
                     branchId,
@@ -410,14 +424,18 @@ export async function processReceiving(
                     performedBy: actor.user.id,
                 }, tx);
 
-                // Save report item in database (INV-REM-04: numeric(12,4) como string y lineTotal redondeado en centavos)
+                // Save report item in database (INV-REM-04 / G-REC-VAL: numeric(12,4) y lineTotal exacto sin deriva de redondeo)
+                const lineTotalCents =
+                    convertedTotalCents !== null
+                        ? convertedTotalCents
+                        : Math.round(quantity * (finalUnitCostCents || 0));
                 await tx.insert(receivingReportItems).values({
                     receivingReportId: created.id,
                     itemId,
                     orderedQuantity: orderedQty !== null ? orderedQty.toFixed(4) : null,
                     receivedQuantity: quantity.toFixed(4),
                     unitCost: finalUnitCostCents,
-                    lineTotal: Math.round(quantity * (finalUnitCostCents || 0)),
+                    lineTotal: lineTotalCents,
                     discrepancyType,
                     discrepancyQty: discrepancyQty.toFixed(4),
                     notes: validatedData.notes || null,
