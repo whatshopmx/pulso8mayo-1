@@ -29,6 +29,8 @@ import {
     validateEmergencyCap,
 } from "@/lib/services/budget-service";
 import { roleIsAtLeast } from "@/lib/permissions";
+import { v5 as uuidv5 } from "uuid";
+import { nextComplianceServiceDate } from "./compliance-service-date-rules";
 
 /**
  * Servicio de Órdenes de Servicio (finzasordenes.md).
@@ -694,8 +696,9 @@ export async function transitionOrder(
     const [updated] = await db
         .update(serviceOrders)
         .set(updates)
-        .where(and(eq(serviceOrders.id, orderId), eq(serviceOrders.companyId, companyId)))
+        .where(and(eq(serviceOrders.id, orderId), eq(serviceOrders.companyId, companyId), eq(serviceOrders.status, order.status)))
         .returning();
+    if (!updated) throw ApiError.conflict("La orden cambió de estado. Recarga antes de continuar.");
     return updated;
 }
 
@@ -919,79 +922,56 @@ export async function signConformity(
     orderId: string,
     actor: ConformityActor,
 ): Promise<ServiceOrderRow> {
-    const order = await loadCompanyOrder(companyId, orderId);
-    const denial = conformityDenial(actor.role, order.status);
-    if (denial) {
-        throw new ApiError(denial.message, denial.kind === "ROLE" ? 403 : 409);
-    }
-
-    const [updated] = await db
-        .update(serviceOrders)
-        .set({
-            status: "CLOSED",
-            conformitySignedBy: actor.displayName,
-            conformitySignedAt: new Date(),
-            completedAt: new Date(),
-            updatedAt: new Date(),
-        })
-        .where(and(eq(serviceOrders.id, orderId), eq(serviceOrders.companyId, companyId)))
-        .returning();
-
-    if (order.complianceServiceId) {
-        try {
-            let providerName: string | null = null;
+    return db.transaction(async tx => {
+        const [order] = await tx.select().from(serviceOrders).where(and(
+            eq(serviceOrders.id, orderId), eq(serviceOrders.companyId, companyId),
+        )).for("update");
+        if (!order) throw ApiError.notFound("Orden de servicio no encontrada");
+        const denial = conformityDenial(actor.role, order.status === "CLOSED" ? "PENDING_CONFORMITY" : order.status);
+        if (denial) throw new ApiError(denial.message, denial.kind === "ROLE" ? 403 : 409);
+        if (order.status === "CLOSED") return order;
+        const now = new Date();
+        if (order.complianceServiceId) {
+            const [config] = await tx.select().from(branchComplianceServices).where(and(
+                eq(branchComplianceServices.id, order.complianceServiceId),
+                eq(branchComplianceServices.companyId, companyId),
+                eq(branchComplianceServices.branchId, order.branchId),
+            )).for("update");
+            if (!config) throw ApiError.conflict("La configuraci?n normativa no corresponde a la empresa y sucursal de la orden.");
+            let providerName = "No registrado";
             if (order.serviceProviderId) {
-                const [p] = await db
-                    .select({ name: serviceProviders.name })
-                    .from(serviceProviders)
-                    .where(eq(serviceProviders.id, order.serviceProviderId))
-                    .limit(1);
-                providerName = p?.name ?? null;
+                const [provider] = await tx.select({ name: serviceProviders.name }).from(serviceProviders).where(and(
+                    eq(serviceProviders.id, order.serviceProviderId), eq(serviceProviders.companyId, companyId),
+                ));
+                if (!provider) throw ApiError.conflict("El proveedor de servicio no pertenece a la empresa.");
+                providerName = provider.name;
             } else if (order.supplierId) {
-                const [s] = await db
-                    .select({ name: suppliers.name })
-                    .from(suppliers)
-                    .where(eq(suppliers.id, order.supplierId))
-                    .limit(1);
-                providerName = s?.name ?? null;
+                const [provider] = await tx.select({ name: suppliers.name }).from(suppliers).where(and(
+                    eq(suppliers.id, order.supplierId), eq(suppliers.companyId, companyId),
+                ));
+                if (!provider) throw ApiError.conflict("El proveedor no pertenece a la empresa.");
+                providerName = provider.name;
             }
-
-            const [compConfig] = await db
-                .select({
-                    serviceType: branchComplianceServices.serviceType,
-                    serviceName: branchComplianceServices.serviceName,
-                })
-                .from(branchComplianceServices)
-                .where(eq(branchComplianceServices.id, order.complianceServiceId))
-                .limit(1);
-
-            if (compConfig) {
-                await db.insert(complianceServiceHistory).values({
-                    serviceConfigId: order.complianceServiceId,
-                    companyId,
-                    branchId: order.branchId,
-                    serviceType: compConfig.serviceType,
-                    serviceName: compConfig.serviceName,
-                    scheduledDate: order.scheduledDate ? new Date(order.scheduledDate) : new Date(),
-                    completedDate: new Date(),
-                    providerId: order.serviceProviderId ?? null,
-                    providerName: providerName ?? "No registrado",
-                    description: order.scope ?? `OS ${order.folio}`,
-                    workPerformed: order.technicalReport ?? order.justification ?? null,
-                    cost: order.amount ?? null,
-                    complianceStatus: "COMPLIANT",
-                    createdBy: actor.id,
-                });
-
-                await db
-                    .update(branchComplianceServices)
-                    .set({ lastServiceDate: new Date(), updatedAt: new Date() })
-                    .where(eq(branchComplianceServices.id, order.complianceServiceId));
-            }
-        } catch (err) {
-            console.error("Failed to propagate compliance service history on OS signConformity:", err);
+            // A late signature must not rewind an already recorded service day.
+            const lastServiceDate = config.lastServiceDate && config.lastServiceDate > now ? config.lastServiceDate : now;
+            const nextDueDate = config.isActive ? nextComplianceServiceDate(lastServiceDate, config.frequency, config.customDays) : null;
+            await tx.insert(complianceServiceHistory).values({
+                id: uuidv5("service-order-compliance:" + companyId + ":" + orderId, uuidv5.URL),
+                serviceConfigId: config.id, companyId, branchId: order.branchId,
+                serviceType: config.serviceType, serviceName: config.serviceName,
+                scheduledDate: order.scheduledDate ?? now, completedDate: now,
+                providerId: order.serviceProviderId, providerName,
+                description: order.scope ?? "OS " + order.folio,
+                workPerformed: order.technicalReport ?? order.justification,
+                cost: order.amount, complianceStatus: "COMPLIANT", nextDueDate, createdBy: actor.id,
+            });
+            await tx.update(branchComplianceServices).set({ lastServiceDate, nextServiceDate: nextDueDate,
+                updatedAt: now, updatedBy: actor.id,
+            }).where(and(eq(branchComplianceServices.id, config.id), eq(branchComplianceServices.companyId, companyId)));
         }
-    }
-
-    return updated;
+        const [updated] = await tx.update(serviceOrders).set({ status: "CLOSED", conformitySignedBy: actor.displayName,
+            conformitySignedAt: now, completedAt: now, updatedAt: now,
+        }).where(and(eq(serviceOrders.id, orderId), eq(serviceOrders.companyId, companyId))).returning();
+        return updated;
+    });
 }
