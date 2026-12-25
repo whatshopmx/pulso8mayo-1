@@ -46,7 +46,7 @@ export function MaintenanceCalendar({ branchId: propBranchId }: { branchId?: str
       const response = await fetch("/api/equipment/maintenance/upcoming?" + params, { signal });
       const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(apiErrorMessage(body, "No se pudo cargar el calendario de mantenimientos."));
-      if (!Array.isArray(body?.data)) throw new Error("La respuesta del calendario no es v?lida.");
+      if (!Array.isArray(body?.data)) throw new Error("La respuesta del calendario no es válida.");
       return body.data.map((item: { maintenance: {id:string;scheduledDate:string;maintenanceType:string;status:string}; equipment:{id:string;name:string;equipmentCode:string} }): MaintenanceEvent => ({
         id: item.maintenance.id, equipmentId: item.equipment.id, equipmentName: item.equipment.name,
         equipmentCode: item.equipment.equipmentCode, date: parseCivilDate(businessDateIso(new Date(item.maintenance.scheduledDate))),

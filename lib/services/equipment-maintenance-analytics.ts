@@ -102,8 +102,8 @@ export function analyzeEquipmentMaintenanceHistory(params: {
     unmeasuredDowntimeOrders: completed.length - measured, downtimeCoverage: completed.length ? measured / completed.length : null,
     totalCostCents, purchasePriceCents, costToPurchaseRatio,
   };
-  if (!completed.length) return { ...result, recommendation: "INSUFFICIENT_HISTORY", reasons: ["No existen ?rdenes completadas con fecha v?lida hasta hoy; se requiere historial real antes de emitir una recomendaci?n."] };
-  const coverage = measured ? downtime + " min medidos en " + measured + "/" + completed.length + " ?rdenes completadas" : "Indisponibilidad desconocida: no hay mediciones registradas";
+  if (!completed.length) return { ...result, recommendation: "INSUFFICIENT_HISTORY", reasons: ["No existen órdenes completadas con fecha válida hasta hoy; se requiere historial real antes de emitir una recomendación."] };
+  const coverage = measured ? downtime + " min medidos en " + measured + "/" + completed.length + " órdenes completadas" : "Indisponibilidad desconocida: no hay mediciones registradas";
   const reasons = [coverage + ". Se excluyen estimaciones y duraciones legadas sin procedencia."];
   const highCost = costToPurchaseRatio !== null && costToPurchaseRatio >= 0.5;
   const chronic = recentRecurrenceCount >= 4 || (recentRecurrenceCount >= 3 && recentDowntime !== null && recentDowntime >= 240);
@@ -111,11 +111,11 @@ export function analyzeEquipmentMaintenanceHistory(params: {
   if (highCost || chronic) {
     recommendation = "REPLACE";
     if (highCost) reasons.push("El costo acumulado alcanza " + (costToPurchaseRatio! * 100).toFixed(1) + "% del precio de compra; umbral de reemplazo: 50%.");
-    if (chronic) reasons.push("Reincidencia cr?tica: " + recentRecurrenceCount + " fallas en los ?ltimos " + windowDays + " d?as, con " + (recentDowntimeMinutes === null ? "indisponibilidad desconocida" : recentDowntimeMinutes + " min medidos en ese per?odo") + ". Umbral: 4 fallas o 3 con al menos 240 min medidos.");
+    if (chronic) reasons.push("Reincidencia crítica: " + recentRecurrenceCount + " fallas en los últimos " + windowDays + " días, con " + (recentDowntimeMinutes === null ? "indisponibilidad desconocida" : recentDowntimeMinutes + " min medidos en ese período") + ". Umbral: 4 fallas o 3 con al menos 240 min medidos.");
   } else if (recentRecurrenceCount >= 1 || (costToPurchaseRatio !== null && costToPurchaseRatio >= 0.25)) {
     recommendation = "REPAIR";
-    if (recentRecurrenceCount) reasons.push("Registra " + recentRecurrenceCount + " correctivo(s)/emergencia en los ?ltimos " + windowDays + " d?as; evaluar con el estado operativo actual.");
-    if (costToPurchaseRatio !== null && costToPurchaseRatio >= 0.25) reasons.push("Costo acumulado: " + (costToPurchaseRatio * 100).toFixed(1) + "% del precio de compra; umbral de revisi?n: 25%, reemplazo: 50%.");
-  } else reasons.push("No hay reincidencias en los ?ltimos " + windowDays + " d?as ni se alcanz? el umbral de costo del 25%. Mantener el plan preventivo.");
+    if (recentRecurrenceCount) reasons.push("Registra " + recentRecurrenceCount + " correctivo(s)/emergencia en los últimos " + windowDays + " días; evaluar con el estado operativo actual.");
+    if (costToPurchaseRatio !== null && costToPurchaseRatio >= 0.25) reasons.push("Costo acumulado: " + (costToPurchaseRatio * 100).toFixed(1) + "% del precio de compra; umbral de revisión: 25%, reemplazo: 50%.");
+  } else reasons.push("No hay reincidencias en los últimos " + windowDays + " días ni se alcanzó el umbral de costo del 25%. Mantener el plan preventivo.");
   return { ...result, recommendation, reasons };
 }

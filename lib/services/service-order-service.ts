@@ -937,7 +937,7 @@ export async function signConformity(
                 eq(branchComplianceServices.companyId, companyId),
                 eq(branchComplianceServices.branchId, order.branchId),
             )).for("update");
-            if (!config) throw ApiError.conflict("La configuraci?n normativa no corresponde a la empresa y sucursal de la orden.");
+            if (!config) throw ApiError.conflict("La configuración normativa no corresponde a la empresa y sucursal de la orden.");
             let providerName = "No registrado";
             if (order.serviceProviderId) {
                 const [provider] = await tx.select({ name: serviceProviders.name }).from(serviceProviders).where(and(
