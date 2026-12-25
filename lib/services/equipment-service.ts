@@ -115,6 +115,7 @@ export interface CreateMaintenanceInput {
   maintenanceType: string;
   scheduledDate: Date;
   description: string;
+  estimatedDurationMinutes?: number | null;
   providerType?: string;
   providerName?: string;
   providerContact?: string;
@@ -486,6 +487,9 @@ export class EquipmentService {
    * Create maintenance record
    */
   async createMaintenance(data: CreateMaintenanceInput, createdBy: string) {
+    if (data.estimatedDurationMinutes != null && (!Number.isInteger(data.estimatedDurationMinutes) || data.estimatedDurationMinutes < 0 || data.estimatedDurationMinutes > 2147483647)) {
+      throw ApiError.badRequest("La duración estimada debe ser un entero no negativo.");
+    }
     return db.transaction(async tx => {
       const asset = await lockMaintenanceEquipment(tx, data.equipmentId, data.companyId, data.branchId);
       assertEquipmentOperable(asset.status);

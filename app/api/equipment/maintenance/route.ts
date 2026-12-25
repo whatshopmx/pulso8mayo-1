@@ -49,6 +49,7 @@ const createMaintenanceSchema = z.object({
   ]),
   scheduledDate: z.iso.datetime({ offset: true }),
   description: z.string().min(1, "La descripción es requerida."),
+  estimatedDurationMinutes: z.number().int().min(0).max(2147483647).nullable().optional(),
   providerType: z.enum(["INTERNAL", "EXTERNAL", "CERTIFIED"]).optional(),
   providerId: z.preprocess(value => value === "" ? undefined : value, z.string().uuid().optional().nullable()),
   providerName: z.string().optional().nullable(),
@@ -168,6 +169,7 @@ export async function POST(request: NextRequest) {
     const created = await equipmentService.createMaintenance({
         maintenanceType: data.maintenanceType,
         description: data.description,
+        estimatedDurationMinutes: data.estimatedDurationMinutes,
         providerType: data.providerType ?? "INTERNAL",
         providerName,
         providerContact,

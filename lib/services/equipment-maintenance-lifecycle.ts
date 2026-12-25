@@ -43,6 +43,8 @@ export async function syncNextMaintenanceDate(tx: Tx, equipmentId: string, compa
 export interface MaintenanceCompletionInput {
   workPerformed: string;
   durationMinutes?: number | null;
+  actualDurationMinutes?: number | null;
+  downtimeMinutes?: number | null;
   partsCost?: number | null;
   laborCost?: number | null;
   totalCost?: number | null;
@@ -68,10 +70,14 @@ export async function completeEquipmentMaintenance(params: MaintenanceCompletion
   const workPerformed = params.workPerformed.trim();
   if (!params.actorId?.trim()) throw ApiError.badRequest("El cierre requiere un actor autenticado.");
   if (!workPerformed) throw ApiError.badRequest("Describe el trabajo realizado.");
-  for (const key of ["partsCost", "laborCost", "totalCost", "durationMinutes"] as const) {
+  for (const key of ["partsCost", "laborCost", "totalCost", "durationMinutes", "actualDurationMinutes", "downtimeMinutes"] as const) {
     const value = params[key];
     if (value != null && (!Number.isInteger(value) || value < 0 || value > maxCents)) throw ApiError.badRequest(`Valor inválido en ${key}.`);
   }
+  if (params.durationMinutes !== undefined && params.actualDurationMinutes !== undefined && params.durationMinutes !== params.actualDurationMinutes) {
+    throw ApiError.badRequest("La duración de compatibilidad y la intervención real no coinciden.");
+  }
+  const actualDurationMinutes = params.actualDurationMinutes !== undefined ? params.actualDurationMinutes : params.durationMinutes ?? null;
   const completedDate = params.completedDate ?? new Date();
   if (Number.isNaN(completedDate.getTime()) || (params.nextMaintenanceDate && Number.isNaN(params.nextMaintenanceDate.getTime()))) {
     throw ApiError.badRequest("Fecha de mantenimiento inválida.");
@@ -91,7 +97,7 @@ export async function completeEquipmentMaintenance(params: MaintenanceCompletion
 
     if (order.status === "COMPLETED") {
       if (order.workPerformed !== workPerformed) throw ApiError.conflict("El mantenimiento ya fue cerrado con datos distintos.");
-      for (const key of [...evidenceFields, "durationMinutes", "partsCost", "laborCost", "totalCost"] as const) {
+      for (const key of [...evidenceFields, "durationMinutes", "actualDurationMinutes", "downtimeMinutes", "partsCost", "laborCost", "totalCost"] as const) {
         if (params[key] !== undefined && !isDeepStrictEqual(order[key], params[key])) throw ApiError.conflict("El mantenimiento ya fue cerrado con datos distintos.");
       }
       if ((params.completedDate && order.completedDate?.getTime() !== params.completedDate.getTime()) ||
@@ -147,7 +153,7 @@ export async function completeEquipmentMaintenance(params: MaintenanceCompletion
 
     const evidence = Object.fromEntries(evidenceFields.filter(key => params[key] !== undefined).map(key => [key, params[key]]));
     const [updated] = await tx.update(history).set({ ...evidence, status: "COMPLETED", workPerformed,
-      completedDate, durationMinutes: params.durationMinutes ?? null, partsCost, laborCost, totalCost,
+      completedDate, durationMinutes: actualDurationMinutes, actualDurationMinutes, downtimeMinutes: params.downtimeMinutes ?? null, partsCost, laborCost, totalCost,
       nextMaintenanceDate: orderNextDate, updatedBy: params.actorId, updatedAt: new Date(),
     }).where(eq(history.id, order.id)).returning();
     await tx.update(branchEquipments).set({

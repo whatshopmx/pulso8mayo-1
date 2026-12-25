@@ -386,6 +386,7 @@ export async function generateDueMaintenanceOrders(params: {
           status: "SCHEDULED",
           scheduledDate: dueDate,
           durationMinutes: null,
+          estimatedDurationMinutes: schedule.estimatedDurationMinutes ?? null,
           description,
           providerType: schedule.providerType,
           createdBy: schedule.assigneeId ?? schedule.createdBy,
