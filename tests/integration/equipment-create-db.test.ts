@@ -17,6 +17,7 @@ import { POST as createMaintenance } from "@/app/api/equipment/maintenance/route
 import { PUT as closeMaintenance } from "@/app/api/equipment/[id]/maintenance/route";
 import { POST as registerWarranty } from "@/app/api/equipment/[id]/warranty/route";
 import { GET as getAlerts } from "@/app/api/equipment/alerts/route";
+import { GET as getCalendar } from "@/app/api/equipment/maintenance/upcoming/route";
 import { PATCH as patchAlert } from "@/app/api/equipment/alerts/[id]/route";
 import { listEquipmentAlerts, changeEquipmentAlert } from "@/lib/services/equipment-alert-service";
 import { generateWarrantyExpirationAlerts, warrantyExpirationAlertId } from "@/lib/services/equipment-warranty-service";
@@ -61,7 +62,55 @@ async function maintenanceFixture() {
   return { asset, order };
 }
 
+describe("Calendar range SQL", () => {
+  it("returns a distant visible month and keeps business-midnight boundaries", async () => {
+    const { asset, order } = await maintenanceFixture();
+    await state.db.update(equipmentMaintenanceHistory).set({ scheduledDate: new Date("2028-03-01T05:59:59Z"), status: "COMPLETED" }).where(eq(equipmentMaintenanceHistory.id, order.id));
+    await state.db.insert(equipmentMaintenanceHistory).values({ companyId, branchId, equipmentId: asset.id, maintenanceType: "PREVENTIVE", description: "Fuera", scheduledDate: new Date("2028-03-01T06:00:00Z"), createdBy: "actor" });
+    const result = await getCalendar(new NextRequest("http://localhost/api/equipment/maintenance/upcoming?branchId=ALL&start=2028-02-01&end=2028-02-29"));
+    expect(result.status).toBe(200);
+    const body = await result.json();
+    expect(body.data).toHaveLength(1); expect(body.data[0].maintenance.id).toBe(order.id);
+    expect(body.data[0].equipment.id).toBe(asset.id);
+  });
+  it("does not join another tenant's asset and rejects malformed ranges", async () => {
+    const { asset, order } = await maintenanceFixture();
+    await state.db.update(branchEquipments).set({ companyId: "33333333-3333-4333-8333-333333333333" }).where(eq(branchEquipments.id, asset.id));
+    const result = await getCalendar(new NextRequest("http://localhost/api/equipment/maintenance/upcoming?start=2026-11-01&end=2026-11-02&branchId=ALL"));
+    expect((await result.json()).data).toEqual([]);
+    const invalid = await getCalendar(new NextRequest("http://localhost/api/equipment/maintenance/upcoming?days=garbage"));
+    expect(invalid.status).toBe(400); expect(order.id).toBeTruthy();
+  });
+});
+
 describe("Maintenance lifecycle transactions", () => {
+  it("keeps estimates, actual intervention and downtime independent through creation and closure", async () => {
+    const { asset } = await maintenanceFixture();
+    const created = await createMaintenance(new NextRequest("http://localhost/api/equipment/maintenance", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ equipmentId: asset.id, maintenanceType: "PREVENTIVE", scheduledDate: "2027-01-01T12:00:00Z", description: "Medir", estimatedDurationMinutes: 90 }) }));
+    expect(created.status).toBe(201);
+    const row = (await created.json()).data;
+    expect(row.actualDurationMinutes).toBeNull(); expect(row.downtimeMinutes).toBeNull(); expect(row.durationMinutes).toBeNull();
+    const send = () => closeMaintenance(new NextRequest(`http://localhost/api/equipment/${asset.id}/maintenance`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ maintenanceId: row.id, workPerformed: "Terminado", actualDurationMinutes: 30, downtimeMinutes: 0 }) }), { params: Promise.resolve({ id: asset.id }) });
+    expect((await send()).status).toBe(200); expect((await send()).status).toBe(200);
+    const [stored] = await state.db.select().from(equipmentMaintenanceHistory).where(eq(equipmentMaintenanceHistory.id, row.id));
+    expect(stored).toMatchObject({ estimatedDurationMinutes: 90, actualDurationMinutes: 30, downtimeMinutes: 0, durationMinutes: 30 });
+    await expect(equipmentService.completeMaintenance(row.id, companyId, { workPerformed: "Terminado", downtimeMinutes: 1 }, "actor")).rejects.toMatchObject({ statusCode: 409 });
+  });
+  it("snapshots recurring estimates and does not infer actual values for legacy rows", async () => {
+    const { asset, order } = await maintenanceFixture();
+    await state.db.update(equipmentMaintenanceHistory).set({ status: "COMPLETED", durationMinutes: 90 }).where(eq(equipmentMaintenanceHistory.id, order.id));
+    const legacy = await equipmentService.getMaintenanceHistory(asset.id, companyId);
+    expect(legacy[0]).toMatchObject({ durationMinutes: 90, actualDurationMinutes: null, downtimeMinutes: null });
+    await createMaintenanceSchedule({ companyId, branchId, equipmentId: asset.id, actorId: "actor", maintenanceType: "CLEANING", frequency: "WEEKLY", tasks: ["Limpiar"], estimatedDurationMinutes: 120, nextScheduledDate: new Date("2027-01-01T12:00:00Z") });
+    await generateDueMaintenanceOrders({ companyId, now: new Date("2027-01-01T13:00:00Z") });
+    const rows = await state.db.select().from(equipmentMaintenanceHistory);
+    expect(rows.find(r => r.scheduleId)).toMatchObject({ estimatedDurationMinutes: 120, actualDurationMinutes: null, durationMinutes: null, downtimeMinutes: null });
+  });
+  it.each([-1, 1.5, 2147483648])("rejects invalid measurements %s without closing", async value => {
+    const { order } = await maintenanceFixture();
+    for (const key of ["actualDurationMinutes", "downtimeMinutes"]) await expect(equipmentService.completeMaintenance(order.id, companyId, { workPerformed: "Terminado", [key]: value }, "actor")).rejects.toMatchObject({ statusCode: 400 });
+    expect((await state.db.select().from(equipmentMaintenanceHistory))[0].status).toBe("SCHEDULED");
+  });
   it("supports explicit completion anchoring and expires only the latest occurrence", async () => {
     const asset = await equipmentService.createEquipment({ ...input, nextMaintenanceDate: undefined }, "actor");
     const schedule = await createMaintenanceSchedule({ companyId, branchId, equipmentId: asset.id, actorId: "actor", maintenanceType: "CLEANING", frequency: "WEEKLY", tasks: ["Limpiar"], nextScheduledDate: new Date("2026-11-28T12:00:00Z"), effectiveUntil: new Date("2026-12-10T12:00:00Z") });

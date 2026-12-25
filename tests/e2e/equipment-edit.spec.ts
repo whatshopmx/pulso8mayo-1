@@ -16,9 +16,11 @@ test.beforeAll(async () => {
     import {MaintenanceForm} from '@/components/equipment/maintenance-form';
     import MaintenancePage from '@/app/dashboard/equipment/maintenance/page';
     import {EquipmentAlerts} from '@/components/equipment/equipment-alerts';
+    import {MaintenanceCalendar} from '@/components/equipment/maintenance-calendar';
     import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
     const params=Promise.resolve({id:'equipment-1'});
-    const view = location.search.includes('alerts') ? React.createElement(EquipmentAlerts,{branchId:'ALL'}) : location.search.includes('close-page') ? React.createElement(MaintenancePage) : location.search.includes('maintenance')
+    function CalendarFixture(){const [branch,setBranch]=React.useState('ALL');return React.createElement(React.Fragment,null,React.createElement('button',{onClick:()=>setBranch('branch-2')},'Cambiar sucursal'),React.createElement(MaintenanceCalendar,{branchId:branch}));}
+    const view = location.search.includes('calendar') ? React.createElement(CalendarFixture) : location.search.includes('alerts') ? React.createElement(EquipmentAlerts,{branchId:'ALL'}) : location.search.includes('close-page') ? React.createElement(MaintenancePage) : location.search.includes('maintenance')
       ? React.createElement(MaintenanceForm,{onSuccess:()=>document.title='Programado'}) : location.search.includes('create')
       ? React.createElement(EquipmentForm,{onSuccess:()=>document.title='Creado'}) : React.createElement(Detail,{params});
     createRoot(document.getElementById('root')).render(React.createElement(QueryClientProvider,{client:new QueryClient()},view));`;
@@ -174,6 +176,7 @@ test("programa, cierra y recarga con historial y recurrencias actualizados", asy
   await create.getByLabel("Equipo", { exact: false }).click();
   await page.getByRole("option", { name: "Horno (HOR-1)", exact: true }).click();
   await create.getByLabel("Descripción del Trabajo", { exact: false }).fill("Revisión completa");
+  await create.getByLabel("Duración estimada", { exact: false }).fill("90");
   await create.getByRole("button", { name: "Programar Mantenimiento", exact: true }).click();
   await page.getByRole("button", { name: "Cerrar mantenimiento de Horno" }).click();
   const close = page.getByRole("dialog");
@@ -182,10 +185,14 @@ test("programa, cierra y recarga con historial y recurrencias actualizados", asy
   await close.getByLabel("Refacciones ($)", { exact: true }).fill("1250.75");
   await close.getByLabel("Mano de obra ($)", { exact: true }).fill("0");
   await close.getByLabel("Duración real", { exact: false }).fill("30");
+  await close.getByLabel("Indisponibilidad real", { exact: false }).fill("0");
   await close.getByRole("button", { name: "Confirmar cierre" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Completado", { exact: true })).toBeVisible();
-  expect(closeBody).toMatchObject({ maintenanceId: orderId, partsCost: 125075, laborCost: 0, durationMinutes: 30 });
+  expect(closeBody).toMatchObject({ maintenanceId: orderId, partsCost: 125075, laborCost: 0, actualDurationMinutes: 30, downtimeMinutes: 0 });
+  await expect(page.getByText("Estimación: 90", { exact: true })).toBeVisible();
+  await expect(page.getByText("Intervención: 30", { exact: true })).toBeVisible();
+  await expect(page.getByText("Indisponibilidad: 0", { exact: true })).toBeVisible();
   await expect.poll(() => scheduleReads).toBeGreaterThanOrEqual(2);
   await page.reload();
   await expect(page.getByText("Completado", { exact: true })).toBeVisible();
@@ -279,4 +286,50 @@ test("registra garantía desde el expediente y conserva el historial y documento
   await expect(page.getByRole("link", { name: "Documento de garantía", exact: true })).toHaveAttribute("href", "/uploads/warranty.pdf");
   await page.reload(); await page.getByRole("tab", { name: "Garantías", exact: true }).click();
   await expect(page.getByText("Fabricante actual", { exact: true })).toBeVisible();
+});
+
+
+test("calendario consulta el mes lejano visible y distingue un error", async ({page}) => {
+  const periods: string[] = [];
+  await page.route('**/api/equipment/maintenance/upcoming?**', async route => {
+    periods.push(new URL(route.request().url()).searchParams.get('start')!);
+    await route.fulfill({json:{data:[]}});
+  });
+  await page.goto(url+'?calendar');
+  await expect(page.getByText('No hay mantenimientos programados')).toBeVisible();
+  for(let i=0;i<4;i++) await page.getByRole('button',{name:'Mes siguiente',exact:true}).click();
+  await expect.poll(()=>new Set(periods).size).toBeGreaterThanOrEqual(4);
+  expect(periods.at(-1)).not.toBe(periods[0]);
+  await page.route('**/api/equipment/maintenance/upcoming?**', route=>route.fulfill({status:500,json:{error:'fallo'}}));
+  await page.getByRole('button',{name:'Mes siguiente',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('No se pudo cargar');
+  await expect(page.getByText('No hay mantenimientos programados')).toHaveCount(0);
+});
+
+test("calendario descarta respuestas anteriores al cambiar de sucursal", async ({page}) => {
+  let release:()=>void = ()=>{};
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  await page.route('**/api/equipment/maintenance/upcoming?**', async route=>{
+    const branch=new URL(route.request().url()).searchParams.get('branchId');
+    if(branch==='ALL') await gate;
+    await route.fulfill({status:branch==='ALL'?500:200,json:branch==='ALL'?{error:'respuesta antigua'}:{data:[]}}).catch(()=>{});
+  });
+  await page.goto(url+'?calendar');
+  await page.getByRole('button',{name:'Cambiar sucursal'}).click();
+  await expect(page.getByText('No hay mantenimientos programados')).toBeVisible();
+  release();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test("historial legado conserva desconocidas las mediciones reales", async ({page}) => {
+  await page.route("**/api/equipment/maintenance/schedules", route => route.fulfill({json:{data:{schedules:[]}}}));
+  await page.route("**/api/equipment/maintenance", route => route.fulfill({json:[{
+    id:"legacy", equipmentId:"equipment-1", equipmentName:"Horno legado", maintenanceType:"PREVENTIVE",
+    status:"COMPLETED", scheduledDate:"2026-11-01T12:00:00Z", durationMinutes:90,
+    estimatedDurationMinutes:null, actualDurationMinutes:null, downtimeMinutes:null,
+  }]}));
+  await page.goto(url+"?close-page");
+  await expect(page.getByText("Intervención: Sin medición",{exact:true})).toBeVisible();
+  await expect(page.getByText("Indisponibilidad: Sin medición",{exact:true})).toBeVisible();
+  await expect(page.getByText("Intervención: 90",{exact:true})).toHaveCount(0);
 });

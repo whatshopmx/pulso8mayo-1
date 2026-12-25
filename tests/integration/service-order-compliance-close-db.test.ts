@@ -27,7 +27,7 @@ beforeEach(async () => { await pg.exec("TRUNCATE service_orders, branch_complian
 afterAll(async () => { await pg.close(); });
 async function fixture(linked = true) {
   const [config] = await state.db.insert(branchComplianceServices).values({ companyId, branchId, serviceType: "PEST_CONTROL", serviceName: "Fumigación", frequency: "MONTHLY", createdBy: "actor" }).returning();
-  const [order] = await state.db.insert(serviceOrders).values({ companyId, branchId, folio: "OS-1", type: "PREVENTIVE", status: "PENDING_CONFORMITY", complianceServiceId: linked ? config.id : null, createdBy: "actor" }).returning();
+  const [order] = await state.db.insert(serviceOrders).values({ companyId, branchId, folio: "OS-1", type: "PREVENTIVO", status: "PENDING_CONFORMITY", complianceServiceId: linked ? config.id : null, createdBy: "actor" }).returning();
   return { config, order };
 }
 describe("Atomic service-order compliance closure", () => {
