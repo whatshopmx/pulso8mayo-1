@@ -45,6 +45,7 @@ const formSchema = z.object({
   maintenanceType: z.string().min(1, "El tipo de mantenimiento es requerido"),
   scheduledDate: z.string().min(1, "La fecha es requerida"),
   description: z.string().min(1, "La descripción es requerida"),
+  estimatedDurationMinutes: z.string().regex(/^\d*$/, "Usa minutos enteros no negativos.").refine(value => value === "" || Number(value) <= 2147483647, "La estimación excede el límite permitido.").optional(),
   providerType: z.string(),
   providerId: z.string().optional(),
   providerName: z.string().optional(),
@@ -75,6 +76,7 @@ export function MaintenanceForm({ initialData, equipmentId: defaultEquipmentId, 
       maintenanceType: initialData?.maintenanceType || "PREVENTIVE",
       scheduledDate: initialData?.scheduledDate || new Date().toISOString().split("T")[0],
       description: initialData?.description || "",
+      estimatedDurationMinutes: initialData?.estimatedDurationMinutes || "",
       providerType: initialData?.providerType || "INTERNAL",
       providerId: initialData?.providerId || "",
       providerName: initialData?.providerName || "",
@@ -132,6 +134,7 @@ export function MaintenanceForm({ initialData, equipmentId: defaultEquipmentId, 
           ...data,
           providerId: data.providerType === "INTERNAL" ? undefined : data.providerId || undefined,
           scheduledDate: new Date(data.scheduledDate).toISOString(),
+          estimatedDurationMinutes: data.estimatedDurationMinutes ? Number(data.estimatedDurationMinutes) : undefined,
         }),
       });
 
@@ -246,6 +249,10 @@ export function MaintenanceForm({ initialData, equipmentId: defaultEquipmentId, 
 
           </div>
         </div>
+
+        <FormField control={form.control} name="estimatedDurationMinutes" render={({ field }) => (
+          <FormItem><FormLabel>Duración estimada (minutos)</FormLabel><FormControl><Input type="number" min="0" step="1" {...field} /></FormControl><FormMessage /></FormItem>
+        )} />
 
         {/* Provider Information */}
         <div className="space-y-4">

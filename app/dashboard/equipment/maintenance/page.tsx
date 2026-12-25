@@ -39,6 +39,9 @@ interface MaintenanceRecord {
   completedDate?: string;
   providerName?: string;
   description: string;
+  estimatedDurationMinutes?: number | null;
+  actualDurationMinutes?: number | null;
+  downtimeMinutes?: number | null;
 }
 
 export default function EquipmentMaintenancePage() {
@@ -110,7 +113,7 @@ export default function EquipmentMaintenancePage() {
             <DialogHeader>
               <DialogTitle>Programar Mantenimiento</DialogTitle>
             </DialogHeader>
-            <MaintenanceForm onSuccess={() => { setIsDialogOpen(false); fetchMaintenance(); }} />
+            <MaintenanceForm onSuccess={() => { setIsDialogOpen(false); void fetchMaintenance(); void queryClient.invalidateQueries({ queryKey: ["equipment-calendar"] }); }} />
           </DialogContent>
         </Dialog>
       </div>
@@ -147,13 +150,14 @@ export default function EquipmentMaintenancePage() {
                     <TableHead>Fecha Programada</TableHead>
                     <TableHead>Estado</TableHead>
                     <TableHead>Proveedor</TableHead>
+                    <TableHead>Tiempos (minutos)</TableHead>
                     <TableHead>Acciones</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredRecords.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8">
+                      <TableCell colSpan={7} className="text-center py-8">
                         <Calendar className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
                         <p className="text-muted-foreground">No hay registros de mantenimiento</p>
                       </TableCell>
@@ -166,6 +170,11 @@ export default function EquipmentMaintenancePage() {
                         <TableCell>{toDisplayDate(record.scheduledDate).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}</TableCell>
                         <TableCell>{getStatusBadge(record.status)}</TableCell>
                         <TableCell>{record.providerName || "-"}</TableCell>
+                        <TableCell className="text-sm">
+                          <p>Estimación: {record.estimatedDurationMinutes ?? "Sin estimar"}</p>
+                          <p>Intervención: {record.actualDurationMinutes ?? "Sin medición"}</p>
+                          <p>Indisponibilidad: {record.downtimeMinutes ?? "Sin medición"}</p>
+                        </TableCell>
                         <TableCell>
                           {["SCHEDULED", "IN_PROGRESS", "OVERDUE"].includes(record.status) &&
                             <Button variant="outline" size="sm" onClick={() => setClosing(record)} aria-label={`Cerrar mantenimiento de ${record.equipmentName}`}>Cerrar</Button>}
@@ -275,6 +284,7 @@ export default function EquipmentMaintenancePage() {
             setClosing(null);
             setRefreshVersion(value => value + 1);
             void queryClient.invalidateQueries({ queryKey: ["equipment"] });
+            void queryClient.invalidateQueries({ queryKey: ["equipment-calendar"] });
             void fetchMaintenance();
           }} />}
         </DialogContent>

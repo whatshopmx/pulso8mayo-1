@@ -16,6 +16,7 @@ export function MaintenanceCloseForm({ equipmentId, maintenanceId, onSuccess }: 
   const [parts, setParts] = useState("");
   const [labor, setLabor] = useState("");
   const [duration, setDuration] = useState("");
+  const [downtime, setDowntime] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,16 +26,19 @@ export function MaintenanceCloseForm({ equipmentId, maintenanceId, onSuccess }: 
     setSaving(true); setError(null);
     try {
       const minutes = duration === "" ? null : Number(duration);
+      const unavailable = downtime === "" ? null : Number(downtime);
       if (minutes !== null && (!Number.isInteger(minutes) || minutes < 0)) throw new Error("La duración real debe ser un entero no negativo.");
+      if (unavailable !== null && (!Number.isInteger(unavailable) || unavailable < 0)) throw new Error("La indisponibilidad debe ser un entero no negativo.");
       const response = await fetch(`/api/equipment/${encodeURIComponent(equipmentId)}/maintenance`, {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ maintenanceId, workPerformed: work.trim(), durationMinutes: minutes,
+        body: JSON.stringify({ maintenanceId, workPerformed: work.trim(), actualDurationMinutes: minutes, downtimeMinutes: unavailable,
           partsCost: parts === "" ? undefined : equipmentPriceToCents(parts),
           laborCost: labor === "" ? undefined : equipmentPriceToCents(labor),
         }),
       });
-      const body = await response.json();
+      const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(apiErrorMessage(body, "No se pudo cerrar el mantenimiento."));
+      if (body?.data?.id !== maintenanceId) throw new Error("No se pudo confirmar el cierre. Reintenta o recarga el historial.");
       onSuccess();
     } catch (cause) {
       setError(cause instanceof ZodError ? cause.issues[0]?.message ?? "Revisa los importes." : cause instanceof Error ? cause.message : "No se pudo cerrar el mantenimiento.");
@@ -57,6 +61,8 @@ export function MaintenanceCloseForm({ equipmentId, maintenanceId, onSuccess }: 
     <div className="space-y-2">
       <Label htmlFor="close-duration">Duración real de la intervención (minutos)</Label>
       <Input id="close-duration" type="number" min="0" step="1" value={duration} onChange={event => setDuration(event.target.value)} />
+      <Label htmlFor="close-downtime">Indisponibilidad real del equipo (minutos)</Label>
+      <Input id="close-downtime" type="number" min="0" step="1" value={downtime} onChange={event => setDowntime(event.target.value)} />
       <p className="text-sm text-muted-foreground">Deja vacíos los datos que no se hayan medido. El total se calcula con los costos registrados.</p>
     </div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
