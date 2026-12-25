@@ -24,6 +24,7 @@ export interface LaborReformReminderDeps {
   sendNotification?: typeof NotificationDispatcher.sendNotification;
   now?: Date;
   windowDays?: number;
+  companyId?: string;
 }
 
 export interface LaborReformReminderResult {
@@ -32,6 +33,7 @@ export interface LaborReformReminderResult {
   pendingSoonCount: number;
   notifiedCount: number;
   skippedDuplicateCount: number;
+  failedCount?: number;
 }
 
 function addDaysCivil(isoDate: string, days: number): string {
@@ -46,6 +48,7 @@ export async function executeLaborReformRemindersJob({
   sendNotification = NotificationDispatcher.sendNotification.bind(NotificationDispatcher),
   now = new Date(),
   windowDays = 5,
+  companyId,
 }: LaborReformReminderDeps): Promise<LaborReformReminderResult> {
   const checkedDate = now.toISOString().slice(0, 10);
   const windowUntil = addDaysCivil(checkedDate, windowDays);
@@ -58,44 +61,51 @@ export async function executeLaborReformRemindersJob({
         and(
           eq(offHoursEvents.compensatoryRestStatus, "PENDING_SELECTION"),
           lte(offHoursEvents.selectionDeadline, windowUntil),
+          companyId ? eq(offHoursEvents.companyId, companyId) : undefined,
         ),
       ),
   );
 
   let notifiedCount = 0;
   let skippedDuplicateCount = 0;
+  let failedCount = 0;
 
   for (const ev of pendingSoon) {
     const title = `Descanso compensatorio próximo a vencer (${ev.selectionDeadline}) [${ev.id.slice(0, 8)}]`;
     const outcome = await step.run(`remind-off-hours-${ev.id}`, async () => {
-      const existing = await client
-        .select({ id: notifications.id })
-        .from(notifications)
-        .where(and(eq(notifications.userId, ev.userId), eq(notifications.title, title)))
-        .limit(1);
-      if (existing.length > 0) return "DUPLICATE" as const;
+      try {
+        const existing = await client
+          .select({ id: notifications.id })
+          .from(notifications)
+          .where(and(eq(notifications.userId, ev.userId), eq(notifications.title, title)))
+          .limit(1);
+        if (existing.length > 0) return "DUPLICATE" as const;
 
-      await sendNotification({
-        userId: ev.userId,
-        title,
-        message:
-          `Política interna de eventos fuera de jornada: selecciona tu día de descanso ` +
-          `compensatorio por "${ev.eventTitle}" (${ev.eventDate}) antes del ${ev.selectionDeadline}.`,
-        type: "warning",
-        eventType: "shift_reminder",
-        actionUrl: "/dashboard/labor/shifts",
-        actionLabel: "Elegir descanso",
-        metadata: {
-          companyId: ev.companyId,
-          eventId: ev.id,
-          selectionDeadline: ev.selectionDeadline,
-          legalStatus: "POLICY",
-        },
-      });
-      return "SENT" as const;
+        await sendNotification({
+          userId: ev.userId,
+          title,
+          message:
+            `Política interna de eventos fuera de jornada: selecciona tu día de descanso ` +
+            `compensatorio por "${ev.eventTitle}" (${ev.eventDate}) antes del ${ev.selectionDeadline}.`,
+          type: "warning",
+          eventType: "shift_reminder",
+          actionUrl: "/dashboard/labor/shifts",
+          actionLabel: "Elegir descanso",
+          metadata: {
+            companyId: ev.companyId,
+            eventId: ev.id,
+            selectionDeadline: ev.selectionDeadline,
+            legalStatus: "POLICY",
+          },
+        });
+        return "SENT" as const;
+      } catch {
+        return "FAILED" as const;
+      }
     });
 
     if (outcome === "SENT") notifiedCount++;
+    else if (outcome === "FAILED") failedCount++;
     else skippedDuplicateCount++;
   }
 
@@ -105,6 +115,7 @@ export async function executeLaborReformRemindersJob({
     pendingSoonCount: pendingSoon.length,
     notifiedCount,
     skippedDuplicateCount,
+    ...(failedCount > 0 ? { failedCount } : {}),
   };
 }
 
