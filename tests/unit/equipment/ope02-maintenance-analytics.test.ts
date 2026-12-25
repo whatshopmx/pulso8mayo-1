@@ -29,6 +29,31 @@ import { GET } from "@/app/api/equipment/[id]/maintenance/analytics/route";
 describe("OPE-02 — Análisis de historial de mantenimiento (V1)", () => {
   const now = new Date("2026-11-28T12:00:00Z");
 
+  it("excludes legacy durations and estimates, preserves measured zero and exposes partial coverage", () => {
+    const row = { id: "old", maintenanceType: "PREVENTIVE", status: "COMPLETED", scheduledDate: "2026-11-01T12:00:00Z", durationMinutes: 600, estimatedDurationMinutes: 900, actualDurationMinutes: 30 };
+    const unknown = analyzeEquipmentMaintenanceHistory({ equipmentId: "eq", records: [row], now });
+    expect(unknown.totalDowntimeMinutes).toBeNull(); expect(unknown.downtimeCoverage).toBe(0);
+    const measured = analyzeEquipmentMaintenanceHistory({ equipmentId: "eq", records: [row, { ...row, id: "zero", downtimeMinutes: 0 }], now });
+    expect(measured.totalDowntimeMinutes).toBe(0); expect(measured.downtimeCoverage).toBe(0.5);
+    expect(measured.unmeasuredDowntimeOrders).toBe(1);
+  });
+  it("does not recommend repair for an old resolved failure or count future completions", () => {
+    const records = [
+      { id: "old", maintenanceType: "CORRECTIVE", status: "COMPLETED", scheduledDate: "2025-01-01T12:00:00Z", downtimeMinutes: 900 },
+      { id: "future", maintenanceType: "EMERGENCY", status: "COMPLETED", scheduledDate: "2027-01-01T12:00:00Z", downtimeMinutes: 900, totalCost: 9999999 },
+    ];
+    const result = analyzeEquipmentMaintenanceHistory({ equipmentId: "eq", records, now });
+    expect(result.recommendation).toBe("MAINTAIN"); expect(result.recentRecurrenceCount).toBe(0);
+    expect(result.completedOrders).toBe(1); expect(result.totalCostCents).toBe(0);
+  });
+  it("uses only recent measured downtime for the recurrence threshold", () => {
+    const records = ["2026-10-01", "2026-10-02", "2026-10-03"].map((date, i) => ({ id: String(i), maintenanceType: "CORRECTIVE", status: "COMPLETED", scheduledDate: `${date}T12:00:00Z`, downtimeMinutes: 0 }));
+    records.push({ ...records[0], id: "old", scheduledDate: "2025-01-01T12:00:00Z", downtimeMinutes: 1000 });
+    expect(analyzeEquipmentMaintenanceHistory({ equipmentId: "eq", records, now }).recommendation).toBe("REPAIR");
+    records[0].downtimeMinutes = 240;
+    expect(analyzeEquipmentMaintenanceHistory({ equipmentId: "eq", records, now }).recommendation).toBe("REPLACE");
+  });
+
   it("sin historial completado devuelve INSUFFICIENT_HISTORY y nunca inventa recomendación", () => {
     const res = analyzeEquipmentMaintenanceHistory({
       equipmentId: "eq-new",
@@ -45,7 +70,7 @@ describe("OPE-02 — Análisis de historial de mantenimiento (V1)", () => {
     });
     expect(res.recommendation).toBe("INSUFFICIENT_HISTORY");
     expect(res.completedOrders).toBe(0);
-    expect(res.totalDowntimeMinutes).toBe(0);
+    expect(res.totalDowntimeMinutes).toBeNull();
     expect(res.reasons[0]).toMatch(/historial/i);
   });
 
@@ -60,7 +85,7 @@ describe("OPE-02 — Análisis de historial de mantenimiento (V1)", () => {
           status: "COMPLETED",
           scheduledDate: "2026-10-01T08:00:00Z",
           completedDate: "2026-10-01T09:00:00Z",
-          durationMinutes: 60,
+          downtimeMinutes: 60,
           totalCost: 80_000,
         },
       ],
@@ -80,7 +105,7 @@ describe("OPE-02 — Análisis de historial de mantenimiento (V1)", () => {
           status: "COMPLETED",
           scheduledDate: "2026-11-10T08:00:00Z",
           completedDate: "2026-11-10T10:00:00Z",
-          durationMinutes: 120,
+          downtimeMinutes: 120,
           partsCost: 200_000,
           laborCost: 100_000,
         },
@@ -95,9 +120,9 @@ describe("OPE-02 — Análisis de historial de mantenimiento (V1)", () => {
       equipmentId: "eq-3",
       purchasePriceCents: 10_000_000,
       records: [
-        { id: "e1", maintenanceType: "EMERGENCY", status: "COMPLETED", scheduledDate: "2026-10-05T08:00:00Z", completedDate: "2026-10-05T10:00:00Z", durationMinutes: 100, totalCost: 150_000 },
-        { id: "e2", maintenanceType: "CORRECTIVE", status: "COMPLETED", scheduledDate: "2026-10-25T08:00:00Z", completedDate: "2026-10-25T10:00:00Z", durationMinutes: 90, totalCost: 150_000 },
-        { id: "e3", maintenanceType: "EMERGENCY", status: "COMPLETED", scheduledDate: "2026-11-15T08:00:00Z", completedDate: "2026-11-15T10:00:00Z", durationMinutes: 80, totalCost: 150_000 },
+        { id: "e1", maintenanceType: "EMERGENCY", status: "COMPLETED", scheduledDate: "2026-10-05T08:00:00Z", completedDate: "2026-10-05T10:00:00Z", downtimeMinutes: 100, totalCost: 150_000 },
+        { id: "e2", maintenanceType: "CORRECTIVE", status: "COMPLETED", scheduledDate: "2026-10-25T08:00:00Z", completedDate: "2026-10-25T10:00:00Z", downtimeMinutes: 90, totalCost: 150_000 },
+        { id: "e3", maintenanceType: "EMERGENCY", status: "COMPLETED", scheduledDate: "2026-11-15T08:00:00Z", completedDate: "2026-11-15T10:00:00Z", downtimeMinutes: 80, totalCost: 150_000 },
       ],
       now,
     });
@@ -122,7 +147,7 @@ describe("OPE-02 — Endpoint HTTP V3 /api/equipment/[id]/maintenance/analytics"
         status: "COMPLETED",
         scheduledDate: new Date("2026-11-15T08:00:00Z"),
         completedDate: new Date("2026-11-15T10:00:00Z"),
-        durationMinutes: 120,
+        downtimeMinutes: 120,
         totalCost: 600_000, // 60% del valor de compra -> REPLACE
       },
     ]);

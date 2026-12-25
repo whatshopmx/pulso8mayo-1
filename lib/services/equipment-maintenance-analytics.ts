@@ -19,7 +19,10 @@ export interface MaintenanceHistoryRecordInput {
   status: string;
   scheduledDate: Date | string;
   completedDate?: Date | string | null;
-  durationMinutes?: number | null;
+  durationMinutes?: number | null; // Legacy; never used as downtime
+  actualDurationMinutes?: number | null;
+  estimatedDurationMinutes?: number | null;
+  downtimeMinutes?: number | null;
   partsCost?: number | null;
   laborCost?: number | null;
   totalCost?: number | null;
@@ -32,7 +35,11 @@ export interface EquipmentMaintenanceAnalytics {
   correctiveOrEmergencyCount: number;
   recentRecurrenceCount: number;
   recurrenceWindowDays: number;
-  totalDowntimeMinutes: number;
+  totalDowntimeMinutes: number | null;
+  recentDowntimeMinutes: number | null;
+  downtimeMeasuredOrders: number;
+  unmeasuredDowntimeOrders: number;
+  downtimeCoverage: number | null;
   totalCostCents: number;
   purchasePriceCents: number | null;
   costToPurchaseRatio: number | null;
@@ -64,117 +71,51 @@ export function analyzeEquipmentMaintenanceHistory(params: {
   recurrenceWindowDays?: number;
   now?: Date;
 }): EquipmentMaintenanceAnalytics {
-  const windowDays = params.recurrenceWindowDays ?? 90;
+  const windowDays = Number.isInteger(params.recurrenceWindowDays) && params.recurrenceWindowDays! >= 7 && params.recurrenceWindowDays! <= 365 ? params.recurrenceWindowDays! : 90;
   const now = params.now ?? new Date();
-  const windowCutoffMs = now.getTime() - windowDays * 86_400_000;
-
-  const completed = params.records.filter((r) => r.status === "COMPLETED");
-  const totalOrders = params.records.length;
-  const completedOrders = completed.length;
-
-  let totalDowntimeMinutes = 0;
-  let totalCostCents = 0;
-  let correctiveOrEmergencyCount = 0;
-  let recentRecurrenceCount = 0;
-
+  const cutoff = now.getTime() - windowDays * 86400000;
+  const recordDate = (r: MaintenanceHistoryRecordInput) => toDate(r.completedDate ?? r.scheduledDate);
+  const completed = params.records.filter(r => r.status === "COMPLETED" && recordDate(r) && recordDate(r)!.getTime() <= now.getTime());
+  const validMeasurement = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 2147483647;
+  let measured = 0, downtime = 0, recentMeasured = 0, recentDowntime = 0;
+  let totalCostCents = 0, correctiveOrEmergencyCount = 0, recentRecurrenceCount = 0;
   for (const r of completed) {
-    if (typeof r.durationMinutes === "number" && Number.isFinite(r.durationMinutes) && r.durationMinutes > 0) {
-      totalDowntimeMinutes += Math.round(r.durationMinutes);
+    const recent = recordDate(r)!.getTime() >= cutoff;
+    if (validMeasurement(r.downtimeMinutes)) {
+      measured++; downtime += r.downtimeMinutes;
+      if (recent) { recentMeasured++; recentDowntime += r.downtimeMinutes; }
     }
     totalCostCents += recordCostCents(r);
-
     if (CORRECTIVE_TYPES.has(r.maintenanceType)) {
       correctiveOrEmergencyCount++;
-      const refDate = toDate(r.completedDate) ?? toDate(r.scheduledDate);
-      if (refDate && refDate.getTime() >= windowCutoffMs) {
-        recentRecurrenceCount++;
-      }
+      if (recent) recentRecurrenceCount++;
     }
   }
-
-  const purchasePriceCents =
-    typeof params.purchasePriceCents === "number" && params.purchasePriceCents > 0
-      ? Math.round(params.purchasePriceCents)
-      : null;
-
-  const costToPurchaseRatio =
-    purchasePriceCents !== null
-      ? Math.round((totalCostCents / purchasePriceCents) * 10000) / 10000
-      : null;
-
-  // Sin historial completado nunca se inventa una recomendación.
-  if (completedOrders === 0) {
-    return {
-      equipmentId: params.equipmentId,
-      totalOrders,
-      completedOrders: 0,
-      correctiveOrEmergencyCount: 0,
-      recentRecurrenceCount: 0,
-      recurrenceWindowDays: windowDays,
-      totalDowntimeMinutes: 0,
-      totalCostCents: 0,
-      purchasePriceCents,
-      costToPurchaseRatio: null,
-      recommendation: "INSUFFICIENT_HISTORY",
-      reasons: [
-        "No existen órdenes de mantenimiento completadas para este equipo; se requiere historial real antes de emitir una recomendación.",
-      ],
-    };
-  }
-
-  const reasons: string[] = [];
-  let recommendation: MaintenanceRecommendation = "MAINTAIN";
-
-  const highCostRatio = costToPurchaseRatio !== null && costToPurchaseRatio >= 0.5;
-  const chronicFailures =
-    recentRecurrenceCount >= 4 || (recentRecurrenceCount >= 3 && totalDowntimeMinutes >= 240);
-
-  if (highCostRatio || chronicFailures) {
-    recommendation = "REPLACE";
-    if (highCostRatio && costToPurchaseRatio !== null) {
-      reasons.push(
-        `El costo acumulado ($${(totalCostCents / 100).toFixed(2)}) alcanza ${(costToPurchaseRatio * 100).toFixed(1)}% del valor de compra ($${(purchasePriceCents! / 100).toFixed(2)}).`,
-      );
-    }
-    if (chronicFailures) {
-      reasons.push(
-        `Reincidencia crítica: ${recentRecurrenceCount} fallas correctivas/emergencia en los últimos ${windowDays} días con ${totalDowntimeMinutes} min de downtime acumulado.`,
-      );
-    }
-  } else if (
-    correctiveOrEmergencyCount >= 1 ||
-    (costToPurchaseRatio !== null && costToPurchaseRatio >= 0.25)
-  ) {
-    recommendation = "REPAIR";
-    if (correctiveOrEmergencyCount >= 1) {
-      reasons.push(
-        `Registra ${correctiveOrEmergencyCount} intervención(es) correctiva(s)/emergencia (${recentRecurrenceCount} en los últimos ${windowDays} días) y ${totalDowntimeMinutes} min de downtime; aún debajo del umbral de reemplazo.`,
-      );
-    }
-    if (costToPurchaseRatio !== null && costToPurchaseRatio >= 0.25) {
-      reasons.push(
-        `Costo acumulado equivale a ${(costToPurchaseRatio * 100).toFixed(1)}% del precio de compra (umbral de reemplazo: 50%).`,
-      );
-    }
-  } else {
-    recommendation = "MAINTAIN";
-    reasons.push(
-      `${completedOrders} mantenimiento(s) completado(s) sin fallas correctivas/emergencia, ${totalDowntimeMinutes} min de downtime y costo acumulado de $${(totalCostCents / 100).toFixed(2)}.`,
-    );
-  }
-
-  return {
-    equipmentId: params.equipmentId,
-    totalOrders,
-    completedOrders,
-    correctiveOrEmergencyCount,
-    recentRecurrenceCount,
-    recurrenceWindowDays: windowDays,
-    totalDowntimeMinutes,
-    totalCostCents,
-    purchasePriceCents,
-    costToPurchaseRatio,
-    recommendation,
-    reasons,
+  const purchasePriceCents = typeof params.purchasePriceCents === "number" && params.purchasePriceCents > 0 ? Math.round(params.purchasePriceCents) : null;
+  const costToPurchaseRatio = purchasePriceCents === null || !completed.length ? null : Math.round(totalCostCents / purchasePriceCents * 10000) / 10000;
+  const totalDowntimeMinutes = measured ? downtime : null;
+  const recentDowntimeMinutes = recentMeasured ? recentDowntime : null;
+  const result = {
+    equipmentId: params.equipmentId, totalOrders: params.records.length, completedOrders: completed.length,
+    correctiveOrEmergencyCount, recentRecurrenceCount, recurrenceWindowDays: windowDays,
+    totalDowntimeMinutes, recentDowntimeMinutes, downtimeMeasuredOrders: measured,
+    unmeasuredDowntimeOrders: completed.length - measured, downtimeCoverage: completed.length ? measured / completed.length : null,
+    totalCostCents, purchasePriceCents, costToPurchaseRatio,
   };
+  if (!completed.length) return { ...result, recommendation: "INSUFFICIENT_HISTORY", reasons: ["No existen ?rdenes completadas con fecha v?lida hasta hoy; se requiere historial real antes de emitir una recomendaci?n."] };
+  const coverage = measured ? downtime + " min medidos en " + measured + "/" + completed.length + " ?rdenes completadas" : "Indisponibilidad desconocida: no hay mediciones registradas";
+  const reasons = [coverage + ". Se excluyen estimaciones y duraciones legadas sin procedencia."];
+  const highCost = costToPurchaseRatio !== null && costToPurchaseRatio >= 0.5;
+  const chronic = recentRecurrenceCount >= 4 || (recentRecurrenceCount >= 3 && recentDowntime !== null && recentDowntime >= 240);
+  let recommendation: MaintenanceRecommendation = "MAINTAIN";
+  if (highCost || chronic) {
+    recommendation = "REPLACE";
+    if (highCost) reasons.push("El costo acumulado alcanza " + (costToPurchaseRatio! * 100).toFixed(1) + "% del precio de compra; umbral de reemplazo: 50%.");
+    if (chronic) reasons.push("Reincidencia cr?tica: " + recentRecurrenceCount + " fallas en los ?ltimos " + windowDays + " d?as, con " + (recentDowntimeMinutes === null ? "indisponibilidad desconocida" : recentDowntimeMinutes + " min medidos en ese per?odo") + ". Umbral: 4 fallas o 3 con al menos 240 min medidos.");
+  } else if (recentRecurrenceCount >= 1 || (costToPurchaseRatio !== null && costToPurchaseRatio >= 0.25)) {
+    recommendation = "REPAIR";
+    if (recentRecurrenceCount) reasons.push("Registra " + recentRecurrenceCount + " correctivo(s)/emergencia en los ?ltimos " + windowDays + " d?as; evaluar con el estado operativo actual.");
+    if (costToPurchaseRatio !== null && costToPurchaseRatio >= 0.25) reasons.push("Costo acumulado: " + (costToPurchaseRatio * 100).toFixed(1) + "% del precio de compra; umbral de revisi?n: 25%, reemplazo: 50%.");
+  } else reasons.push("No hay reincidencias en los ?ltimos " + windowDays + " d?as ni se alcanz? el umbral de costo del 25%. Mantener el plan preventivo.");
+  return { ...result, recommendation, reasons };
 }

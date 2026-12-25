@@ -12,7 +12,9 @@ interface MaintenanceAnalytics {
   correctiveOrEmergencyCount: number;
   recentRecurrenceCount: number;
   recurrenceWindowDays: number;
-  totalDowntimeMinutes: number;
+  totalDowntimeMinutes: number | null;
+  downtimeMeasuredOrders: number;
+  unmeasuredDowntimeOrders: number;
   totalCostCents: number;
   purchasePriceCents: number | null;
   costToPurchaseRatio: number | null;
@@ -79,9 +81,7 @@ export function EquipmentMaintenanceAnalyticsCard({ equipmentId }: Props) {
               <Activity className="h-4 w-4 text-muted-foreground" />
               Analítica de Mantenimiento y Recomendación
             </CardTitle>
-            <CardDescription>
-              Downtime, costo acumulado, reincidencia y recomendación explicable con base en historial completado.
-            </CardDescription>
+            <CardDescription>Indisponibilidad medida, costos históricos y reincidencia reciente. Las recomendaciones requieren evaluar el estado operativo actual.</CardDescription>
           </div>
           {analytics && (
             <Badge
@@ -106,21 +106,22 @@ export function EquipmentMaintenanceAnalyticsCard({ equipmentId }: Props) {
           <>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="rounded-md border border-border bg-muted/20 p-2.5">
-                <div className="text-[11px] text-muted-foreground">Órdenes completadas</div>
+                <div className="text-xs text-muted-foreground">Órdenes completadas</div>
                 <div className="text-base font-semibold tabular-nums">
                   {analytics.completedOrders} / {analytics.totalOrders}
                 </div>
               </div>
               <div className="rounded-md border border-border bg-muted/20 p-2.5">
-                <div className="text-[11px] text-muted-foreground">Downtime acumulado</div>
-                <div className="text-base font-semibold tabular-nums">{analytics.totalDowntimeMinutes} min</div>
+                <div className="text-xs text-muted-foreground">Indisponibilidad medida</div>
+                <div className="text-base font-semibold tabular-nums">{analytics.totalDowntimeMinutes == null ? "Sin medición" : `${analytics.totalDowntimeMinutes} min`}</div>
+                <p className="text-xs text-muted-foreground">Cobertura: {analytics.downtimeMeasuredOrders ?? 0}/{analytics.completedOrders} órdenes. {analytics.unmeasuredDowntimeOrders > 0 ? "Suma parcial." : ""}</p>
               </div>
               <div className="rounded-md border border-border bg-muted/20 p-2.5">
-                <div className="text-[11px] text-muted-foreground">Costo acumulado</div>
+                <div className="text-xs text-muted-foreground">Costo acumulado</div>
                 <div className="text-base font-semibold tabular-nums">{formatCents(analytics.totalCostCents)}</div>
               </div>
               <div className="rounded-md border border-border bg-muted/20 p-2.5">
-                <div className="text-[11px] text-muted-foreground">
+                <div className="text-xs text-muted-foreground">
                   Reincidencias ({analytics.recurrenceWindowDays}d)
                 </div>
                 <div className="text-base font-semibold tabular-nums">{analytics.recentRecurrenceCount}</div>
@@ -134,6 +135,7 @@ export function EquipmentMaintenanceAnalyticsCard({ equipmentId }: Props) {
                 ))}
               </ul>
             )}
+            <p className="text-xs text-muted-foreground">Reglas: revisar costo desde 25% del precio de compra; evaluar reemplazo desde 50%, 4 fallas o 3 con 240 minutos medidos dentro de {analytics.recurrenceWindowDays} días. Las estimaciones y duraciones antiguas no cuentan como indisponibilidad.</p>
           </>
         )}
       </CardContent>
