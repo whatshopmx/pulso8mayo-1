@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { useBranch } from "@/lib/branch-context";
+import { businessDateIso } from "@/lib/business-date";
 import { Coins, Plus, Loader2 } from "lucide-react";
 import { DateInput } from "@/components/ui/date-input";
 
@@ -17,14 +19,23 @@ interface PropinasCalculatorProps {
 
 export function PropinasCalculator({ branches, onSuccess }: PropinasCalculatorProps) {
   const { toast } = useToast();
+  const { selectedBranchId } = useBranch();
   const [open, setOpen] = useState(false);
-  const [branchId, setBranchId] = useState<string>(branches[0]?.id || "");
+  const [branchId, setBranchId] = useState<string>(selectedBranchId || branches[0]?.id || "");
   const [shift, setShift] = useState<"MATUTINO" | "VESPERTINO" | "COMPLETO">("MATUTINO");
   const [businessDate, setBusinessDate] = useState<string>(
-    new Date().toISOString().slice(0, 10)
+    businessDateIso()
   );
   const [totalPool, setTotalPool] = useState<string>("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (selectedBranchId) {
+      setBranchId(selectedBranchId);
+    } else if (!branchId && branches.length > 0) {
+      setBranchId(branches[0].id);
+    }
+  }, [selectedBranchId, branches, branchId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,7 +69,7 @@ export function PropinasCalculator({ branches, onSuccess }: PropinasCalculatorPr
 
       toast({
         title: "Propinas Distribuidas",
-        description: `Pozo de $${parsedPool.toLocaleString("es-MX")} MXN distribuido entre ${data.data.staffCount} empleados (${(data.data.perStaffAmountCents / 100).toLocaleString("es-MX", { style: "currency", currency: "MXN" })} c/u).`,
+        description: `Pozo de $${parsedPool.toLocaleString("es-MX")} MXN distribuido proporcionalmente por horas trabajadas entre ${data.data.staffCount} empleados.`,
       });
 
       setTotalPool("");

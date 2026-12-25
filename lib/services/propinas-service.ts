@@ -3,16 +3,92 @@
 
 import { db } from "@/lib/db";
 import { propinas, propinaAsignaciones, users, branches, shiftSessions } from "@/lib/db/schema";
-import { eq, and, desc, gte, inArray, lte, isNull } from "drizzle-orm";
+import { eq, and, desc, gte, inArray, lte, isNull, or } from "drizzle-orm";
 import { distributeWeightedCents } from "./propinas-distribution";
+import { BUSINESS_TIMEZONE } from "@/lib/business-date";
+
+export type PropinaShift = "MATUTINO" | "VESPERTINO" | "COMPLETO";
 
 export interface CalculatePropinasInput {
   companyId: string;
   branchId: string;
   businessDate: string;
-  shift: "MATUTINO" | "VESPERTINO" | "COMPLETO";
+  shift: PropinaShift;
   totalPoolCents: number;
   registeredBy: string;
+  timeZone?: string;
+}
+
+function getZoneOffsetMs(at: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(at);
+
+  const read = (type: string): number =>
+    Number(parts.find((p) => p.type === type)?.value ?? 0);
+
+  const asIfUtc = Date.UTC(
+    read("year"),
+    read("month") - 1,
+    read("day"),
+    read("hour") % 24,
+    read("minute"),
+    read("second"),
+  );
+  return asIfUtc - at.getTime();
+}
+
+function localTimeToUtc(
+  businessDate: string,
+  hour: number,
+  minute: number,
+  second: number,
+  timeZone: string,
+): Date {
+  const [y, m, d] = businessDate.split("-").map(Number);
+  const utcGuess = Date.UTC(y, m - 1, d, hour, minute, second, 0);
+  const offset = getZoneOffsetMs(new Date(utcGuess), timeZone);
+  return new Date(utcGuess - offset);
+}
+
+/**
+ * Resuelve la ventana horaria UTC exacta para el turno de propinas en la zona horaria indicada:
+ * - MATUTINO:   00:00:00.000 - 15:59:59.999
+ * - VESPERTINO: 16:00:00.000 - 23:59:59.999
+ * - COMPLETO:   00:00:00.000 - 23:59:59.999
+ */
+export function resolvePropinaShiftWindow(
+  businessDate: string,
+  shift: PropinaShift,
+  timeZone: string = BUSINESS_TIMEZONE,
+): { windowStart: Date; windowEnd: Date } {
+  const dayStart = localTimeToUtc(businessDate, 0, 0, 0, timeZone);
+  const splitAt16 = localTimeToUtc(businessDate, 16, 0, 0, timeZone);
+  const nextDayStart = localTimeToUtc(businessDate, 24, 0, 0, timeZone);
+
+  if (shift === "MATUTINO") {
+    return {
+      windowStart: dayStart,
+      windowEnd: new Date(splitAt16.getTime() - 1),
+    };
+  }
+  if (shift === "VESPERTINO") {
+    return {
+      windowStart: splitAt16,
+      windowEnd: new Date(nextDayStart.getTime() - 1),
+    };
+  }
+  return {
+    windowStart: dayStart,
+    windowEnd: new Date(nextDayStart.getTime() - 1),
+  };
 }
 
 export async function calculatePropinasDistribution(input: CalculatePropinasInput) {
@@ -58,9 +134,12 @@ export async function calculatePropinasDistribution(input: CalculatePropinasInpu
     throw new Error("No hay empleados operativos (EMPLEADO) registrados en esta sucursal para distribuir propinas.");
   }
 
-  // Compute actual hours worked from shiftSessions for the businessDate (Mexico City day window)
-  const dayStart = new Date(`${input.businessDate}T00:00:00-06:00`);
-  const dayEnd = new Date(`${input.businessDate}T23:59:59.999-06:00`);
+  // Compute actual hours worked from shiftSessions overlapping the selected shift window
+  const { windowStart, windowEnd } = resolvePropinaShiftWindow(
+    input.businessDate,
+    input.shift,
+    input.timeZone || BUSINESS_TIMEZONE,
+  );
   const sessions = await db
     .select({
       userId: shiftSessions.userId,
@@ -73,19 +152,30 @@ export async function calculatePropinasDistribution(input: CalculatePropinasInpu
       and(
         inArray(shiftSessions.branchId, db.select({ id: branches.id }).from(branches).where(eq(branches.companyId, input.companyId))),
         eq(shiftSessions.branchId, input.branchId),
-        gte(shiftSessions.startedAt, dayStart),
-        lte(shiftSessions.startedAt, dayEnd)
+        lte(shiftSessions.startedAt, windowEnd),
+        or(isNull(shiftSessions.endedAt), gte(shiftSessions.endedAt, windowStart))
       )
     );
 
   const operationalIds = new Set(operationalStaff.map((u) => u.id));
   const hoursByUser = new Map<string, number>();
+  const windowStartMs = windowStart.getTime();
+  const windowEndMs = windowEnd.getTime();
+  const nowMs = Date.now();
 
   for (const s of sessions) {
     if (!operationalIds.has(s.userId)) continue;
-    const endMs = s.endedAt ? s.endedAt.getTime() : Date.now();
-    const grossMinutes = Math.max(0, (endMs - s.startedAt.getTime()) / 60000);
-    const netMinutes = Math.max(0, grossMinutes - Number(s.totalBreakMinutes || 0));
+    const rawStartMs = s.startedAt.getTime();
+    const rawEndMs = s.endedAt ? s.endedAt.getTime() : Math.min(nowMs, windowEndMs);
+    const clampedStartMs = Math.max(rawStartMs, windowStartMs);
+    const clampedEndMs = Math.min(rawEndMs, windowEndMs);
+    if (clampedEndMs <= clampedStartMs) continue;
+
+    const totalRawMs = Math.max(1, rawEndMs - rawStartMs);
+    const overlapRatio = (clampedEndMs - clampedStartMs) / totalRawMs;
+    const grossMinutes = (clampedEndMs - clampedStartMs) / 60000;
+    const proratedBreakMinutes = Number(s.totalBreakMinutes || 0) * overlapRatio;
+    const netMinutes = Math.max(0, grossMinutes - proratedBreakMinutes);
     const hours = Math.round((netMinutes / 60) * 100) / 100;
     if (hours > 0) {
       hoursByUser.set(s.userId, (hoursByUser.get(s.userId) ?? 0) + hours);

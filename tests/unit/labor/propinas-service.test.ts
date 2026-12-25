@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { distributeWeightedCents } from "@/lib/services/propinas-distribution";
+import { resolvePropinaShiftWindow } from "@/lib/services/propinas-service";
 
 describe("Propinas distribution & role filter (Task 11)", () => {
   it("conserves 100% of cents when splitting 100,000 cents across 3 equal employees", () => {
@@ -36,5 +37,25 @@ describe("Propinas distribution & role filter (Task 11)", () => {
     expect(src).toContain('u.role === "EMPLEADO"');
     expect(src).toContain("from(shiftSessions)");
     expect(src).toContain("distributeWeightedCents");
+  });
+
+  it("separates MATUTINO and VESPERTINO shift windows in Mexico timezone without overlap", () => {
+    const mat = resolvePropinaShiftWindow("2026-12-20", "MATUTINO", "America/Mexico_City");
+    const vesp = resolvePropinaShiftWindow("2026-12-20", "VESPERTINO", "America/Mexico_City");
+    const full = resolvePropinaShiftWindow("2026-12-20", "COMPLETO", "America/Mexico_City");
+
+    expect(mat.windowStart.toISOString()).toBe("2026-12-20T06:00:00.000Z");
+    expect(mat.windowEnd.toISOString()).toBe("2026-12-20T21:59:59.999Z");
+    expect(vesp.windowStart.toISOString()).toBe("2026-12-20T22:00:00.000Z");
+    expect(vesp.windowEnd.toISOString()).toBe("2026-12-21T05:59:59.999Z");
+    expect(mat.windowEnd.getTime()).toBeLessThan(vesp.windowStart.getTime());
+    expect(full.windowStart.getTime()).toBe(mat.windowStart.getTime());
+    expect(full.windowEnd.getTime()).toBe(vesp.windowEnd.getTime());
+  });
+
+  it("supports non-CDMX Mexican timezones such as America/Cancun (UTC-5)", () => {
+    const cancun = resolvePropinaShiftWindow("2026-12-20", "MATUTINO", "America/Cancun");
+    expect(cancun.windowStart.toISOString()).toBe("2026-12-20T05:00:00.000Z");
+    expect(cancun.windowEnd.toISOString()).toBe("2026-12-20T20:59:59.999Z");
   });
 });
