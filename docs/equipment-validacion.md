@@ -1,6 +1,6 @@
 # Equipos y Activos — resultado de implementación y validación
 
-Actualización: 2026-12-24. Fuente: [investigación funcional](reporte-equipment-2026-12-23.md), [plan aprobado](../tasks/plan-equipment-2026-12-23.md) y [reglas operativas](equipment-reglas-operativas.md).
+Actualización: 2026-12-25. Fuente: [investigación funcional](reporte-equipment-2026-12-23.md), [plan aprobado](../tasks/plan-equipment-2026-12-23.md) y [reglas operativas](equipment-reglas-operativas.md).
 
 ## Dictamen actual
 
@@ -8,7 +8,7 @@ T01–T17 están implementadas y verificadas localmente. Se repararon los diez h
 
 La pantalla permite editar sin duplicar activos, programar y cerrar mantenimientos, dar de baja sin seguir generando órdenes, registrar garantías y gestionar alertas reales. El calendario consulta el mes visible. El inventario pagina y busca en servidor, conservando el contrato completo de los selectores. La analítica distingue desconocido de cero y usa exclusivamente indisponibilidad registrada.
 
-La ejecución final aprobó **162 pruebas unitarias, 58 SQL y 16 recorridos de navegador**, además de tipos focalizados. Los controles globales siguen bloqueados por archivos ajenos: lint en `app/layout.tsx:90:1` (script síncrono) y tipos del build en `app/api/labor/mental-health-leave/route.ts:58:39` (`userBranchId` opcional). El build sí completó la compilación antes de fallar en tipos.
+La fase funcional aprobó **162 pruebas unitarias y 58 SQL**. El cierre del 25 de diciembre aprobó **TypeScript, lint y build globales**, además de **17 recorridos de navegador** y 15 regresiones específicas de los bloqueos corregidos. Lint conserva 2.082 advertencias. Los detalles, commits y cambios locales no incorporados al commit están en la [evidencia de cierre local](../tasks/evidencia/equipment-2026-12-25-cierre-local.md).
 
 ## Trazabilidad del diagnóstico
 
@@ -39,7 +39,7 @@ Los navegadores montan componentes reales y controlan HTTP/sesión. Las rutas se
 
 1. Preparar una base y servidor aislados. Revisar la cadena de migraciones y aplicar `0211_equipment_time_measurements.sql` antes del código que consulta sus columnas. Validar columnas, restricciones, índice de ocurrencias y RLS. La migración solo se ejecutó sobre una copia embebida.
 2. Repetir la matriz con sesiones Next reales y conexiones PostgreSQL independientes, especialmente firma concurrente, cierre/generación/baja y detector de garantías.
-3. Resolver los bloqueos globales de lint/build registrados en la evidencia final y repetir esos controles. No se modificaron archivos ajenos para ocultarlos.
+3. Mantener los controles globales aprobados durante la preparación del entorno aislado. Los bloqueos anteriores se corrigieron y verificaron el 25 de diciembre; no se declara eliminada la deuda de advertencias.
 4. Conciliar alertas legadas sin vínculo inequívoco a garantía mediante diagnóstico propio. No fusionar registros por su texto ni convertir duraciones antiguas en mediciones reales.
 5. Ejecutar un piloto completo que incluya OS normativa con factura y sus efectos financieros, conservación de evidencia y observación del cron desplegado antes de certificar operación.
 
