@@ -19,7 +19,7 @@ import {
   maintenanceStatusEnum,
   complianceServiceTypeEnum,
 } from '@/lib/db/schema/equipment';
-import { eq, and, desc, asc, gte, lte, isNull, or, sql } from 'drizzle-orm';
+import { eq, and, desc, asc, gte, lte, isNull, or, sql, ilike } from 'drizzle-orm';
 import { branches } from '@/lib/db/schema';
 import type { BranchScope } from '@/lib/branch-scope';
 import { assertBranchOfCompany } from '@/lib/branch-scope';
@@ -152,6 +152,20 @@ export interface EquipmentListFilters {
   status?: string;
   type?: string;
   isCritical?: boolean;
+  search?: string;
+}
+
+function equipmentListConditions(companyId: string, scope: BranchScope, filters?: EquipmentListFilters) {
+  const conditions = [eq(branchEquipments.companyId, companyId)];
+  if (scope.kind === "BRANCH") conditions.push(eq(branchEquipments.branchId, scope.branchId));
+  if (filters?.status) conditions.push(eq(branchEquipments.status, filters.status as EquipmentRow["status"]));
+  if (filters?.type) conditions.push(eq(branchEquipments.type, filters.type as EquipmentRow["type"]));
+  if (filters?.isCritical !== undefined) conditions.push(eq(branchEquipments.isCritical, filters.isCritical));
+  if (filters?.search) {
+    const term = "%" + filters.search.replace(/[\\%_]/g, value => "\\" + value) + "%";
+    conditions.push(or(...[branchEquipments.name, branchEquipments.equipmentCode, branchEquipments.brand, branchEquipments.location].map(column => ilike(column, term))));
+  }
+  return and(...conditions);
 }
 
 export class EquipmentService {
@@ -333,28 +347,20 @@ export class EquipmentService {
       return [];
     }
 
-    const conditions = [eq(branchEquipments.companyId, input.companyId)];
+    return db.select().from(branchEquipments)
+      .where(equipmentListConditions(input.companyId, input.scope, input.filters))
+      .orderBy(asc(branchEquipments.equipmentCode), asc(branchEquipments.id));
+  }
 
-    if (input.scope.kind === "BRANCH") {
-      conditions.push(eq(branchEquipments.branchId, input.scope.branchId));
-    }
-
-    const filters = input.filters;
-    if (filters?.status) {
-      conditions.push(eq(branchEquipments.status, filters.status as any));
-    }
-    if (filters?.type) {
-      conditions.push(eq(branchEquipments.type, filters.type as any));
-    }
-    if (filters?.isCritical !== undefined) {
-      conditions.push(eq(branchEquipments.isCritical, filters.isCritical));
-    }
-
-    return db
-      .select()
-      .from(branchEquipments)
-      .where(and(...conditions))
-      .orderBy(asc(branchEquipments.equipmentCode));
+  async getEquipmentPage(input: { companyId: string; scope: BranchScope; filters?: EquipmentListFilters; page: number; pageSize: number }) {
+    if (!Number.isInteger(input.page) || input.page < 1 || input.page > 100000 || !Number.isInteger(input.pageSize) || input.pageSize < 1 || input.pageSize > 100) throw ApiError.badRequest("Paginación inválida.");
+    if (input.scope.kind === "NONE") return { items: [], total: 0, page: input.page, pageSize: input.pageSize };
+    const where = equipmentListConditions(input.companyId, input.scope, input.filters);
+    const [items, [count]] = await Promise.all([
+      db.select().from(branchEquipments).where(where).orderBy(asc(branchEquipments.equipmentCode), asc(branchEquipments.id)).limit(input.pageSize).offset((input.page - 1) * input.pageSize),
+      db.select({ total: sql<number>`count(*)::int` }).from(branchEquipments).where(where),
+    ]);
+    return { items, total: count.total, page: input.page, pageSize: input.pageSize };
   }
 
   /**

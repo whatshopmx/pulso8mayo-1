@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTenant } from "@/hooks/use-tenant";
 import { useQuery } from "@tanstack/react-query";
 import { authClient } from "@/lib/auth-client";
 import { ErrorState } from "@/components/shared/error-state";
@@ -125,41 +126,38 @@ export default function EquipmentPage() {
   const router = useRouter();
   const { toast } = useToast();
   const { selectedBranchId } = useBranch();
+  const { tenant } = useTenant();
+  const [paging, setPaging] = useState({ key: "", page: 1 });
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [typeFilter, setTypeFilter] = useState<string>("ALL");
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
 
   const { data: session } = authClient.useSession();
+  const criteria = JSON.stringify([tenant?.id, session?.user.id, selectedBranchId, statusFilter, typeFilter, searchQuery.trim()]);
+  const page = paging.key === criteria ? paging.page : 1;
   const query = useQuery({
-    queryKey: ["equipment", session?.user.id, selectedBranchId, statusFilter, typeFilter],
+    queryKey: ["equipment", tenant?.id, session?.user.id, selectedBranchId, statusFilter, typeFilter, searchQuery.trim(), page],
     enabled: Boolean(session?.user.id),
-    queryFn: async ({ signal }): Promise<Equipment[]> => {
-      const params = new URLSearchParams();
+    queryFn: async ({ signal }): Promise<{items: Equipment[]; total: number}> => {
+      const params = new URLSearchParams({ paginated: "true", page: String(page), pageSize: "25", branchId: selectedBranchId || "ALL" });
+      if (searchQuery.trim()) params.set("q", searchQuery.trim());
       if (statusFilter && statusFilter !== "ALL") params.append("status", statusFilter);
       if (typeFilter && typeFilter !== "ALL") params.append("type", typeFilter);
-      if (selectedBranchId && selectedBranchId !== "ALL") params.append("branchId", selectedBranchId);
-      
       const response = await fetch(`/api/equipment?${params}`, { signal });
       if (!response.ok) throw new Error("No se pudo cargar el inventario de equipos.");
       
       const data = await response.json();
-      if (!Array.isArray(data.data)) throw new Error("El inventario de equipos recibido no es válido.");
+      if (!Array.isArray(data?.data?.items) || !Number.isInteger(data.data.total) || data.data.total < 0) throw new Error("El inventario de equipos recibido no es válido.");
       return data.data;
     },
   });
-  const equipment = query.data ?? [];
+  const equipment = query.data?.items ?? [];
+  const total = query.data?.total ?? 0;
   const isLoading = query.isPending;
   const fetchEquipment = () => void query.refetch();
 
-  const filteredEquipment = equipment.filter((item) => {
-    const matchesSearch = 
-      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.equipmentCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.brand?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.location?.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesSearch;
-  });
+  const filteredEquipment = equipment;
 
   const handleEquipmentClick = (id: string) => {
     router.push(`/dashboard/equipment/${id}`);
@@ -366,6 +364,13 @@ export default function EquipmentPage() {
                   </Table>
                 </div>
               )}
+              {!isLoading && !query.isError && <nav aria-label="Paginación del inventario" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">Página {page} · {total} equipos</p>
+                <div className="flex gap-2">
+                  <Button variant="outline" disabled={page <= 1 || query.isFetching} onClick={() => setPaging({ key: criteria, page: page - 1 })}>Anterior</Button>
+                  <Button variant="outline" disabled={page * 25 >= total || query.isFetching} onClick={() => setPaging({ key: criteria, page: page + 1 })}>Siguiente</Button>
+                </div>
+              </nav>}
             </CardContent>
           </Card>
         </TabsContent>

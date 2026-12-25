@@ -124,7 +124,7 @@ export async function GET(req: NextRequest) {
     // resolvió `requireTenant()` (cookie de sucursal / "Todas" / sesión), para
     // que la pantalla no anuncie "Todas" mientras esta ruta filtra por una
     // sucursal— o al revés.
-    const intencion = pedidaEnQuery ?? tenant.branchId ?? null;
+    const intencion = pedidaEnQuery === "ALL" || pedidaEnQuery === "all" ? null : pedidaEnQuery ?? tenant.branchId ?? null;
 
     // El `branchId` del query nunca llega al servicio sin pasar por aquí: un
     // GERENTE recibe su sucursal aunque pida otra, y un rol sin sucursal
@@ -148,10 +148,20 @@ export async function GET(req: NextRequest) {
       type: equipmentTypeSchema.optional(),
     }).parse({ status: filterValue("status"), type: filterValue("type") });
 
+    const search = z.string().trim().max(200).optional().parse(url.searchParams.get("q") ?? undefined);
+    const listFilters = search ? { ...filters, search } : filters;
+    const paginated = z.enum(["true", "false"]).optional().parse(url.searchParams.get("paginated") ?? undefined);
+    if (paginated !== "true" && (url.searchParams.has("page") || url.searchParams.has("pageSize"))) throw ApiError.badRequest("Usa paginated=true para solicitar páginas.");
+    if (paginated === "true") {
+      const pagination = z.object({ page: z.coerce.number().int().min(1).max(100000), pageSize: z.coerce.number().int().min(1).max(100) })
+        .parse({ page: url.searchParams.get("page") ?? 1, pageSize: url.searchParams.get("pageSize") ?? 25 });
+      return ApiHandler.success(await equipmentService.getEquipmentPage({ companyId: tenant.id, scope, filters: listFilters, ...pagination }));
+    }
+
     const equipment = await equipmentService.getEquipmentByScope({
       companyId: tenant.id,
       scope,
-      filters,
+      filters: listFilters,
     });
 
     return ApiHandler.success(equipment);
