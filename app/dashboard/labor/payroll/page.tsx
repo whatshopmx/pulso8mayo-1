@@ -48,7 +48,13 @@ interface Payslip {
   userName: string;
   baseSalaryCents: number;
   propinasCents: number;
+  holidayPayCents?: number;
+  overtimePayCents?: number;
+  isrRetenidoCents?: number;
+  imssObreroCents?: number;
   totalPercepcionesCents: number;
+  totalDeduccionesCents?: number;
+  netPayCents?: number;
   cfdiUuid?: string;
   cfdiStatus: string;
 }
@@ -578,7 +584,7 @@ export default function PayrollPage() {
 
       {/* Payslip Details Modal */}
       <Dialog open={!!selectedRun} onOpenChange={(open) => !open && setSelectedRun(null)}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-w-5xl">
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
               <FileText className="h-4 w-4 text-primary" />
@@ -617,21 +623,34 @@ export default function PayrollPage() {
                   <TableRow className="bg-muted/40">
                     <TableHead className="text-xs">Empleado</TableHead>
                     <TableHead className="text-xs text-right">Sueldo Base</TableHead>
-                    <TableHead className="text-xs text-right">Propinas (Art. 346)</TableHead>
-                    <TableHead className="text-xs text-right">Total Percepciones</TableHead>
+                    <TableHead className="text-xs text-right">Horas Extra</TableHead>
+                    <TableHead className="text-xs text-right">Propinas</TableHead>
+                    <TableHead className="text-xs text-right">Percepciones</TableHead>
+                    <TableHead className="text-xs text-right">ISR / IMSS</TableHead>
+                    <TableHead className="text-xs text-right">Neto a Pagar</TableHead>
                     <TableHead className="text-xs text-center">Estado Fiscal</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {payslips.map((p) => (
+                  {payslips.map((p) => {
+                    const deducciones = p.totalDeduccionesCents ?? ((p.isrRetenidoCents ?? 0) + (p.imssObreroCents ?? 0));
+                    const neto = p.netPayCents ?? Math.max(0, p.totalPercepcionesCents - deducciones);
+                    return (
                     <TableRow key={p.id} className="hover:bg-muted/30">
                       <TableCell className="text-xs font-semibold">{p.userName}</TableCell>
                       <TableCell className="text-xs font-mono text-right">{formatCents(p.baseSalaryCents)}</TableCell>
+                      <TableCell className="text-xs font-mono text-right">
+                        {(p.overtimePayCents ?? 0) > 0 ? `+${formatCents(p.overtimePayCents ?? 0)}` : "—"}
+                      </TableCell>
                       <TableCell className="text-xs font-mono text-right text-primary">+{formatCents(p.propinasCents)}</TableCell>
-                      <TableCell className="text-xs font-mono text-right font-bold">{formatCents(p.totalPercepcionesCents)}</TableCell>
+                      <TableCell className="text-xs font-mono text-right">{formatCents(p.totalPercepcionesCents)}</TableCell>
+                      <TableCell className="text-xs font-mono text-right text-destructive">
+                        {deducciones > 0 ? `-${formatCents(deducciones)}` : "—"}
+                      </TableCell>
+                      <TableCell className="text-xs font-mono text-right font-bold">{formatCents(neto)}</TableCell>
                       <TableCell className="text-xs text-center">
                         {p.cfdiStatus === "STAMPED" ? (
-                          <Badge className="bg-success/10 text-success-text border-0 text-xs">
+                          <Badge className="bg-success/10 text-success-text border-0 text-xs" title={p.cfdiUuid || undefined}>
                             <CheckCircle className="h-3 w-3 mr-1 text-success-text" /> Sellado SAT
                           </Badge>
                         ) : (
@@ -641,7 +660,8 @@ export default function PayrollPage() {
                         )}
                       </TableCell>
                     </TableRow>
-                  ))}
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>

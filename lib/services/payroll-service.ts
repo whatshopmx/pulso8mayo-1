@@ -2982,7 +2982,11 @@ export async function getPayrollPayslips(companyId: string, runId: string) {
       propinasCents: payrollPayslips.propinasCents,
       holidayPayCents: payrollPayslips.holidayPayCents,
       overtimePayCents: payrollPayslips.overtimePayCents,
+      isrRetenidoCents: payrollPayslips.isrRetenidoCents,
+      imssObreroCents: payrollPayslips.imssObreroCents,
       totalPercepcionesCents: payrollPayslips.totalPercepcionesCents,
+      totalDeduccionesCents: payrollPayslips.totalDeduccionesCents,
+      netPayCents: payrollPayslips.netPayCents,
       cfdiUuid: payrollPayslips.cfdiUuid,
       cfdiStatus: payrollPayslips.cfdiStatus,
     })
