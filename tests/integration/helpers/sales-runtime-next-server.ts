@@ -10,6 +10,7 @@ export async function startSalesRuntimeNextServer(database: { ownerUrl: string; 
   await new Promise<void>(resolve => portProbe.listen(0, '127.0.0.1', resolve));
   const address = portProbe.address();
   if (!address || typeof address === 'string') throw new Error('No fixture port');
+  const port = address.port;
   await new Promise<void>(resolve => portProbe.close(() => resolve()));
   const baseURL = `http://127.0.0.1:${address.port}`;
   mkdirSync('.tmp', { recursive: true });
@@ -37,7 +38,7 @@ export async function startSalesRuntimeNextServer(database: { ownerUrl: string; 
     const deadline = Date.now() + 5000;
     while (true) {
       const listening = await new Promise<boolean>((resolve, reject) => {
-        const socket = createConnection({ host: '127.0.0.1', port: address.port });
+        const socket = createConnection({ host: '127.0.0.1', port });
         socket.setTimeout(1500);
         socket.once('connect', () => { socket.destroy(); resolve(true); });
         socket.once('timeout', () => { socket.destroy(); reject(new Error('Cannot verify Next shutdown')); });
