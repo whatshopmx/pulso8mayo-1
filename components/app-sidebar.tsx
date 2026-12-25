@@ -349,10 +349,6 @@ export const APP_SIDEBAR_NAV = [
         icon: Coins,
       },
       {
-        title: "Constructor de Horarios",
-        url: "/dashboard/labor/schedule-builder",
-      },
-      {
         title: "Horas Extras",
         url: "/dashboard/labor/overtime",
       },
@@ -375,6 +371,18 @@ export const APP_SIDEBAR_NAV = [
       {
         title: "Días Festivos",
         url: "/dashboard/labor/holidays",
+      },
+      {
+        title: "Expediente Digital",
+        url: "/dashboard/labor/documents",
+      },
+      {
+        title: "Violaciones LFT",
+        url: "/dashboard/labor/violations",
+      },
+      {
+        title: "Nómina y CFDI",
+        url: "/dashboard/labor/payroll",
       },
     ],
   },

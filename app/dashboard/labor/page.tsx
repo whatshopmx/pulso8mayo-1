@@ -375,22 +375,22 @@ export default async function LaborManagementPage() {
                             <Card className="bg-card border-border shadow-none hover:bg-muted/30 transition-colors group">
                                 <Link href="/dashboard/labor/shifts" className="block p-4">
                                     <div className="flex items-center justify-between mb-2">
-                                        <span className="text-sm font-semibold text-foreground">Plantillas de Turnos</span>
+                                        <span className="text-sm font-semibold text-foreground">Horarios y Plantillas</span>
                                         <Calendar className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
                                     </div>
                                     <div className="text-2xl font-bold">{templateCount}</div>
-                                    <p className="text-xs text-muted-foreground mt-1">Tipos de horario configurados</p>
+                                    <p className="text-xs text-muted-foreground mt-1">Plantillas activas · Crear o publicar cuadrante</p>
                                 </Link>
                             </Card>
 
                             <Card className="bg-card border-border shadow-none hover:bg-muted/30 transition-colors group">
-                                <Link href="/dashboard/labor/shifts" className="block p-4">
+                                <Link href="/dashboard/labor/propinas" className="block p-4">
                                     <div className="flex items-center justify-between mb-2">
-                                        <span className="text-sm font-semibold text-foreground">Horarios y Turnos</span>
-                                        <Clock className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
+                                        <span className="text-sm font-semibold text-foreground">Distribución de Propinas</span>
+                                        <BarChart3 className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
                                     </div>
-                                    <div className="text-2xl font-bold text-primary">+</div>
-                                    <p className="text-xs text-muted-foreground mt-1">Crear o publicar nuevo cuadrante</p>
+                                    <div className="text-lg font-bold">Art. 346 LFT</div>
+                                    <p className="text-xs text-muted-foreground mt-1">Reparto auditable por turno y horas trabajadas</p>
                                 </Link>
                             </Card>
                         </div>
@@ -593,6 +593,18 @@ export default async function LaborManagementPage() {
                                 <Link href="/dashboard/labor/approvals">
                                     <CheckSquare className="h-3.5 w-3.5 mr-2" />
                                     Centro de Aprobaciones
+                                </Link>
+                            </Button>
+                            <Button variant="outline" size="sm" asChild className="min-h-11 w-full justify-start text-xs">
+                                <Link href="/dashboard/labor/payroll">
+                                    <FileText className="h-3.5 w-3.5 mr-2" />
+                                    Nómina y Timbrado CFDI
+                                </Link>
+                            </Button>
+                            <Button variant="outline" size="sm" asChild className="min-h-11 w-full justify-start text-xs">
+                                <Link href="/dashboard/labor/holidays">
+                                    <Calendar className="h-3.5 w-3.5 mr-2" />
+                                    Días Festivos LFT
                                 </Link>
                             </Button>
                         </CardContent>
