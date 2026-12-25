@@ -3,7 +3,7 @@ import { requirePermissionApi } from "@/lib/rbac/abac";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError, isApiError } from "@/lib/api/error";
 import { TreasuryService } from "@/lib/services/treasury-service";
-import { resolveBranchScope } from "@/lib/branch-scope";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
 import { db } from "@/lib/db";
 import { paymentRuns } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -52,12 +52,24 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    if (
+      scope.kind === "BRANCH" &&
+      requestedBranchId &&
+      requestedBranchId !== "ALL" &&
+      requestedBranchId !== scope.branchId
+    ) {
+      throw ApiError.forbidden("No tienes acceso a esta sucursal.");
+    }
+
     const effectiveBranchId =
       scope.kind === "BRANCH"
         ? scope.branchId
         : requestedBranchId && requestedBranchId !== "ALL"
           ? requestedBranchId
           : null;
+    if (effectiveBranchId) {
+      await assertBranchOfCompany(companyId, effectiveBranchId);
+    }
 
     const [runsResult, allContracts] = await Promise.all([
       TreasuryService.getPaymentRunsPaginated({
@@ -105,8 +117,14 @@ export async function POST(req: NextRequest) {
       if (scope.kind === "NONE") {
         throw ApiError.forbidden("Tu usuario no tiene una sucursal asignada para crear corridas.");
       }
+      if (scope.kind === "BRANCH" && branchId && branchId !== "ALL" && branchId !== scope.branchId) {
+        throw ApiError.forbidden("No tienes acceso a esta sucursal.");
+      }
       const effectiveBranchId =
         scope.kind === "BRANCH" ? scope.branchId : branchId && branchId !== "ALL" ? branchId : null;
+      if (effectiveBranchId) {
+        await assertBranchOfCompany(companyId, effectiveBranchId);
+      }
       const cleanSourceBankId =
         sourceBankAccountId && sourceBankAccountId !== "none" ? sourceBankAccountId : null;
 
@@ -157,13 +175,39 @@ export async function POST(req: NextRequest) {
         varianceToleranceBelowPercent,
       } = body.payload;
 
+      const contractScope = resolveBranchScope(
+        ctx.userRole,
+        ctx.userBranchId,
+        branchId && branchId !== "ALL" ? branchId : null
+      );
+      if (contractScope.kind === "NONE") {
+        throw ApiError.forbidden("Tu usuario no tiene una sucursal asignada para crear contratos.");
+      }
+      if (
+        contractScope.kind === "BRANCH" &&
+        branchId &&
+        branchId !== "ALL" &&
+        branchId !== contractScope.branchId
+      ) {
+        throw ApiError.forbidden("No tienes acceso a esta sucursal.");
+      }
+      const effectiveContractBranchId =
+        contractScope.kind === "BRANCH"
+          ? contractScope.branchId
+          : branchId && branchId !== "ALL"
+            ? branchId
+            : null;
+      if (effectiveContractBranchId) {
+        await assertBranchOfCompany(companyId, effectiveContractBranchId);
+      }
+
       // Las tolerancias viajan desde el formulario. Antes no existían en el
       // payload y la columna quedaba siempre en su 10% por omisión, así que un
       // recibo de CFE de temporada alta se reportaba como excepción de control
       // interno mes con mes sin que nadie pudiera ajustar el umbral.
       const contract = await TreasuryService.createRecurringContract({
         companyId,
-        branchId: branchId || null,
+        branchId: effectiveContractBranchId,
         supplierId,
         title,
         contractType,

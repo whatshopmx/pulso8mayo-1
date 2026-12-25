@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requirePermissionApi } from "@/lib/rbac/abac";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
+import { ApiError } from "@/lib/api/error";
 import { ApiHandler } from "@/lib/api/response";
 import {
   cancelRecurringPayable,
@@ -29,10 +31,22 @@ export async function GET(req: NextRequest) {
       audit: { action: "READ", req },
     });
 
-    // El alcance no viene del query: sirven el panel del rol que consulta,
-    // y lo aplicado lo declara el header del dashboard branch ctx.
+    const requestedBranchId = req.nextUrl.searchParams.get("branchId") || undefined;
+    const scope = resolveBranchScope(ctx.userRole, ctx.userBranchId, requestedBranchId);
+    if (scope.kind === "NONE") {
+      return ApiHandler.success({ items: [], total: 0, openCents: 0 });
+    }
+    if (scope.kind === "BRANCH" && requestedBranchId && requestedBranchId !== scope.branchId) {
+      throw ApiError.forbidden("No tienes acceso a esta sucursal.");
+    }
+    const effectiveBranchId = scope.kind === "BRANCH" ? scope.branchId : undefined;
+    if (effectiveBranchId && requestedBranchId) {
+      await assertBranchOfCompany(ctx.userCompanyId, effectiveBranchId);
+    }
+
     const items = await listRecurringPayables({
       companyId: ctx.userCompanyId,
+      ...(effectiveBranchId ? { branchId: effectiveBranchId } : {}),
     });
 
     const openCents = items

@@ -2,6 +2,7 @@
 import { NextRequest } from "next/server";
 import { requireRoleApi } from "@/lib/rbac/require-role";
 import type { UserRole } from "@/lib/rbac/permissions";
+import { hasFunctionalActorPermission, type Role } from "@/lib/permissions";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError, isApiError } from "@/lib/api/error";
 import { logDataAccess } from "@/lib/security/audit";
@@ -74,6 +75,19 @@ export async function GET(
 
     if (!user.companyId) {
       throw ApiError.forbidden("No hay una empresa asignada a tu usuario.");
+    }
+
+    const functionalProfile = (user as { functionalProfile?: string | null }).functionalProfile;
+    if (
+      user.role === "ADMIN" &&
+      functionalProfile !== undefined &&
+      !hasFunctionalActorPermission(
+        { role: user.role as Role, functionalProfile },
+        "treasury",
+        "read",
+      )
+    ) {
+      throw ApiError.forbidden("No tienes permisos para descargar el layout bancario de dispersión.");
     }
 
     const layout = await TreasuryService.generateBankDisbursementLayout(
