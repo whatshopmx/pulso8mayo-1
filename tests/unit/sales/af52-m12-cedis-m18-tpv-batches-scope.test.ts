@@ -90,6 +90,13 @@ describe('AF-52 M12 CEDIS consolidation & M18 sales cut TPV batches scope/tenant
     mockDb.select.mockImplementation(() => makeSelectChain([]));
   });
 
+  it('denies batch access to a manager when the context omits the branch',async()=>{
+    mockRequirePermissionApi.mockResolvedValue({ctx:{userId:'manager',userCompanyId:'tenant-1',userRole:'GERENTE'}});
+    mockDb.select.mockImplementation(()=>makeSelectChain([{id:cut1,branchId:branch1}]));
+    const response=await getCutBatches(new NextRequest(`http://localhost/api/sales/cuts/${cut1}/batches`),{params:Promise.resolve({id:cut1})});
+    expect(response.status).toBe(403);expect(mockGetBatchesForCut).not.toHaveBeenCalled();
+  });
+
   it('blocks GERENTE cross-branch and foreign branchId on POST /api/inventory/production/cedis-consolidate', async () => {
     mockRequireTenantAuth.mockResolvedValueOnce({
       tenantId: 'tenant-1',

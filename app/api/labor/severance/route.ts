@@ -16,7 +16,7 @@ import {
 } from "@/lib/services/severance-simulation-service";
 
 async function assertEmployeeInBranchScope(
-  ctx: { userCompanyId: string; userRole: Role; userBranchId: string | null },
+  ctx: { userCompanyId: string; userRole: Role; userBranchId?: string | null },
   targetUserId: string
 ) {
   const scope = resolveBranchScope(ctx.userRole, ctx.userBranchId);

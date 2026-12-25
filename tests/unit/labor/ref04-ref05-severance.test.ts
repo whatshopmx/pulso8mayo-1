@@ -14,6 +14,10 @@ vi.mock("@/lib/rbac/abac", () => ({
 
 vi.mock("@/lib/db", () => ({
   db: {
+    async transaction(callback: (tx: unknown) => Promise<unknown>) {
+      return callback(this);
+    },
+    execute: async () => undefined,
     select: () => ({
       from: (table: unknown) => ({
         where: () => {
@@ -53,11 +57,16 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { POST, PATCH } from "@/app/api/labor/severance/route";
+import { GET, POST, PATCH } from "@/app/api/labor/severance/route";
 
 const SIM_ID = "33333333-3333-4333-8333-333333333333";
 
 describe("REF-04 / REF-05 — finiquito auditable, prima IA separada y vínculo idempotente a baja", () => {
+  it("denies a manager without an assigned branch before listing another employee", async()=>{
+    requirePermissionApiMock.mockResolvedValue({ctx:{userId:"manager",userRole:"GERENTE",userCompanyId:"comp-1"}});
+    const response=await GET(new NextRequest("http://localhost/api/labor/severance?userId=emp-1"));
+    expect(response.status).toBe(403);expect(state.simulations).toHaveLength(0);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     state.users = [{ id: "emp-1" }];

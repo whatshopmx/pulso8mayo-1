@@ -11,7 +11,7 @@ import { TpvBatchService } from "@/lib/services/tpv-batch-service";
 import type { Role } from "@/lib/permissions";
 
 async function assertCutInScope(
-  ctx: { userCompanyId: string; userRole: Role; userBranchId: string | null },
+  ctx: { userCompanyId: string; userRole: Role; userBranchId?: string | null },
   cutId: string
 ) {
   const [cut] = await db
