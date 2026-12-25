@@ -15,9 +15,10 @@ test.beforeAll(async () => {
     import {EquipmentForm} from '@/components/equipment/equipment-form';
     import {MaintenanceForm} from '@/components/equipment/maintenance-form';
     import MaintenancePage from '@/app/dashboard/equipment/maintenance/page';
+    import {EquipmentAlerts} from '@/components/equipment/equipment-alerts';
     import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
     const params=Promise.resolve({id:'equipment-1'});
-    const view = location.search.includes('close-page') ? React.createElement(MaintenancePage) : location.search.includes('maintenance')
+    const view = location.search.includes('alerts') ? React.createElement(EquipmentAlerts,{branchId:'ALL'}) : location.search.includes('close-page') ? React.createElement(MaintenancePage) : location.search.includes('maintenance')
       ? React.createElement(MaintenanceForm,{onSuccess:()=>document.title='Programado'}) : location.search.includes('create')
       ? React.createElement(EquipmentForm,{onSuccess:()=>document.title='Creado'}) : React.createElement(Detail,{params});
     createRoot(document.getElementById('root')).render(React.createElement(QueryClientProvider,{client:new QueryClient()},view));`;
@@ -30,10 +31,15 @@ test.beforeAll(async () => {
       "lucide-react", "radix-ui", "@radix-ui/react-slot", "@radix-ui/react-dialog", "@radix-ui/react-select", "@radix-ui/react-label",
       "@radix-ui/react-popover", "@radix-ui/react-tabs", "@radix-ui/react-switch", "class-variance-authority", "clsx", "tailwind-merge"] },
     plugins: [{ name: "equipment-fixture", enforce: "pre",
-      resolveId(id: string) { if (id === "/entry.tsx") return "\0equipment-entry.tsx"; if (id === "next/navigation") return "\0router"; },
+      resolveId(id: string) {
+        if (id === "/entry.tsx") return "\0equipment-entry.tsx";
+        if (id === "next/navigation") return "\0router";
+        if (id === "@/hooks/use-tenant" || id.endsWith("/hooks/use-tenant") || id.endsWith("/hooks/use-tenant.ts")) return "\0tenant";
+      },
       load(id: string) {
         if (id === "\0equipment-entry.tsx") return entry;
         if (id === "\0router") return "export const useRouter=()=>({push:()=>{}});";
+        if (id === "\0tenant") return "export const useTenant=()=>({tenant:{id:'company',userId:'actor',branchId:null},isLoading:false});";
       },
       configureServer(dev: { middlewares: { use: (handler: unknown) => void } }) {
         dev.middlewares.use((req: { url?: string }, res: { setHeader: (k: string, v: string) => void; end: (body: string) => void }, next: () => void) => {
@@ -197,4 +203,80 @@ test("un conflicto de cierre permanece visible y no completa la orden", async ({
   await dialog.getByRole("button", { name: "Confirmar cierre" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("La orden ya cambió");
   await expect(dialog).toBeVisible();
+});
+
+test("reconoce y resuelve alertas persistidas tras recargar", async ({ page }) => {
+  const alert = { id: "33333333-3333-4333-8333-333333333333", title: "Revisar horno", alertType: "MAINTENANCE_DUE", severity: "HIGH", status: "ACTIVE", equipment: { name: "Horno" } };
+  await page.route("**/api/equipment/alerts?*", route => route.fulfill({ json: { data: { scope: { kind: "ALL" }, canWrite: true, alerts: alert.status === "RESOLVED" ? [] : [alert] } } }));
+  await page.route("**/api/equipment/alerts/*?*", route => {
+    const body = route.request().postDataJSON();
+    alert.status = body.action === "ACKNOWLEDGE" ? "ACKNOWLEDGED" : "RESOLVED";
+    return route.fulfill({ json: { data: alert } });
+  });
+  await page.goto(url + "?alerts");
+  await page.getByRole("button", { name: "Reconocer", exact: true }).click();
+  await expect(page.getByText("Reconocida", { exact: true })).toBeVisible();
+  await page.reload(); await expect(page.getByText("Reconocida", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Resolver", exact: true }).click();
+  await page.getByLabel("Resolución", { exact: true }).fill("Equipo revisado");
+  await page.getByRole("button", { name: "Confirmar resolución" }).click();
+  await expect(page.getByText("No hay alertas activas ni reconocidas en este alcance.")).toBeVisible();
+  await page.reload(); await expect(page.getByRole("button", { name: "Resolver", exact: true })).toHaveCount(0);
+});
+
+test("un fallo de carga no se presenta como ausencia de alertas", async ({ page }) => {
+  await page.route("**/api/equipment/alerts?*", route => route.fulfill({ status: 500, json: { error: { message: "Falló la lectura de alertas" } } }));
+  await page.goto(url + "?alerts");
+  await expect(page.getByRole("alert")).toContainText("Falló la lectura de alertas");
+  await expect(page.getByText("No hay alertas activas ni reconocidas en este alcance.")).toHaveCount(0);
+});
+
+test("solo lectura y alcance sin sucursal no ofrecen mutaciones", async ({ page }) => {
+  let unassigned = false;
+  await page.route("**/api/equipment/alerts?*", route => route.fulfill({ json: { data: { scope: { kind: unassigned ? "NONE" : "ALL" }, canWrite: false,
+    alerts: [{ id: "alert", title: "Solo lectura", severity: "HIGH", alertType: "MAINTENANCE_DUE", status: "ACTIVE" }],
+  } } }));
+  await page.goto(url + "?alerts"); await expect(page.getByText("Solo lectura", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resolver", exact: true })).toHaveCount(0);
+  unassigned = true; await page.reload();
+  await expect(page.getByText("No tienes una sucursal asignada para consultar alertas.")).toBeVisible();
+});
+
+test("registra garantía desde el expediente y conserva el historial y documentos", async ({ page }) => {
+  const row = { ...equipment(), warranties: [{ id: "old", provider: "Anterior", warrantyType: "MANUFACTURER", status: "ACTIVE", startDate: "2020-01-01", endDate: "2020-12-31" }] };
+  let requestKey: string | undefined;
+  let attempts = 0;
+  await page.route("**/api/equipment/equipment-1", route => route.fulfill({ json: { data: row } }));
+  await page.route("**/api/equipment/equipment-1/maintenance/analytics", route => route.fulfill({ json: { data: { analytics: null } } }));
+  await page.route("**/api/equipment/equipment-1/warranty", route => {
+    const currentKey = route.request().headers()["idempotency-key"];
+    if (requestKey) expect(currentKey).toBe(requestKey);
+    requestKey = currentKey; attempts++;
+    if (attempts === 1) {
+      row.warranties.push({ id: "new", ...route.request().postDataJSON(), status: "ACTIVE" });
+      return route.fulfill({ status: 200, json: {} }); // Simulate a lost confirmation after persistence.
+    }
+    return route.fulfill({ status: 201, json: { data: row.warranties[1] } });
+  });
+  await page.goto(url);
+  await page.getByRole("tab", { name: "Garantías", exact: true }).click();
+  await expect(page.getByText("Vencida", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Agregar Garantía" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Proveedor de la garantía").fill("Fabricante actual");
+  await dialog.getByLabel("Inicio de la garantía").fill("01/01/2026");
+  await dialog.getByLabel("Vencimiento de la garantía").fill("31/12/2030");
+  await dialog.getByLabel("Avisar días antes").fill("0");
+  await dialog.getByLabel("Documento de garantía (URL o ruta)").fill("/uploads/warranty.pdf");
+  await dialog.getByRole("button", { name: "Guardar garantía" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("No se pudo confirmar el registro");
+  await dialog.getByRole("button", { name: "Guardar garantía" }).click();
+  await expect(dialog).toHaveCount(0); expect(requestKey).toMatch(/^[0-9a-f-]{36}$/);
+  expect(row.warranties).toHaveLength(2);
+  // The authoritative reload preserves the selected warranty tab.
+  await expect(page.getByText("Fabricante actual", { exact: true })).toBeVisible();
+  await expect(page.getByText("Anterior", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Documento de garantía", exact: true })).toHaveAttribute("href", "/uploads/warranty.pdf");
+  await page.reload(); await page.getByRole("tab", { name: "Garantías", exact: true }).click();
+  await expect(page.getByText("Fabricante actual", { exact: true })).toBeVisible();
 });

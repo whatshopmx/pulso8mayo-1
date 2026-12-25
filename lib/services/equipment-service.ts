@@ -26,6 +26,7 @@ import { assertBranchOfCompany } from '@/lib/branch-scope';
 import { assertScopeCoversBranch } from '@/lib/equipment/scope';
 import { ApiError } from '@/lib/api/error';
 import { v4 as uuidv4 } from 'uuid';
+import { createEquipmentWarranty } from './equipment-warranty-service';
 import { assertEquipmentOperable, completeEquipmentMaintenance, disposeEquipment, lockMaintenanceEquipment, syncNextMaintenanceDate, type MaintenanceCompletionInput } from './equipment-maintenance-lifecycle';
 
 /** Una fila de inventario tal como sale de la base. */
@@ -365,15 +366,7 @@ export class EquipmentService {
    * agregaba una consulta y un camino sin guarda.
    */
   async getEquipmentWithDetails(equipment: EquipmentRow) {
-    // Get active warranties
-    const warranties = await db
-      .select()
-      .from(equipmentWarranties)
-      .where(and(
-        eq(equipmentWarranties.equipmentId, equipment.id),
-        eq(equipmentWarranties.companyId, equipment.companyId),
-        eq(equipmentWarranties.status, 'ACTIVE')
-      ));
+    const warranties = await this.getWarrantiesByEquipment(equipment.id, equipment.companyId);
 
     // Get recent maintenance history
     const maintenance = await db
@@ -450,17 +443,8 @@ export class EquipmentService {
   /**
    * Create equipment warranty
    */
-  async createWarranty(data: CreateWarrantyInput, createdBy: string) {
-    const [warranty] = await db
-      .insert(equipmentWarranties)
-      .values({
-        id: uuidv4(),
-        ...data,
-        createdBy,
-      })
-      .returning();
-
-    return warranty;
+  async createWarranty(data: CreateWarrantyInput, createdBy: string, requestKey?: string) {
+    return createEquipmentWarranty(data, createdBy, requestKey);
   }
 
   /**
@@ -853,53 +837,6 @@ export class EquipmentService {
     return updated;
   }
 
-  /**
-   * Check and create warranty expiration alerts
-   */
-  private async checkAndCreateWarrantyAlert(equipmentId: string, companyId: string, branchId: string) {
-    const warranties = await db
-      .select()
-      .from(equipmentWarranties)
-      .where(and(
-        eq(equipmentWarranties.equipmentId, equipmentId),
-        eq(equipmentWarranties.status, 'ACTIVE')
-      ));
-
-    const now = new Date();
-    for (const warranty of warranties) {
-      const alertThreshold = new Date(warranty.endDate);
-      alertThreshold.setDate(alertThreshold.getDate() - (warranty.alertDaysBefore || 30));
-
-      if (now >= alertThreshold && now < warranty.endDate) {
-        // Check if alert already exists
-        const existingAlerts = await db
-          .select()
-          .from(equipmentAlerts)
-          .where(and(
-            eq(equipmentAlerts.equipmentId, equipmentId),
-            eq(equipmentAlerts.alertType, 'WARRANTY_EXPIRING'),
-            eq(equipmentAlerts.status, 'ACTIVE')
-          ));
-
-        if (existingAlerts.length === 0) {
-          await this.createAlert({
-            companyId,
-            branchId,
-            equipmentId,
-            alertType: 'WARRANTY_EXPIRING',
-            severity: 'HIGH',
-            title: 'Garantía por vencer',
-            description: `La garantía con ${warranty.provider} vence el ${warranty.endDate.toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" })}`,
-            dueDate: warranty.endDate,
-          });
-        }
-      }
-    }
-  }
-
-  /**
-   * Get equipment statistics for dashboard
-   */
   async getEquipmentStats(branchId?: string | null, companyId?: string | null) {
     const conditions = [];
     if (branchId && branchId !== 'ALL' && branchId !== 'all') {

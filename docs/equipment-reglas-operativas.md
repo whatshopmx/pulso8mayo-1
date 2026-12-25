@@ -42,3 +42,13 @@ Servidor controla empresa, sucursal y rol en cada escritura. Mandos autorizados 
 | Fallar historial al firmar OS | Cierre revertido; reintento consistente. |
 
 Pendiente de decisión futura, sin bloquear registro: evidencia adicional específica por clase de servicio y nuevos umbrales económicos. No se implementan requisitos nuevos sobre estos puntos sin una decisión explícita.
+
+## Alertas y garantías (T10–T12)
+
+- Las alertas pendientes incluyen ACTIVE y ACKNOWLEDGED. Reconocer no elimina la alerta; resolver exige una descripción. Repetir una acción idéntica conserva actor/fechas; un intento contradictorio no reabre la alerta.
+- La proyección de excepciones actualiza el estado del origen. Resolver una alerta no verifica ni cierra su excepción: se conserva la segregación del flujo canónico.
+- La garantía es válida durante todo el día civil mostrado de vencimiento. La comparación diaria usa la zona de negocio; el umbral cero avisa ese día. Una garantía futura no genera avisos antes de iniciar.
+- El expediente conserva garantías vigentes, futuras, vencidas, anuladas y reclamadas con etiquetas diferenciadas. El alta histórica ya vencida no genera avisos retroactivos. El detector sí atiende registros ACTIVE que vencieron antes de la primera revisión.
+- Un Idempotency-Key del formulario se limita a la empresa/equipo. Repetir el mismo registro devuelve la misma garantía; cambiar sus datos con esa clave produce conflicto. La confirmación HTTP debe incluir el registro para cerrar el formulario.
+- El detector horario crea una alerta estable por garantía usando la clave primaria existente; los reintentos no la duplican ni reabren las resueltas/descartadas. Respeta la baja del equipo y actualiza un aviso pendiente al pasar a vencida.
+- Los avisos de esta entrega se registran dentro del sistema. No se agregan envíos externos. No se aplican migraciones. Alertas históricas sin vínculo identificable a una garantía se concilian aparte en T18; no se eliminan ni se asignan por conjetura.

@@ -4,7 +4,7 @@ import { getTableColumns, getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { branchEquipments, equipmentCatalog, equipmentMaintenanceHistory, equipmentMaintenanceSchedules, equipmentAlerts, serviceProviders } from "@/lib/db/schema/equipment";
+import { branchEquipments, branchComplianceServices, equipmentCatalog, equipmentMaintenanceHistory, equipmentMaintenanceSchedules, equipmentAlerts, equipmentWarranties, serviceProviders } from "@/lib/db/schema/equipment";
 
 const state = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof drizzle> }));
 vi.mock("@/lib/db", () => ({ get db() { return state.db; } }));
@@ -15,6 +15,11 @@ vi.mock("@/lib/tenant-context", () => ({
 import { equipmentService } from "@/lib/services/equipment-service";
 import { POST as createMaintenance } from "@/app/api/equipment/maintenance/route";
 import { PUT as closeMaintenance } from "@/app/api/equipment/[id]/maintenance/route";
+import { POST as registerWarranty } from "@/app/api/equipment/[id]/warranty/route";
+import { GET as getAlerts } from "@/app/api/equipment/alerts/route";
+import { PATCH as patchAlert } from "@/app/api/equipment/alerts/[id]/route";
+import { listEquipmentAlerts, changeEquipmentAlert } from "@/lib/services/equipment-alert-service";
+import { generateWarrantyExpirationAlerts, warrantyExpirationAlertId } from "@/lib/services/equipment-warranty-service";
 import { completeScheduledMaintenanceOrder, generateDueMaintenanceOrders, createMaintenanceSchedule, updateMaintenanceSchedule } from "@/lib/services/maintenance-schedule-service";
 import { eq } from "drizzle-orm";
 
@@ -29,7 +34,7 @@ const input = { companyId, branchId, name: "Horno", equipmentCode: "HOR-1", type
 beforeAll(async () => {
   state.db = drizzle(pg);
   const dialect = new PgDialect();
-  for (const table of [equipmentCatalog, branchEquipments, equipmentMaintenanceHistory, equipmentMaintenanceSchedules, equipmentAlerts, serviceProviders]) {
+  for (const table of [equipmentCatalog, branchEquipments, equipmentMaintenanceHistory, equipmentMaintenanceSchedules, equipmentAlerts, equipmentWarranties, branchComplianceServices, serviceProviders]) {
     const definitions = Object.values(getTableColumns(table)).map(column => {
       const type = column.columnType === "PgEnumColumn" ? "text" : column.getSQLType();
       const value = column.default;
@@ -42,6 +47,9 @@ beforeAll(async () => {
   await pg.exec(`ALTER TABLE branch_equipments ADD FOREIGN KEY (catalog_id) REFERENCES equipment_catalog(id);
     ALTER TABLE equipment_maintenance_history ADD FOREIGN KEY (equipment_id) REFERENCES branch_equipments(id);
     CREATE UNIQUE INDEX maintenance_occurrence ON equipment_maintenance_history(company_id, schedule_id, occurrence_key);`);
+  // Projection-only subset; canonical exception lifecycle is tested separately.
+  await pg.exec(`CREATE TABLE exceptions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), company_id uuid, branch_id uuid,
+    subject_type text, subject_id text, status text DEFAULT 'OPEN', metadata jsonb DEFAULT '{}', updated_at timestamp DEFAULT now())`);
 });
 
 async function maintenanceFixture() {
@@ -216,7 +224,142 @@ describe("Disposal and generation", () => {
     await expect(equipmentService.updateEquipment(asset.id, companyId, { status: "ACTIVE" }, "actor")).rejects.toMatchObject({ statusCode: 409 });
   });
 });
-beforeEach(async () => { await pg.exec("TRUNCATE equipment_maintenance_history, equipment_maintenance_schedules, equipment_alerts, branch_equipments, equipment_catalog, service_providers CASCADE"); });
+
+describe("Alert scope and persisted actions", () => {
+  it("does not expose a foreign asset through a malformed alert reference", async () => {
+    const foreign = await equipmentService.createEquipment({ ...input, companyId: "11111111-1111-4111-8111-111111111112", branchId: "22222222-2222-4222-8222-222222222223", nextMaintenanceDate: undefined, name: "Privado" }, "actor");
+    await state.db.insert(equipmentAlerts).values({ companyId, branchId, equipmentId: foreign.id, alertType: "MAINTENANCE_DUE", title: "Referencia heredada" });
+    const [row] = await listEquipmentAlerts(companyId, { kind: "ALL" });
+    expect(row.equipment).toBeNull();
+  });
+  it("projects resolved source status without certifying the exception", async () => {
+    const [alert] = await state.db.insert(equipmentAlerts).values({ companyId, branchId, alertType: "SERVICE_DUE", title: "Revisar" }).returning();
+    await pg.query("INSERT INTO exceptions(company_id, branch_id, subject_type, subject_id, metadata) VALUES ($1,$2,'equipment_alert',$3,$4)", [companyId, branchId, alert.id, JSON.stringify({ sourceStatus: "ACTIVE", preserve: "metadata" })]);
+    await changeEquipmentAlert({ id: alert.id, companyId, scope: { kind: "ALL" }, actorId: "actor", action: "RESOLVE", notes: "Hecho" });
+    const { equipmentAlertAdapter } = await import("@/lib/services/exception-adapters/equipment-alert");
+    expect(await equipmentAlertAdapter.run({ companyId })).toBe(0);
+    const result = await pg.query<{ status: string; metadata: object }>("SELECT status, metadata FROM exceptions");
+    expect(result.rows[0]).toEqual({ status: "OPEN", metadata: { sourceStatus: "RESOLVED", preserve: "metadata" } });
+  });
+  it("lists ACTIVE and ACKNOWLEDGED alerts with real HTTP data and stable retries", async () => {
+    const { asset } = await maintenanceFixture();
+    const [alert] = await state.db.insert(equipmentAlerts).values({ companyId, branchId, equipmentId: asset.id, alertType: "MAINTENANCE_DUE", title: "Revisar horno" }).returning();
+    const response = await getAlerts(new NextRequest("http://localhost/api/equipment/alerts?branchId=ALL"));
+    expect(response.status).toBe(200); expect((await response.json()).data.alerts[0].equipment.name).toBe("Horno");
+    const mutate = (action: string, notes?: string) => patchAlert(new NextRequest(`http://localhost/api/equipment/alerts/${alert.id}?branchId=ALL`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, notes }),
+    }), { params: Promise.resolve({ id: alert.id }) });
+    expect((await mutate("ACKNOWLEDGE")).status).toBe(200);
+    const [acknowledged] = await state.db.select().from(equipmentAlerts);
+    expect((await mutate("ACKNOWLEDGE")).status).toBe(200);
+    const [repeat] = await state.db.select().from(equipmentAlerts);
+    expect(repeat.acknowledgedAt).toEqual(acknowledged.acknowledgedAt);
+    expect((await listEquipmentAlerts(companyId, { kind: "ALL" }))[0].status).toBe("ACKNOWLEDGED");
+    expect((await mutate("RESOLVE")).status).toBe(400);
+    expect((await mutate("RESOLVE", "Equipo revisado")).status).toBe(200);
+    const [resolved] = await state.db.select().from(equipmentAlerts);
+    expect(resolved.resolvedBy).toBe("actor");
+    expect((await mutate("RESOLVE", "Equipo revisado")).status).toBe(200);
+    expect((await mutate("RESOLVE", "Otra resolución")).status).toBe(409);
+    expect(await listEquipmentAlerts(companyId, { kind: "ALL" })).toEqual([]);
+  });
+  it("never reads or mutates foreign-company or out-of-branch alerts", async () => {
+    const [a, b] = await state.db.insert(equipmentAlerts).values([
+      { companyId, branchId, alertType: "SERVICE_DUE", title: "Propia" },
+      { companyId: "11111111-1111-4111-8111-111111111112", branchId, alertType: "SERVICE_DUE", title: "Ajena" },
+    ]).returning();
+    expect((await listEquipmentAlerts(companyId, { kind: "ALL" })).map(row => row.id)).toEqual([a.id]);
+    expect(await listEquipmentAlerts(companyId, { kind: "NONE" })).toEqual([]);
+    expect(await listEquipmentAlerts(companyId, { kind: "BRANCH", branchId: "22222222-2222-4222-8222-222222222223" })).toEqual([]);
+    await expect(changeEquipmentAlert({ id: b.id, companyId, scope: { kind: "ALL" }, actorId: "actor", action: "ACKNOWLEDGE" })).rejects.toMatchObject({ statusCode: 404 });
+    await expect(changeEquipmentAlert({ id: a.id, companyId, scope: { kind: "BRANCH", branchId: "other" }, actorId: "actor", action: "ACKNOWLEDGE" })).rejects.toMatchObject({ statusCode: 403 });
+  });
+});
+
+describe("Warranty registration and expiry detector", () => {
+  const year = new Date().getUTCFullYear() + 2;
+  const period = { startDate: new Date(`${year}-01-01T00:00:00Z`), endDate: new Date(`${year}-01-15T00:00:00Z`) };
+  it("catches a zero-day warranty when the first scan occurs after expiration", async () => {
+    const { asset } = await maintenanceFixture();
+    await equipmentService.createWarranty({ ...period, companyId, equipmentId: asset.id, provider: "Fabricante", alertDaysBefore: 0 }, "actor");
+    expect((await generateWarrantyExpirationAlerts({ companyId, now: new Date(`${year}-01-16T12:00:00Z`) })).created).toBe(1);
+    const [alert] = await state.db.select().from(equipmentAlerts); expect(alert.title).toBe("Garantía vencida");
+    expect((await generateWarrantyExpirationAlerts({ companyId, now: new Date(`${year}-01-17T12:00:00Z`) })).created).toBe(0);
+  });
+  it("refreshes an open warning at expiration without resetting acknowledgement", async () => {
+    const { asset } = await maintenanceFixture();
+    const warranty = await equipmentService.createWarranty({ ...period, companyId, equipmentId: asset.id, provider: "Fabricante" }, "actor");
+    await generateWarrantyExpirationAlerts({ companyId, now: new Date(`${year}-01-02T12:00:00Z`) });
+    await changeEquipmentAlert({ id: warrantyExpirationAlertId(warranty.id), companyId, scope: { kind: "ALL" }, actorId: "actor", action: "ACKNOWLEDGE" });
+    expect((await generateWarrantyExpirationAlerts({ companyId, now: new Date(`${year}-01-16T12:00:00Z`) })).created).toBe(0);
+    const [alert] = await state.db.select().from(equipmentAlerts); expect(alert.title).toBe("Garantía vencida"); expect(alert.status).toBe("ACKNOWLEDGED");
+  });
+  it("restricts a company-specific sweep to that company's warranties", async () => {
+    const { asset } = await maintenanceFixture();
+    const foreignCompany = "11111111-1111-4111-8111-111111111112";
+    const foreign = await equipmentService.createEquipment({ ...input, companyId: foreignCompany, branchId: "22222222-2222-4222-8222-222222222223", nextMaintenanceDate: undefined }, "actor");
+    await equipmentService.createWarranty({ ...period, companyId, equipmentId: asset.id, provider: "Propia" }, "actor");
+    await equipmentService.createWarranty({ ...period, companyId: foreignCompany, equipmentId: foreign.id, provider: "Ajena" }, "actor");
+    expect((await generateWarrantyExpirationAlerts({ companyId, now: new Date(`${year}-01-02T12:00:00Z`) })).created).toBe(1);
+    const rows = await state.db.select().from(equipmentAlerts); expect(rows).toHaveLength(1); expect(rows[0].companyId).toBe(companyId);
+  });
+  it("creates a warranty only once through HTTP and rejects a changed retry", async () => {
+    const { asset } = await maintenanceFixture();
+    const send = (provider = "Fabricante", documentUrl: string | null = "/uploads/warranty.pdf") => registerWarranty(new NextRequest(`http://localhost/api/equipment/${asset.id}/warranty`, {
+      method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": "44444444-4444-4444-8444-444444444444" },
+      body: JSON.stringify({ provider, startDate: period.startDate.toISOString(), endDate: period.endDate.toISOString(), alertDaysBefore: 0, warrantyDocumentUrl: documentUrl ?? undefined }),
+    }), { params: Promise.resolve({ id: asset.id }) });
+    const [a, b] = await Promise.all([send(), send()]);
+    expect(a.status).toBe(201); expect(b.status).toBe(201);
+    expect((await a.json()).data.id).toBe((await b.json()).data.id);
+    expect(await state.db.select().from(equipmentWarranties)).toHaveLength(1);
+    expect((await send("Otro fabricante")).status).toBe(409);
+    expect((await send("Fabricante", null)).status).toBe(409);
+  });
+  it("honors zero days and differentiates warranties on the same asset without new migrations", async () => {
+    const { asset } = await maintenanceFixture();
+    const first = await equipmentService.createWarranty({ ...period, companyId, equipmentId: asset.id, provider: "Uno", alertDaysBefore: 0 }, "actor");
+    const second = await equipmentService.createWarranty({ ...period, companyId, equipmentId: asset.id, provider: "Dos", alertDaysBefore: 0 }, "actor");
+    expect((await generateWarrantyExpirationAlerts({ companyId, now: new Date(`${year}-01-14T12:00:00Z`) })).created).toBe(0);
+    const now = new Date(`${year}-01-15T12:00:00Z`);
+    const results = await Promise.all([generateWarrantyExpirationAlerts({ companyId, now }), generateWarrantyExpirationAlerts({ companyId, now })]);
+    expect(results.reduce((sum, row) => sum + row.created, 0)).toBe(2);
+    const rows = await state.db.select().from(equipmentAlerts);
+    expect(rows.map(row => row.id).sort()).toEqual([warrantyExpirationAlertId(first.id), warrantyExpirationAlertId(second.id)].sort());
+    expect(rows.every(row => row.title === "La garantía vence hoy")).toBe(true);
+  });
+  it("does not recreate resolved alerts and expires the warranty the following civil day", async () => {
+    const { asset } = await maintenanceFixture();
+    const warranty = await equipmentService.createWarranty({ ...period, companyId, equipmentId: asset.id, provider: "Fabricante", alertDaysBefore: 30 }, "actor");
+    await generateWarrantyExpirationAlerts({ companyId, now: new Date(`${year}-01-02T12:00:00Z`) });
+    const id = warrantyExpirationAlertId(warranty.id);
+    await changeEquipmentAlert({ id, companyId, scope: { kind: "ALL" }, actorId: "actor", action: "RESOLVE", notes: "Renovación revisada" });
+    expect((await generateWarrantyExpirationAlerts({ companyId, now: new Date(`${year}-01-16T12:00:00Z`) })).created).toBe(0);
+    const [stored] = await state.db.select().from(equipmentWarranties); expect(stored.status).toBe("EXPIRED");
+    const [alert] = await state.db.select().from(equipmentAlerts); expect(alert.status).toBe("RESOLVED"); expect(alert.resolutionNotes).toBe("Renovación revisada");
+  });
+  it("keeps historical warranties visible and skips retired equipment", async () => {
+    const { asset } = await maintenanceFixture();
+    await equipmentService.createWarranty({ ...period, companyId, equipmentId: asset.id, provider: "Vigente" }, "actor");
+    await equipmentService.createWarranty({ companyId, equipmentId: asset.id, provider: "Histórica", startDate: new Date("2020-01-01"), endDate: new Date("2020-12-31") }, "actor");
+    const detail = await equipmentService.getEquipmentWithDetails(asset);
+    expect(detail.warranties).toHaveLength(2); expect(detail.warranties.some(row => row.status === "EXPIRED")).toBe(true);
+    await equipmentService.deleteEquipment(asset.id, companyId, "actor");
+    expect((await generateWarrantyExpirationAlerts({ companyId, now: new Date(`${year}-01-15T12:00:00Z`) })).created).toBe(0);
+  });
+  it("rolls back the alert when updating warranty flags fails", async () => {
+    const { asset } = await maintenanceFixture();
+    await equipmentService.createWarranty({ ...period, companyId, equipmentId: asset.id, provider: "Fabricante" }, "actor");
+    await pg.exec(`CREATE FUNCTION fail_warranty_flags() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected warranty failure'; END; $$;
+      CREATE TRIGGER reject_warranty_update BEFORE UPDATE ON equipment_warranties FOR EACH ROW EXECUTE FUNCTION fail_warranty_flags();`);
+    try {
+      await expect(generateWarrantyExpirationAlerts({ companyId, now: new Date(`${year}-01-15T12:00:00Z`) })).rejects.toThrow();
+      expect(await state.db.select().from(equipmentAlerts)).toHaveLength(0);
+    } finally { await pg.exec("DROP TRIGGER reject_warranty_update ON equipment_warranties; DROP FUNCTION fail_warranty_flags()"); }
+    expect((await generateWarrantyExpirationAlerts({ companyId, now: new Date(`${year}-01-15T12:00:00Z`) })).created).toBe(1);
+  });
+});
+beforeEach(async () => { await pg.exec("TRUNCATE equipment_maintenance_history, equipment_maintenance_schedules, equipment_alerts, equipment_warranties, branch_compliance_services, branch_equipments, equipment_catalog, service_providers, exceptions CASCADE"); });
 afterAll(async () => { await pg.close(); });
 
 async function counts() {

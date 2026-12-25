@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api/error";
 import { requireTenant, requireAuth } from "@/lib/tenant-context";
 import { resolveEquipmentScope } from "@/lib/equipment/scope";
 import { z } from "zod";
+import { warrantyInputSchema } from "@/lib/equipment/warranty";
 
 const EQUIPMENT_WRITE_ROLES: ReadonlySet<string> = new Set([
   "SUPER_ADMIN",
@@ -14,22 +15,7 @@ const EQUIPMENT_WRITE_ROLES: ReadonlySet<string> = new Set([
   "SUPERVISOR",
 ]);
 
-const createWarrantySchema = z.object({
-  warrantyNumber: z.string().optional(),
-  warrantyType: z.string().optional(),
-  provider: z.string().min(1),
-  providerContact: z.string().optional(),
-  providerPhone: z.string().optional(),
-  providerEmail: z.string().optional(),
-  coverageDescription: z.string().optional(),
-  warrantyTerms: z.string().optional(),
-  startDate: z.string().datetime(),
-  endDate: z.string().datetime(),
-  maxClaims: z.number().optional(),
-  warrantyDocumentUrl: z.string().optional(),
-  purchaseReceiptUrl: z.string().optional(),
-  alertDaysBefore: z.number().optional(),
-});
+const createWarrantySchema = warrantyInputSchema;
 
 /**
  * Garantías de un equipo.
@@ -101,6 +87,7 @@ export async function POST(
 
     const body = await req.json();
     const data = createWarrantySchema.parse(body);
+    const requestKey = z.string().uuid().optional().parse(req.headers.get("Idempotency-Key") ?? undefined);
 
     const warranty = await equipmentService.createWarranty(
       {
@@ -110,7 +97,8 @@ export async function POST(
         startDate: new Date(data.startDate),
         endDate: new Date(data.endDate),
       },
-      tenant.userId
+      user.id,
+      requestKey
     );
     
     return ApiHandler.success(warranty, 201);

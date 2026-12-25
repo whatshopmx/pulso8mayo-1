@@ -37,9 +37,9 @@ function ScopedEquipmentAlerts({ tenant, tenantLoading, branch }: {
     queryKey: ["equipment-alerts", tenant?.id, tenant?.userId, tenant?.branchId, branch], enabled: !tenantLoading && Boolean(tenant?.id), retry: false,
     queryFn: async ({ signal }): Promise<AlertList> => {
       const response = await fetch(`/api/equipment/alerts?branchId=${encodeURIComponent(branch)}`, { signal });
-      const body = await response.json();
+      const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(apiErrorMessage(body, "No se pudieron cargar las alertas."));
-      if (!Array.isArray(body.data?.alerts) || !["ALL", "BRANCH", "NONE"].includes(body.data?.scope?.kind) || typeof body.data?.canWrite !== "boolean") throw new Error("La respuesta de alertas no es válida.");
+      if (!Array.isArray(body?.data?.alerts) || !["ALL", "BRANCH", "NONE"].includes(body?.data?.scope?.kind) || typeof body?.data?.canWrite !== "boolean") throw new Error("La respuesta de alertas no es válida.");
       return body.data;
     },
   });
@@ -48,8 +48,9 @@ function ScopedEquipmentAlerts({ tenant, tenantLoading, branch }: {
       const response = await fetch(`/api/equipment/alerts/${encodeURIComponent(id)}?branchId=${encodeURIComponent(branch)}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, notes }),
       });
-      const body = await response.json();
+      const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(apiErrorMessage(body, "No se pudo actualizar la alerta."));
+      if (body?.data?.id !== id) throw new Error("No se pudo confirmar la actualización de la alerta. Vuelve a intentarlo.");
     },
     onSuccess: async () => {
       setResolving(null); setNotes("");

@@ -43,6 +43,8 @@ import { EquipmentForm } from "@/components/equipment/equipment-form";
 import { EquipmentMaintenanceAnalyticsCard } from "@/components/equipment/equipment-maintenance-analytics-card";
 import { toDisplayDate } from "@/lib/business-date";
 import { useQueryClient } from "@tanstack/react-query";
+import { WarrantyForm } from "@/components/equipment/warranty-form";
+import { warrantyStatusLabel, warrantyDocumentUrlSchema } from "@/lib/equipment/warranty";
 
 interface Equipment {
   id: string;
@@ -81,6 +83,8 @@ interface Warranty {
   startDate: string;
   endDate: string;
   status: string;
+  warrantyDocumentUrl?: string;
+  purchaseReceiptUrl?: string;
 }
 
 interface MaintenanceRecord {
@@ -167,6 +171,8 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
   const [equipment, setEquipment] = useState<Equipment | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isWarrantyDialogOpen, setIsWarrantyDialogOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState("details");
   const [equipmentId, setEquipmentId] = useState<string>("");
 
   useEffect(() => {
@@ -359,7 +365,7 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
       </div>
 
       {/* Main Content Tabs */}
-      <Tabs defaultValue="details" className="space-y-6">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList className="grid w-full grid-cols-4 lg:w-auto">
           <TabsTrigger value="details" className="gap-2">
             <FileText className="w-4 h-4" />
@@ -625,7 +631,7 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
         <TabsContent value="warranties" className="space-y-6">
           <div className="flex justify-between items-center">
             <h3 className="text-lg font-medium">Garantías</h3>
-            <Button>
+            <Button disabled={equipment.status === "DISPOSED"} onClick={() => setIsWarrantyDialogOpen(true)}>
               <Plus className="w-4 h-4 mr-2" />
               Agregar Garantía
             </Button>
@@ -655,7 +661,7 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
                       <Badge
                         variant={warranty.status === "ACTIVE" ? "default" : "secondary"}
                       >
-                        {warranty.status}
+                        {warrantyStatusLabel(warranty)}
                       </Badge>
                     </div>
                   </CardHeader>
@@ -686,6 +692,8 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
                         <p className="text-sm">{warranty.providerContact}</p>
                       </div>
                     )}
+                    {warranty.warrantyDocumentUrl && warrantyDocumentUrlSchema.safeParse(warranty.warrantyDocumentUrl).success && <a className="block text-sm underline" href={warranty.warrantyDocumentUrl} target="_blank" rel="noopener noreferrer">Documento de garantía</a>}
+                    {warranty.purchaseReceiptUrl && warrantyDocumentUrlSchema.safeParse(warranty.purchaseReceiptUrl).success && <a className="block text-sm underline" href={warranty.purchaseReceiptUrl} target="_blank" rel="noopener noreferrer">Comprobante de compra</a>}
                   </CardContent>
                 </Card>
               ))
@@ -713,6 +721,15 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
           </Card>
         </TabsContent>
       </Tabs>
+      <Dialog open={isWarrantyDialogOpen} onOpenChange={setIsWarrantyDialogOpen}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Registrar garantía</DialogTitle></DialogHeader>
+          <WarrantyForm equipmentId={equipment.id} onSuccess={() => {
+            setIsWarrantyDialogOpen(false);
+            void fetchEquipment(equipment.id);
+            void queryClient.invalidateQueries({ queryKey: ["equipment-alerts"] });
+          }} />
+        </DialogContent>
+      </Dialog>
 
       {equipmentId && <EquipmentMaintenanceAnalyticsCard equipmentId={equipmentId} />}
     </div>
