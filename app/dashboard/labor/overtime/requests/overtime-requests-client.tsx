@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useBranch } from '@/lib/branch-context';
 import { OvertimeRequestForm } from '@/components/labor/overtime-request-form';
 import { OvertimeApprovalList } from '@/components/labor/overtime-approval-list';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,6 +21,8 @@ interface OvertimeRequestsClientProps {
  */
 export function OvertimeRequestsClient({ branchId, userRole }: OvertimeRequestsClientProps) {
     const [listKey, setListKey] = useState(0);
+    const { selectedBranchId } = useBranch();
+    const effectiveBranchId = selectedBranchId || branchId;
 
     return (
         <div className="grid gap-6 md:grid-cols-2">
@@ -38,7 +41,7 @@ export function OvertimeRequestsClient({ branchId, userRole }: OvertimeRequestsC
                 </CardHeader>
                 <CardContent>
                     <OvertimeRequestForm
-                        branchId={branchId || ''}
+                        branchId={effectiveBranchId || ''}
                         onSuccess={() => setListKey((k) => k + 1)}
                     />
                 </CardContent>
@@ -55,7 +58,7 @@ export function OvertimeRequestsClient({ branchId, userRole }: OvertimeRequestsC
                 <CardContent>
                     <OvertimeApprovalList
                         key={listKey}
-                        branchId={branchId}
+                        branchId={effectiveBranchId}
                         userRole={userRole}
                     />
                 </CardContent>

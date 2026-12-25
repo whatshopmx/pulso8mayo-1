@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner"
 import { MapPin, Loader2 } from "lucide-react"
 import { authClient } from "@/lib/auth-client"
+import { useBranch } from "@/lib/branch-context"
 
 interface BranchWithLocation {
   id: string
@@ -20,6 +21,7 @@ interface BranchWithLocation {
 
 export default function GeolocationClient() {
   const { data: session } = authClient.useSession()
+  const { selectedBranchId: globalBranchId } = useBranch()
   const [branches, setBranches] = React.useState<BranchWithLocation[]>([])
   const [selectedBranchId, setSelectedBranchId] = React.useState<string>("")
   const [clockIns, setClockIns] = React.useState<ClockInLocation[]>([])
@@ -58,6 +60,12 @@ export default function GeolocationClient() {
   }, [session?.user])
 
   React.useEffect(() => {
+    if (globalBranchId && branches.some(b => b.id === globalBranchId)) {
+      setSelectedBranchId(globalBranchId)
+    }
+  }, [globalBranchId, branches])
+
+  React.useEffect(() => {
     if (!selectedBranchId) return
     const fetchClockIns = async () => {
       setLoadingClockIns(true)
@@ -74,7 +82,7 @@ export default function GeolocationClient() {
           longitude: s.checkInGeolocation?.longitude ?? s.checkInGeolocation?.lng ?? 0,
           accuracy: s.checkInGeolocation?.accuracy ?? 0,
           timestamp: new Date(s.startedAt || s.checkInGeolocation?.timestamp || Date.now()),
-          status: s.status === "ACTIVE" ? "ON_TIME" as const : "ON_TIME" as const,
+          status: (s.lateMinutes ?? 0) > 0 ? "LATE" as const : "ON_TIME" as const,
         })).filter((r: ClockInLocation) => r.latitude !== 0 && r.longitude !== 0)
         setClockIns(records)
       } catch (err) {
@@ -104,7 +112,7 @@ export default function GeolocationClient() {
               longitude: s.checkInGeolocation?.longitude ?? s.checkInGeolocation?.lng ?? 0,
               accuracy: s.checkInGeolocation?.accuracy ?? 0,
               timestamp: new Date(s.startedAt || s.checkInGeolocation?.timestamp || Date.now()),
-              status: "ON_TIME" as const,
+              status: (s.lateMinutes ?? 0) > 0 ? "LATE" as const : "ON_TIME" as const,
             })).filter((r: ClockInLocation) => r.latitude !== 0 && r.longitude !== 0)
             setClockIns(records)
           }

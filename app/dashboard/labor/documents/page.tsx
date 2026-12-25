@@ -36,21 +36,28 @@ export default async function LaborDocumentsPage() {
 
     try {
         const tenant = await requireTenant()
-        
-        // Get document stats directly from DB
-        const docs = await db.select()
+        const branchId = tenant.branchId
+
+        // Get employee count scoped to active branch if selected
+        const employees = await db.select({ id: users.id })
+            .from(users)
+            .where(and(
+                eq(users.companyId, tenant.id),
+                isNull(users.deletedAt),
+                ...(branchId ? [eq(users.branchId, branchId)] : [])
+            ));
+        const employeeIds = new Set(employees.map(e => e.id));
+
+        // Get document stats scoped to employees in the active branch
+        const allDocs = await db.select()
             .from(employeeDocuments)
             .where(eq(employeeDocuments.companyId, tenant.id));
+        const docs = branchId ? allDocs.filter(d => employeeIds.has(d.userId)) : allDocs;
 
         const totalDocuments = docs.length;
         const validDocuments = docs.filter(d => d.isValid && d.status === 'VALIDATED').length;
         const pendingDocuments = docs.filter(d => d.status === 'PENDING').length;
-        const expiredDocuments = docs.filter(d => d.status === 'EXPIRED' || !d.isValid).length;
-
-        // Get employee count directly from DB
-        const employees = await db.select({ id: users.id })
-            .from(users)
-            .where(and(eq(users.companyId, tenant.id), isNull(users.deletedAt)));
+        const expiredDocuments = docs.filter(d => d.status === 'EXPIRED' || (d.status !== 'PENDING' && !d.isValid)).length;
 
         // Calculate missing required documents
         const requiredTypes = ['CONTRACT', 'ID', 'TAX_ID', 'BANK_INFO'] as const

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useBranch } from '@/lib/branch-context';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -33,7 +34,7 @@ interface LFTViolation {
     branchId: string;
     branchName: string;
     type: string;
-    date: Date;
+    date: Date | string;
     description: string;
     severity: 'LEVE' | 'GRAVE' | 'MUY_GRAVE';
     article: string;
@@ -46,6 +47,8 @@ interface LFTViolationsTableProps {
 }
 
 export function LFTViolationsTable({ branchId }: LFTViolationsTableProps) {
+    const { selectedBranchId } = useBranch();
+    const effectiveBranchId = branchId ?? selectedBranchId ?? undefined;
     const [violations, setViolations] = useState<LFTViolation[]>([]);
     const [loading, setLoading] = useState(false);
     const [startDate, setStartDate] = useState(() => {
@@ -57,16 +60,16 @@ export function LFTViolationsTable({ branchId }: LFTViolationsTableProps) {
         return new Date().toISOString().split('T')[0];
     });
 
-    const fetchViolations = async () => {
+    const fetchViolations = useCallback(async () => {
         try {
             setLoading(true);
             const response = await fetch(
-                `/api/reports/lft-violations?startDate=${startDate}&endDate=${endDate}${branchId ? `&branchId=${branchId}` : ''}`
+                `/api/reports/lft-violations?startDate=${startDate}&endDate=${endDate}${effectiveBranchId ? `&branchId=${effectiveBranchId}` : ''}`
             );
 
             if (response.ok) {
                 const data = await response.json();
-                setViolations(data.violations);
+                setViolations(data.violations || []);
             } else {
                 throw new Error('Error fetching violations');
             }
@@ -76,7 +79,11 @@ export function LFTViolationsTable({ branchId }: LFTViolationsTableProps) {
         } finally {
             setLoading(false);
         }
-    };
+    }, [startDate, endDate, effectiveBranchId]);
+
+    useEffect(() => {
+        fetchViolations();
+    }, [fetchViolations]);
 
     const exportToCSVFile = () => {
         if (violations.length === 0) {
@@ -88,7 +95,7 @@ export function LFTViolationsTable({ branchId }: LFTViolationsTableProps) {
             'Empleado': v.userName,
             'Sucursal': v.branchName,
             'Tipo': v.type,
-            'Fecha': format(v.date, 'yyyy-MM-dd'),
+            'Fecha': typeof v.date === 'string' ? v.date.slice(0, 10) : format(new Date(v.date), 'yyyy-MM-dd'),
             'Descripción': v.description,
             'Severidad': v.severity,
             'Artículo': v.article,
