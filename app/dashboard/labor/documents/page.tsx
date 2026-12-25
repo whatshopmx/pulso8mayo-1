@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic"
 
 export default async function LaborDocumentsPage() {
     const session = await auth.api.getSession({ headers: await headers() });
-    if (!session || (session.user.role !== "ADMIN" && session.user.role !== "GERENTE")) {
+    const allowedRoles = ["SUPER_ADMIN", "OWNER", "ADMIN", "GERENTE"];
+    if (!session || !allowedRoles.includes(session.user.role ?? "")) {
         return (
             <div className="flex flex-col items-center justify-center p-12 text-center">
                 <Shield className="h-12 w-12 text-muted-foreground mb-4" />

@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { PropinasCalculator } from "@/components/labor/propinas-calculator";
 import { useBranches } from "@/hooks/queries/use-branches";
 import { useBranch } from "@/lib/branch-context";
+import { useRequireRole } from "@/hooks/use-session";
 import { formatCents } from "@/lib/utils";
 import { Coins, CheckCircle, Clock, Loader2 } from "lucide-react";
 
@@ -26,6 +27,13 @@ interface PropinaHistoryItem {
 }
 
 export default function PropinasPage() {
+  const { loading: authLoading, hasAccess } = useRequireRole([
+    "SUPER_ADMIN",
+    "OWNER",
+    "ADMIN",
+    "GERENTE",
+    "SUPERVISOR",
+  ]);
   const { data: branchesData } = useBranches();
   const branches = branchesData ?? [];
   // El alcance de sucursal vive en el encabezado (BranchScopeControl).
@@ -57,6 +65,10 @@ export default function PropinasPage() {
   }, [fetchPropinas]);
 
   const formatMXN = (cents: number) => formatCents(cents);
+
+  if (authLoading || !hasAccess) {
+    return null;
+  }
 
   return (
     <div className="container mx-auto py-6 space-y-6">

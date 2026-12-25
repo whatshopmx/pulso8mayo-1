@@ -27,6 +27,7 @@ type LeaveBalance = ComponentProps<typeof LeaveBalanceCard>['balance'] & { leave
 
 const APPROVER_ROLES = new Set([
   'SUPER_ADMIN',
+  'OWNER',
   'ADMIN',
   'GERENTE',
   'SUPERVISOR',

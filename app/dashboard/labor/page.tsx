@@ -3,7 +3,7 @@ import { EmptyState, PageContainer } from "@/components/shared"
 import { EmployeeService } from "@/lib/services/employee-service"
 import { db } from "@/lib/db"
 import { plannedShifts, shiftSessions, users, employeeProfiles, shiftApprovals, employeeDocuments, leaveRequests, leaveTypes, vacationRequests, breakLogs, shiftTemplates, shiftChangeRequests, incidents, branches } from "@/lib/db/schema"
-import { eq, and, sql, gte, isNull, inArray, count, desc } from "drizzle-orm"
+import { eq, and, sql, gte, lte, isNull, inArray, count, desc } from "drizzle-orm"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { MetricCard, MetricGrid } from "@/components/ui/metric-card"
 import { Button } from "@/components/ui/button"
@@ -14,6 +14,7 @@ import { requireManagementRole } from "@/lib/rbac/require-role"
 import { LaborQuickActionDrawer } from "@/components/labor/labor-quick-action-drawer"
 import { EmergencyDepartureDialog } from "@/components/labor/emergency-departure-dialog"
 import { observedPercent } from "@/lib/ui/observed-percent"
+import { businessDateIso, businessDayStart, businessDayEnd } from "@/lib/business-date"
 
 export default async function LaborManagementPage() {
   await requireManagementRole();
@@ -35,14 +36,16 @@ export default async function LaborManagementPage() {
     );
   }
 
-  // Date calculations
+  // Date calculations (America/Mexico_City civil date, avoiding UTC rollover after 18:00 CDMX)
   const now = new Date();
-  const today = now.toISOString().split('T')[0];
+  const today = businessDateIso(now);
+  const todayStart = businessDayStart(now);
+  const todayEnd = businessDayEnd(now);
   const oneWeekAgo = new Date();
   oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
 
   // --- 1. Basic Employee Counts (filtered by branch if selected) ---
-  const activeEmployeesRes = await EmployeeService.listEmployees(companyId, { status: 'ACTIVE', limit: 25, branchId: branchId || undefined });
+  const activeEmployeesRes = await EmployeeService.listEmployees(companyId, { status: 'ACTIVE', limit: 500, branchId: branchId || undefined });
   const totalEmployeesRes = await EmployeeService.listEmployees(companyId, { limit: 1, branchId: branchId || undefined });
   const activeCount = activeEmployeesRes.meta.total;
   const totalCount = totalEmployeesRes.meta.total;
@@ -68,12 +71,13 @@ export default async function LaborManagementPage() {
       eq(users.companyId, companyId),
       ...(branchFilter ? [branchFilter] : [])
     )),
-    // Actual today
+    // Actual today (bounded in business timezone so dinner rush after 18:00 CDMX stays on today)
     db.select({ count: sql<number>`count(distinct ${shiftSessions.userId})` })
     .from(shiftSessions)
     .innerJoin(users, eq(shiftSessions.userId, users.id))
     .where(and(
-      sql`CAST(${shiftSessions.startedAt} AS DATE) = ${today}`,
+      gte(shiftSessions.startedAt, todayStart),
+      lte(shiftSessions.startedAt, todayEnd),
       eq(users.companyId, companyId),
       ...(sessionBranchFilter ? [sessionBranchFilter] : [])
     )),
@@ -380,9 +384,9 @@ export default async function LaborManagementPage() {
                             </Card>
 
                             <Card className="bg-card border-border shadow-none hover:bg-muted/30 transition-colors group">
-                                <Link href="/dashboard/labor/schedule-builder" className="block p-4">
+                                <Link href="/dashboard/labor/shifts" className="block p-4">
                                     <div className="flex items-center justify-between mb-2">
-                                        <span className="text-sm font-semibold text-foreground">Constructor de Horarios</span>
+                                        <span className="text-sm font-semibold text-foreground">Horarios y Turnos</span>
                                         <Clock className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
                                     </div>
                                     <div className="text-2xl font-bold text-primary">+</div>
@@ -550,7 +554,7 @@ export default async function LaborManagementPage() {
                         <CardContent className="space-y-2 text-xs">
                             <div className="p-2 border rounded bg-muted/20">
                                 <p className="font-semibold text-foreground">Jornada Laboral</p>
-                                <p className="text-xs text-muted-foreground">8h diurnas / 7h nocturnas (Art. 58 LFT)</p>
+                                <p className="text-xs text-muted-foreground">8h diurna / 7.5h mixta / 7h nocturna (Arts. 60-61 LFT)</p>
                             </div>
                             <div className="p-2 border rounded bg-muted/20">
                                 <p className="font-semibold text-foreground">Descanso Obligatorio</p>
@@ -558,7 +562,7 @@ export default async function LaborManagementPage() {
                             </div>
                             <div className="p-2 border rounded bg-muted/20">
                                 <p className="font-semibold text-foreground">Horas Extras</p>
-                                <p className="text-xs text-muted-foreground">2x primeras 9h, 3x excedente (Art. 65 LFT)</p>
+                                <p className="text-xs text-muted-foreground">2x primeras 9h semanales, 3x excedente (Arts. 66-68 LFT)</p>
                             </div>
                             <div className="p-2 border rounded bg-muted/20">
                                 <p className="font-semibold text-foreground">Cumplimiento NOM-035</p>
@@ -574,7 +578,7 @@ export default async function LaborManagementPage() {
                         </CardHeader>
                         <CardContent className="space-y-2">
                             <Button variant="default" size="sm" asChild className="min-h-11 w-full justify-start text-xs">
-                                <Link href="/dashboard/labor/schedule-builder">
+                                <Link href="/dashboard/labor/shifts">
                                     <Calendar className="h-3.5 w-3.5 mr-2" />
                                     Crear Nuevo Horario
                                 </Link>

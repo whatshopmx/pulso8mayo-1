@@ -4,7 +4,7 @@ import { OvertimeDashboard } from "@/components/labor/overtime-dashboard"
 import { useRequireRole } from "@/hooks/use-session"
 
 export default function OvertimeReportsPage() {
-    const { session, loading } = useRequireRole(['SUPER_ADMIN', 'ADMIN', 'GERENTE', 'SUPERVISOR']);
+    const { session, loading } = useRequireRole(['SUPER_ADMIN', 'OWNER', 'ADMIN', 'GERENTE', 'SUPERVISOR']);
 
     if (loading) {
         return null;

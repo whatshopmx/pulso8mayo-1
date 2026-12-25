@@ -30,6 +30,7 @@ import { useToast } from "@/hooks/use-toast";
 import { formatCents } from "@/lib/utils";
 import { parseCivilDate } from "@/lib/business-date";
 import { useBranch } from "@/lib/branch-context";
+import { useRequireRole } from "@/hooks/use-session";
 import { AguinaldoCard } from "@/components/labor/aguinaldo-card";
 import { DateInput } from "@/components/ui/date-input";
 
@@ -73,6 +74,7 @@ interface ValidationData {
 }
 
 export default function PayrollPage() {
+  const { loading: authLoading, hasAccess } = useRequireRole(["SUPER_ADMIN", "OWNER", "ADMIN"]);
   // F03: la sucursal la gobierna el selector global del encabezado.
   const {
     selectedBranchId,
@@ -285,6 +287,10 @@ export default function PayrollPage() {
       setLoadingPayslips(false);
     }
   };
+
+  if (authLoading || !hasAccess) {
+    return null;
+  }
 
   return (
     <div className="space-y-6">

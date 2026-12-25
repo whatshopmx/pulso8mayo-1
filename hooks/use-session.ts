@@ -104,7 +104,8 @@ export function useRequireAuth(redirectUrl = "/sign-in") {
 
 // Roles hierarchy - higher roles include lower role permissions
 const ROLE_HIERARCHY: Record<string, number> = {
-  'SUPER_ADMIN': 6,
+  'SUPER_ADMIN': 7,
+  'OWNER': 6,
   'ADMIN': 5,
   'GERENTE': 4,
   'SUPERVISOR': 3,
