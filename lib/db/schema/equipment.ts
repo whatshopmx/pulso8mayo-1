@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, boolean, uuid, jsonb, integer, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, boolean, uuid, jsonb, integer, pgEnum, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { companies, branches } from "./core";
 import { users } from "./auth";
@@ -241,7 +241,10 @@ export const equipmentMaintenanceHistory = pgTable("equipment_maintenance_histor
   // Scheduling
   scheduledDate: timestamp("scheduled_date").notNull(),
   completedDate: timestamp("completed_date"),
-  durationMinutes: integer("duration_minutes"), // How long it took
+  durationMinutes: integer("duration_minutes"), // Legacy compatibility; provenance unknown on older rows
+  estimatedDurationMinutes: integer("estimated_duration_minutes"),
+  actualDurationMinutes: integer("actual_duration_minutes"), // Operator-reported intervention, never backfilled
+  downtimeMinutes: integer("downtime_minutes"), // Equipment unavailability, separate from intervention
   
   // Work performed
   description: text("description").notNull(),
@@ -290,7 +293,11 @@ export const equipmentMaintenanceHistory = pgTable("equipment_maintenance_histor
   updatedBy: text("updated_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+}, table => [
+  check("equipment_history_estimate_nonnegative", sql`${table.estimatedDurationMinutes} >= 0`),
+  check("equipment_history_actual_nonnegative", sql`${table.actualDurationMinutes} >= 0`),
+  check("equipment_history_downtime_nonnegative", sql`${table.downtimeMinutes} >= 0`),
+]);
 
 // Equipment maintenance schedules (recurring)
 export const equipmentMaintenanceSchedules = pgTable("equipment_maintenance_schedules", {
