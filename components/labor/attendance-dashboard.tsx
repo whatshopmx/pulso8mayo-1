@@ -174,20 +174,31 @@ export function AttendanceDashboard({ initialData }: AttendanceDashboardProps) {
 
     // Análisis de Horas Extraordinarias conforme a la LFT
     const lftOvertimeAnalysis = React.useMemo(() => {
+        const WEEKLY_DOUBLE_CAP_MINUTES = 9 * 60
+        const weeklyOvertimeByEmployee = new Map<string, number>()
+
+        records.forEach(r => {
+            const extra = r.overtimeMinutes || 0
+            if (extra <= 0) return
+            const d = parseISO(r.date)
+            const day = d.getDay()
+            const diffToMonday = day === 0 ? -6 : 1 - day
+            const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() + diffToMonday)
+            const weekKey = `${r.userId || "unknown"}::${format(monday, "yyyy-MM-dd")}`
+            weeklyOvertimeByEmployee.set(weekKey, (weeklyOvertimeByEmployee.get(weekKey) || 0) + extra)
+        })
+
         let doubleOvertimeMinutes = 0
         let tripleOvertimeMinutes = 0
         let employeesExceedingDailyLimit = 0
 
-        records.forEach(r => {
-            const extra = r.overtimeMinutes || 0
-            if (extra > 0) {
-                if (extra <= 180) {
-                    doubleOvertimeMinutes += extra
-                } else {
-                    doubleOvertimeMinutes += 180
-                    tripleOvertimeMinutes += (extra - 180)
-                    employeesExceedingDailyLimit += 1
-                }
+        weeklyOvertimeByEmployee.forEach(weekExtra => {
+            if (weekExtra <= WEEKLY_DOUBLE_CAP_MINUTES) {
+                doubleOvertimeMinutes += weekExtra
+            } else {
+                doubleOvertimeMinutes += WEEKLY_DOUBLE_CAP_MINUTES
+                tripleOvertimeMinutes += (weekExtra - WEEKLY_DOUBLE_CAP_MINUTES)
+                employeesExceedingDailyLimit += 1
             }
         })
 
