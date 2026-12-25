@@ -92,7 +92,7 @@ export function analyzeEquipmentMaintenanceHistory(params: {
     }
   }
   const purchasePriceCents = typeof params.purchasePriceCents === "number" && params.purchasePriceCents > 0 ? Math.round(params.purchasePriceCents) : null;
-  const costToPurchaseRatio = purchasePriceCents === null || !completed.length ? null : Math.round(totalCostCents / purchasePriceCents * 10000) / 10000;
+  const costToPurchaseRatio = purchasePriceCents === null || !completed.length ? null : totalCostCents / purchasePriceCents;
   const totalDowntimeMinutes = measured ? downtime : null;
   const recentDowntimeMinutes = recentMeasured ? recentDowntime : null;
   const result = {
@@ -106,7 +106,7 @@ export function analyzeEquipmentMaintenanceHistory(params: {
   const coverage = measured ? downtime + " min medidos en " + measured + "/" + completed.length + " órdenes completadas" : "Indisponibilidad desconocida: no hay mediciones registradas";
   const reasons = [coverage + ". Se excluyen estimaciones y duraciones legadas sin procedencia."];
   const highCost = costToPurchaseRatio !== null && costToPurchaseRatio >= 0.5;
-  const chronic = recentRecurrenceCount >= 4 || (recentRecurrenceCount >= 3 && recentDowntime !== null && recentDowntime >= 240);
+  const chronic = recentRecurrenceCount >= 4 || (recentRecurrenceCount >= 3 && recentDowntime >= 240);
   let recommendation: MaintenanceRecommendation = "MAINTAIN";
   if (highCost || chronic) {
     recommendation = "REPLACE";

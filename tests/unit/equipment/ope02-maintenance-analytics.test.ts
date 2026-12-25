@@ -28,6 +28,10 @@ import { GET } from "@/app/api/equipment/[id]/maintenance/analytics/route";
 
 describe("OPE-02 — Análisis de historial de mantenimiento (V1)", () => {
   const now = new Date("2026-11-28T12:00:00Z");
+  it.each([[249999,"MAINTAIN"],[250000,"REPAIR"],[499999,"REPAIR"],[500000,"REPLACE"]])("uses exact cent thresholds for cost %s",(cost,recommendation)=>{
+    const result=analyzeEquipmentMaintenanceHistory({equipmentId:"eq",purchasePriceCents:1000000,now,records:[{id:"p",maintenanceType:"PREVENTIVE",status:"COMPLETED",scheduledDate:"2026-11-01T12:00:00Z",totalCost:Number(cost)}]});
+    expect(result.recommendation).toBe(recommendation);
+  });
 
   it("excludes legacy durations and estimates, preserves measured zero and exposes partial coverage", () => {
     const row = { id: "old", maintenanceType: "PREVENTIVE", status: "COMPLETED", scheduledDate: "2026-11-01T12:00:00Z", durationMinutes: 600, estimatedDurationMinutes: 900, actualDurationMinutes: 30 };
