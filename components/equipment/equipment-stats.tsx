@@ -53,7 +53,7 @@ export function EquipmentStats({ branchId: propBranchId }: EquipmentStatsProps =
       setIsLoading(true);
       const url = effectiveBranchId && effectiveBranchId !== "ALL"
         ? `/api/equipment/stats?branchId=${effectiveBranchId}`
-        : "/api/equipment/stats";
+        : "/api/equipment/stats?branchId=ALL";
       const response = await fetch(url);
       if (!response.ok) throw new Error("Failed to fetch stats");
 

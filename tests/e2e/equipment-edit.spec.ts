@@ -15,12 +15,13 @@ test.beforeAll(async () => {
     import {EquipmentForm} from '@/components/equipment/equipment-form';
     import {MaintenanceForm} from '@/components/equipment/maintenance-form';
     import MaintenancePage from '@/app/dashboard/equipment/maintenance/page';
+    import InventoryPage from '@/app/dashboard/equipment/page';
     import {EquipmentAlerts} from '@/components/equipment/equipment-alerts';
     import {MaintenanceCalendar} from '@/components/equipment/maintenance-calendar';
     import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
     const params=Promise.resolve({id:'equipment-1'});
     function CalendarFixture(){const [branch,setBranch]=React.useState('ALL');return React.createElement(React.Fragment,null,React.createElement('button',{onClick:()=>setBranch('branch-2')},'Cambiar sucursal'),React.createElement(MaintenanceCalendar,{branchId:branch}));}
-    const view = location.search.includes('calendar') ? React.createElement(CalendarFixture) : location.search.includes('alerts') ? React.createElement(EquipmentAlerts,{branchId:'ALL'}) : location.search.includes('close-page') ? React.createElement(MaintenancePage) : location.search.includes('maintenance')
+    const view = location.search.includes('inventory') ? React.createElement(InventoryPage) : location.search.includes('calendar') ? React.createElement(CalendarFixture) : location.search.includes('alerts') ? React.createElement(EquipmentAlerts,{branchId:'ALL'}) : location.search.includes('close-page') ? React.createElement(MaintenancePage) : location.search.includes('maintenance')
       ? React.createElement(MaintenanceForm,{onSuccess:()=>document.title='Programado'}) : location.search.includes('create')
       ? React.createElement(EquipmentForm,{onSuccess:()=>document.title='Creado'}) : React.createElement(Detail,{params});
     createRoot(document.getElementById('root')).render(React.createElement(QueryClientProvider,{client:new QueryClient()},view));`;
@@ -36,11 +37,17 @@ test.beforeAll(async () => {
       resolveId(id: string) {
         if (id === "/entry.tsx") return "\0equipment-entry.tsx";
         if (id === "next/navigation") return "\0router";
+        if (id === "next/link") return "\0next-link";
+        if (id === "@/lib/auth-client" || /\/lib\/auth-client(?:\.ts)?$/.test(id)) return "\0auth-fixture";
+        if (id === "@/lib/branch-context" || /\/lib\/branch-context(?:\.tsx)?$/.test(id)) return "\0branch-fixture";
         if (id === "@/hooks/use-tenant" || id.endsWith("/hooks/use-tenant") || id.endsWith("/hooks/use-tenant.ts")) return "\0tenant";
       },
       load(id: string) {
         if (id === "\0equipment-entry.tsx") return entry;
-        if (id === "\0router") return "export const useRouter=()=>({push:()=>{}});";
+        if (id === "\0next-link") return "import React from 'react'; export default function Link({children,href,...props}){return React.createElement('a',{href,...props},children)}";
+        if (id === "\0auth-fixture") return "export const authClient={useSession:()=>({data:{user:{id:'actor'}}})};";
+        if (id === "\0branch-fixture") return "export const useBranch=()=>({selectedBranchId:'ALL'});";
+        if (id === "\0router") return "export const useRouter=()=>({push:()=>{}}); export const usePathname=()=>'/dashboard/equipment'; export const useSearchParams=()=>new URLSearchParams(); export const useParams=()=>({});";
         if (id === "\0tenant") return "export const useTenant=()=>({tenant:{id:'company',userId:'actor',branchId:null},isLoading:false});";
       },
       configureServer(dev: { middlewares: { use: (handler: unknown) => void } }) {
@@ -332,4 +339,40 @@ test("historial legado conserva desconocidas las mediciones reales", async ({pag
   await expect(page.getByText("Intervención: Sin medición",{exact:true})).toBeVisible();
   await expect(page.getByText("Indisponibilidad: Sin medición",{exact:true})).toBeVisible();
   await expect(page.getByText("Intervención: 90",{exact:true})).toHaveCount(0);
+});
+
+
+test("inventario pagina en servidor y reinicia la página al buscar",async({page})=>{
+  const calls:string[]=[];
+  await page.route('**/api/equipment/stats**',r=>r.fulfill({json:{data:{total:27,active:27,underMaintenance:0,outOfOrder:0,critical:0,byType:{}}}}));
+  await page.route('**/api/equipment?**',r=>{
+    const p=new URL(r.request().url()).searchParams;calls.push(p.toString());
+    const search=p.get('q'); const pageNo=Number(p.get('page'));
+    const rows=search?[{...equipment(),id:'target',name:'Horno especial',equipmentCode:'EQ-26'}]:Array.from({length:pageNo===2?2:25},(_,i)=>({...equipment(),id:String((pageNo-1)*25+i),name:'Horno '+((pageNo-1)*25+i)}));
+    return r.fulfill({json:{data:{items:rows,total:search?1:27,page:pageNo,pageSize:25}}});
+  });
+  await page.goto(url+'?inventory');
+  await expect(page.getByRole('navigation',{name:'Paginación del inventario'})).toContainText('Página 1 · 27 equipos');
+  await page.getByRole('button',{name:'Siguiente',exact:true}).click();
+  await expect(page.getByRole('navigation',{name:'Paginación del inventario'})).toContainText('Página 2');
+  await page.getByLabel('Buscar equipos',{exact:true}).fill('especial');
+  await expect(page.getByText('Horno especial',{exact:true})).toBeVisible();
+  await expect(page.getByRole('navigation',{name:'Paginación del inventario'})).toContainText('Página 1 · 1 equipos');
+  expect(calls.some(c=>c.includes('page=2'))).toBe(true);
+  expect(new URLSearchParams(calls.at(-1)).get('q')).toBe('especial');
+});
+
+test("analítica distingue desconocido, cero medido y cobertura parcial",async({page})=>{
+  let measured=false;
+  await page.route('**/api/equipment/equipment-1',r=>r.fulfill({json:{data:equipment()}}));
+  await page.route('**/api/equipment/equipment-1/maintenance/analytics',r=>r.fulfill({json:{data:{analytics:{
+    totalOrders:2,completedOrders:2,correctiveOrEmergencyCount:0,recentRecurrenceCount:0,recurrenceWindowDays:90,
+    totalDowntimeMinutes:measured?0:null,downtimeMeasuredOrders:measured?1:0,unmeasuredDowntimeOrders:measured?1:2,
+    totalCostCents:0,purchasePriceCents:null,costToPurchaseRatio:null,recommendation:'MAINTAIN',reasons:[],
+  }}}}));
+  await page.goto(url);
+  await expect(page.getByText('Sin medición',{exact:true})).toBeVisible();
+  measured=true;await page.reload();
+  await expect(page.getByText('0 min',{exact:true})).toBeVisible();
+  await expect(page.getByText('Cobertura: 1/2 órdenes. Suma parcial.',{exact:true})).toBeVisible();
 });

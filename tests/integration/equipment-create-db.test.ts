@@ -5,12 +5,13 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { branchEquipments, branchComplianceServices, equipmentCatalog, equipmentMaintenanceHistory, equipmentMaintenanceSchedules, equipmentAlerts, equipmentWarranties, serviceProviders } from "@/lib/db/schema/equipment";
+import { branches } from "@/lib/db/schema/core";
 
-const state = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof drizzle> }));
+const state = vi.hoisted(() => ({ db: null as unknown as ReturnType<typeof drizzle>, role:"ADMIN", userBranch:null as string|null, companyId:"11111111-1111-4111-8111-111111111111", tenantBranch:null as string|null }));
 vi.mock("@/lib/db", () => ({ get db() { return state.db; } }));
 vi.mock("@/lib/tenant-context", () => ({
-  requireAuth: async () => ({ user: { id: "actor", role: "ADMIN", branchId: null } }),
-  requireTenant: async () => ({ id: "11111111-1111-4111-8111-111111111111", branchId: null }),
+  requireAuth: async () => ({ user: { id: "actor", role: state.role, branchId: state.userBranch } }),
+  requireTenant: async () => ({ id: state.companyId, branchId: state.tenantBranch }),
 }));
 import { equipmentService } from "@/lib/services/equipment-service";
 import { POST as createMaintenance } from "@/app/api/equipment/maintenance/route";
@@ -18,6 +19,9 @@ import { PUT as closeMaintenance } from "@/app/api/equipment/[id]/maintenance/ro
 import { POST as registerWarranty } from "@/app/api/equipment/[id]/warranty/route";
 import { GET as getAlerts } from "@/app/api/equipment/alerts/route";
 import { GET as getCalendar } from "@/app/api/equipment/maintenance/upcoming/route";
+import { GET as getInventory } from "@/app/api/equipment/route";
+import { GET as getEquipmentDetail, PUT as editEquipment, DELETE as disposeEquipmentRoute } from "@/app/api/equipment/[id]/route";
+import { GET as getStats } from "@/app/api/equipment/stats/route";
 import { PATCH as patchAlert } from "@/app/api/equipment/alerts/[id]/route";
 import { listEquipmentAlerts, changeEquipmentAlert } from "@/lib/services/equipment-alert-service";
 import { generateWarrantyExpirationAlerts, warrantyExpirationAlertId } from "@/lib/services/equipment-warranty-service";
@@ -35,7 +39,7 @@ const input = { companyId, branchId, name: "Horno", equipmentCode: "HOR-1", type
 beforeAll(async () => {
   state.db = drizzle(pg);
   const dialect = new PgDialect();
-  for (const table of [equipmentCatalog, branchEquipments, equipmentMaintenanceHistory, equipmentMaintenanceSchedules, equipmentAlerts, equipmentWarranties, branchComplianceServices, serviceProviders]) {
+  for (const table of [branches, equipmentCatalog, branchEquipments, equipmentMaintenanceHistory, equipmentMaintenanceSchedules, equipmentAlerts, equipmentWarranties, branchComplianceServices, serviceProviders]) {
     const definitions = Object.values(getTableColumns(table)).map(column => {
       const type = column.columnType === "PgEnumColumn" ? "text" : column.getSQLType();
       const value = column.default;
@@ -80,6 +84,87 @@ describe("Calendar range SQL", () => {
     expect((await result.json()).data).toEqual([]);
     const invalid = await getCalendar(new NextRequest("http://localhost/api/equipment/maintenance/upcoming?days=garbage"));
     expect(invalid.status).toBe(400); expect(order.id).toBeTruthy();
+  });
+});
+
+describe("Paginated inventory SQL and legacy compatibility", () => {
+  it("finds an asset outside the first page, retains all selector rows and scope totals", async () => {
+    for (let i=0;i<27;i++) await equipmentService.createEquipment({...input,nextMaintenanceDate:undefined,equipmentCode:`EQ-${String(i).padStart(2,"0")}`,name:i===26?"Horno especial":"Horno"},"actor");
+    const send = async (query:string) => (await (await getInventory(new NextRequest("http://localhost/api/equipment?branchId=ALL&"+query))).json()).data;
+    const first = await send("paginated=true"); const second = await send("paginated=true&page=2");
+    expect(first.items).toHaveLength(25); expect(second.items).toHaveLength(2); expect(second.total).toBe(27);
+    expect(first.items.some((r:{id:string})=>r.id===second.items[0].id)).toBe(false);
+    expect(await send("")).toHaveLength(27);
+    expect((await send("paginated=true&q=especial")).items[0].equipmentCode).toBe("EQ-26");
+    expect((await equipmentService.getEquipmentStats(null,companyId)).total).toBe(27);
+    const none = await equipmentService.getEquipmentPage({companyId,scope:{kind:"NONE"},page:1,pageSize:25}); expect(none.total).toBe(0);
+    const foreign = await equipmentService.getEquipmentPage({companyId:"33333333-3333-4333-8333-333333333333",scope:{kind:"ALL"},page:1,pageSize:25}); expect(foreign.items).toEqual([]);
+  });
+  it("treats search wildcards literally and combines filters within a branch", async () => {
+    await equipmentService.createEquipment({...input,nextMaintenanceDate:undefined,name:"Horno 100%",equipmentCode:"A_1"},"actor");
+    await equipmentService.createEquipment({...input,nextMaintenanceDate:undefined,name:"Horno 1000",equipmentCode:"AB1",branchId:"33333333-3333-4333-8333-333333333333"},"actor");
+    const result = await equipmentService.getEquipmentPage({companyId,scope:{kind:"BRANCH",branchId},filters:{search:"%",status:"ACTIVE",type:"OVEN"},page:1,pageSize:25});
+    expect(result.items).toHaveLength(1); expect(result.total).toBe(1);
+    expect((await equipmentService.getEquipmentByScope({companyId,scope:{kind:"ALL"},filters:{search:"_"}}))).toHaveLength(1);
+  });
+});
+
+describe("Integrated local operation and access matrix", () => {
+  it("registers a warranty, detects its alert once and persists resolution through public routes", async()=>{
+    const asset=await equipmentService.createEquipment({...input,nextMaintenanceDate:undefined},"actor");
+    const registered=await registerWarranty(new NextRequest(`http://localhost/api/equipment/${asset.id}/warranty`,{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":"77777777-7777-4777-8777-777777777777"},body:JSON.stringify({provider:"Fabricante",startDate:"2026-01-01",endDate:"2030-01-01",alertDaysBefore:0})}),{params:Promise.resolve({id:asset.id})});
+    expect(registered.status).toBe(201);
+    expect((await generateWarrantyExpirationAlerts({companyId,now:new Date("2030-01-01T12:00:00Z")})).created).toBe(1);
+    expect((await generateWarrantyExpirationAlerts({companyId,now:new Date("2030-01-01T12:00:00Z")})).created).toBe(0);
+    const listed=(await (await getAlerts(new NextRequest("http://localhost/api/equipment/alerts?branchId=ALL"))).json()).data.alerts;
+    expect(listed).toHaveLength(1);
+    const id=listed[0].id;
+    const resolve=await patchAlert(new NextRequest(`http://localhost/api/equipment/alerts/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"RESOLVE",notes:"Renovación gestionada"})}),{params:Promise.resolve({id})});
+    expect(resolve.status).toBe(200);
+    expect((await (await getAlerts(new NextRequest("http://localhost/api/equipment/alerts?branchId=ALL"))).json()).data.alerts).toEqual([]);
+    const [stored]=await state.db.select().from(equipmentAlerts).where(eq(equipmentAlerts.id,id));
+    expect(stored).toMatchObject({status:"RESOLVED",resolvedBy:"actor",resolutionNotes:"Renovación gestionada"});
+  });
+  it.each(["ADMIN","GERENTE","EMPLEADO","READONLY"])("enforces company and branch boundaries for %s through public routes", async role => {
+    const a1=await equipmentService.createEquipment({...input,nextMaintenanceDate:undefined},"actor");
+    const a2=await equipmentService.createEquipment({...input,branchId:"33333333-3333-4333-8333-333333333333",equipmentCode:"A2",nextMaintenanceDate:undefined},"actor");
+    const foreignCompany="44444444-4444-4444-8444-444444444444";
+    const b1=await equipmentService.createEquipment({...input,companyId:foreignCompany,branchId:"55555555-5555-4555-8555-555555555555",nextMaintenanceDate:undefined},"actor");
+    await equipmentService.createEquipment({...input,companyId:foreignCompany,branchId:"66666666-6666-4666-8666-666666666666",nextMaintenanceDate:undefined},"actor");
+    state.role=role;state.userBranch=branchId;
+    const inventory=await getInventory(new NextRequest("http://localhost/api/equipment?paginated=true&branchId=ALL"));
+    const body=await inventory.json();expect(body.data.items).toHaveLength(role==="ADMIN"?2:1);
+    expect(body.data.items.every((r:{companyId:string})=>r.companyId===companyId)).toBe(true);
+    const detail=(id:string)=>getEquipmentDetail(new NextRequest(`http://localhost/api/equipment/${id}`),{params:Promise.resolve({id})});
+    expect((await detail(b1.id)).status).toBe(404);expect((await detail(a2.id)).status).toBe(role==="ADMIN"?200:403);
+    const update=await editEquipment(new NextRequest(`http://localhost/api/equipment/${a1.id}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"Editado",companyId:foreignCompany,branchId:b1.branchId})}),{params:Promise.resolve({id:a1.id})});
+    expect(update.status).toBe(role==="ADMIN"||role==="GERENTE"?200:403);
+    const stored=await equipmentService.getEquipmentById(a1.id,companyId);expect(stored!.branchId).toBe(branchId);
+    state.userBranch=null;
+    if(role!=="ADMIN"){
+      expect((await (await getInventory(new NextRequest("http://localhost/api/equipment?paginated=true"))).json()).data.items).toEqual([]);
+      const stats=await getStats(new NextRequest("http://localhost/api/equipment/stats?branchId=ALL"));
+      if(role==="EMPLEADO")expect(stats.status).toBe(403);else expect((await stats.json()).data.total).toBe(0);
+    }
+  });
+  it("persists edit, maintenance close and disposal as one public-route journey", async()=>{
+    const asset=await equipmentService.createEquipment({...input,nextMaintenanceDate:undefined},"actor");
+    const params={params:Promise.resolve({id:asset.id})};
+    expect((await editEquipment(new NextRequest(`http://localhost/api/equipment/${asset.id}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"Horno editado",purchasePrice:125075})}),params)).status).toBe(200);
+    const created=await createMaintenance(new NextRequest("http://localhost/api/equipment/maintenance",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({equipmentId:asset.id,maintenanceType:"PREVENTIVE",scheduledDate:"2027-01-01T12:00:00Z",description:"Revisión",estimatedDurationMinutes:60})}));
+    const order=(await created.json()).data;expect(created.status).toBe(201);
+    expect((await closeMaintenance(new NextRequest(`http://localhost/api/equipment/${asset.id}/maintenance`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({maintenanceId:order.id,workPerformed:"Listo",actualDurationMinutes:30,downtimeMinutes:0})}),params)).status).toBe(200);
+    expect((await disposeEquipmentRoute(new NextRequest(`http://localhost/api/equipment/${asset.id}`,{method:"DELETE"}),params)).status).toBe(200);
+    const detail=(await (await getEquipmentDetail(new NextRequest(`http://localhost/api/equipment/${asset.id}`),params)).json()).data;
+    expect(detail).toMatchObject({name:"Horno editado",purchasePrice:125075,status:"DISPOSED"});
+    expect(detail.maintenanceHistory).toHaveLength(1);expect(detail.maintenanceHistory[0]).toMatchObject({status:"COMPLETED",actualDurationMinutes:30,downtimeMinutes:0});
+  });
+  it("keeps ALL statistics independent of the cookie branch and the current page", async()=>{
+    await equipmentService.createEquipment({...input,nextMaintenanceDate:undefined},"actor");
+    await equipmentService.createEquipment({...input,branchId:"33333333-3333-4333-8333-333333333333",equipmentCode:"A2",nextMaintenanceDate:undefined},"actor");
+    state.tenantBranch=branchId;
+    const stats=await getStats(new NextRequest("http://localhost/api/equipment/stats?branchId=ALL"));
+    expect(stats.status).toBe(200);expect((await stats.json()).data.total).toBe(2);
   });
 });
 
@@ -408,7 +493,11 @@ describe("Warranty registration and expiry detector", () => {
     expect((await generateWarrantyExpirationAlerts({ companyId, now: new Date(`${year}-01-15T12:00:00Z`) })).created).toBe(1);
   });
 });
-beforeEach(async () => { await pg.exec("TRUNCATE equipment_maintenance_history, equipment_maintenance_schedules, equipment_alerts, equipment_warranties, branch_compliance_services, branch_equipments, equipment_catalog, service_providers, exceptions CASCADE"); });
+beforeEach(async () => {
+  state.role="ADMIN";state.userBranch=null;state.companyId=companyId;state.tenantBranch=null;
+  await pg.exec("TRUNCATE equipment_maintenance_history, equipment_maintenance_schedules, equipment_alerts, equipment_warranties, branch_compliance_services, branch_equipments, equipment_catalog, service_providers, exceptions, branches CASCADE");
+  await state.db.insert(branches).values([{id:branchId,companyId,name:"A1",code:"A1"},{id:"33333333-3333-4333-8333-333333333333",companyId,name:"A2",code:"A2"}]);
+});
 afterAll(async () => { await pg.close(); });
 
 async function counts() {

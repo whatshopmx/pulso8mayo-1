@@ -3,7 +3,8 @@ import { equipmentService } from "@/lib/services/equipment-service";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
-import { assertBranchOfCompany, enforceBranchScope } from "@/lib/branch-scope";
+import { assertBranchOfCompany } from "@/lib/branch-scope";
+import { resolveEquipmentScope } from "@/lib/equipment/scope";
 
 const EQUIPMENT_STATS_READ_ROLES: ReadonlySet<string> = new Set([
   "SUPER_ADMIN",
@@ -25,10 +26,13 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const requestedBranchId = searchParams.get("branchId") || tenant.branchId || null;
-    const effectiveBranchId = enforceBranchScope(user.role, user.branchId, requestedBranchId);
+    const requested = searchParams.get("branchId");
+    const all = requested === "ALL" || requested === "all";
+    const scope = resolveEquipmentScope(user.role, user.branchId, all ? null : requested ?? tenant.branchId ?? null);
+    if (scope.kind === "NONE") return ApiHandler.success({total:0,disposed:0,active:0,underMaintenance:0,outOfOrder:0,critical:0,byType:{}});
+    const effectiveBranchId = scope.kind === "BRANCH" ? scope.branchId : null;
 
-    if (searchParams.get("branchId") && effectiveBranchId && searchParams.get("branchId") !== effectiveBranchId) {
+    if (requested && !all && effectiveBranchId && requested !== effectiveBranchId) {
       return ApiHandler.error(ApiError.forbidden("No tienes acceso a estadísticas de otra sucursal."));
     }
     if (effectiveBranchId) {
