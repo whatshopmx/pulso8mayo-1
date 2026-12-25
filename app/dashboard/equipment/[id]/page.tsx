@@ -171,7 +171,8 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
   const router = useRouter();
   const { toast } = useToast();
   const { data: session } = authClient.useSession();
-  const canWrite = !!session?.user?.role && roleIsAtLeast(session.user.role, "SUPERVISOR");
+  const role = session?.user && "role" in session.user ? session.user.role : undefined;
+  const canWrite = typeof role === "string" && roleIsAtLeast(role, "SUPERVISOR");
   const [equipment, setEquipment] = useState<Equipment | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
