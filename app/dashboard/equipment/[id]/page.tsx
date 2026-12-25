@@ -43,6 +43,8 @@ import { EquipmentForm } from "@/components/equipment/equipment-form";
 import { EquipmentMaintenanceAnalyticsCard } from "@/components/equipment/equipment-maintenance-analytics-card";
 import { toDisplayDate } from "@/lib/business-date";
 import { useQueryClient } from "@tanstack/react-query";
+import { authClient } from "@/lib/auth-client";
+import { roleIsAtLeast } from "@/lib/permissions";
 import { WarrantyForm } from "@/components/equipment/warranty-form";
 import { warrantyStatusLabel, warrantyDocumentUrlSchema } from "@/lib/equipment/warranty";
 
@@ -168,6 +170,8 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
   const queryClient = useQueryClient();
   const router = useRouter();
   const { toast } = useToast();
+  const { data: session } = authClient.useSession();
+  const canWrite = !!session?.user?.role && roleIsAtLeast(session.user.role, "SUPERVISOR");
   const [equipment, setEquipment] = useState<Equipment | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -291,33 +295,35 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
             </Badge>
           </div>
         </div>
-        <div className="flex gap-2">
-          <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline">
-                <Edit className="w-4 h-4 mr-2" />
-                Editar
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>Editar Equipo</DialogTitle>
-              </DialogHeader>
-              <EquipmentForm
-                equipmentId={equipment.id}
-                initialData={{
-                  ...equipment,
-                  purchasePrice: equipment.purchasePrice != null ? String(equipment.purchasePrice / 100) : "",
-                }}
-                onSuccess={handleEquipmentUpdated}
-              />
-            </DialogContent>
-          </Dialog>
-          <Button variant="destructive" onClick={handleDelete}>
-            <Trash2 className="w-4 h-4 mr-2" />
-            Dar de Baja
-          </Button>
-        </div>
+        {canWrite && (
+          <div className="flex gap-2">
+            <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline">
+                  <Edit className="w-4 h-4 mr-2" />
+                  Editar
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle>Editar Equipo</DialogTitle>
+                </DialogHeader>
+                <EquipmentForm
+                  equipmentId={equipment.id}
+                  initialData={{
+                    ...equipment,
+                    purchasePrice: equipment.purchasePrice != null ? String(equipment.purchasePrice / 100) : "",
+                  }}
+                  onSuccess={handleEquipmentUpdated}
+                />
+              </DialogContent>
+            </Dialog>
+            <Button variant="destructive" onClick={handleDelete}>
+              <Trash2 className="w-4 h-4 mr-2" />
+              Dar de Baja
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Stats Cards */}
@@ -631,10 +637,12 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
         <TabsContent value="warranties" className="space-y-6">
           <div className="flex justify-between items-center">
             <h3 className="text-lg font-medium">Garantías</h3>
-            <Button disabled={equipment.status === "DISPOSED"} onClick={() => setIsWarrantyDialogOpen(true)}>
-              <Plus className="w-4 h-4 mr-2" />
-              Agregar Garantía
-            </Button>
+            {canWrite && (
+              <Button disabled={equipment.status === "DISPOSED"} onClick={() => setIsWarrantyDialogOpen(true)}>
+                <Plus className="w-4 h-4 mr-2" />
+                Agregar Garantía
+              </Button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -648,7 +656,17 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
                 </CardContent>
               </Card>
             ) : (
-              equipment.warranties?.map((warranty) => (
+              equipment.warranties?.map((warranty) => {
+                const statusLabel = warrantyStatusLabel(warranty);
+                const statusVariant =
+                  statusLabel === "Vigente"
+                    ? "success"
+                    : statusLabel === "Vencida"
+                      ? "destructive"
+                      : statusLabel === "Aún no inicia"
+                        ? "warning"
+                        : "secondary";
+                return (
                 <Card key={warranty.id}>
                   <CardHeader>
                     <div className="flex justify-between items-start">
@@ -658,10 +676,8 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
                         </CardTitle>
                         <CardDescription>{warranty.provider}</CardDescription>
                       </div>
-                      <Badge
-                        variant={warranty.status === "ACTIVE" ? "default" : "secondary"}
-                      >
-                        {warrantyStatusLabel(warranty)}
+                      <Badge variant={statusVariant}>
+                        {statusLabel}
                       </Badge>
                     </div>
                   </CardHeader>
@@ -696,7 +712,8 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
                     {warranty.purchaseReceiptUrl && warrantyDocumentUrlSchema.safeParse(warranty.purchaseReceiptUrl).success && <a className="block text-sm underline" href={warranty.purchaseReceiptUrl} target="_blank" rel="noopener noreferrer">Comprobante de compra</a>}
                   </CardContent>
                 </Card>
-              ))
+                );
+              })
             )}
           </div>
         </TabsContent>
@@ -721,15 +738,17 @@ export default function EquipmentDetailPage({ params }: { params: Promise<{ id: 
           </Card>
         </TabsContent>
       </Tabs>
-      <Dialog open={isWarrantyDialogOpen} onOpenChange={setIsWarrantyDialogOpen}>
-        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Registrar garantía</DialogTitle></DialogHeader>
-          <WarrantyForm equipmentId={equipment.id} onSuccess={() => {
-            setIsWarrantyDialogOpen(false);
-            void fetchEquipment(equipment.id);
-            void queryClient.invalidateQueries({ queryKey: ["equipment-alerts"] });
-          }} />
-        </DialogContent>
-      </Dialog>
+      {canWrite && (
+        <Dialog open={isWarrantyDialogOpen} onOpenChange={setIsWarrantyDialogOpen}>
+          <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Registrar garantía</DialogTitle></DialogHeader>
+            <WarrantyForm equipmentId={equipment.id} onSuccess={() => {
+              setIsWarrantyDialogOpen(false);
+              void fetchEquipment(equipment.id);
+              void queryClient.invalidateQueries({ queryKey: ["equipment-alerts"] });
+            }} />
+          </DialogContent>
+        </Dialog>
+      )}
 
       {equipmentId && <EquipmentMaintenanceAnalyticsCard equipmentId={equipmentId} />}
     </div>

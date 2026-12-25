@@ -45,7 +45,7 @@ test.beforeAll(async () => {
       load(id: string) {
         if (id === "\0equipment-entry.tsx") return entry;
         if (id === "\0next-link") return "import React from 'react'; export default function Link({children,href,...props}){return React.createElement('a',{href,...props},children)}";
-        if (id === "\0auth-fixture") return "export const authClient={useSession:()=>({data:{user:{id:'actor'}}})};";
+        if (id === "\0auth-fixture") return "export const authClient={useSession:()=>({data:{user:{id:'actor',role:globalThis.__equipmentRole??'ADMIN'}}})};";
         if (id === "\0branch-fixture") return "export const useBranch=()=>({selectedBranchId:'ALL'});";
         if (id === "\0router") return "export const useRouter=()=>({push:()=>{}}); export const usePathname=()=>'/dashboard/equipment'; export const useSearchParams=()=>new URLSearchParams(); export const useParams=()=>({});";
         if (id === "\0tenant") return "export const useTenant=()=>({tenant:{id:'company',userId:'actor',branchId:null},isLoading:false});";
@@ -275,6 +275,7 @@ test("registra garantía desde el expediente y conserva el historial y documento
   await page.goto(url);
   await page.getByRole("tab", { name: "Garantías", exact: true }).click();
   await expect(page.getByText("Vencida", { exact: true })).toBeVisible();
+  await expect(page.getByText("Vencida", { exact: true })).toHaveAttribute("data-variant", "destructive");
   await page.getByRole("button", { name: "Agregar Garantía" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Proveedor de la garantía").fill("Fabricante actual");
@@ -295,6 +296,19 @@ test("registra garantía desde el expediente y conserva el historial y documento
   await expect(page.getByText("Fabricante actual", { exact: true })).toBeVisible();
 });
 
+
+test("solo lectura no ofrece editar, dar de baja ni agregar garantía", async ({ page }) => {
+  await page.addInitScript(() => { (window as unknown as { __equipmentRole: string }).__equipmentRole = "READONLY"; });
+  await page.route("**/api/equipment/equipment-1", route => route.fulfill({ json: { data: equipment() } }));
+  await page.route("**/api/equipment/equipment-1/maintenance/analytics", route => route.fulfill({ json: { data: { analytics: null } } }));
+  await page.goto(url);
+  await expect(page.getByRole("heading", { name: "Horno original", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Editar", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Dar de Baja" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Garantías", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Agregar Garantía" })).toHaveCount(0);
+  await expect(page.getByText("No hay garantías registradas")).toBeVisible();
+});
 
 test("calendario consulta el mes lejano visible y distingue un error", async ({page}) => {
   const periods: string[] = [];
