@@ -14,7 +14,7 @@ import {
 } from "@/lib/services/mental-health-leave-integration-service";
 
 async function assertTargetEmployeeInScope(
-  ctx: { userId: string; userCompanyId: string; userRole: Role; userBranchId: string | null },
+  ctx: { userId: string; userCompanyId: string; userRole: Role; userBranchId?: string | null },
   targetUserId: string
 ) {
   if (targetUserId === ctx.userId) return;
