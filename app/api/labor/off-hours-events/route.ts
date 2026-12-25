@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requirePermissionApi } from "@/lib/rbac/abac";
-import { resolveBranchScope } from "@/lib/branch-scope";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import {
@@ -47,7 +47,13 @@ export async function GET(req: NextRequest) {
     if (scope.kind === "NONE") {
       return ApiHandler.success({ legalStatus: "POLICY", items: [] });
     }
+    if (scope.kind === "BRANCH" && requestedBranchId && requestedBranchId !== scope.branchId) {
+      throw ApiError.forbidden("No tienes acceso para consultar eventos de otra sucursal.");
+    }
     const effectiveBranchId = scope.kind === "BRANCH" ? scope.branchId : requestedBranchId ?? null;
+    if (effectiveBranchId) {
+      await assertBranchOfCompany(ctx.userCompanyId, effectiveBranchId);
+    }
     const items = await listOffHoursEvents(ctx.userCompanyId, { branchId: effectiveBranchId });
     return ApiHandler.success({ legalStatus: "POLICY", items });
   } catch (error) {
@@ -69,6 +75,7 @@ export async function POST(req: NextRequest) {
     if (scope.kind === "NONE" || (scope.kind === "BRANCH" && scope.branchId !== parsed.branchId)) {
       throw ApiError.forbidden("No tienes acceso para convocar eventos en otra sucursal.");
     }
+    await assertBranchOfCompany(ctx.userCompanyId, parsed.branchId);
 
     const created = await createOffHoursEvent(ctx.userCompanyId, ctx.userId, parsed);
     return ApiHandler.success(created, 201);

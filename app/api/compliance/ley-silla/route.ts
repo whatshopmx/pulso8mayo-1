@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requirePermissionApi } from "@/lib/rbac/abac";
-import { resolveBranchScope } from "@/lib/branch-scope";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import {
@@ -32,7 +32,13 @@ export async function GET(req: NextRequest) {
     if (scope.kind === "NONE") {
       return ApiHandler.success({ assessments: [], summary: { totalEvaluated: 0, compliantCount: 0, nonCompliantCount: 0 } });
     }
+    if (scope.kind === "BRANCH" && requestedBranchId && requestedBranchId !== scope.branchId) {
+      throw ApiError.forbidden("No tienes acceso para consultar Ley Silla de otra sucursal.");
+    }
     const effectiveBranchId = scope.kind === "BRANCH" ? scope.branchId : requestedBranchId ?? null;
+    if (effectiveBranchId) {
+      await assertBranchOfCompany(ctx.userCompanyId, effectiveBranchId);
+    }
 
     const result = await listLeySillaAssessments(ctx.userCompanyId, effectiveBranchId);
     return ApiHandler.success(result);
@@ -55,6 +61,7 @@ export async function POST(req: NextRequest) {
     if (scope.kind === "NONE" || (scope.kind === "BRANCH" && scope.branchId !== parsed.branchId)) {
       throw ApiError.forbidden("No tienes acceso para evaluar Ley Silla en otra sucursal.");
     }
+    await assertBranchOfCompany(ctx.userCompanyId, parsed.branchId);
 
     const saved = await evaluateAndSaveLeySilla(ctx.userCompanyId, ctx.userId, parsed);
     return ApiHandler.success(saved, 201);

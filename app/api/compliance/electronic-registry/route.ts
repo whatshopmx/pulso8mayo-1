@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { requirePermissionApi } from "@/lib/rbac/abac";
-import { resolveBranchScope } from "@/lib/branch-scope";
+import { assertBranchOfCompany, resolveBranchScope } from "@/lib/branch-scope";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError } from "@/lib/api/error";
 import {
@@ -36,7 +36,13 @@ export async function GET(req: NextRequest) {
     if (scope.kind === "NONE") {
       return ApiHandler.success({ items: [], legalMeta: null });
     }
+    if (scope.kind === "BRANCH" && requestedBranchId && requestedBranchId !== scope.branchId) {
+      throw ApiError.forbidden("No tienes acceso para consultar la preparación de otra sucursal.");
+    }
     const effectiveBranchId = scope.kind === "BRANCH" ? scope.branchId : requestedBranchId ?? null;
+    if (effectiveBranchId) {
+      await assertBranchOfCompany(ctx.userCompanyId, effectiveBranchId);
+    }
 
     const result = await listElectronicRegistryReadiness(ctx.userCompanyId, effectiveBranchId);
     return ApiHandler.success(result);
@@ -59,6 +65,7 @@ export async function PUT(req: NextRequest) {
     if (scope.kind === "NONE" || (scope.kind === "BRANCH" && scope.branchId !== parsed.branchId)) {
       throw ApiError.forbidden("No tienes acceso para editar la preparación de otra sucursal.");
     }
+    await assertBranchOfCompany(ctx.userCompanyId, parsed.branchId);
 
     const updated = await upsertElectronicRegistryReadiness(ctx.userCompanyId, ctx.userId, {
       branchId: parsed.branchId,
