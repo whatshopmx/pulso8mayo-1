@@ -5,12 +5,35 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { PropinasCalculator } from "@/components/labor/propinas-calculator";
 import { useBranches } from "@/hooks/queries/use-branches";
 import { useBranch } from "@/lib/branch-context";
 import { useRequireRole } from "@/hooks/use-session";
+import { useToast } from "@/hooks/use-toast";
 import { formatCents } from "@/lib/utils";
-import { Coins, CheckCircle, Clock, Loader2 } from "lucide-react";
+import { Coins, CheckCircle, Clock, Loader2, Eye } from "lucide-react";
+
+interface PropinaDetailAssignment {
+  id: string;
+  userId: string;
+  userName: string;
+  hoursWorked: number;
+  points: number;
+  assignedAmountCents: number;
+}
+
+interface PropinaDetail extends PropinaHistoryItem {
+  assignments: PropinaDetailAssignment[];
+}
 
 
 interface PropinaHistoryItem {
@@ -38,8 +61,61 @@ export default function PropinasPage() {
   const branches = branchesData ?? [];
   // El alcance de sucursal vive en el encabezado (BranchScopeControl).
   const { selectedBranchId } = useBranch();
+  const { toast } = useToast();
   const [propinas, setPropinas] = useState<PropinaHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedDetail, setSelectedDetail] = useState<PropinaDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [disbursingId, setDisbursingId] = useState<string | null>(null);
+
+  const handleOpenDetail = async (id: string) => {
+    setLoadingDetail(true);
+    try {
+      const res = await fetch(`/api/propinas/${id}`);
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error?.message || "No se pudo cargar el desglose.");
+      }
+      setSelectedDetail(data.data);
+    } catch (err: unknown) {
+      toast({
+        title: "Error",
+        description: err instanceof Error ? err.message : "No se pudo cargar el desglose.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoadingDetail(false);
+    }
+  };
+
+  const handleMarkDisbursed = async (id: string) => {
+    setDisbursingId(id);
+    try {
+      const res = await fetch(`/api/propinas/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "DISBURSED" }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error?.message || "No se pudo marcar como pagado.");
+      }
+      toast({
+        title: "Propinas marcadas como pagadas",
+        description: "La bitácora se actualizó a estatus Pagado.",
+      });
+      setSelectedDetail((prev) => (prev && prev.id === id ? { ...prev, status: "DISBURSED" } : prev));
+      fetchPropinas();
+    } catch (err: unknown) {
+      toast({
+        title: "Error",
+        description: err instanceof Error ? err.message : "No se pudo actualizar el estatus.",
+        variant: "destructive",
+      });
+    } finally {
+      setDisbursingId(null);
+    }
+  };
 
   const fetchPropinas = useCallback(async () => {
     setLoading(true);
@@ -115,6 +191,7 @@ export default function PropinasPage() {
                     <TableHead className="text-right">Total Distribuido</TableHead>
                     <TableHead>Estatus</TableHead>
                     <TableHead>Registrado por</TableHead>
+                    <TableHead className="text-right">Acciones</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -147,6 +224,33 @@ export default function PropinasPage() {
                         )}
                       </TableCell>
                       <TableCell>{item.registeredByName || "Gerente"}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap space-x-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs gap-1"
+                          onClick={() => handleOpenDetail(item.id)}
+                          disabled={loadingDetail}
+                        >
+                          <Eye className="w-3.5 h-3.5" /> Desglose
+                        </Button>
+                        {item.status === "CALCULATED" && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs gap-1"
+                            onClick={() => handleMarkDisbursed(item.id)}
+                            disabled={disbursingId === item.id}
+                          >
+                            {disbursingId === item.id ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <CheckCircle className="w-3 h-3" />
+                            )}
+                            Marcar pagado
+                          </Button>
+                        )}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -155,6 +259,72 @@ export default function PropinasPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={!!selectedDetail} onOpenChange={(open) => !open && setSelectedDetail(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base font-bold">
+              <Coins className="w-4 h-4 text-warning-text" />
+              Desglose de Propinas · {selectedDetail?.branchName}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {selectedDetail && (
+                <>
+                  Fecha: {selectedDetail.businessDate} · Turno: {selectedDetail.shift} · Pozo:{" "}
+                  <strong className="font-mono">{formatMXN(selectedDetail.totalPoolCents)}</strong>
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedDetail && (
+            <div className="border rounded-md overflow-x-auto max-h-80">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-muted/50 text-xs">
+                    <TableHead>Colaborador</TableHead>
+                    <TableHead className="text-right">Horas</TableHead>
+                    <TableHead className="text-right">Puntos</TableHead>
+                    <TableHead className="text-right">Monto Asignado</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {selectedDetail.assignments.map((a) => (
+                    <TableRow key={a.id} className="text-xs">
+                      <TableCell className="font-medium">{a.userName}</TableCell>
+                      <TableCell className="text-right font-mono">{a.hoursWorked.toFixed(2)}h</TableCell>
+                      <TableCell className="text-right font-mono">{a.points.toFixed(1)}</TableCell>
+                      <TableCell className="text-right font-mono font-bold text-success">
+                        {formatMXN(a.assignedAmountCents)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2">
+            {selectedDetail?.status === "CALCULATED" && (
+              <Button
+                size="sm"
+                onClick={() => handleMarkDisbursed(selectedDetail.id)}
+                disabled={disbursingId === selectedDetail.id}
+              >
+                {disbursingId === selectedDetail.id ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <CheckCircle className="w-4 h-4 mr-2" />
+                )}
+                Marcar como Pagado
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={() => setSelectedDetail(null)}>
+              Cerrar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

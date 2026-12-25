@@ -254,3 +254,100 @@ export async function getPropinasHistory(companyId: string, branchId?: string) {
 
   return rows;
 }
+
+export interface PropinaDetailAssignment {
+  id: string;
+  userId: string;
+  userName: string;
+  hoursWorked: number;
+  points: number;
+  assignedAmountCents: number;
+}
+
+export interface PropinaDetail {
+  id: string;
+  branchId: string;
+  branchName: string;
+  businessDate: string;
+  shift: string;
+  totalPoolCents: number;
+  distributedCents: number;
+  status: "CALCULATED" | "DISBURSED";
+  registeredByName: string | null;
+  createdAt: Date;
+  assignments: PropinaDetailAssignment[];
+}
+
+export async function getPropinaDetail(
+  companyId: string,
+  propinaId: string,
+): Promise<PropinaDetail | null> {
+  const [header] = await db
+    .select({
+      id: propinas.id,
+      branchId: propinas.branchId,
+      branchName: branches.name,
+      businessDate: propinas.businessDate,
+      shift: propinas.shift,
+      totalPoolCents: propinas.totalPoolCents,
+      distributedCents: propinas.distributedCents,
+      status: propinas.status,
+      registeredByName: users.name,
+      createdAt: propinas.createdAt,
+    })
+    .from(propinas)
+    .innerJoin(branches, eq(propinas.branchId, branches.id))
+    .leftJoin(users, eq(propinas.registeredBy, users.id))
+    .where(and(eq(propinas.id, propinaId), eq(propinas.companyId, companyId)))
+    .limit(1);
+
+  if (!header) return null;
+
+  const assignmentRows = await db
+    .select({
+      id: propinaAsignaciones.id,
+      userId: propinaAsignaciones.userId,
+      userName: users.name,
+      hoursWorked: propinaAsignaciones.hoursWorked,
+      points: propinaAsignaciones.points,
+      assignedAmountCents: propinaAsignaciones.assignedAmountCents,
+    })
+    .from(propinaAsignaciones)
+    .leftJoin(users, eq(propinaAsignaciones.userId, users.id))
+    .where(eq(propinaAsignaciones.propinaId, propinaId));
+
+  return {
+    ...header,
+    status: header.status as "CALCULATED" | "DISBURSED",
+    assignments: assignmentRows.map((a) => ({
+      id: a.id,
+      userId: a.userId,
+      userName: a.userName || "Empleado",
+      hoursWorked: Number(a.hoursWorked || 0),
+      points: Number(a.points || 1),
+      assignedAmountCents: Number(a.assignedAmountCents || 0),
+    })),
+  };
+}
+
+export async function markPropinaDisbursed(
+  companyId: string,
+  propinaId: string,
+): Promise<{ id: string; status: "DISBURSED"; branchId: string } | null> {
+  const [updated] = await db
+    .update(propinas)
+    .set({ status: "DISBURSED" })
+    .where(and(eq(propinas.id, propinaId), eq(propinas.companyId, companyId)))
+    .returning({
+      id: propinas.id,
+      status: propinas.status,
+      branchId: propinas.branchId,
+    });
+
+  if (!updated) return null;
+  return {
+    id: updated.id,
+    status: "DISBURSED",
+    branchId: updated.branchId,
+  };
+}
