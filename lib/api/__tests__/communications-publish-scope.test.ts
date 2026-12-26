@@ -24,7 +24,7 @@ const state = vi.hoisted(() => ({
   },
   inserts: [] as Array<Row>,
   updates: [] as Array<Row>,
-  deletes: [] as number,
+  deletes: [] as number[],
 }));
 
 vi.mock("@/lib/db", async () => {
