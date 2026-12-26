@@ -1338,6 +1338,69 @@
       "when": 1798159879392,
       "tag": "0211_equipment_time_measurements",
       "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "7",
+      "when": 1798160000001,
+      "tag": "0203_accounting_sat_cashflow_metadata",
+      "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "7",
+      "when": 1798160000002,
+      "tag": "0204_accounting_journal_cfdis",
+      "breakpoints": true
+    },
+    {
+      "idx": 194,
+      "version": "7",
+      "when": 1798160000003,
+      "tag": "0205_accounting_sales_tax_rates_ieps",
+      "breakpoints": true
+    },
+    {
+      "idx": 195,
+      "version": "7",
+      "when": 1798160000004,
+      "tag": "0206_tax_withholdings_ieps_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 196,
+      "version": "7",
+      "when": 1798160000005,
+      "tag": "0207_accounting_payroll_employer_tax",
+      "breakpoints": true
+    },
+    {
+      "idx": 197,
+      "version": "7",
+      "when": 1798160000006,
+      "tag": "0208_accounting_fixed_assets",
+      "breakpoints": true
+    },
+    {
+      "idx": 198,
+      "version": "7",
+      "when": 1798160000007,
+      "tag": "0209_accounting_annual_close",
+      "breakpoints": true
+    },
+    {
+      "idx": 199,
+      "version": "7",
+      "when": 1798160000008,
+      "tag": "0210_legal_entities_multi_rfc",
+      "breakpoints": true
+    },
+    {
+      "idx": 200,
+      "version": "7",
+      "when": 1798160000009,
+      "tag": "0211_equipment_time_measurements",
+      "breakpoints": true
     }
   ]
 }
