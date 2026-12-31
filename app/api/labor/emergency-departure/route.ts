@@ -25,6 +25,15 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const validatedData = emergencyDepartureSchema.parse(body);
 
+    if (validatedData.userId !== authCtx.user.id) {
+      assertFunctionalPermission(
+        authCtx.user,
+        "attendance",
+        "update",
+        "No tienes permisos para registrar salidas de emergencia de otros empleados.",
+      );
+    }
+
     const effectiveBranchId = enforceBranchScope(
       authCtx.user.role as Role,
       authCtx.user.branchId,
@@ -34,15 +43,6 @@ export async function POST(req: NextRequest) {
       throw ApiError.forbidden("Solo puedes registrar salidas de emergencia en tu sucursal.");
     }
     await assertBranchOfCompany(authCtx.tenantId, effectiveBranchId);
-
-    if (validatedData.userId !== authCtx.user.id) {
-      assertFunctionalPermission(
-        authCtx.user,
-        "attendance",
-        "update",
-        "No tienes permisos para registrar salidas de emergencia de otros empleados.",
-      );
-    }
 
     const result = await ShiftService.registerEmergencyDeparture({
       userId: validatedData.userId,

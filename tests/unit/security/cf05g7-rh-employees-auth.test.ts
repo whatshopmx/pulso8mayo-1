@@ -88,6 +88,9 @@ vi.mock("@/lib/db", () => ({
       employeeProfiles: {
         findFirst: vi.fn(async () => ({ id: "ep-1", userId: OTHER_ID })),
       },
+      users: {
+        findFirst: vi.fn(async () => ({ id: OTHER_ID, companyId: authState.tenantId, branchId: null })),
+      },
     },
   },
 }));

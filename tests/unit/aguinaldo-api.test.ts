@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   permission: vi.fn(), preview: vi.fn(), execute: vi.fn(), recover: vi.fn(), dispersion: vi.fn(), list: vi.fn(),
 }));
 vi.mock("@/lib/rbac/abac", () => ({ requirePermissionApi: mocks.permission }));
+vi.mock("@/lib/branch-scope", () => ({ assertBranchOfCompany: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/services/aguinaldo-payroll-service", () => ({
   previsualizarAguinaldo: mocks.preview, executeAguinaldoRun: mocks.execute,
   recuperarAguinaldoRun: mocks.recover,

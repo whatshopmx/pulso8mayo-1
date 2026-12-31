@@ -47,6 +47,14 @@ vi.mock("@/lib/auth", () => ({
   },
 }));
 
+vi.mock("@/lib/branch-scope", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/branch-scope")>();
+  return {
+    ...actual,
+    assertBranchOfCompany: vi.fn(async () => undefined),
+  };
+});
+
 vi.mock("@/lib/labor/attendance-scope", () => ({
   requireAttendanceAccess: vi.fn(async () => ({
     userId: authState.user.id,
