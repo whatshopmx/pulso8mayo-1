@@ -714,7 +714,7 @@ describe("EVI-02.a: EvidenceSubjectService — Aislamiento y Control de Acceso",
 
       const res = await EvidenceSubjectService.removeEvidence(
         {
-          user: userGerenteA1,
+          user: userAdminA,
           evidenceId: evidId,
         },
         executor
