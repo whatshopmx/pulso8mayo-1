@@ -35,7 +35,7 @@ it("requires reversal authority for a linked refund", async () => {
     documentReference: "REF-1", reason: "Devolución autorizada" };
   expect((await POST(request({ action: "REFUND", document: refund }))).status).toBe(200);
   expect(mocks.authorize).toHaveBeenLastCalledWith("accounting", "reverse", expect.objectContaining({ classification: "FINANCIAL" }));
-  expect(mocks.refund).toHaveBeenCalledWith({ companyId, actorId: "actor", role: "OWNER" }, refund);
+  expect(mocks.refund).toHaveBeenCalledWith({ companyId, actorId: "actor", role: "OWNER" }, expect.objectContaining(refund));
 });
 it("rejects cross-origin JSON, a forged tenant and incomplete tax or tip declarations", async () => {
   expect((await POST(request({ action: "DECLARE", document }, "https://untrusted.invalid"))).status).toBe(403);

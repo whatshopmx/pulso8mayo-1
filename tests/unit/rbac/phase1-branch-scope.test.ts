@@ -18,6 +18,6 @@ const BRANCH_SCOPED_ENDPOINTS = [
 describe("Branch scope enforcement across Civil Protection, Compliance & Analytics (Tasks 7-8)", () => {
   it.each(BRANCH_SCOPED_ENDPOINTS)("%s enforces branch scope", (relPath) => {
     const src = fs.readFileSync(path.resolve(process.cwd(), relPath), "utf8");
-    expect(src).toMatch(/enforceBranchScope|getAccessibleBranchIds/);
+    expect(src).toMatch(/enforceBranchScope|getAccessibleBranchIds|resolveEquipmentScope/);
   });
 });

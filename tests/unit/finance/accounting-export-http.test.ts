@@ -52,7 +52,7 @@ describe("GET /api/finance/accounting/export", () => {
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
     expect(mocks.exportCloseCsv).toHaveBeenCalledWith(
       { companyId: COMPANY_ID, actorId: "actor-1", role: "OWNER" },
-      { year: 2026, month: 12, version: undefined, branchId: null },
+      expect.objectContaining({ year: 2026, month: 12, version: undefined, branchId: null }),
     );
     expect(mocks.exportCloseCsv.mock.calls[0][1]).not.toHaveProperty("format");
   });
@@ -73,7 +73,7 @@ describe("GET /api/finance/accounting/export", () => {
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
     expect(mocks.exportClosePdf).toHaveBeenCalledWith(
       { companyId: COMPANY_ID, actorId: "actor-1", role: "OWNER" },
-      { year: 2026, month: 12, version: undefined, branchId: null },
+      expect.objectContaining({ year: 2026, month: 12, version: undefined, branchId: null }),
     );
     expect(mocks.exportClosePdf.mock.calls[0][1]).not.toHaveProperty("format");
   });

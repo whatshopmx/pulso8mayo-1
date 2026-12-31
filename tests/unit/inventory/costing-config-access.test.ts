@@ -74,20 +74,24 @@ function peticion(cuerpo: unknown) {
 beforeEach(() => {
   vi.clearAllMocks();
   sesion(adminA);
-  vi.spyOn(CostingService, "updateBranchMethod").mockResolvedValue(undefined);
-  vi.spyOn(CostingService, "clearBranchMethod").mockResolvedValue(undefined);
+  vi.spyOn(CostingService, "updateBranchMethod").mockResolvedValue({ changed: true } as never);
+  vi.spyOn(CostingService, "clearBranchMethod").mockResolvedValue({ changed: true } as never);
 });
+
+const REASON = "Ajuste de costeo aprobado por administración";
 
 describe("PATCH /api/inventory/costing/config — pertenencia de la sucursal", () => {
   it("un admin cambia el método de una sucursal de su empresa", async () => {
     encadenarSelect([{ id: SUCURSAL_A_1 }]);
 
-    const res = await PATCH(peticion({ branchId: SUCURSAL_A_1, method: "AVERAGE_COST" }) as never);
+    const res = await PATCH(peticion({ branchId: SUCURSAL_A_1, method: "AVERAGE_COST", reason: REASON }) as never);
 
     expect(res.status).toBe(200);
     expect(CostingService.updateBranchMethod).toHaveBeenCalledWith(
+      adminA.companyId,
       SUCURSAL_A_1,
-      "AVERAGE_COST"
+      "AVERAGE_COST",
+      { actorId: adminA.id, reason: REASON }
     );
   });
 
@@ -96,7 +100,7 @@ describe("PATCH /api/inventory/costing/config — pertenencia de la sucursal", (
     // sin esta comprobación el cambio pasaba.
     encadenarSelect([]);
 
-    const res = await PATCH(peticion({ branchId: SUCURSAL_B_1, method: "AVERAGE_COST" }) as never);
+    const res = await PATCH(peticion({ branchId: SUCURSAL_B_1, method: "AVERAGE_COST", reason: REASON }) as never);
 
     expect(res.status).toBe(400);
     expect(CostingService.updateBranchMethod).not.toHaveBeenCalled();
@@ -105,7 +109,7 @@ describe("PATCH /api/inventory/costing/config — pertenencia de la sucursal", (
   it("un reset de una sucursal ajena tampoco pasa", async () => {
     encadenarSelect([]);
 
-    const res = await PATCH(peticion({ branchId: SUCURSAL_B_1, reset: true }) as never);
+    const res = await PATCH(peticion({ branchId: SUCURSAL_B_1, reset: true, reason: REASON }) as never);
 
     expect(res.status).toBe(400);
     expect(CostingService.clearBranchMethod).not.toHaveBeenCalled();
@@ -115,7 +119,7 @@ describe("PATCH /api/inventory/costing/config — pertenencia de la sucursal", (
     sesion(gerenteA1);
     encadenarSelect([{ id: SUCURSAL_A_1 }]);
 
-    const res = await PATCH(peticion({ branchId: SUCURSAL_A_2, method: "LAST_COST" }) as never);
+    const res = await PATCH(peticion({ branchId: SUCURSAL_A_2, method: "LAST_COST", reason: REASON }) as never);
 
     expect(res.status).toBe(403);
     expect(CostingService.updateBranchMethod).not.toHaveBeenCalled();
@@ -127,7 +131,7 @@ describe("PATCH /api/inventory/costing/config — pertenencia de la sucursal", (
   it("un gerente sin sucursal falla cerrado", async () => {
     sesion(gerenteA1SinSucursal);
 
-    const res = await PATCH(peticion({ branchId: SUCURSAL_A_1, method: "LAST_COST" }) as never);
+    const res = await PATCH(peticion({ branchId: SUCURSAL_A_1, method: "LAST_COST", reason: REASON }) as never);
 
     expect(res.status).toBe(403);
     expect(CostingService.updateBranchMethod).not.toHaveBeenCalled();

@@ -29,7 +29,8 @@ describe("Analytics endpoints tenant and branch isolation (Task 2)", () => {
       path.resolve(process.cwd(), "app/api/analytics/temperature-monitoring/route.ts"),
       "utf8"
     );
-    expect(src).toContain("if (effectiveBranchId && !accessibleBranchIds.includes(effectiveBranchId))");
+    expect(src).toMatch(/resolveBranchScope|accessibleBranchIds/);
+    expect(src).toContain("!allBranchIds.includes(scope.branchId)");
     expect(src).toContain("status: 403");
   });
 });
