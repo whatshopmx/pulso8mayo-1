@@ -1,14 +1,19 @@
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { isApiError } from "@/lib/api/error";
 import { SmartLinkService } from "@/lib/services/smart-link-service";
-import { WorkflowExecutionService } from "@/lib/services/workflow-execution-service";
+import {
+    WorkflowExecutionService,
+    WorkflowStepContractError,
+    WorkflowReviewError,
+} from "@/lib/services/workflow-execution-service";
 
 const updateStepSchema = z.object({
     value: z.any().optional(),
     evidenceUrl: z.string().optional(),
     comment: z.string().optional(),
-    status: z.enum(['COMPLETED', 'SKIPPED', 'FAILED']).optional(),
+    status: z.enum(['COMPLETED', 'SKIPPED', 'FAILED', 'IN_PROGRESS']).optional(),
 });
 
 export async function PATCH(
@@ -48,10 +53,20 @@ export async function PATCH(
 
         return NextResponse.json(updatedStep);
     } catch (error) {
-        console.error("Error updating step via smart link:", error);
-        if (error instanceof z.ZodError) {
-            return new NextResponse("Invalid input data", { status: 400 });
+        if (error instanceof WorkflowStepContractError) {
+            return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });
         }
-        return new NextResponse("Internal Server Error", { status: 500 });
+        if (error instanceof WorkflowReviewError) {
+            const status = error.code === "NOT_FOUND" ? 404 : error.code === "FORBIDDEN" ? 403 : 422;
+            return NextResponse.json({ error: error.message, code: error.code }, { status });
+        }
+        if (isApiError(error)) {
+            return NextResponse.json({ error: error.message }, { status: error.statusCode });
+        }
+        if (error instanceof z.ZodError) {
+            return NextResponse.json({ error: "Invalid input data", details: error.issues }, { status: 400 });
+        }
+        console.error("Error updating step via smart link:", error);
+        return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
     }
 }

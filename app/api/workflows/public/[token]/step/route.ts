@@ -1,7 +1,11 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { SmartLinkService } from "@/lib/services/smart-link-service";
-import { WorkflowExecutionService } from "@/lib/services/workflow-execution-service";
+import {
+    WorkflowExecutionService,
+    WorkflowStepContractError,
+    WorkflowReviewError,
+} from "@/lib/services/workflow-execution-service";
 import { emitWorkflowEvent } from "@/lib/websocket/workflow-handlers";
 import { z } from "zod";
 import { isApiError } from "@/lib/api/error";
@@ -74,6 +78,13 @@ export async function POST(
     return NextResponse.json(result);
 
     } catch (error) {
+        if (error instanceof WorkflowStepContractError) {
+            return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });
+        }
+        if (error instanceof WorkflowReviewError) {
+            const status = error.code === "NOT_FOUND" ? 404 : error.code === "FORBIDDEN" ? 403 : 422;
+            return NextResponse.json({ error: error.message, code: error.code }, { status });
+        }
         if (isApiError(error)) {
             return NextResponse.json({ error: error.message }, { status: error.statusCode });
         }
