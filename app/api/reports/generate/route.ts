@@ -13,6 +13,7 @@ import { isApiError } from "@/lib/api/error";
 import type { Role } from "@/lib/permissions";
 import { createChildLogger } from "@/lib/logger";
 import { toDisplayDate } from "@/lib/business-date";
+import { verifyInternalCronRequest } from "@/lib/inngest/internal-cron-auth";
 
 const REPORT_GENERATE_ROLES: ReadonlySet<Role> = new Set([
   "SUPER_ADMIN",
@@ -75,18 +76,33 @@ export async function POST(request: NextRequest) {
 
   try {
     const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user?.companyId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    let role: Role;
+    let userBranchId: string | null = null;
+    let companyName = "Empresa";
+
+    if (session?.user?.companyId) {
+      role = ((session.user as { role?: Role }).role || "EMPLEADO") as Role;
+      if (!REPORT_GENERATE_ROLES.has(role)) {
+        return NextResponse.json(
+          { error: "No tienes permisos para generar o exportar reportes." },
+          { status: 403 }
+        );
+      }
+      companyId = session.user.companyId;
+      executedBy = session.user.id;
+      userBranchId = (session.user as { branchId?: string | null }).branchId ?? null;
+      companyName = session.user.name || "Empresa";
+    } else {
+      const internal = verifyInternalCronRequest(request.headers);
+      if (!internal.ok) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      companyId = internal.companyId;
+      role = "ADMIN";
+      executedBy = "SYSTEM_CRON";
+      userBranchId = null;
+      companyName = "Reporte Programado";
     }
-    const role = ((session.user as { role?: Role }).role || "EMPLEADO") as Role;
-    if (!REPORT_GENERATE_ROLES.has(role)) {
-      return NextResponse.json(
-        { error: "No tienes permisos para generar o exportar reportes." },
-        { status: 403 }
-      );
-    }
-    companyId = session.user.companyId;
-    executedBy = session.user.id;
 
     const body = await request.json();
     const { reportId, format, dateFrom, dateTo, branchId: sucursalPedida } = body;
@@ -100,7 +116,7 @@ export async function POST(request: NextRequest) {
 
     const alcance = resolveBranchScope(
       role,
-      (session.user as { branchId?: string | null }).branchId ?? null,
+      userBranchId,
       sucursalPedida ?? null
     );
 
@@ -113,19 +129,18 @@ export async function POST(request: NextRequest) {
 
     const branchId = alcance.kind === "BRANCH" ? alcance.branchId : null;
     if (branchId) {
-      await assertBranchOfCompany(session.user.companyId, branchId);
+      await assertBranchOfCompany(companyId, branchId);
     }
 
     reportIdRegistro = reportId;
     contextoRegistro = { format, dateFrom, dateTo, branchId: branchId ?? "ALL" };
 
     let reportData: any = {};
-    const companyName = session.user.name || "Empresa";
 
     switch (reportId) {
       case "workflow-summary":
       case "workflow-detailed": {
-        const workflows = await getWorkflowData(session.user.companyId, dateFrom, dateTo, branchId);
+        const workflows = await getWorkflowData(companyId, dateFrom, dateTo, branchId);
         const completed = workflows.filter((w: any) => w.status === "COMPLETED");
         const scored = workflows.filter((w: any) => w.score !== null);
         const avgScore = scored.length > 0 ? scored.reduce((acc: number, w: any) => acc + (w.score || 0), 0) / scored.length : 0;
@@ -148,31 +163,31 @@ export async function POST(request: NextRequest) {
       }
 
       case "evidence-report":
-        reportData = await getEvidenceReportData(session.user.companyId, dateFrom, dateTo, branchId, companyName);
+        reportData = await getEvidenceReportData(companyId, dateFrom, dateTo, branchId, companyName);
         break;
 
       case "compliance-nom251":
-        reportData = await getNOM251ReportData(session.user.companyId, dateFrom, dateTo, branchId, companyName);
+        reportData = await getNOM251ReportData(companyId, dateFrom, dateTo, branchId, companyName);
         break;
 
       case "compliance-nom035":
-        reportData = await getNOM035ReportData(session.user.companyId, dateFrom, dateTo, branchId, companyName);
+        reportData = await getNOM035ReportData(companyId, dateFrom, dateTo, branchId, companyName);
         break;
 
       case "inventory-status":
-        reportData = await getInventoryReportData(session.user.companyId, branchId, companyName);
+        reportData = await getInventoryReportData(companyId, branchId, companyName);
         break;
 
       case "labor-attendance":
-        reportData = await getLaborReportData(session.user.companyId, dateFrom, dateTo, branchId, companyName);
+        reportData = await getLaborReportData(companyId, dateFrom, dateTo, branchId, companyName);
         break;
 
       case "performance-kpis":
-        reportData = await getKPIReportData(session.user.companyId, dateFrom, dateTo, branchId, companyName);
+        reportData = await getKPIReportData(companyId, dateFrom, dateTo, branchId, companyName);
         break;
 
       case "incidents-report":
-        reportData = await getIncidentsReportData(session.user.companyId, dateFrom, dateTo, branchId, companyName);
+        reportData = await getIncidentsReportData(companyId, dateFrom, dateTo, branchId, companyName);
         break;
 
       default:

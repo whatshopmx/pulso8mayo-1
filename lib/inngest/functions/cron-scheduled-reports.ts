@@ -4,6 +4,7 @@ import { reportTemplates, reportExecutionHistory } from "@/lib/db/schema";
 import { eq, and, lte } from "drizzle-orm";
 import { sendEmail, buildEmailHtml } from "@/lib/services/email-service";
 import { WhatsAppService } from "@/lib/services/whatsapp-service";
+import { buildInternalCronHeaders } from "@/lib/inngest/internal-cron-auth";
 
 interface ScheduleConfig {
   frequency?: string;
@@ -89,7 +90,10 @@ export const cronScheduledReports = inngest.createFunction(
           const baseUrl = getBaseUrl();
           const generateRes = await fetch(`${baseUrl}/api/reports/generate`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              ...buildInternalCronHeaders(report.companyId),
+            },
             body: JSON.stringify({
               reportId: report.dataSource,
               format: format.toLowerCase(),
