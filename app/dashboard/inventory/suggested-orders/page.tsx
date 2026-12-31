@@ -13,9 +13,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ShoppingCart, Package, RefreshCw, Loader2, AlertCircle, Building2 } from "lucide-react";
+import { ShoppingCart, Package, RefreshCw, Loader2, AlertCircle, Building2, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader, PageContainer, EmptyState } from "@/components/shared";
+import { ParByDayDialog } from "@/components/inventory/par-by-day-dialog";
 import { useBranch } from "@/lib/branch-context";
 import { useSession } from "@/hooks/use-session";
 
@@ -74,6 +75,8 @@ export default function SuggestedOrdersPage() {
   const [loading, setLoading] = React.useState(true);
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const [creating, setCreating] = React.useState(false);
+  const [editingParItem, setEditingParItem] = React.useState<SuggestedItem | null>(null);
+  const effectiveBranchId = selectedBranchId ?? session?.user?.branchId ?? null;
 
   const fetchSuggestions = React.useCallback(async () => {
     setLoading(true);
@@ -458,6 +461,7 @@ export default function SuggestedOrdersPage() {
                           <TableHead className="text-right">Lead Time</TableHead>
                           <TableHead className="text-right">Punto Reorden</TableHead>
                           <TableHead className="text-right font-bold">Sugerido</TableHead>
+                          {effectiveBranchId && <TableHead className="w-12 text-right">PAR</TableHead>}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -489,6 +493,21 @@ export default function SuggestedOrdersPage() {
                             <TableCell className="text-right font-bold text-base">
                               {item.suggestedQty}
                             </TableCell>
+                            {effectiveBranchId && (
+                              <TableCell className="text-right">
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  title="Configurar PAR por día"
+                                  aria-label={`Configurar PAR por día para ${item.itemName}`}
+                                  onClick={() => setEditingParItem(item)}
+                                >
+                                  <SlidersHorizontal className="h-4 w-4" />
+                                </Button>
+                              </TableCell>
+                            )}
                           </TableRow>
                         ))}
                       </TableBody>
@@ -500,6 +519,18 @@ export default function SuggestedOrdersPage() {
           )}
         </CardContent>
       </Card>
+
+      {effectiveBranchId && (
+        <ParByDayDialog
+          open={editingParItem !== null}
+          onOpenChange={(open) => {
+            if (!open) setEditingParItem(null);
+          }}
+          branchId={effectiveBranchId}
+          item={editingParItem}
+          onSaved={fetchSuggestions}
+        />
+      )}
     </PageContainer>
   );
 }
