@@ -60,6 +60,7 @@ describe("AGU-03B.3 — ejecución real de snapshots en PGlite, proveedor simula
     `);
     await pg.exec(readFileSync("drizzle/0122_aguinaldo_snapshot.sql", "utf8"));
     await pg.exec(readFileSync("drizzle/0166_nom03_payroll_snapshot.sql", "utf8"));
+    await pg.exec("ALTER TABLE payroll_payslips ADD COLUMN IF NOT EXISTS infonavit_obrero_cents integer NOT NULL DEFAULT 0;");
   }, 60000);
   afterAll(async () => pg.close());
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });

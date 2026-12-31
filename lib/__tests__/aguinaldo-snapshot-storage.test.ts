@@ -42,8 +42,9 @@ describe("AGU-03B.2 — almacenamiento aditivo en Postgres embebido", () => {
     await pg.exec(migration);
     const historic = await pg.query<{ total: number; snapshots: number }>("SELECT count(*)::int total, count(aguinaldo_snapshot)::int snapshots FROM payroll_payslips");
     expect(historic.rows[0]).toEqual({ total: 2, snapshots: 0 });
-    // Las escrituras con el ORM actual incluyen las columnas de nómina ordinaria.
+    // Las escrituras con el ORM actual incluyen las columnas de nómina ordinaria y 0207 (infonavit_obrero_cents).
     await pg.exec(readFileSync("drizzle/0166_nom03_payroll_snapshot.sql", "utf8"));
+    await pg.exec("ALTER TABLE payroll_payslips ADD COLUMN IF NOT EXISTS infonavit_obrero_cents integer NOT NULL DEFAULT 0;");
     const runId = "00000000-0000-4000-8000-000000000001";
     const values = { runId, userId: "nuevo", aguinaldoSnapshot: { version: 1 } as typeof payrollPayslips.$inferInsert.aguinaldoSnapshot };
     await db.insert(payrollPayslips).values(values);
