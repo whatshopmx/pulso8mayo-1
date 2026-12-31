@@ -4,6 +4,13 @@ import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
 import { hasPermission, type Role } from "@/lib/permissions";
 import { ReportsService } from "@/lib/services/reports-service";
+import {
+    classifyVarianceSeverity,
+    computePeriodInventoryVariance,
+} from "@/lib/services/inventory-variance-engine";
+import { db } from "@/lib/db";
+import { dailySalesCuts } from "@/lib/db/schema";
+import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 
 const querySchema = z.object({
@@ -46,15 +53,65 @@ export async function GET(req: NextRequest) {
             ? new Date(validated.startDate) 
             : new Date(new Date().setDate(endDate.getDate() - 30));
 
-        const report = await ReportsService.getVarianceReport(
+        const startIso = startDate.toISOString().slice(0, 10);
+        const endIso = endDate.toISOString().slice(0, 10);
+
+        const [report, salesRow] = await Promise.all([
+            ReportsService.getVarianceReport(branchId, startDate, endDate),
+            db
+                .select({
+                    totalCents: sql<number>`coalesce(sum(${dailySalesCuts.totalSalesCents}), 0)::int`,
+                })
+                .from(dailySalesCuts)
+                .where(
+                    and(
+                        eq(dailySalesCuts.companyId, session.user.companyId),
+                        eq(dailySalesCuts.branchId, branchId),
+                        gte(dailySalesCuts.businessDate, startIso),
+                        lte(dailySalesCuts.businessDate, endIso),
+                    ),
+                )
+                .limit(1)
+                .then((rows) => rows[0])
+                .catch(() => ({ totalCents: 0 })),
+        ]);
+
+        const netSalesCents = Number(salesRow?.totalCents ?? 0);
+        const reportItems = Array.isArray((report as { items?: unknown[] })?.items)
+            ? ((report as { items: Array<Record<string, unknown>> }).items)
+            : Array.isArray(report)
+                ? (report as Array<Record<string, unknown>>)
+                : [];
+
+        const inventoryDiff = computePeriodInventoryVariance({
             branchId,
-            startDate,
-            endDate
-        );
+            periodStart: startIso,
+            periodEnd: endIso,
+            netSalesCents,
+            items: reportItems.map((row) => ({
+                itemId: String(row.itemId ?? row.id ?? ""),
+                itemName: String(row.itemName ?? row.name ?? "Insumo"),
+                unit: String(row.unit ?? "u"),
+                unitCostCents: Math.round(Number(row.unitCostCents ?? row.lastCost ?? 0)),
+                openingQty: row.openingQty !== undefined ? Number(row.openingQty) : 0,
+                purchasesQty: Number(row.purchasesQty ?? row.receivedQty ?? 0),
+                transfersInQty: Number(row.transfersInQty ?? 0),
+                transfersOutQty: Number(row.transfersOutQty ?? 0),
+                closingQty: row.closingQty !== undefined ? Number(row.closingQty) : 0,
+                recordedWasteQty: Number(row.wasteQty ?? row.recordedWasteQty ?? 0),
+                theoreticalQty: Number(row.theoreticalQty ?? row.theoreticalUsage ?? 0),
+            })),
+        });
 
         return NextResponse.json({
             success: true,
             report,
+            inventoryDiff,
+            thresholds: {
+                warningPct: 1.0,
+                criticalPct: 2.0,
+                overallSeverity: classifyVarianceSeverity(inventoryDiff.totalVariancePctOfSales),
+            },
             startDate,
             endDate,
         });
