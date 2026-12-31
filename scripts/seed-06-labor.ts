@@ -13,6 +13,7 @@ import {
   branchForUser,
 } from "./seed-constants";
 import { seedDate, seedWorkday } from "./seed-scenarios";
+import { DEMO_CONTEXT, cdmxDayOfWeek, resolveTodayShiftSession } from "./seed-demo-contract";
 
 function randomDate(daysAgo: number, base?: Date): Date {
   const d = base ? new Date(base) : new Date();
@@ -63,7 +64,7 @@ export async function main() {
   }
 
   console.log("Creating planned shifts (4 employees, 30 days)...");
-  const now = new Date();
+  const now = new Date(DEMO_CONTEXT.now);
   const lateDate = seedWorkday(2, now);
   const missedBreakDate = seedWorkday(3, now);
   const overtimeDate = seedWorkday(5, now);
@@ -350,53 +351,63 @@ export async function main() {
   }
 
   console.log("Creating today's active shifts & upcoming schedule...");
-  const todayStr = seedDate(0, now).toISOString().split("T")[0];
+  const todayStr = DEMO_CONTEXT.businessDate;
+  const isTodaySunday = cdmxDayOfWeek(todayStr) === 0;
   const todayStaff = [...EMPLOYEES, USER_GERENTE];
-  const todayShiftValues = todayStaff.map((userId, idx) => {
-    const role = userId === USER_GERENTE ? "GERENTE" : userId === USER_SUPERVISOR ? "SUPERVISOR" : "EMPLEADO";
-    const templateIdx = userId === USER_SUPERVISOR || userId === USER_GERENTE ? 3 : idx % 2;
-    const tmpl = SHIFT_TEMPLATES_DATA[templateIdx];
-    return {
-      companyId: COMPANY_ID,
-      userId,
-      branchId: branchForUser(userId),
-      shiftDate: todayStr,
-      startTime: tmpl.startTime,
-      endTime: tmpl.endTime,
-      templateId: tmplRows[templateIdx]?.id,
-      role,
-      status: "PUBLISHED" as const,
-      createdBy: USER_ADMIN,
-    };
-  });
-  const insertedTodayShifts = await db.insert(plannedShifts).values(todayShiftValues).returning({
-    id: plannedShifts.id,
-    userId: plannedShifts.userId,
-    branchId: plannedShifts.branchId,
-    startTime: plannedShifts.startTime,
-    endTime: plannedShifts.endTime,
-  });
+  if (!isTodaySunday) {
+    const todayShiftValues = todayStaff.map((userId, idx) => {
+      const role = userId === USER_GERENTE ? "GERENTE" : userId === USER_SUPERVISOR ? "SUPERVISOR" : "EMPLEADO";
+      const templateIdx = userId === USER_SUPERVISOR || userId === USER_GERENTE ? 3 : idx % 2;
+      const tmpl = SHIFT_TEMPLATES_DATA[templateIdx];
+      return {
+        companyId: COMPANY_ID,
+        userId,
+        branchId: branchForUser(userId),
+        shiftDate: todayStr,
+        startTime: tmpl.startTime,
+        endTime: tmpl.endTime,
+        templateId: tmplRows[templateIdx]?.id,
+        role,
+        status: "PUBLISHED" as const,
+        createdBy: USER_ADMIN,
+      };
+    });
+    const insertedTodayShifts = await db.insert(plannedShifts).values(todayShiftValues).returning({
+      id: plannedShifts.id,
+      userId: plannedShifts.userId,
+      branchId: plannedShifts.branchId,
+      startTime: plannedShifts.startTime,
+      endTime: plannedShifts.endTime,
+    });
 
-  const activeCheckIn = new Date(now.getTime() - 45 * 60000);
-  await db.insert(shiftSessions).values(
-    insertedTodayShifts.map((ps) => ({
-      plannedShiftId: ps.id,
-      userId: ps.userId,
-      branchId: ps.branchId,
-      status: "IN_PROGRESS",
-      scheduledStartTime: ps.startTime,
-      scheduledEndTime: ps.endTime,
-      checkInTime: activeCheckIn,
-      startedAt: activeCheckIn,
-      endedAt: null,
-      totalBreakMinutes: 0,
-      totalWorkMinutes: 45,
-      overtimeMinutes: 0,
-      lateMinutes: 0,
-      complianceFlags: { lateCheckIn: false, missedBreak: false, overtime: false } as unknown as Record<string, unknown>,
-      requiresApproval: false,
-    }))
-  );
+    const todaySessions = insertedTodayShifts
+      .map((ps) => {
+        const resolved = resolveTodayShiftSession(todayStr, ps.startTime, ps.endTime, DEMO_CONTEXT);
+        if (!resolved) return null;
+        return {
+          plannedShiftId: ps.id,
+          userId: ps.userId,
+          branchId: ps.branchId,
+          status: resolved.status,
+          scheduledStartTime: ps.startTime,
+          scheduledEndTime: ps.endTime,
+          checkInTime: resolved.checkInTime,
+          startedAt: resolved.checkInTime,
+          endedAt: resolved.endedAt,
+          totalBreakMinutes: 0,
+          totalWorkMinutes: resolved.totalWorkMinutes,
+          overtimeMinutes: 0,
+          lateMinutes: 0,
+          complianceFlags: { lateCheckIn: false, missedBreak: false, overtime: false } as unknown as Record<string, unknown>,
+          requiresApproval: false,
+        };
+      })
+      .filter((s): s is NonNullable<typeof s> => s !== null);
+
+    if (todaySessions.length > 0) {
+      await db.insert(shiftSessions).values(todaySessions);
+    }
+  }
 
   const upcomingShiftValues: any[] = [];
   for (let ahead = 1; ahead <= 3; ahead++) {

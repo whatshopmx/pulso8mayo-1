@@ -1,4 +1,5 @@
 import { seedRandom } from "./seed-scenarios";
+import { DEMO_CONTEXT, cdmxDateOffset, cdmxTimestamp } from "./seed-demo-contract";
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
@@ -72,7 +73,7 @@ export async function main() {
   console.log(`Found ${sellableRecipes.length} sellable menu recipes.`);
 
   const branches = [BRANCH_CONDESA, BRANCH_POLANCO, BRANCH_ROMA];
-  const now = new Date();
+  const now = new Date(DEMO_CONTEXT.now);
 
   console.log("Generating 30 days of sales entries, daily cuts, and TPV batches...");
 
@@ -83,9 +84,12 @@ export async function main() {
   const cashierValues: any[] = [];
 
   for (let daysAgo = 30; daysAgo >= 0; daysAgo--) {
-    const businessDateStr = localDateString(new Date(now.getTime() - daysAgo * 86400000), "America/Mexico_City");
+    const businessDateStr = cdmxDateOffset(DEMO_CONTEXT.businessDate, -daysAgo);
     const saleMidnightDate = new Date(`${businessDateStr}T00:00:00.000Z`);
-    const targetDate = new Date(`${businessDateStr}T18:00:00Z`);
+    const openingSalesAt = cdmxTimestamp(businessDateStr, "08:00");
+    // SA-12: no sembrar ventas/cortes del día actual antes de abrir el servicio (08:00 CDMX).
+    if (daysAgo === 0 && openingSalesAt.getTime() > now.getTime()) continue;
+    const targetDate = new Date(Math.min(cdmxTimestamp(businessDateStr, "12:00").getTime(), now.getTime()));
 
     for (const branchId of branches) {
       let branchDailySalesTotal = 0;

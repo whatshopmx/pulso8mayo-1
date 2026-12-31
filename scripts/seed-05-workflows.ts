@@ -1,4 +1,5 @@
 import { seedRandom } from "./seed-scenarios";
+import { DEMO_CONTEXT, cdmxDateOffset, cdmxDayOfWeek, cdmxTimestamp } from "./seed-demo-contract";
 import { isAssignmentOverdue } from "@/lib/workflows/assignment-state";
 import "dotenv/config";
 import { db } from "@/lib/db";
@@ -192,7 +193,7 @@ export async function main() {
   console.log(`  Created ${scheduleRows.length} schedules`);
 
   console.log("Creating ~300 workflow instances over 30 days...");
-  const now = new Date();
+  const now = new Date(DEMO_CONTEXT.now);
   const instanceRows: { id: string; templateId: string; scheduleId?: string; assigneeId: string }[] = [];
   let instanceCount = 0;
 
@@ -203,46 +204,39 @@ export async function main() {
   const instanceMeta: { templateId: string; scheduleId?: string; completed: boolean; assigneeId: string }[] = [];
 
   for (let day = 0; day < 30; day++) {
-    const date = new Date(now);
-    date.setDate(date.getDate() - day);
-    const dayOfWeek = date.getDay();
+    const businessDate = cdmxDateOffset(DEMO_CONTEXT.businessDate, -day);
+    const dayOfWeek = cdmxDayOfWeek(businessDate);
+    const dayOfMonth = Number(businessDate.slice(8, 10));
 
     for (let s = 0; s < scheduleConfigs.length; s++) {
       const sc = scheduleConfigs[s];
       if (sc.freq === "WEEKLY" && sc.dayOfWeek !== undefined && sc.dayOfWeek !== dayOfWeek) continue;
-      if (sc.freq === "MONTHLY" && sc.dayOfMonth !== undefined && date.getDate() !== sc.dayOfMonth) continue;
+      if (sc.freq === "MONTHLY" && sc.dayOfMonth !== undefined && dayOfMonth !== sc.dayOfMonth) continue;
       if (sc.freq === "ONCE" && day > 0) continue;
 
       const tmpl = scheduledTemplate(sc.templateIdx);
       if (!tmpl) continue;
 
       const hours = parseInt(sc.time.split(":")[0]);
-      const mins = parseInt(sc.time.split(":")[1]);
-      let dueDate = new Date(date);
-      dueDate.setHours(hours, mins, 0, 0);
+      const dueDate = cdmxTimestamp(businessDate, sc.time);
 
-      // Para hoy (day === 0), anclamos los flujos de apertura (06:00) y primera
-      // hora (07:00) minutos antes de `now` para que Pulso en Vivo y Hoy vean
-      // las sucursales abiertas sin sembrar timestamps en el futuro (SEED-01).
-      if (day === 0 && hours === 6) {
-        dueDate = new Date(now.getTime() - (50 - sc.branchIdx * 8) * 60000);
-      } else if (day === 0 && hours === 7) {
-        dueDate = new Date(now.getTime() - (20 - sc.branchIdx * 4) * 60000);
-      }
-
-      // SEED-01: la actividad reciente no debe mostrar eventos futuros. La
-      // ejecución de hoy cuya hora aún no llega se omite en vez de sembrarse
-      // como PENDING "en unas horas".
+      // SA-12: la actividad reciente no debe mostrar eventos completados en el
+      // futuro ni desplazar artificialmente horarios de apertura cerca de now.
+      // Las ejecuciones futuras del día actual se omiten aquí.
       if (dueDate.getTime() > now.getTime()) continue;
 
+      const minFinishMs = dueDate.getTime() + 25 * 60000;
+      const canFinishToday = day === 0 && hours === 6 && minFinishMs <= now.getTime();
       const completed = day === 0
-        ? hours === 6
+        ? canFinishToday
         : dueDate.getTime() + 120 * 60000 < now.getTime() && seedRandom("05-workflows") > 0.15;
       const score = completed ? (seedRandom("05-workflows") > 0.2 ? randomInt(70, 100) : randomInt(40, 69)) : undefined;
 
       const assigneeId = BRANCH_OPERATORS[sc.branchIdx];
-      const startedAt = completed ? new Date(dueDate.getTime() + (day === 0 ? 5 : randomInt(0, 30)) * 60000) : null;
-      const completedAt = completed ? new Date(dueDate.getTime() + (day === 0 ? 25 : randomInt(30, 120)) * 60000) : null;
+      const rawStartedAt = completed ? new Date(dueDate.getTime() + (day === 0 ? 5 : randomInt(0, 30)) * 60000) : null;
+      const rawCompletedAt = completed ? new Date(dueDate.getTime() + (day === 0 ? 25 : randomInt(30, 120)) * 60000) : null;
+      const startedAt = rawStartedAt && rawStartedAt.getTime() <= now.getTime() ? rawStartedAt : (completed ? dueDate : null);
+      const completedAt = rawCompletedAt ? new Date(Math.min(rawCompletedAt.getTime(), now.getTime())) : null;
 
       instanceValues.push({
         workflowTemplateId: tmpl.id,
