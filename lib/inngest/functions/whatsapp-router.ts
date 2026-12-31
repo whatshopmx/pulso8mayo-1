@@ -20,7 +20,12 @@ import { whatsappClient } from "@/lib/whatsapp/client-factory";
  * before any side effect runs.
  */
 
-interface WhapiMessage {
+interface WhapiMediaObject {
+  link?: string;
+  caption?: string;
+}
+
+export interface WhapiMessage {
   id: string;
   from_me: boolean;
   type: string;
@@ -34,10 +39,15 @@ interface WhapiMessage {
   from?: string;
   from_name?: string;
   media?: string;
+  image?: WhapiMediaObject;
+  document?: WhapiMediaObject;
+  audio?: WhapiMediaObject;
+  video?: WhapiMediaObject;
+  voice?: WhapiMediaObject;
   location?: { latitude: number; longitude: number };
 }
 
-interface NormalizedPayload {
+export interface NormalizedPayload {
   event: string;
   sessionId: string;
   from: string;
@@ -54,21 +64,34 @@ interface NormalizedPayload {
   };
 }
 
-function normalizePayload(msg: WhapiMessage, explicitSessionId?: string): NormalizedPayload {
+export function normalizePayload(msg: WhapiMessage, explicitSessionId?: string): NormalizedPayload {
   const from = (msg.from || msg.chat_id || '').replace(/@.*$/, '');
   const sessionId = explicitSessionId || msg.session_id || msg.channel_id || '';
+  const mediaUrl =
+    msg.media ||
+    msg.image?.link ||
+    msg.document?.link ||
+    msg.video?.link ||
+    msg.audio?.link ||
+    msg.voice?.link;
+  const caption =
+    msg.caption ||
+    msg.image?.caption ||
+    msg.document?.caption ||
+    msg.video?.caption ||
+    '';
 
   return {
     event: 'message',
     sessionId,
     from,
     to: undefined,
-    message: msg.text?.body || msg.caption || '',
+    message: msg.text?.body || caption,
     type: msg.type === 'text' ? 'text' : msg.type,
     messageId: msg.id,
     timestamp: new Date(msg.timestamp * 1000),
     fromMe: msg.from_me,
-    mediaUrl: msg.media,
+    mediaUrl,
     location: msg.location
       ? {
           latitude: msg.location.latitude,

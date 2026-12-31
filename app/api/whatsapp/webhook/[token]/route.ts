@@ -95,10 +95,15 @@ export async function POST(
     if (body.messages) {
       for (const message of body.messages) {
         // Idempotent emit: id = message.id (Inngest dedupes within 24h).
+        // Propagate root channel_id as sessionId so multi-tenant routing does
+        // not fall back to phone-number lookup / 'default'.
         await inngest.send({
           name: whatsappMessageReceived.name,
           id: message.id,
-          data: { message },
+          data: {
+            message,
+            ...(body.channel_id ? { sessionId: body.channel_id } : {}),
+          },
         });
       }
     }
