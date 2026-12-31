@@ -17,6 +17,7 @@ import Link from "next/link";
 import { PageHeader, PageContainer } from "@/components/shared";
 import { BRANCH_COOKIE_NAME } from "@/lib/branch-cookies";
 import { StockCountLauncher } from "@/components/inventory/stock-count-launcher";
+import { CrossAuditTrigger } from "@/components/inventory/cross-audit-trigger";
 import {
   canManageBlindStockCount,
   updateBlindStockCountSetting,
@@ -170,6 +171,13 @@ export default async function StockCountPage(props: {
                         blindCount={isBlindCount}
                         defaultCategory={searchParams?.category}
                     />
+
+                    {/* Auditoría cruzada aleatoria corporativa (separación de funciones) */}
+                    {canManageBlindCount && (
+                        <CrossAuditTrigger
+                            branches={userBranches.map((b) => ({ id: b.id, name: b.name }))}
+                        />
+                    )}
 
                     {/* Settings Card (solo roles corporativos: QSR-INV-02 / Task 3) */}
                     {canManageBlindCount && (
