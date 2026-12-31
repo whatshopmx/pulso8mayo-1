@@ -978,11 +978,17 @@ export class WorkflowExecutionService {
                 return { completed: false, alreadyCompleted: false, blocked: true, notFound: false, score: complianceScore };
             }
 
-            // Efectos secundarios de finalización: se ejecutan una sola vez por
-            // instancia, gracias al bloqueo asesor y a la condición de estado abajo.
+            // Efectos secundarios de finalización: las acciones transaccionales
+            // corren dentro de `tx` (con SAVEPOINT); las externas regresan en
+            // `runPostCommitActions` para ejecutarse sólo tras el commit.
+            let runPostCommitActions: (() => Promise<void>) | void;
             try {
                 const { WorkflowActionRunner } = await import("./workflow-action-runner");
-                await WorkflowActionRunner.runCompletionActions(instanceId, userId || instancia.assigneeId || "", tx);
+                runPostCommitActions = await WorkflowActionRunner.runCompletionActions(
+                    instanceId,
+                    userId || instancia.assigneeId || "",
+                    tx,
+                );
             } catch (error) {
                 console.error("[WorkflowExecution] Error running completion actions:", error);
             }
@@ -1010,16 +1016,6 @@ export class WorkflowExecutionService {
                 )
                 .returning();
 
-            // Plan 5.5: al cerrar el flujo, los smart links de la instancia quedan
-            // USED (preservando el usedAt de la primera apertura). Best-effort:
-            // un fallo aquí no debe impedir el cierre.
-            try {
-                const { SmartLinkService } = await import("./smart-link-service");
-                await SmartLinkService.markUsedForInstance(instanceId);
-            } catch (error) {
-                console.error(`[WorkflowExecution] Error marking smart links used for ${instanceId}:`, error);
-            }
-
             // Outbox (C28): persistir la intención de publicar el evento de
             // finalización junto con la transición (misma transacción), así un
             // fallo entre commit y envío no pierde el evento. El consumidor
@@ -1036,10 +1032,35 @@ export class WorkflowExecutionService {
                 });
             }
 
-            return { completed: !!updated, alreadyCompleted: false, blocked: false, notFound: false, score: complianceScore };
+            return {
+                completed: !!updated,
+                alreadyCompleted: false,
+                blocked: false,
+                notFound: false,
+                score: complianceScore,
+                runPostCommitActions,
+            };
         });
 
-        if (resultado.completed) {
+        const { runPostCommitActions, ...publicResult } = resultado;
+
+        if (publicResult.completed) {
+            // Plan 5.5: marcar smart links USED sólo después de confirmar COMPLETED.
+            try {
+                const { SmartLinkService } = await import("./smart-link-service");
+                await SmartLinkService.markUsedForInstance(instanceId);
+            } catch (error) {
+                console.error(`[WorkflowExecution] Error marking smart links used for ${instanceId}:`, error);
+            }
+
+            if (typeof runPostCommitActions === "function") {
+                try {
+                    await runPostCommitActions();
+                } catch (error) {
+                    console.error(`[WorkflowExecution] Error running post-commit completion actions for ${instanceId}:`, error);
+                }
+            }
+
             try {
                 const { StockCountService } = await import('./stock-count-service');
                 await StockCountService.notifyStockCountVariance(instanceId);
@@ -1047,6 +1068,6 @@ export class WorkflowExecutionService {
                 console.error('[WorkflowExecution] Error sending count variance alerts:', error);
             }
         }
-        return resultado;
+        return publicResult;
     }
 }

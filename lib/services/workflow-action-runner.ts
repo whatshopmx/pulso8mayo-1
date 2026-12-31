@@ -13,7 +13,7 @@ import {
   equipmentAlerts,
   aggregatorSettlements
 } from "@/lib/db/schema";
-import { eq, and, or, isNull, ilike } from "drizzle-orm";
+import { eq, and, or, isNull, ilike, sql } from "drizzle-orm";
 import { InventoryService } from "./inventory-service";
 import { StockCountService } from "./stock-count-service";
 import { SupplierClaimService } from "./supplier-claim-service";
@@ -139,11 +139,17 @@ export function findStepByRoleOrId<
 }
 
 export class WorkflowActionRunner {
-  
+  /**
+   * Acciones que escriben en BD dentro de la transacción `tx` de cierre.
+   * El resto son efectos externos o sobre conexiones propias y deben ejecutarse
+   * post-commit para no emitirse si la transacción de cierre hace rollback.
+   */
+  private static readonly TRANSACTIONAL_ACTION_TYPES = new Set(["UPDATE_INVENTORY"]);
+
   static async runCompletionActions(
     instanceId: string, userId: string,
     tx?: Parameters<Parameters<typeof db.transaction>[0]>[0],
-  ): Promise<void> {
+  ): Promise<(() => Promise<void>) | void> {
     try {
       console.log(`[WorkflowActionRunner] Starting completion actions for instance: ${instanceId}`);
       
@@ -200,8 +206,11 @@ export class WorkflowActionRunner {
           })
         : [];
 
-      // Run each action
-      for (const action of actions) {
+      const deferredActions: CompletionAction[] = [];
+
+      // Run each eligible action
+      for (let i = 0; i < actions.length; i++) {
+        const action = actions[i];
         try {
           const shouldRun = evaluateCompletionActionCondition(action.condition, {
             incidents: instanceIncidents,
@@ -214,10 +223,52 @@ export class WorkflowActionRunner {
             );
             continue;
           }
-          await this.executeAction(action, instance, steps, userId, tx);
+
+          // Cuando estamos dentro de `tx`, diferir efectos no transaccionales
+          // para ejecutarlos sólo después del commit de COMPLETED.
+          if (tx && !this.TRANSACTIONAL_ACTION_TYPES.has(action.type)) {
+            deferredActions.push(action);
+            continue;
+          }
+
+          // Aislar acciones sobre `tx` con SAVEPOINT para que un fallo SQL
+          // nunca deje la transacción externa en estado abortado (25P02).
+          const useSavepoint = Boolean(tx && typeof tx.execute === "function");
+          const savepointName = `workflow_action_${i}`;
+          if (useSavepoint) {
+            await tx!.execute(sql.raw(`SAVEPOINT ${savepointName}`));
+          }
+          try {
+            await this.executeAction(action, instance, steps, userId, tx);
+            if (useSavepoint) {
+              await tx!.execute(sql.raw(`RELEASE SAVEPOINT ${savepointName}`));
+            }
+          } catch (actionError) {
+            if (useSavepoint) {
+              try {
+                await tx!.execute(sql.raw(`ROLLBACK TO SAVEPOINT ${savepointName}`));
+                await tx!.execute(sql.raw(`RELEASE SAVEPOINT ${savepointName}`));
+              } catch (rollbackErr) {
+                console.error(`[WorkflowActionRunner] Savepoint rollback failed (${savepointName}):`, rollbackErr);
+              }
+            }
+            console.error(`[WorkflowActionRunner] Error executing action ${action.type}:`, actionError);
+          }
         } catch (actionError) {
           console.error(`[WorkflowActionRunner] Error executing action ${action.type}:`, actionError);
         }
+      }
+
+      if (deferredActions.length > 0) {
+        return async () => {
+          for (const action of deferredActions) {
+            try {
+              await this.executeAction(action, instance, steps, userId);
+            } catch (actionError) {
+              console.error(`[WorkflowActionRunner] Error executing post-commit action ${action.type}:`, actionError);
+            }
+          }
+        };
       }
     } catch (error) {
       console.error("[WorkflowActionRunner] Error running completion actions:", error);
