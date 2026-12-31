@@ -66,6 +66,8 @@ export default function SuggestedOrdersPage() {
   const isConsolidatedView = isCorporate && selectedBranchId == null;
 
   const [suggestions, setSuggestions] = React.useState<SuggestedItem[]>([]);
+  const [targetDay, setTargetDay] = React.useState<string>("auto");
+  const [resolvedTargetDay, setResolvedTargetDay] = React.useState<string | null>(null);
   const [consolidated, setConsolidated] = React.useState<ConsolidatedData | null>(null);
   const [consolidatedMode, setConsolidatedMode] = React.useState<"PER_BRANCH" | "CEDIS">("PER_BRANCH");
   const [cedisBranchId, setCedisBranchId] = React.useState("");
@@ -87,13 +89,16 @@ export default function SuggestedOrdersPage() {
         }
         setSuggestions([]);
       } else {
-        const url = selectedBranchId
-          ? `/api/inventory/suggested-orders?branchId=${encodeURIComponent(selectedBranchId)}`
-          : "/api/inventory/suggested-orders";
+        const params = new URLSearchParams();
+        if (selectedBranchId) params.set("branchId", selectedBranchId);
+        if (targetDay !== "auto") params.set("targetDay", targetDay);
+        const qs = params.toString();
+        const url = qs ? `/api/inventory/suggested-orders?${qs}` : "/api/inventory/suggested-orders";
         const res = await fetch(url);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Error al cargar sugerencias");
         setSuggestions(data.suggestions || []);
+        setResolvedTargetDay(data.targetDay ?? null);
         setConsolidated(null);
       }
     } catch (err) {
@@ -101,7 +106,7 @@ export default function SuggestedOrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedBranchId, isConsolidatedView]);
+  }, [selectedBranchId, isConsolidatedView, targetDay]);
 
   React.useEffect(() => {
     fetchSuggestions();
@@ -250,7 +255,29 @@ export default function SuggestedOrdersPage() {
             : "Artículos que necesitan reorden según nivel mínimo, consumo, tránsito y lead time"
         }
       >
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {!isConsolidatedView && (
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span>PAR día:</span>
+              <select
+                aria-label="Día objetivo de PAR Level"
+                value={targetDay}
+                onChange={(e) => setTargetDay(e.target.value)}
+                className="h-9 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+              >
+                <option value="auto">
+                  Mañana{resolvedTargetDay ? ` (${resolvedTargetDay.toUpperCase()})` : ""}
+                </option>
+                <option value="mon">Lunes</option>
+                <option value="tue">Martes</option>
+                <option value="wed">Miércoles</option>
+                <option value="thu">Jueves</option>
+                <option value="fri">Viernes</option>
+                <option value="sat">Sábado</option>
+                <option value="sun">Domingo</option>
+              </select>
+            </label>
+          )}
           <Button variant="outline" onClick={fetchSuggestions} disabled={loading}>
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
             Recalcular
