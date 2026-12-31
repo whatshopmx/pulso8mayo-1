@@ -1,4 +1,6 @@
 import { seedRandom } from "./seed-scenarios";
+import { DEMO_CONTEXT } from "./seed-demo-contract";
+import { deriveSeedInventoryAlerts } from "./seed-inventory-fixtures";
 import "dotenv/config";
 import { db } from "@/lib/db";
 import {
@@ -261,35 +263,25 @@ export async function main() {
   }
   await db.insert(inventoryPriceHistory).values(priceValues);
 
-  console.log("Inserting inventory alerts...");
-  const alertItems = [0, 2, 5, 9, 11, 15, 18, 22];
-  const alertTypes = ["LOW_STOCK", "EXPIRING_SOON", "LOW_STOCK", "EXPIRING_SOON", "LOW_STOCK", "EXPIRED", "LOW_STOCK", "OUT_OF_STOCK"] as const;
-  const alertSeverities = ["ALTA", "MEDIA", "MEDIA", "BAJA", "CRITICA", "ALTA", "MEDIA", "CRITICA"];
-
-  const alertValues: any[] = [];
-  for (let a = 0; a < alertItems.length; a++) {
-    const idx = alertItems[a];
-    const item = ITEMS[idx];
-    const bid = branchIds[idx % 3];
-    const stock = alertTypes[a] === "OUT_OF_STOCK" ? 0 : randomInt(0, item.minLevel);
-    alertValues.push({
-      companyId: COMPANY_ID,
-      branchId: bid,
-      itemId: itemRows[idx].id,
-      type: alertTypes[a],
-      severity: alertSeverities[a],
-      status: a < 4 ? "ACTIVE" : "RESOLVED",
-      currentStock: stock,
-      minLevel: item.minLevel,
-      batchId: batchRows.find(row => row.itemId === itemRows[idx].id && row.branchId === bid)?.id,
-      detectedAt: randomDate(7),
-      viewedAt: a >= 2 ? randomDate(5) : null,
-      resolvedAt: a >= 4 ? randomDate(2) : null,
-      resolvedBy: a >= 4 ? USER_ADMIN : null,
-      notes: `Alerta generada por nivel de ${item.name}`,
-    });
+  console.log("Inserting inventory alerts derived from real batch balances (SA-15)...");
+  const itemsById = new Map(
+    itemRows.map((row, idx) => [row.id, { id: row.id, name: ITEMS[idx].name, minLevel: ITEMS[idx].minLevel }]),
+  );
+  const alertValues = deriveSeedInventoryAlerts({
+    companyId: COMPANY_ID,
+    batches: batchRows.map((b) => ({
+      id: b.id,
+      branchId: b.branchId,
+      itemId: b.itemId,
+      currentQuantity: b.currentQuantity,
+      expirationDate: b.expirationDate,
+    })),
+    itemsById,
+    now: new Date(DEMO_CONTEXT.now),
+  });
+  if (alertValues.length > 0) {
+    await db.insert(inventoryAlerts).values(alertValues);
   }
-  await db.insert(inventoryAlerts).values(alertValues);
 
   console.log("Inserting waste records...");
   const wasteReasons = ["EXPIRED", "DAMAGED", "QUALITY", "SPILLAGE", "OTHER"] as const;
