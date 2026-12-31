@@ -13,6 +13,14 @@ export async function main() {
   }
   const { main: seedPasswords } = await import("./seed-passwords");
   await seedPasswords();
+  const { finalizeDemoProjections } = await import("./seed-demo-finalize");
+  const finalized = await finalizeDemoProjections();
+  if (finalized.status !== "COMPLETE") {
+    throw new Error(`Finalización de proyecciones demo incompleta: ${finalized.error ?? "error desconocido"}`);
+  }
+  console.log(
+    `Proyecciones finalizadas (${finalized.businessDate}, alertas=${finalized.reconciledAlerts}, asignaciones=${finalized.reconciledAssignments}).`,
+  );
   console.log("Seed completo en " + ((Date.now() - start) / 1000).toFixed(1) + "s.");
 }
 
