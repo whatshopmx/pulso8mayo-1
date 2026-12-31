@@ -1,5 +1,6 @@
 import { seedRandom } from "./seed-scenarios";
 import { DEMO_CONTEXT, cdmxDateOffset, cdmxDayOfWeek, cdmxTimestamp } from "./seed-demo-contract";
+import { buildSeedReviewOutcome, buildSeedStepResponse } from "./seed-workflow-fixtures";
 import { isAssignmentOverdue } from "@/lib/workflows/assignment-state";
 import "dotenv/config";
 import { db } from "@/lib/db";
@@ -201,7 +202,7 @@ export async function main() {
   // `assigneeId` viaja hasta el bucle de pasos: quien tiene asignada la
   // ejecución es quien la registra, y sin arrastrarlo aquí los pasos acaban
   // firmados por gente que nunca tocó ese workflow.
-  const instanceMeta: { templateId: string; scheduleId?: string; completed: boolean; assigneeId: string }[] = [];
+  const instanceMeta: { templateId: string; scheduleId?: string; completed: boolean; assigneeId: string; businessDate: string; timeHHMM: string; branchId: string; adverse: boolean }[] = [];
 
   for (let day = 0; day < 30; day++) {
     const businessDate = cdmxDateOffset(DEMO_CONTEXT.businessDate, -day);
@@ -230,17 +231,21 @@ export async function main() {
       const completed = day === 0
         ? canFinishToday
         : dueDate.getTime() + 120 * 60000 < now.getTime() && seedRandom("05-workflows") > 0.15;
-      const score = completed ? (seedRandom("05-workflows") > 0.2 ? randomInt(70, 100) : randomInt(40, 69)) : undefined;
 
+      const branchId = BRANCHES[sc.branchIdx];
+      const adverse = completed && branchId !== BRANCH_CONDESA && instanceCount % 7 === 0;
       const assigneeId = BRANCH_OPERATORS[sc.branchIdx];
       const rawStartedAt = completed ? new Date(dueDate.getTime() + (day === 0 ? 5 : randomInt(0, 30)) * 60000) : null;
       const rawCompletedAt = completed ? new Date(dueDate.getTime() + (day === 0 ? 25 : randomInt(30, 120)) * 60000) : null;
       const startedAt = rawStartedAt && rawStartedAt.getTime() <= now.getTime() ? rawStartedAt : (completed ? dueDate : null);
       const completedAt = rawCompletedAt ? new Date(Math.min(rawCompletedAt.getTime(), now.getTime())) : null;
+      const review = completed && completedAt
+        ? buildSeedReviewOutcome({ branchId, hasAdverseFinding: adverse, completedAt, instIdx: instanceCount })
+        : null;
 
       instanceValues.push({
         workflowTemplateId: tmpl.id,
-        branchId: BRANCHES[sc.branchIdx],
+        branchId,
         assigneeId,
         scheduleId: scheduleRows[s]?.id,
         status: completed ? "COMPLETED" : "PENDING",
@@ -248,14 +253,24 @@ export async function main() {
         completedAt,
         dueDate,
         priority: "MEDIUM",
-        score,
-        reviewStatus: completed ? (instanceCount % 3 === 0 ? "APPROVED" : "PENDING_REVIEW") : null,
-        reviewedBy: completed && instanceCount % 3 === 0 ? USER_ADMIN : null,
-        reviewedAt: completed && instanceCount % 3 === 0 ? completedAt : null,
+        score: review?.score,
+        reviewStatus: review?.reviewStatus ?? null,
+        reviewedBy: review?.reviewedBy ?? null,
+        reviewedAt: review?.reviewedAt ?? null,
+        reviewComment: review?.reviewComment ?? null,
         createdAt: dueDate,
         data: {},
       });
-      instanceMeta.push({ templateId: tmpl.id, scheduleId: scheduleRows[s]?.id, completed, assigneeId });
+      instanceMeta.push({
+        templateId: tmpl.id,
+        scheduleId: scheduleRows[s]?.id,
+        completed,
+        assigneeId,
+        businessDate,
+        timeHHMM: sc.time,
+        branchId,
+        adverse,
+      });
       instanceCount++;
     }
   }
@@ -300,47 +315,22 @@ export async function main() {
       let value: any = null;
       let evidenceUrl: string | null = null;
       let aiAnalysis: any = null;
+      let comment: string | null = null;
 
       if (stepCompleted) {
-        switch (step.type) {
-          case "PHOTO":
-            // Distribución determinista sobre los ocho assets locales.
-            value = demoEvidenceUrl(instIdx * 7 + stepIdx);
-            evidenceUrl = value;
-            break;
-          case "NUMBER":
-            value = String(step.validation?.min ?? 1);
-            break;
-          case "SELECT":
-            value = step.options?.[0] ?? "Sin novedades";
-            break;
-          case "YESNO":
-            value = "yes";
-            break;
-          case "CHECKBOX":
-            value = step.options ? step.options.slice(0, randomInt(1, step.options.length)) : [];
-            break;
-          case "TEXT":
-            value = "Todo en orden, sin novedades.";
-            break;
-          case "SIGNATURE":
-            value = `https://pulso.ejemplo/firmas/${inst.id}-${step.id}.png`;
-            break;
-          default:
-            value = "OK";
-        }
-
-        if (step.aiVerification?.enabled) {
-          const aiScore = randomInt(60, 100);
-          aiAnalysis = {
-            // Contrato EVI-01: la confianza se persiste como fracción 0–1.
-            // El porcentaje (60–100) es formato de presentación, no de storage.
-            score: aiScore,
-            passed: aiScore >= 85,
-            confidence: aiScore / 100,
-            notes: aiScore >= 85 ? "Verificación automática exitosa" : "Requiere revisión manual",
-          };
-        }
+        const meta = instanceMeta[instIdx];
+        const fixture = buildSeedStepResponse(step, {
+          businessDate: meta.businessDate,
+          timeHHMM: meta.timeHHMM,
+          instIdx,
+          stepIdx,
+          branchId: meta.branchId,
+          adverse: meta.adverse && stepIdx === 0,
+        });
+        value = fixture.value;
+        evidenceUrl = fixture.evidenceUrl;
+        aiAnalysis = fixture.aiAnalysis;
+        comment = fixture.comment;
       }
 
       stepValues.push({
@@ -354,7 +344,7 @@ export async function main() {
         value: value as unknown as Record<string, unknown>,
         aiAnalysis: aiAnalysis as unknown as Record<string, unknown>,
         evidenceUrl,
-        comment: stepCompleted ? notaDelPaso(aiAnalysis) : null,
+        comment,
         completedAt: stepCompleted ? source.completedAt : null,
         completedBy: stepCompleted
           ? (stepIdx < handoffAt ? inst.assigneeId : relief)
