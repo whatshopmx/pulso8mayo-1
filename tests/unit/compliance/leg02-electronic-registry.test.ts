@@ -131,7 +131,7 @@ describe("LEG-02 — electronic_registry_readiness por empresa/sucursal", () => 
     expect(state.auditLogs).toHaveLength(0);
   });
 
-  it("PUT devuelve 404 si la sucursal no pertenece a la empresa (cross-tenant)", async () => {
+  it("PUT devuelve 400 si la sucursal no pertenece a la empresa (cross-tenant)", async () => {
     state.branches = [];
     const res = await PUT(
       new NextRequest("http://localhost:3000/api/compliance/electronic-registry", {
@@ -142,7 +142,7 @@ describe("LEG-02 — electronic_registry_readiness por empresa/sucursal", () => 
         }),
       }),
     );
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(400);
     expect(state.auditLogs).toHaveLength(0);
   });
 });

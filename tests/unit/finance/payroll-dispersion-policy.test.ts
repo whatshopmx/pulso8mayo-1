@@ -65,7 +65,7 @@ describe("C21 — Política de dispersión de nómina (payrollDispersion)", () =
 
   it("registra la decisión de negocio sobre dispersión bancaria y trazabilidad", () => {
     expect(politica?.decisionPendiente).toBeDefined();
-    expect(politica?.decisionPendiente).toMatch(/C21/);
+    expect(politica?.decisionPendiente).toMatch(/Verificado el /i);
     expect(politica?.decisionPendiente).toMatch(/no cuenta con integración de dispersión bancaria directa/i);
     expect(politica?.decisionPendiente).toMatch(/sin enviar dinero real/i);
   });

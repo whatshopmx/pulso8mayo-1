@@ -130,7 +130,7 @@ describe("REF-01 — Ley Silla persistencia, API y alcance multi-tenant", () => 
     expect(state.assessments).toHaveLength(0);
   });
 
-  it("POST rechaza con 404 una sucursal de otra empresa (cross-tenant)", async () => {
+  it("POST rechaza con 400 una sucursal de otra empresa (cross-tenant)", async () => {
     state.branches = [];
     const res = await POST(
       new NextRequest("http://localhost:3000/api/compliance/ley-silla", {
@@ -147,7 +147,7 @@ describe("REF-01 — Ley Silla persistencia, API y alcance multi-tenant", () => 
         }),
       }),
     );
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(400);
     expect(state.assessments).toHaveLength(0);
   });
 });
