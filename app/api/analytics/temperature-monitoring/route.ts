@@ -78,8 +78,6 @@ trend: [],
 });
 }
 
-let totalReadings = 0, compliantReadings = 0, complianceRate = 0;
-try {
 const summaryResult = await db
 .select({
 totalReadings: sql<number>`cast(count(*) as integer)`,
@@ -94,16 +92,13 @@ lte(temperatureLogs.timestamp, endDate)
 )
 );
 
-totalReadings = Number(summaryResult[0]?.totalReadings || 0);
-compliantReadings = Number(summaryResult[0]?.compliantReadings || 0);
-complianceRate =
+const totalReadings = Number(summaryResult[0]?.totalReadings || 0);
+const compliantReadings = Number(summaryResult[0]?.compliantReadings || 0);
+const complianceRate =
 totalReadings > 0
 ? Math.round((compliantReadings / totalReadings) * 100 * 10) / 10
 : 0;
-} catch {}
 
-let violationsToday = 0;
-try {
 const todayStart = startOfDay(new Date());
 const todayEnd = endOfDay(new Date());
 
@@ -121,24 +116,12 @@ lte(temperatureLogs.timestamp, todayEnd)
 )
 );
 
-violationsToday = Number(violationsTodayResult[0]?.count || 0);
-} catch {}
+const violationsToday = Number(violationsTodayResult[0]?.count || 0);
 
-let byBranch: Array<{
-branchId: string;
-branchName: string;
-totalReadings: number;
-compliantReadings: number;
-complianceRate: number;
-lastReading: { value: number; timestamp: string; location: string | null } | null;
-}> = [];
-try {
-byBranch = await Promise.all(
+const byBranch = await Promise.all(
 targetBranchIds.map(async (branchId) => {
 const branchInfo = companyBranches.find((b) => b.id === branchId);
 
-let totalBranch = 0, compliantBranch = 0, branchCompliance = 0;
-try {
 const branchStats = await db
 .select({
 total: sql<number>`cast(count(*) as integer)`,
@@ -153,16 +136,13 @@ lte(temperatureLogs.timestamp, endDate)
 )
 );
 
-totalBranch = Number(branchStats[0]?.total || 0);
-compliantBranch = Number(branchStats[0]?.compliant || 0);
-branchCompliance =
+const totalBranch = Number(branchStats[0]?.total || 0);
+const compliantBranch = Number(branchStats[0]?.compliant || 0);
+const branchCompliance =
 totalBranch > 0
 ? Math.round((compliantBranch / totalBranch) * 100 * 10) / 10
 : 0;
-} catch {}
 
-let lastReading: { value: number; timestamp: string; location: string | null } | null = null;
-try {
 const lastReadingResult = await db
 .select({
 value: temperatureLogs.readingValue,
@@ -174,7 +154,7 @@ location: temperatureLogs.location,
 .orderBy(desc(temperatureLogs.timestamp))
 .limit(1);
 
-lastReading =
+const lastReading =
 lastReadingResult.length > 0
 ? {
 value: Number(lastReadingResult[0].value),
@@ -182,7 +162,6 @@ timestamp: lastReadingResult[0].timestamp.toISOString(),
 location: lastReadingResult[0].location,
 }
 : null;
-} catch {}
 
 return {
 branchId,
@@ -194,19 +173,7 @@ lastReading,
 };
 })
 );
-} catch {}
 
-let formattedViolations: Array<{
-id: string;
-branchName: string;
-readingValue: number;
-unit: string;
-location: string | null;
-minThreshold: number | null;
-maxThreshold: number | null;
-timestamp: string;
-}> = [];
-try {
 const recentViolations = await db
 .select({
 id: temperatureLogs.id,
@@ -229,7 +196,7 @@ eq(temperatureLogs.isCompliant, false)
 .orderBy(desc(temperatureLogs.timestamp))
 .limit(20);
 
-formattedViolations = recentViolations.map((v) => ({
+const formattedViolations = recentViolations.map((v) => ({
 id: v.id,
 branchName: v.branchName,
 readingValue: Number(v.readingValue),
@@ -239,10 +206,7 @@ minThreshold: v.minThreshold !== null ? Number(v.minThreshold) : null,
 maxThreshold: v.maxThreshold !== null ? Number(v.maxThreshold) : null,
 timestamp: v.timestamp.toISOString(),
 }));
-} catch {}
 
-let trend: Array<{ date: string; total: number; violations: number }> = [];
-try {
 const trendResult = await db
 .select({
 date: sql<string>`DATE(${temperatureLogs.timestamp})`,
@@ -260,12 +224,11 @@ lte(temperatureLogs.timestamp, endDate)
 .groupBy(sql`DATE(${temperatureLogs.timestamp})`)
 .orderBy(sql`DATE(${temperatureLogs.timestamp})`);
 
-trend = trendResult.map((t) => ({
+const trend = trendResult.map((t) => ({
 date: format(new Date(t.date + "T00:00:00"), "MMM dd"),
 total: Number(t.total),
 violations: Number(t.violations),
 }));
-} catch {}
 
 return NextResponse.json({
 summary: {
