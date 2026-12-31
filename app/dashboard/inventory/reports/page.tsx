@@ -22,9 +22,18 @@ interface Recipe {
     name: string;
 }
 
+interface InventoryDiffSummary {
+    netSalesCents: number;
+    totalVarianceCents: number;
+    totalVariancePctOfSales: number | null;
+    overallSeverity: "OK" | "WARNING" | "CRITICAL" | "INCOMPLETE_PERIOD";
+    incompleteSkuCount: number;
+}
+
 export default function InventoryReportsPage() {
     const { selectedBranchId } = useBranch();
     const [reportRows, setReportRows] = useState<VarianceReportRow[]>([]);
+    const [inventoryDiff, setInventoryDiff] = useState<InventoryDiffSummary | null>(null);
     const [recipes, setRecipes] = useState<Recipe[]>([]);
     const [loadingReport, setLoadingReport] = useState(false);
 
@@ -57,6 +66,7 @@ export default function InventoryReportsPage() {
             const data = await res.json();
             if (res.ok) {
                 setReportRows(data.report || []);
+                setInventoryDiff(data.inventoryDiff ?? null);
             } else {
                 toast.error(data.error || "Error al cargar reporte de mermas");
             }
@@ -163,6 +173,51 @@ export default function InventoryReportsPage() {
                                         <Bar dataKey="Merma" fill="var(--warning)" name="Diferencia/Merma" />
                                     </BarChart>
                                 </ResponsiveContainer>
+                            </CardContent>
+                        </Card>
+                    )}
+
+                    {/* QSR Teórico vs Real (1%-2% sobre ventas) */}
+                    {inventoryDiff && selectedBranchId && (
+                        <Card>
+                            <CardContent className="pt-4 flex flex-wrap items-center justify-between gap-3">
+                                <div className="space-y-0.5">
+                                    <p className="text-xs font-medium text-muted-foreground">
+                                        Varianza Teórico vs. Real sobre ventas netas (meta QSR ≤ 1–2%)
+                                    </p>
+                                    <p className="text-lg font-semibold tabular-nums">
+                                        {inventoryDiff.totalVariancePctOfSales !== null
+                                            ? `${inventoryDiff.totalVariancePctOfSales > 0 ? "+" : ""}${inventoryDiff.totalVariancePctOfSales.toFixed(2)}%`
+                                            : "Sin base de ventas"}
+                                        <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                            ({(inventoryDiff.totalVarianceCents / 100).toLocaleString("es-MX", { style: "currency", currency: "MXN" })})
+                                        </span>
+                                    </p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    {inventoryDiff.incompleteSkuCount > 0 && (
+                                        <Badge variant="outline">
+                                            {inventoryDiff.incompleteSkuCount} SKU(s) sin conteo
+                                        </Badge>
+                                    )}
+                                    <Badge
+                                        variant={
+                                            inventoryDiff.overallSeverity === "CRITICAL"
+                                                ? "destructive"
+                                                : inventoryDiff.overallSeverity === "WARNING"
+                                                    ? "outline"
+                                                    : "secondary"
+                                        }
+                                    >
+                                        {inventoryDiff.overallSeverity === "OK"
+                                            ? "En meta (≤ 1%)"
+                                            : inventoryDiff.overallSeverity === "WARNING"
+                                                ? "Atención (1–2%)"
+                                                : inventoryDiff.overallSeverity === "CRITICAL"
+                                                    ? "Crítico (> 2%)"
+                                                    : "Período incompleto"}
+                                    </Badge>
+                                </div>
                             </CardContent>
                         </Card>
                     )}
