@@ -19,7 +19,7 @@ vi.mock("@/lib/services/supplier-bank-account-service", () => ({
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const companyId = id(1), branchId = id(2), payeeId = id(3), supplierId = id(4);
 const invoiceId = id(5), expenseId = id(6), runId = id(7), itemId = id(8);
-const tables = [schema.invoices, schema.operatingExpenses, schema.suppliers, schema.payees,
+const tables = [schema.branches, schema.invoices, schema.operatingExpenses, schema.suppliers, schema.payees,
   schema.supplierBankAccounts, schema.payeeBankAccounts, schema.paymentRuns, schema.paymentRunItems,
   schema.expensePayments, schema.accountingPurchaseFacts, schema.accountingEvents,
   schema.accountingJournals, schema.financialPeriods, schema.accountingOpenings, schema.accountingCompanySettings,
@@ -52,6 +52,7 @@ beforeEach(async () => {
   config.threshold = 999999999;
   vi.stubEnv("ACCOUNTING_POSTING_ENABLED", "0");
   for (const table of tables) await pg.exec(`delete from "${getTableConfig(table as PgTable).name}"`);
+  await connection.insert(schema.branches).values({ id: branchId, companyId, name: "Sucursal", legalEntityId: id(90) } as never);
   await connection.insert(schema.suppliers).values({ id: supplierId, companyId, name: "Proveedor mixto", payeeId });
   await connection.insert(schema.payees).values({ id: payeeId, companyId, name: "Servicios", active: true });
   await connection.insert(schema.supplierBankAccounts).values({ id: id(9), companyId, supplierId,

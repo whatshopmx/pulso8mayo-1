@@ -384,14 +384,17 @@ async function expenseInvoiceAccountingBlocker(tx: Tx, companyId: string, expens
   }).from(invoices).where(and(
     eq(invoices.companyId, companyId), eq(invoices.id, expense.invoiceId),
   )).limit(1);
+  const invoiceIeps = invoice.iepsCents ?? 0;
+  const invoiceIsrWithheld = invoice.isrWithheldCents ?? 0;
+  const invoiceIvaWithheld = invoice.ivaWithheldCents ?? 0;
   if (invoice.destination === "OPERATING_EXPENSE" && (
     !Number.isSafeInteger(invoice.subtotal) || invoice.subtotal <= 0
     || !Number.isSafeInteger(invoice.taxAmount) || invoice.taxAmount < 0
-    || invoice.subtotal + invoice.taxAmount + invoice.iepsCents - invoice.isrWithheldCents - invoice.ivaWithheldCents !== invoice.total
+    || invoice.subtotal + invoice.taxAmount + invoiceIeps - invoiceIsrWithheld - invoiceIvaWithheld !== invoice.total
     || expense.taxAmount !== invoice.taxAmount
-    || (expense.iepsCents ?? 0) !== invoice.iepsCents
-    || (expense.isrWithheldCents ?? 0) !== invoice.isrWithheldCents
-    || (expense.ivaWithheldCents ?? 0) !== invoice.ivaWithheldCents
+    || (expense.iepsCents ?? 0) !== invoiceIeps
+    || (expense.isrWithheldCents ?? 0) !== invoiceIsrWithheld
+    || (expense.ivaWithheldCents ?? 0) !== invoiceIvaWithheld
   )) return "Los importes, impuestos y retenciones del CFDI operativo no coinciden con el gasto o no tienen un tratamiento contable soportado. Revisa el comprobante.";
 
   const [purchase] = await tx.select({ eventId: accountingPurchaseFacts.eventId }).from(accountingPurchaseFacts).where(and(
