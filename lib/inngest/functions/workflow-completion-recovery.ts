@@ -4,7 +4,7 @@ import { pendingWorkflowCompletions, publishWorkflowCompletion } from "@/lib/ser
 export const workflowCompletionRecoveryFn = inngest.createFunction(
   {
     id: "workflow-completion-recovery",
-    triggers: [{ cron: "* * * * *" }],
+    triggers: [{ cron: "*/5 * * * *" }],
     concurrency: 1,
     retries: 2,
   },

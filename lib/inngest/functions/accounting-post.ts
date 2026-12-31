@@ -11,7 +11,7 @@ import { dueAccountingEvents, processAccountingEvent, recoverMissingAccountingEv
 // being starved and keeps each run well below Inngest's step/state limits.
 export const accountingRecoverySweep = inngest.createFunction({
   id: "accounting-recovery-sweep", retries: 4, concurrency: 1,
-  triggers: [{ cron: "* * * * *" }, { event: "accounting/recovery.page" }],
+  triggers: [{ cron: "*/5 * * * *" }, { event: "accounting/recovery.page" }],
 }, async ({ event, step }) => {
   if (!isAccountingPostingEnabled()) return { enabled: false };
   const cursor = z.object({ after: z.uuid().optional() }).parse(event.data ?? {}).after;
