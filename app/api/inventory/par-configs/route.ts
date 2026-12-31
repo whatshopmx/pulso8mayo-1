@@ -10,12 +10,25 @@ import {
   upsertBranchParConfig,
 } from "@/lib/services/branch-par-config-service";
 
+const parByDaySchema = z
+  .object({
+    mon: z.number().min(0).optional(),
+    tue: z.number().min(0).optional(),
+    wed: z.number().min(0).optional(),
+    thu: z.number().min(0).optional(),
+    fri: z.number().min(0).optional(),
+    sat: z.number().min(0).optional(),
+    sun: z.number().min(0).optional(),
+  })
+  .strict();
+
 const upsertSchema = z.object({
   branchId: z.string().uuid(),
   itemId: z.string().uuid(),
   minLevel: z.number().min(0),
   maxLevel: z.number().min(0).nullable().optional(),
   parLevel: z.number().min(0).nullable().optional(),
+  parByDay: parByDaySchema.nullable().optional(),
   leadTimeDays: z.number().int().min(0).max(365).nullable().optional(),
   reason: z.string().max(500).optional(),
 });
@@ -70,6 +83,7 @@ export const PUT = withTenantAuth(async (req: NextRequest, { auth }) => {
     minLevel: data.minLevel,
     maxLevel: data.maxLevel ?? null,
     parLevel: data.parLevel ?? null,
+    parByDay: data.parByDay ?? null,
     leadTimeDays: data.leadTimeDays ?? null,
     actorId: auth.user.id,
     reason: data.reason,

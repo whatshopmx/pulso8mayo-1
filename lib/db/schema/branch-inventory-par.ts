@@ -12,6 +12,7 @@ import {
   text,
   numeric,
   integer,
+  jsonb,
   timestamp,
   uniqueIndex,
   index,
@@ -19,6 +20,9 @@ import {
 import { sql } from "drizzle-orm";
 import { branches, companies } from "./core";
 import { users } from "./auth";
+
+export type ParDayKey = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+export type ParByDayOfWeek = Partial<Record<ParDayKey, number>>;
 
 export const branchInventoryParConfigs = pgTable(
   "branch_inventory_par_configs",
@@ -34,6 +38,7 @@ export const branchInventoryParConfigs = pgTable(
     minLevel: numeric("min_level", { precision: 12, scale: 4 }).notNull().default("0"),
     maxLevel: numeric("max_level", { precision: 12, scale: 4 }),
     parLevel: numeric("par_level", { precision: 12, scale: 4 }),
+    parByDay: jsonb("par_by_day").$type<ParByDayOfWeek | null>(),
     leadTimeDays: integer("lead_time_days"),
     updatedBy: text("updated_by")
       .notNull()

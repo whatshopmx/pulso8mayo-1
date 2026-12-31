@@ -14,8 +14,13 @@ import {
   branches,
   inventoryItems,
 } from "@/lib/db/schema";
+import type { ParByDayOfWeek, ParDayKey } from "@/lib/db/schema/branch-inventory-par";
 import { ApiError } from "@/lib/api/error";
 import { AuditService } from "./audit-service";
+
+export type { ParByDayOfWeek, ParDayKey };
+
+const DAY_INDEX_TO_KEY: readonly ParDayKey[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
 export interface BranchParConfigDto {
   id: string;
@@ -25,9 +30,60 @@ export interface BranchParConfigDto {
   minLevel: number;
   maxLevel: number | null;
   parLevel: number | null;
+  parByDay: ParByDayOfWeek | null;
   leadTimeDays: number | null;
   updatedBy: string;
   updatedAt: Date;
+}
+
+/**
+ * Resuelve el Par Level efectivo para un día de la semana (0=dom..6=sáb o clave
+ * `mon`..`sun`). Si el día no tiene override, cae a `parLevel` → `maxLevel` → `minLevel`.
+ */
+export function resolveEffectiveParLevel(
+  config: Pick<BranchParConfigDto, "minLevel" | "maxLevel" | "parLevel" | "parByDay">,
+  dayOfWeek: number | ParDayKey,
+): number {
+  const key: ParDayKey = typeof dayOfWeek === "number" ? DAY_INDEX_TO_KEY[((dayOfWeek % 7) + 7) % 7] : dayOfWeek;
+  const dayPar = config.parByDay?.[key];
+  if (typeof dayPar === "number" && Number.isFinite(dayPar) && dayPar >= 0) {
+    return dayPar;
+  }
+  if (config.parLevel !== null && Number.isFinite(config.parLevel)) return config.parLevel;
+  if (config.maxLevel !== null && Number.isFinite(config.maxLevel)) return config.maxLevel;
+  return config.minLevel;
+}
+
+/**
+ * Calcula la cantidad sugerida a pedir: `max(0, parEfectivo(díaObjetivo) - existenciaActual)`.
+ */
+export function computeSuggestedOrderQty(
+  config: Pick<BranchParConfigDto, "minLevel" | "maxLevel" | "parLevel" | "parByDay">,
+  currentStock: number,
+  targetDayOfWeek: number | ParDayKey,
+): number {
+  const targetPar = resolveEffectiveParLevel(config, targetDayOfWeek);
+  const diff = targetPar - currentStock;
+  return diff > 0 ? Math.round(diff * 10000) / 10000 : 0;
+}
+
+function normalizeParByDay(
+  parByDay: ParByDayOfWeek | null | undefined,
+  minLevel: number,
+): ParByDayOfWeek | null {
+  if (!parByDay) return null;
+  const cleaned: ParByDayOfWeek = {};
+  let count = 0;
+  for (const key of DAY_INDEX_TO_KEY) {
+    const val = parByDay[key];
+    if (val === undefined) continue;
+    if (!Number.isFinite(val) || val < minLevel) {
+      throw ApiError.badRequest(`parByDay.${key} debe ser un número mayor o igual a minLevel.`);
+    }
+    cleaned[key] = val;
+    count++;
+  }
+  return count > 0 ? cleaned : null;
 }
 
 function toDto(row: typeof branchInventoryParConfigs.$inferSelect): BranchParConfigDto {
@@ -39,6 +95,7 @@ function toDto(row: typeof branchInventoryParConfigs.$inferSelect): BranchParCon
     minLevel: Number(row.minLevel),
     maxLevel: row.maxLevel !== null ? Number(row.maxLevel) : null,
     parLevel: row.parLevel !== null ? Number(row.parLevel) : null,
+    parByDay: (row.parByDay as ParByDayOfWeek | null) ?? null,
     leadTimeDays: row.leadTimeDays ?? null,
     updatedBy: row.updatedBy,
     updatedAt: row.updatedAt,
@@ -52,6 +109,7 @@ export async function upsertBranchParConfig(params: {
   minLevel: number;
   maxLevel?: number | null;
   parLevel?: number | null;
+  parByDay?: ParByDayOfWeek | null;
   leadTimeDays?: number | null;
   actorId: string;
   reason?: string | null;
@@ -61,6 +119,7 @@ export async function upsertBranchParConfig(params: {
   }
   const maxLevel = params.maxLevel ?? null;
   const parLevel = params.parLevel ?? null;
+  const parByDay = normalizeParByDay(params.parByDay, params.minLevel);
   const leadTimeDays = params.leadTimeDays ?? null;
 
   if (maxLevel !== null && (!Number.isFinite(maxLevel) || maxLevel < params.minLevel)) {
@@ -107,6 +166,7 @@ export async function upsertBranchParConfig(params: {
       minLevel: String(params.minLevel),
       maxLevel: maxLevel !== null ? String(maxLevel) : null,
       parLevel: parLevel !== null ? String(parLevel) : null,
+      parByDay,
       leadTimeDays,
       updatedBy: params.actorId,
       updatedAt: now,
@@ -145,6 +205,7 @@ export async function upsertBranchParConfig(params: {
               minLevel: Number(existing.minLevel),
               maxLevel: existing.maxLevel !== null ? Number(existing.maxLevel) : null,
               parLevel: existing.parLevel !== null ? Number(existing.parLevel) : null,
+              parByDay: existing.parByDay ?? null,
               leadTimeDays: existing.leadTimeDays ?? null,
             }
           : null,
@@ -153,6 +214,7 @@ export async function upsertBranchParConfig(params: {
           minLevel: params.minLevel,
           maxLevel,
           parLevel,
+          parByDay,
           leadTimeDays,
         },
         performedBy: params.actorId,
