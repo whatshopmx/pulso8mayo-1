@@ -6,6 +6,14 @@ import { db } from "@/lib/db";
 import { inventoryItems, branches, stockCounts } from "@/lib/db/schema";
 import { eq, and, desc, inArray, lte } from "drizzle-orm";
 import { businessDateIso } from "@/lib/business-date";
+import {
+  ABC_CADENCE_POLICY,
+  classifyInventoryAbc,
+  filterItemsForCountCadence,
+  type CountCadence,
+} from "@/lib/inventory/abc-classification";
+
+const VALID_CADENCES = new Set<CountCadence>(["DAILY", "WEEKLY", "MONTHLY"]);
 
 /**
  * GET /api/inventory/high-value?branchId=
@@ -29,6 +37,11 @@ export async function GET(req: NextRequest) {
     }
 
     const requestedBranchId = req.nextUrl.searchParams.get("branchId") || undefined;
+    const rawCadence = req.nextUrl.searchParams.get("cadence")?.toUpperCase();
+    const requestedCadence =
+      rawCadence && VALID_CADENCES.has(rawCadence as CountCadence)
+        ? (rawCadence as CountCadence)
+        : null;
 
     // Sucursales de la empresa: validan el branchId pedido y acotan los conteos
     // al tenant. El alcance del rol se resuelve en servidor (F01/F03): un
@@ -115,7 +128,27 @@ export async function GET(req: NextRequest) {
       return { ...item, unitCostCents, lastCountedAt, daysSinceLastCount };
     });
 
-    return NextResponse.json({ items: enriched });
+    const classified = classifyInventoryAbc(
+      enriched.map((item) => ({
+        ...item,
+        periodCostCents: item.unitCostCents ?? 0,
+      })),
+    );
+    const filtered = requestedCadence
+      ? filterItemsForCountCadence(classified, requestedCadence)
+      : classified;
+
+    const finalItems = filtered.map((entry) => ({
+      ...entry.item,
+      abcClass: entry.abcClass,
+      cadence: entry.cadence,
+      responsibleRole: ABC_CADENCE_POLICY[entry.abcClass].responsibleRole,
+    }));
+
+    return NextResponse.json({
+      items: finalItems,
+      cadence: requestedCadence ?? "ALL",
+    });
   } catch (error) {
     console.error("Failed to fetch high-value SKUs", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
