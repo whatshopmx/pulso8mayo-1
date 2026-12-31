@@ -12,6 +12,8 @@ import { hasAccess, type UserRole } from "@/lib/rbac/permissions";
 import { OutOfScheduleLauncher } from "@/components/workflow/out-of-schedule-launcher";
 import { ShareWorkflow } from "@/components/workflow/share-workflow";
 import { SHIFT_BANDS, TodayProgress, TodayStateBadge, shiftBandKey } from "@/components/workflow/today-status";
+import { DemoDataStatusBanner } from "@/components/dashboard/demo-data-status";
+import type { DemoDataStatus } from "@/lib/demo/demo-status";
 import type { TodayItemState } from "@/lib/workflows/today";
 
 interface TodayItem {
@@ -60,6 +62,7 @@ export default function WorkflowsTodayPage() {
     const canViewHistory = hasAccess(userRole, "/dashboard/workflows/history");
     const canBuildWorkflow = hasAccess(userRole, "/dashboard/builder");
     const [data, setData] = useState<TodayBranch[] | null>(null);
+    const [demoStatus, setDemoStatus] = useState<DemoDataStatus | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
 
@@ -72,6 +75,7 @@ export default function WorkflowsTodayPage() {
             if (!res.ok) throw new Error();
             const body = await res.json();
             setData(body.branches ?? []);
+            setDemoStatus(body.demoStatus ?? null);
         } catch {
             // Un fallo de carga NO puede verse como un día tranquilo: se distingue
             // explícitamente de "no hay nada programado".
@@ -130,6 +134,8 @@ export default function WorkflowsTodayPage() {
                     )}
                 </div>
             </header>
+
+            <DemoDataStatusBanner status={demoStatus} periodHrefBase="/dashboard/workflows/history" />
 
             {loading ? (
                 <TodaySkeleton />

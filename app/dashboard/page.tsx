@@ -7,6 +7,8 @@ import { MetricCardSkeleton } from "@/components/ui/metric-card";
 import { DataTableSkeleton } from "@/components/shared";
 import { PageContainer, PageHeader, SectionErrorBoundary } from "@/components/shared";
 import { LiveCommandSection, LiveCommandSkeleton } from "@/components/dashboard/live/live-command-section";
+import { DemoDataStatusBanner } from "@/components/dashboard/demo-data-status";
+import { getDemoDataStatusForCompany } from "@/lib/demo/get-demo-status";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -38,6 +40,7 @@ export default async function Page({
   const selectedBranch = scopeBranchId(scope);
 
   const companyId = session?.user?.companyId ?? "";
+  const demoStatus = await getDemoDataStatusForCompany(companyId);
 
   // RBAC-01: la bitácora enlaza a /dashboard/workflows, que READONLY tiene
   // denegado. Sin esta bandera el CTA "Iniciar" era un enlace que expulsaba.
@@ -68,6 +71,8 @@ export default async function Page({
         description="Monitoreo en tiempo real del turno: aperturas, dotación de personal, control de frío NOM-251 y ventas del día."
         actions={<ComplianceReportGenerator />}
       />
+
+      <DemoDataStatusBanner status={demoStatus} />
 
       {/* #1 — Live Command Center: Pulso del turno, alertas de rush y matriz de sucursales */}
       <Suspense fallback={<LiveCommandSkeleton />}>

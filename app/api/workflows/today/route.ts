@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { WorkflowTodayService } from "@/lib/services/workflow-today-service";
 import { resolveBranchScope } from "@/lib/branch-scope";
+import { getDemoDataStatusForCompany } from "@/lib/demo/get-demo-status";
 import type { Role } from "@/lib/permissions";
 
 /**
@@ -38,9 +39,12 @@ export async function GET(request: NextRequest) {
         }
 
         const effectiveBranchId = scope.kind === "BRANCH" ? scope.branchId : null;
-        const data = await WorkflowTodayService.getToday(session.user.companyId, effectiveBranchId);
+        const [data, demoStatus] = await Promise.all([
+            WorkflowTodayService.getToday(session.user.companyId, effectiveBranchId),
+            getDemoDataStatusForCompany(session.user.companyId),
+        ]);
 
-        return NextResponse.json(data);
+        return NextResponse.json({ ...data, demoStatus });
     } catch (error) {
         console.error("Error building today board:", error);
         return NextResponse.json(
