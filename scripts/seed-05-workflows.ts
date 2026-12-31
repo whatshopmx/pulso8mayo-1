@@ -1,5 +1,5 @@
 import { seedRandom } from "./seed-scenarios";
-import { DEMO_CONTEXT, cdmxDateOffset, cdmxDayOfWeek, cdmxTimestamp } from "./seed-demo-contract";
+import { DEMO_CONTEXT, cdmxDateOffset, cdmxDayOfWeek, cdmxTimestamp, resolveDemoScheduleAssignee } from "./seed-demo-contract";
 import { buildSeedReviewOutcome, buildSeedStepResponse } from "./seed-workflow-fixtures";
 import { isAssignmentOverdue } from "@/lib/workflows/assignment-state";
 import "dotenv/config";
@@ -234,7 +234,8 @@ export async function main() {
 
       const branchId = BRANCHES[sc.branchIdx];
       const adverse = completed && branchId !== BRANCH_CONDESA && instanceCount % 7 === 0;
-      const assigneeId = BRANCH_OPERATORS[sc.branchIdx];
+      const resolution = resolveDemoScheduleAssignee(sc.role, branchId);
+      const assigneeId = resolution.assigneeId ?? BRANCH_OPERATORS[sc.branchIdx];
       const rawStartedAt = completed ? new Date(dueDate.getTime() + (day === 0 ? 5 : randomInt(0, 30)) * 60000) : null;
       const rawCompletedAt = completed ? new Date(dueDate.getTime() + (day === 0 ? 25 : randomInt(30, 120)) * 60000) : null;
       const startedAt = rawStartedAt && rawStartedAt.getTime() <= now.getTime() ? rawStartedAt : (completed ? dueDate : null);
@@ -242,6 +243,7 @@ export async function main() {
       const review = completed && completedAt
         ? buildSeedReviewOutcome({ branchId, hasAdverseFinding: adverse, completedAt, instIdx: instanceCount })
         : null;
+      const reviewedBy = review?.reviewedBy && review.reviewedBy === assigneeId ? USER_ADMIN : review?.reviewedBy ?? null;
 
       instanceValues.push({
         workflowTemplateId: tmpl.id,
@@ -255,11 +257,13 @@ export async function main() {
         priority: "MEDIUM",
         score: review?.score,
         reviewStatus: review?.reviewStatus ?? null,
-        reviewedBy: review?.reviewedBy ?? null,
-        reviewedAt: review?.reviewedAt ?? null,
+        reviewedBy: reviewedBy === assigneeId ? null : reviewedBy,
+        reviewedAt: reviewedBy && reviewedBy !== assigneeId ? review?.reviewedAt ?? null : null,
         reviewComment: review?.reviewComment ?? null,
         createdAt: dueDate,
-        data: {},
+        data: resolution.coverageStatus !== "DIRECT"
+          ? { coverageStatus: resolution.coverageStatus, coverageReason: resolution.reason }
+          : {},
       });
       instanceMeta.push({
         templateId: tmpl.id,

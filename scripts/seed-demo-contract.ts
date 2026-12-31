@@ -1,5 +1,9 @@
 import { localDateString } from '@/lib/workflows/today';
-import { BRANCH_CONDESA, BRANCH_POLANCO, BRANCH_ROMA } from './seed-constants';
+import {
+  BRANCH_CONDESA, BRANCH_POLANCO, BRANCH_ROMA,
+  USER_ADMIN, USER_GERENTE, USER_SUPERVISOR,
+  USER_EMPLEADO_1, USER_EMPLEADO_2, USER_EMPLEADO_3,
+} from './seed-constants';
 
 export const DEMO_SCENARIO_VERSION = '2026-12-02.1';
 export const DEMO_TIME_ZONE = 'America/Mexico_City';
@@ -72,6 +76,70 @@ export function resolveTodayShiftSession(
 
   const totalWorkMinutes = Math.max(1, Math.round((nowMs - startAt.getTime()) / 60000));
   return { status: "IN_PROGRESS", checkInTime: startAt, endedAt: null, totalWorkMinutes };
+}
+
+export type DemoCoverageStatus = "DIRECT" | "HIGHER_ROLE_RELIEF" | "CORPORATE_RELIEF" | "UNCOVERED";
+
+export interface DemoAssigneeResolution {
+  assigneeId: string | null;
+  coverageStatus: DemoCoverageStatus;
+  reason?: string;
+}
+
+/**
+ * SA-14 (AUD-06): Resuelve el responsable de un schedule ROLE respetando rol y
+ * sucursal con las 8 cuentas demo. Nunca encubre un schedule de GERENTE o
+ * SUPERVISOR asignándoselo a un EMPLEADO (Pedro/Luisa/etc.).
+ */
+export function resolveDemoScheduleAssignee(
+  requiredRole: string,
+  branchId: string,
+): DemoAssigneeResolution {
+  const role = requiredRole.toUpperCase();
+
+  if (role === "EMPLEADO") {
+    if (branchId === BRANCH_CONDESA) return { assigneeId: USER_EMPLEADO_1, coverageStatus: "DIRECT" };
+    if (branchId === BRANCH_POLANCO) return { assigneeId: USER_EMPLEADO_2, coverageStatus: "DIRECT" };
+    if (branchId === BRANCH_ROMA) return { assigneeId: USER_EMPLEADO_3, coverageStatus: "DIRECT" };
+    return { assigneeId: null, coverageStatus: "UNCOVERED", reason: "Sin operador asignado en la sucursal." };
+  }
+
+  if (role === "SUPERVISOR") {
+    if (branchId === BRANCH_POLANCO) return { assigneeId: USER_SUPERVISOR, coverageStatus: "DIRECT" };
+    if (branchId === BRANCH_CONDESA) {
+      return {
+        assigneeId: USER_GERENTE,
+        coverageStatus: "HIGHER_ROLE_RELIEF",
+        reason: "Relevo autorizado de gerencia local por falta de supervisor en Condesa.",
+      };
+    }
+    if (branchId === BRANCH_ROMA) {
+      return {
+        assigneeId: USER_ADMIN,
+        coverageStatus: "CORPORATE_RELIEF",
+        reason: "Relevo corporativo documentado por falta de supervisor local en Roma.",
+      };
+    }
+    return { assigneeId: null, coverageStatus: "UNCOVERED", reason: "Sin supervisor elegible en la sucursal." };
+  }
+
+  if (role === "GERENTE") {
+    if (branchId === BRANCH_CONDESA) return { assigneeId: USER_GERENTE, coverageStatus: "DIRECT" };
+    if (branchId === BRANCH_POLANCO || branchId === BRANCH_ROMA) {
+      return {
+        assigneeId: USER_ADMIN,
+        coverageStatus: "CORPORATE_RELIEF",
+        reason: "Relevo corporativo documentado por falta de gerente local en sucursal.",
+      };
+    }
+    return { assigneeId: null, coverageStatus: "UNCOVERED", reason: "Sin gerente elegible en la sucursal." };
+  }
+
+  if (role === "ADMIN" || role === "SUPER_ADMIN") {
+    return { assigneeId: USER_ADMIN, coverageStatus: "DIRECT" };
+  }
+
+  return { assigneeId: null, coverageStatus: "UNCOVERED", reason: `Sin cobertura para rol ${role}.` };
 }
 
 export const DEMO_SCENARIOS = Object.freeze([
