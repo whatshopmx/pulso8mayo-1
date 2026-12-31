@@ -4,6 +4,30 @@ import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import { isApiError } from "@/lib/api/error";
 import { hasPermission, type Role } from "@/lib/permissions";
 import { SuggestedOrderService } from "@/lib/services/suggested-order-service";
+import {
+  computeSuggestedOrderQty,
+  listBranchParConfigs,
+  resolveEffectiveParLevel,
+  type ParDayKey,
+} from "@/lib/services/branch-par-config-service";
+
+const PAR_DAY_KEYS = new Set<ParDayKey>(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
+
+function resolveTargetDayParam(raw: string | null): ParDayKey {
+  if (raw && PAR_DAY_KEYS.has(raw.toLowerCase() as ParDayKey)) {
+    return raw.toLowerCase() as ParDayKey;
+  }
+  // Por defecto: mañana en CDMX (el gerente pide hoy para el par level del día siguiente)
+  const tomorrow = new Date(Date.now() + 86_400_000);
+  const weekday = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Mexico_City",
+    weekday: "short",
+  })
+    .format(tomorrow)
+    .toLowerCase()
+    .slice(0, 3) as ParDayKey;
+  return PAR_DAY_KEYS.has(weekday) ? weekday : "mon";
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -30,12 +54,29 @@ export async function GET(req: NextRequest) {
 
     await assertBranchOfCompany(session.user.companyId, branchId);
 
-    const suggestions = await SuggestedOrderService.calculate(
-      session.user.companyId,
-      branchId
-    );
+    const targetDay = resolveTargetDayParam(req.nextUrl.searchParams.get("targetDay"));
 
-    return NextResponse.json({ suggestions });
+    const [baseSuggestions, parConfigs] = await Promise.all([
+      SuggestedOrderService.calculate(session.user.companyId, branchId),
+      listBranchParConfigs({ companyId: session.user.companyId, branchId }).catch(() => []),
+    ]);
+
+    const parByItemId = new Map(parConfigs.map((cfg) => [cfg.itemId, cfg]));
+    const suggestions = baseSuggestions.map((s) => {
+      const cfg = parByItemId.get(s.itemId);
+      if (!cfg) return s;
+      const effectiveParLevel = resolveEffectiveParLevel(cfg, targetDay);
+      const parSuggestedQty = computeSuggestedOrderQty(cfg, s.currentStock, targetDay);
+      return {
+        ...s,
+        targetDay,
+        effectiveParLevel,
+        parSuggestedQty,
+        ...(cfg.parByDay?.[targetDay] !== undefined ? { suggestedQty: parSuggestedQty } : {}),
+      };
+    });
+
+    return NextResponse.json({ suggestions, targetDay });
   } catch (error) {
     if (isApiError(error)) {
       return NextResponse.json({ error: error.message }, { status: error.statusCode });
