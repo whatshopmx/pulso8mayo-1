@@ -49,7 +49,7 @@ function getFrequencyLabel(freq: string): string {
 export const cronScheduledReports = inngest.createFunction(
   {
     id: "cron-scheduled-reports",
-    triggers: [{ cron: "0 6 * * *" }],
+    triggers: [{ cron: "TZ=America/Mexico_City 0 6 * * *" }],
     retries: 2,
   },
   async ({ step }) => {

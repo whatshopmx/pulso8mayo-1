@@ -15,7 +15,7 @@ export const cronAccountingMonthlyDepreciation = inngest.createFunction(
     id: "cron-accounting-monthly-depreciation",
     retries: 3,
     concurrency: 1,
-    triggers: [{ cron: "15 6 1 * *" }],
+    triggers: [{ cron: "TZ=America/Mexico_City 15 6 1 * *" }],
   },
   async ({ step }) => {
     if (!isAccountingPostingEnabled()) return { enabled: false };

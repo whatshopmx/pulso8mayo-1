@@ -122,7 +122,7 @@ export async function executeLaborReformRemindersJob({
 export const cronLaborReformReminders = inngest.createFunction(
   {
     id: "cron-labor-reform-reminders",
-    triggers: [{ cron: "0 9 * * *" }],
+    triggers: [{ cron: "TZ=America/Mexico_City 0 9 * * *" }],
     retries: 2,
   },
   async ({ step }) => executeLaborReformRemindersJob({ step }),

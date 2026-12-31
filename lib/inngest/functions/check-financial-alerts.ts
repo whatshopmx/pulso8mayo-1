@@ -41,7 +41,7 @@ const ALERT_RECIPIENT_ROLES = ["OWNER", "ADMIN"] as const;
 export const checkFinancialAlerts = inngest.createFunction(
   {
     id: "check-financial-alerts",
-    triggers: [{ cron: "0 8 * * *" }], // Todos los días a las 8:00
+    triggers: [{ cron: "TZ=America/Mexico_City 0 8 * * *" }], // Todos los días a las 8:00 CDMX
     retries: 2,
   },
   async ({ step }) => {

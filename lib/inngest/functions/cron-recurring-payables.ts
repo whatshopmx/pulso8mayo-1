@@ -16,7 +16,7 @@ import { runRecurringPayablesCycle } from "@/lib/services/recurring-payable-serv
 export const cronRecurringPayables = inngest.createFunction(
   {
     id: "cron-recurring-payables",
-    triggers: [{ cron: "30 6 * * *" }],
+    triggers: [{ cron: "TZ=America/Mexico_City 30 6 * * *" }],
     retries: 2,
   },
   async ({ step }) => {

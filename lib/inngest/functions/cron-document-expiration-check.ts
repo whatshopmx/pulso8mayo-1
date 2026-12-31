@@ -5,7 +5,7 @@ import { runImssFileRetention } from '@/lib/cron/imss-file-retention';
 export const cronDocumentExpirationCheck = inngest.createFunction(
   {
     id: "cron-document-expiration-check",
-    triggers: [{ cron: "0 6 * * *" }],
+    triggers: [{ cron: "TZ=America/Mexico_City 0 6 * * *" }],
     retries: 2,
   },
   async ({ step }) => {

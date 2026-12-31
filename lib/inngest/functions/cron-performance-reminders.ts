@@ -4,7 +4,7 @@ import { PerformanceReminderService } from "@/lib/services/performance-reminder-
 export const cronPerformanceReminders = inngest.createFunction(
   {
     id: "cron-performance-reminders",
-    triggers: [{ cron: "0 9 * * *" }],
+    triggers: [{ cron: "TZ=America/Mexico_City 0 9 * * *" }],
     retries: 2,
   },
   async ({ step }) => {

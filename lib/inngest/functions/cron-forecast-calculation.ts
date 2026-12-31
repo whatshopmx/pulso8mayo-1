@@ -7,7 +7,7 @@ import { ForecastService } from "@/lib/services/forecast-service";
 export const cronForecastCalculation = inngest.createFunction(
   {
     id: "cron-forecast-calculation",
-    triggers: [{ cron: "0 23 * * 0" }],
+    triggers: [{ cron: "TZ=America/Mexico_City 0 23 * * 0" }],
     retries: 2,
   },
   async ({ step }) => {

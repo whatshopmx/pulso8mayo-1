@@ -22,7 +22,7 @@ import { revalidarCfdiConciliados } from "@/lib/services/cfdi-revalidation-servi
 export const cronCfdiRevalidation = inngest.createFunction(
   {
     id: "cron-cfdi-revalidation",
-    triggers: [{ cron: "0 6 3 * *" }],
+    triggers: [{ cron: "TZ=America/Mexico_City 0 6 3 * *" }],
     retries: 2,
   },
   async ({ step }) => {

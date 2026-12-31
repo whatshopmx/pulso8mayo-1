@@ -4,7 +4,7 @@ import { sendDueSoonReminders } from "@/lib/cron/send-reminders";
 export const cronSendReminders = inngest.createFunction(
   {
     id: "cron-send-reminders",
-    triggers: [{ cron: "0 8 * * *" }],
+    triggers: [{ cron: "TZ=America/Mexico_City 0 8 * * *" }],
     retries: 2,
   },
   async ({ step }) => {

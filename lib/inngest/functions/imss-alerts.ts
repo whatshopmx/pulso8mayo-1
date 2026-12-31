@@ -8,7 +8,7 @@ import { checkImssDeadlines } from "@/lib/cron/imss-deadline-alerts";
 export const imssAlerts = inngest.createFunction(
   {
     id: "imss-alerts",
-    triggers: [{ cron: "0 8 * * *" }],
+    triggers: [{ cron: "TZ=America/Mexico_City 0 8 * * *" }],
     retries: 2,
   },
   async ({ step }) => {

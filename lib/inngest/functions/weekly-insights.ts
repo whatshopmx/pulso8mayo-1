@@ -6,7 +6,7 @@ import { InsightGeneratorService } from "@/lib/services/insight-generator-servic
 export const weeklyInsights = inngest.createFunction(
   {
     id: "weekly-insights",
-    triggers: [{ cron: "0 7 * * 1" }],
+    triggers: [{ cron: "TZ=America/Mexico_City 0 7 * * 1" }],
     retries: 2,
   },
   async ({ step }) => {

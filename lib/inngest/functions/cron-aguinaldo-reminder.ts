@@ -167,7 +167,7 @@ export async function executeAguinaldoReminderJob({
 export const cronAguinaldoReminder = inngest.createFunction(
   {
     id: "cron-aguinaldo-reminder",
-    triggers: [{ cron: "0 8 1-19 12 *" }], // 1 al 19 de diciembre, 08:00
+    triggers: [{ cron: "TZ=America/Mexico_City 0 8 1-19 12 *" }], // 1 al 19 de diciembre, 08:00 CDMX
     retries: 2,
   },
   async ({ step }) => executeAguinaldoReminderJob({ step }),
