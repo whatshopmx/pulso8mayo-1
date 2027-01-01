@@ -26,10 +26,18 @@
 // foto del día, no un listado de novedades.
 
 import { withCompanyContext } from "@/lib/db/tenant-context";
-import { inventoryItems, inventoryBatches, stockCounts, inventorySnapshots, branches } from "@/lib/db/schema";
+import {
+  inventoryItems,
+  inventoryBatches,
+  stockCounts,
+  inventorySnapshots,
+  inventoryDailyValuations,
+  branches,
+} from "@/lib/db/schema";
 import { eq, and, sql, inArray } from "drizzle-orm";
 import { roundQty } from "./stock-count-service";
 import { localDateString } from "@/lib/workflows/today";
+import { computeDailyValuationCents } from "@/lib/inventory/inventory-kpis";
 
 export interface SnapshotRow {
   companyId: string;
@@ -158,6 +166,77 @@ export class InventorySnapshotService {
       });
 
     return rows.length;
+    });
+  }
+
+  /**
+   * INV-CTL-08: valorización diaria del inventario de la sucursal.
+   *
+   * Idempotente por el único `(companyId, branchId, snapshotDate)`: correrlo
+   * dos veces el mismo día actualiza `valueCents` en vez de duplicar la fila.
+   * Valora todos los ítems activos con lotes `AVAILABLE` y cantidad `> 0`,
+   * no sólo los de alto valor. La precedencia de costo y el redondeo por lote
+   * viven en `computeDailyValuationCents`.
+   */
+  static async buildDailyValuation(
+    companyId: string,
+    branchId: string,
+    date?: string | Date,
+  ): Promise<number> {
+    return withCompanyContext({ companyId, branchId }, async (tx) => {
+      let valuationDate: string;
+      if (typeof date === "string") {
+        valuationDate = date;
+      } else {
+        const branch = await tx.query.branches.findFirst({
+          where: eq(branches.id, branchId),
+        });
+        valuationDate = localDateString(date ?? new Date(), branch?.timezone);
+      }
+
+      const rows = await tx
+        .select({
+          currentQuantity: inventoryBatches.currentQuantity,
+          batchUnitCost: inventoryBatches.unitCost,
+          averageCost: inventoryItems.averageCost,
+          lastCost: inventoryItems.lastCost,
+          standardCost: inventoryItems.standardCost,
+        })
+        .from(inventoryBatches)
+        .innerJoin(inventoryItems, eq(inventoryBatches.itemId, inventoryItems.id))
+        .where(
+          and(
+            eq(inventoryItems.companyId, companyId),
+            eq(inventoryItems.active, true),
+            eq(inventoryBatches.branchId, branchId),
+            eq(inventoryBatches.status, "AVAILABLE"),
+            sql`${inventoryBatches.currentQuantity} > 0`,
+          ),
+        );
+
+      const valueCents = computeDailyValuationCents(rows);
+
+      await tx
+        .insert(inventoryDailyValuations)
+        .values({
+          companyId,
+          branchId,
+          valuationDate,
+          valueCents,
+        })
+        .onConflictDoUpdate({
+          target: [
+            inventoryDailyValuations.companyId,
+            inventoryDailyValuations.branchId,
+            inventoryDailyValuations.valuationDate,
+          ],
+          set: {
+            valueCents: sql`excluded.value_cents`,
+            updatedAt: sql`now()`,
+          },
+        });
+
+      return 1;
     });
   }
 }

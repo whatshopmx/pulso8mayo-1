@@ -76,3 +76,6 @@ export * from './inventory-shortfalls';
 
 // INV-CTL-06: cyclic count ABC configuration and idempotent daily runs.
 export * from './cyclic-counts';
+
+// INV-CTL-08: daily inventory valuation per branch for KPI averages.
+export * from './inventory-daily-valuations';

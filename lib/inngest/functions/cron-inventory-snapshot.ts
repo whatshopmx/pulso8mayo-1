@@ -44,6 +44,7 @@ export const cronInventorySnapshot = inngest.createFunction(
         });
 
         let snapshots = 0;
+        let valuations = 0;
         let branchesSnapshot = 0;
 
         for (const company of activeCompanies) {
@@ -60,11 +61,17 @@ export const cronInventorySnapshot = inngest.createFunction(
             // Roo (UTC-5) y otra en CDMX (UTC-6) no siempre cierra el mismo día.
             const cierre = addCalendarDays(localDateString(new Date(), branch.timezone), -1);
             snapshots += await InventorySnapshotService.buildSnapshot(company.id, branch.id, cierre);
+            // INV-CTL-08: misma fecha de cierre que el snapshot de conteo.
+            valuations += await InventorySnapshotService.buildDailyValuation(
+              company.id,
+              branch.id,
+              cierre
+            );
           }
         }
 
         logger.info(
-          { companies: activeCompanies.length, branches: branchesSnapshot, snapshots },
+          { companies: activeCompanies.length, branches: branchesSnapshot, snapshots, valuations },
           "Inventory snapshots built"
         );
 
@@ -74,6 +81,7 @@ export const cronInventorySnapshot = inngest.createFunction(
           companies: activeCompanies.length,
           branches: branchesSnapshot,
           snapshots,
+          valuations,
         };
       } catch (error) {
         logger.error({ error }, "Inventory snapshot job failed");

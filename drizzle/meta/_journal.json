@@ -1478,6 +1478,13 @@
       "when": 1798160000021,
       "tag": "0224_inventory_cyclic_counts",
       "breakpoints": true
+    },
+    {
+      "idx": 212,
+      "version": "7",
+      "when": 1798160000022,
+      "tag": "0225_inventory_daily_valuations",
+      "breakpoints": true
     }
   ]
 }
