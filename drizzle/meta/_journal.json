@@ -1485,6 +1485,13 @@
       "when": 1798160000022,
       "tag": "0225_inventory_daily_valuations",
       "breakpoints": true
+    },
+    {
+      "idx": 213,
+      "version": "7",
+      "when": 1798160000023,
+      "tag": "0226_inventory_item_allocation_policy",
+      "breakpoints": true
     }
   ]
 }

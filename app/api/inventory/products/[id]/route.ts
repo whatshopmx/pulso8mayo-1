@@ -7,7 +7,10 @@ import { requireAuth, requireTenant } from "@/lib/tenant-context";
 import { hasPermission } from "@/lib/permissions";
 import { ApiError, isApiError } from "@/lib/api/error";
 import { normalizeSku, duplicateSkuMessage, isUniqueViolation } from "@/lib/inventory/sku";
-import { parsePurchaseUnitConfig } from "@/lib/inventory/purchase-unit";
+import {
+  parsePurchaseUnitConfig,
+  isPurchaseUnitConfigError,
+} from "@/lib/inventory/purchase-unit";
 
 const updateProductSchema = z.object({
   name: z.string().min(1).optional(),
@@ -15,6 +18,7 @@ const updateProductSchema = z.object({
   barcode: z.string().optional(),
   category: z.string().optional(),
   unit: z.string().optional(),
+  batchAllocationPolicy: z.enum(["FEFO", "FIFO"]).optional(),
   purchaseUnit: z.string().nullable().optional(),
   purchaseUnitFactor: z.union([z.number(), z.string()]).nullable().optional(),
   minLevel: z.number().optional(),
@@ -148,7 +152,7 @@ export async function PATCH(
             hasPurchaseUnitField ? data.purchaseUnit : currentItem.purchaseUnit,
             hasPurchaseFactorField ? data.purchaseUnitFactor : currentItem.purchaseUnitFactor
           );
-          if (!parsed.ok) throw ApiError.badRequest(parsed.error);
+          if (isPurchaseUnitConfigError(parsed)) throw ApiError.badRequest(parsed.error);
           purchaseUnitValues = {
             purchaseUnit: parsed.purchaseUnit,
             purchaseUnitFactor: parsed.purchaseUnitFactor,
@@ -225,8 +229,13 @@ export async function PATCH(
           }
         }
 
+        const {
+          purchaseUnit: _ignoredPurchaseUnit,
+          purchaseUnitFactor: _ignoredPurchaseUnitFactor,
+          ...updateBase
+        } = data;
         const updateValues = {
-          ...data,
+          ...updateBase,
           ...(hasSkuField ? { sku: normalizedSku } : {}),
           ...(purchaseUnitValues ?? {}),
           updatedAt: new Date(),

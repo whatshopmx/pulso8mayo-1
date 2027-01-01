@@ -8,7 +8,10 @@ import { hasPermission, type Role } from "@/lib/permissions";
 import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import { ApiError, isApiError } from "@/lib/api/error";
 import { normalizeSku, duplicateSkuMessage, isUniqueViolation } from "@/lib/inventory/sku";
-import { parsePurchaseUnitConfig } from "@/lib/inventory/purchase-unit";
+import {
+  parsePurchaseUnitConfig,
+  isPurchaseUnitConfigError,
+} from "@/lib/inventory/purchase-unit";
 
 const createProductSchema = z.object({
   name: z.string().min(1),
@@ -18,6 +21,7 @@ const createProductSchema = z.object({
   minLevel: z.number().optional(),
   maxLevel: z.number().optional(),
   unit: z.string().default('UNIT'),
+  batchAllocationPolicy: z.enum(["FEFO", "FIFO"]).optional(),
   purchaseUnit: z.string().nullable().optional(),
   purchaseUnitFactor: z.union([z.number(), z.string()]).nullable().optional(),
   supplierId: z.string().uuid().optional(),
@@ -150,7 +154,7 @@ export async function POST(req: Request) {
     const sku = normalizeSku(data.sku);
     normalizedSku = sku;
     const purchaseUnitConfig = parsePurchaseUnitConfig(data.purchaseUnit, data.purchaseUnitFactor);
-    if (!purchaseUnitConfig.ok) {
+    if (isPurchaseUnitConfigError(purchaseUnitConfig)) {
       throw ApiError.badRequest(purchaseUnitConfig.error);
     }
 
@@ -201,6 +205,7 @@ export async function POST(req: Request) {
           companyId: user.companyId!,
           ...data,
           sku,
+          batchAllocationPolicy: data.batchAllocationPolicy,
           purchaseUnit: purchaseUnitConfig.purchaseUnit,
           purchaseUnitFactor: purchaseUnitConfig.purchaseUnitFactor,
         }).returning();

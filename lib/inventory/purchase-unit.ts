@@ -46,6 +46,16 @@ export type PurchaseUnitParseResult =
   | { ok: false; error: string };
 
 /**
+ * Type guard explícito: la variante de éxito es una intersección y con
+ * `strict: false` TypeScript no la discrimina de forma fiable con `!result.ok`.
+ */
+export function isPurchaseUnitConfigError(
+  result: PurchaseUnitParseResult,
+): result is { ok: false; error: string } {
+  return result.ok === false;
+}
+
+/**
  * Valida y normaliza el par `purchaseUnit` / `purchaseUnitFactor`.
  *
  * Reglas: ambos nulos/vacíos → ambos `null`; si uno está presente el otro

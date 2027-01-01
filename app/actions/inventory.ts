@@ -4,7 +4,17 @@ import { InventoryService } from "@/lib/services/inventory-service";
 import { getSession } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { parsePurchaseUnitConfig } from "@/lib/inventory/purchase-unit";
+import {
+    parsePurchaseUnitConfig,
+    isPurchaseUnitConfigError,
+} from "@/lib/inventory/purchase-unit";
+
+function readAllocationPolicy(formData: FormData) {
+    const policy = formData.get("batchAllocationPolicy");
+    if (policy === null) return undefined;
+    if (policy !== "FEFO" && policy !== "FIFO") throw new Error("Política de lotes inválida");
+    return policy;
+}
 
 export async function createProduct(formData: FormData) {
     const session = await getSession();
@@ -42,7 +52,7 @@ export async function createProduct(formData: FormData) {
         typeof purchaseUnitRaw === "string" ? purchaseUnitRaw : null,
         (formData.get("purchaseUnitFactor") as string | null) ?? null,
     );
-    if (!purchaseUnitConfig.ok) {
+    if (isPurchaseUnitConfigError(purchaseUnitConfig)) {
         throw new Error(purchaseUnitConfig.error);
     }
 
@@ -67,6 +77,7 @@ export async function createProduct(formData: FormData) {
         presentation,
         standardCost,
         isHighValue,
+        batchAllocationPolicy: readAllocationPolicy(formData),
         purchaseUnit: purchaseUnitConfig.purchaseUnit,
         purchaseUnitFactor: purchaseUnitConfig.purchaseUnitFactor,
         userId: session.user.id
@@ -112,7 +123,7 @@ export async function updateProduct(id: string, formData: FormData) {
         typeof purchaseUnitRaw === "string" ? purchaseUnitRaw : null,
         (formData.get("purchaseUnitFactor") as string | null) ?? null,
     );
-    if (!purchaseUnitConfig.ok) {
+    if (isPurchaseUnitConfigError(purchaseUnitConfig)) {
         throw new Error(purchaseUnitConfig.error);
     }
 
@@ -135,6 +146,7 @@ export async function updateProduct(id: string, formData: FormData) {
         presentation,
         standardCost,
         isHighValue,
+        batchAllocationPolicy: readAllocationPolicy(formData),
         purchaseUnit: purchaseUnitConfig.purchaseUnit,
         purchaseUnitFactor: purchaseUnitConfig.purchaseUnitFactor,
     }, session.user.id);

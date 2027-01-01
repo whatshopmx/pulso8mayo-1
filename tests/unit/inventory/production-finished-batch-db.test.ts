@@ -31,7 +31,7 @@ beforeAll(async () => {
   await pglite.exec(`
     CREATE TABLE branches (id uuid PRIMARY KEY, company_id uuid NOT NULL, name text);
     CREATE TABLE recipes (id uuid PRIMARY KEY, company_id uuid NOT NULL, name text, hold_time_minutes integer);
-    CREATE TABLE inventory_items (id uuid PRIMARY KEY, company_id uuid NOT NULL, name text, unit text NOT NULL);
+    CREATE TABLE inventory_items (batch_allocation_policy text DEFAULT 'FEFO', id uuid PRIMARY KEY, company_id uuid NOT NULL, name text, unit text NOT NULL);
     CREATE TABLE unit_conversions (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       company_id uuid NOT NULL,

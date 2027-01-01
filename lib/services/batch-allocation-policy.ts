@@ -114,3 +114,9 @@ export function allocateEligibleBatches(batches: readonly BatchCandidate[], requ
   return { allocations, requestedQuantity: requested / SCALE,
     allocatedQuantity: (requested - remaining) / SCALE, shortfallQuantity: remaining / SCALE };
 }
+
+export function resolveItemAllocationPolicy(value?: string | null): NonNullable<AllocationRequest['policy']> {
+  return value === 'FIFO'
+    ? { strategy: 'FIFO', expiration: 'NONE' }
+    : { strategy: 'FEFO', expiration: 'UNKNOWN' };
+}

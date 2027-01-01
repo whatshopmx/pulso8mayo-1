@@ -18,7 +18,7 @@
 import { db } from "@/lib/db";
 import { branches, inventoryBatches, inventoryItems } from "@/lib/db/schema";
 import { eq, and, sql } from "drizzle-orm";
-import { allocateEligibleBatches, type AllocationRequest, type BatchAllocationPlan } from './batch-allocation-policy';
+import { allocateEligibleBatches, resolveItemAllocationPolicy, type AllocationRequest, type BatchAllocationPlan } from './batch-allocation-policy';
 
 /** El `tx` que entrega `db.transaction` callback — derivado, sin `any`. */
 type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -49,6 +49,7 @@ export async function allocateScopedBatches(executor: DbExecutor, request: Scope
   allocateEligibleBatches([], { ...scope, now: new Date() });
   const requireProductionGenealogy = requiredOrigin === 'PRODUCTION';
   const baseSelection = {
+    allocationPolicy: inventoryItems.batchAllocationPolicy,
     id: inventoryBatches.id, companyId: inventoryItems.companyId,
     branchId: inventoryBatches.branchId, itemId: inventoryBatches.itemId,
     status: inventoryBatches.status, currentQuantity: inventoryBatches.currentQuantity,
@@ -72,7 +73,7 @@ export async function allocateScopedBatches(executor: DbExecutor, request: Scope
     .orderBy(inventoryBatches.id)
     .for('update', { of: inventoryBatches });
   // El reloj se toma DESPUÉS del await: un lote puede vencer mientras espera.
-  return allocateEligibleBatches(batches, { ...scope, now: new Date() });
+  return allocateEligibleBatches(batches, { ...scope, policy: resolveItemAllocationPolicy(batches[0]?.allocationPolicy), now: new Date() });
 }
 
 /**
@@ -91,43 +92,9 @@ export async function allocateFEFO(
 ): Promise<FefoAllocation[]> {
   if (!Number.isFinite(quantity) || quantity <= 0) return [];
 
-  const batches = await executor
-    .select({
-      id: inventoryBatches.id,
-      currentQuantity: inventoryBatches.currentQuantity,
-      unitCost: inventoryBatches.unitCost,
-      expirationDate: inventoryBatches.expirationDate,
-      createdAt: inventoryBatches.createdAt,
-    })
-    .from(inventoryBatches)
-    .where(
-      and(
-        eq(inventoryBatches.branchId, branchId),
-        eq(inventoryBatches.itemId, itemId),
-        eq(inventoryBatches.status, "AVAILABLE"),
-        sql`${inventoryBatches.currentQuantity} > 0`
-      )
-    )
-    .orderBy(inventoryBatches.expirationDate, inventoryBatches.createdAt)
-    .for("update");
-
-  const allocations: FefoAllocation[] = [];
-  let remaining = quantity;
-
-  for (const batch of batches) {
-    if (remaining <= 0) break;
-
-    const current = Number(batch.currentQuantity);
-    const take = Math.min(current, remaining);
-    if (take <= 0) continue;
-
-    allocations.push({
-      batchId: batch.id,
-      quantity: take,
-      unitCost: batch.unitCost === null ? null : Number(batch.unitCost),
-    });
-    remaining -= take;
-  }
-
-  return allocations;
+  const [item] = await executor.select({ companyId: inventoryItems.companyId })
+    .from(inventoryItems).where(eq(inventoryItems.id, itemId)).limit(1);
+  if (!item) return [];
+  const plan = await allocateScopedBatches(executor, { companyId: item.companyId, itemId, branchId, quantity });
+  return plan.allocations;
 }

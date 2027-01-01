@@ -1030,6 +1030,7 @@ export const inventoryItems = pgTable("inventory_items", {
     // INV-CTL-02: unidad de compra opcional y factor a la unidad base/consumo.
     // Ambos nulos o ambos presentes (factor > 0). Sin unidad de compra el
     // factor efectivo es 1.
+    batchAllocationPolicy: text("batch_allocation_policy").notNull().default("FEFO"),
     purchaseUnit: text("purchase_unit"),
     purchaseUnitFactor: numeric("purchase_unit_factor", { precision: 12, scale: 6 }),
     minLevel: integer("min_level").default(0),
@@ -1081,6 +1082,7 @@ export const inventoryItems = pgTable("inventory_items", {
         .on(table.companyId, sql`lower(btrim(${table.sku}))`)
         .where(sql`${table.sku} IS NOT NULL AND btrim(${table.sku}) <> ''`),
     // INV-CTL-02: el par unidad de compra/factor se captura junto o no existe.
+    check("inventory_items_batch_allocation_policy_check", sql`${table.batchAllocationPolicy} IN ('FEFO', 'FIFO')`),
     check("inventory_items_purchase_unit_check", sql`(${table.purchaseUnit} IS NULL AND ${table.purchaseUnitFactor} IS NULL) OR (${table.purchaseUnit} IS NOT NULL AND btrim(${table.purchaseUnit}) <> '' AND ${table.purchaseUnitFactor} IS NOT NULL AND ${table.purchaseUnitFactor} > 0)`),
     pgPolicy("sale_inventory_catalog_tenant", { for: "select", to: "public",
         using: sql`${table.companyId} = nullif(current_setting('app.current_company_id', true), '')::uuid` }),

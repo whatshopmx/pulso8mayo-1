@@ -51,7 +51,7 @@ beforeAll(async () => {
   }
   await db.execute(sql`CREATE ROLE pulso_app NOSUPERUSER NOBYPASSRLS`);
   await db.execute(sql`CREATE UNIQUE INDEX sale_policy_test_projection ON sales_entries (company_id, branch_id, sale_date, recipe_id)`);
-  for (const number of ['0137', '0138', '0139', '0141', '0159', '0160', '0162']) {
+  for (const number of ['0137', '0138', '0139', '0141', '0159', '0160', '0162', '0226']) {
     const file = readdirSync('drizzle').find(name => name.startsWith(`${number}_`) && name.endsWith('.sql'))!;
     for (const statement of readFileSync(`drizzle/${file}`, 'utf8').split('--> statement-breakpoint').filter(s => s.trim())) {
       await db.execute(sql.raw(statement));

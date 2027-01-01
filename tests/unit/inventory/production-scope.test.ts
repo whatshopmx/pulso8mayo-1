@@ -101,7 +101,7 @@ function base(): Record<string, unknown[]> {
         currentQuantity: "20",
         status: "AVAILABLE",
         unitCost: 20,
-        expirationDate: new Date("2027-01-01T00:00:00Z"),
+        expirationDate: new Date(Date.now() + 86_400_000),
         receivedAt: null,
         createdAt: null,
       },

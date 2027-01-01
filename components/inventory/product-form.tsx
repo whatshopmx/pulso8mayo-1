@@ -193,6 +193,17 @@ export function ProductForm({ suppliers = [], initialData }: ProductFormProps) {
                             </p>
                         </div>
                     </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="batchAllocationPolicy">Orden de salida de lotes</Label>
+                        <Select name="batchAllocationPolicy" defaultValue={initialData?.batchAllocationPolicy ?? "FEFO"}>
+                            <SelectTrigger id="batchAllocationPolicy"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="FEFO">FEFO · Primero en caducar</SelectItem>
+                                <SelectItem value="FIFO">FIFO · Primero en recibirse</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <p className="text-sm text-muted-foreground">Solo FIFO admite lotes sin caducidad. Ambos excluyen lotes vencidos.</p>
+                    </div>
                     {purchaseUnitError && (
                         <p role="alert" className="text-sm text-destructive">{purchaseUnitError}</p>
                     )}
