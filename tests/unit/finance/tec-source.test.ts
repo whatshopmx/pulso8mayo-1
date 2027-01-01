@@ -20,6 +20,9 @@ beforeAll(async()=>{
     CREATE TABLE accounting_rules(id uuid,company_id uuid,active boolean,effective_from date,event_type text);
     CREATE TABLE accounting_rule_entries(rule_id uuid,company_id uuid,account_id uuid,role text);
     CREATE TABLE accounting_source_links(company_id uuid,account_id uuid,bank_account_id uuid);
+    CREATE TABLE accounting_journals(id uuid, company_id uuid,branch_id uuid,legal_entity_id uuid,status text,
+      posted_at timestamp DEFAULT now(),accounting_date date DEFAULT current_date);
+    CREATE TABLE accounting_journal_lines(company_id uuid,journal_id uuid,account_id uuid,debit_cents bigint,credit_cents bigint);
     INSERT INTO branches VALUES ('${id(2)}','${id(1)}','${id(3)}',true);
     INSERT INTO legal_entities VALUES ('${id(1)}','${id(3)}',true,true);
     INSERT INTO accounting_rules VALUES ('${id(9)}','${id(1)}',true,current_date,'SALE_RECOGNIZED');
@@ -32,6 +35,7 @@ beforeAll(async()=>{
     if(i!==8) await db.query("INSERT INTO accounting_rule_entries VALUES ($1,$2,$3,'CASH')",[id(9),id(1),id(i)]);
   }
   await migrate("0214_treasury_cash_sources");
+  await migrate("0215_treasury_cash_opening");
   await db.exec(`SET ROLE pulso_app; SET app.current_actor_id='owner'; SET app.current_company_id='${id(1)}'; SET app.current_branch_id='${id(2)}';`);
 },30000);
 afterAll(()=>db.close());
@@ -47,4 +51,26 @@ it("mantiene un vínculo activo y deja historial por sucursal",async()=>{
   await db.exec(`SET app.current_branch_id='${id(2)}'; UPDATE treasury_cash_sources SET disabled_by='owner'`);
   await insert();
   expect((await db.query("select * from treasury_cash_sources")).rows).toHaveLength(2);
+});
+it("conciles the count once and flags late postings and unassigned movements",async()=>{
+  await db.exec(`RESET ROLE;
+    INSERT INTO accounting_journals(id,company_id,branch_id,legal_entity_id,status)
+      VALUES ('${id(13)}','${id(1)}','${id(2)}','${id(3)}','POSTED');
+    INSERT INTO accounting_journal_lines VALUES ('${id(1)}','${id(13)}','${id(4)}',4500000,0);
+    SET ROLE pulso_app;`);
+  const open=(count:number)=>db.query(`INSERT INTO treasury_cash_openings(source_id,company_id,branch_id,counted_by,evidence,counted_cents)
+    SELECT id,company_id,branch_id,'owner','Folio 1001',$1 FROM treasury_cash_sources WHERE disabled_at IS NULL`,[count]);
+  await expect(open(20)).rejects.toMatchObject({code:"23514"});
+  await open(4500000);
+  await expect(open(4500000)).rejects.toMatchObject({code:"23505"});
+  const ledger=async()=>(await db.query("select * from tec_cash_ledger((select id from treasury_cash_sources where disabled_at is null))")).rows[0];
+  expect(await ledger()).toMatchObject({balance:4500000,ambiguous:false,retroactive:false});
+  await db.exec(`RESET ROLE;
+    INSERT INTO accounting_journals(id,company_id,branch_id,legal_entity_id,status,accounting_date)
+      VALUES ('${id(14)}','${id(1)}','${id(2)}','${id(3)}','POSTED',current_date-1);
+    INSERT INTO accounting_journal_lines VALUES ('${id(1)}','${id(14)}','${id(4)}',0,500000);
+    SET ROLE pulso_app;`);
+  expect(await ledger()).toMatchObject({balance:4000000,retroactive:true});
+  await db.exec("RESET ROLE; UPDATE accounting_journals SET branch_id=null; SET ROLE pulso_app");
+  expect(await ledger()).toMatchObject({ambiguous:true});
 });

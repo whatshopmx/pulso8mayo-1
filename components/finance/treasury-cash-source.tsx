@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 type Account = { id: string; code: string; name: string; entity: string; entityId: string };
-type Data = { active: (Account & {eligible:boolean}) | null; options: Account[]; canManage: boolean };
+type Data = { active: (Account & {eligible:boolean;balance:string;blocked:boolean;countedAt?:string}) | null;
+  options: Account[]; canManage: boolean; posting:boolean };
 
 export function TreasuryCashSource({branchId}: {branchId:string}) {
   const url = "/api/finance/treasury/cash-sources?branchId=" + encodeURIComponent(branchId);
@@ -61,6 +62,26 @@ export function TreasuryCashSource({branchId}: {branchId:string}) {
       </label>
       <Button className="h-11" disabled={busy}>Vincular caja</Button>
     </form> : <p>Sin caja vinculada. Revisa la cuenta de efectivo de ventas en Contabilidad con un administrador.</p>)}
+    {active && <>
+      <p>Saldo contable · {new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(Number(active.balance)/100)}</p>
+      {active.blocked ? <p role="alert">Revisa movimientos sin asignar o posteriores al corte antes de usar la caja.</p>
+        : !data.posting ? <p>Publicación contable desactivada.</p>
+        : active.countedAt ? <p>Apertura conciliada el {new Date(active.countedAt).toLocaleString("es-MX")}</p>
+        : active.eligible && data.canManage && <form className="flex flex-wrap items-end gap-3" onSubmit={e=>{
+          e.preventDefault();
+          const form=new FormData(e.currentTarget);
+          if(confirm("¿Confirmar el conteo físico de apertura? Se conservará en el historial."))
+            void change({action:"open",sourceId:active.id,countedCents:Math.round(Number(form.get("amount"))*100),evidence:form.get("evidence")});
+        }}>
+          <label className="grid gap-1">Conteo físico (MXN)
+            <input required type="number" min="0" step="0.01" name="amount" className="h-11 rounded-md border px-3"/>
+          </label>
+          <label className="grid gap-1">Folio del arqueo
+            <input required minLength={4} maxLength={160} name="evidence" className="h-11 rounded-md border px-3"/>
+          </label>
+          <Button className="h-11" disabled={busy}>Registrar apertura</Button>
+        </form>}
+    </>}
     <p className="text-muted-foreground">El vínculo identifica la cuenta contable. Los pagos en efectivo siguen desactivados.</p>
   </section>;
 }
