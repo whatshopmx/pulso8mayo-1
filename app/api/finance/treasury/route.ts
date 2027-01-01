@@ -147,6 +147,7 @@ export async function POST(req: NextRequest) {
           for (const it of items) {
             await TreasuryService.addItemToRun({
               paymentRunId: run.id,
+              allowedBranchId: effectiveBranchId,
               companyId,
               itemType: it.itemType,
               referenceId: it.referenceId,

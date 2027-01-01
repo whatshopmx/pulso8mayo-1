@@ -1,3 +1,4 @@
+import { resolveBranchScope } from "@/lib/branch-scope";
 import { NextRequest } from "next/server";
 import { requirePermissionApi } from "@/lib/rbac/abac";
 import { ApiHandler } from "@/lib/api/response";
@@ -44,7 +45,9 @@ export async function POST(
 
     // La pertenencia al tenant y el estado DRAFT los afirma el servicio, con el
     // `companyId` de la sesión: la regla vive donde se escribe, no en la ruta.
+    const scope = resolveBranchScope(ctx.userRole,ctx.userBranchId,null);
     const item = await TreasuryService.addItemToRun({
+      allowedBranchId:scope.kind==="BRANCH" ? scope.branchId : scope.kind==="NONE" ? undefined : null,
       paymentRunId,
       companyId: ctx.userCompanyId,
       itemType,

@@ -866,7 +866,7 @@ export class TreasuryService {
     /** FC-13: explicit partial invoice application, bounded by its current balance. */
     invoicePaymentAmountCents?: number;
     notes?: string;
-  }, q?: Transaccion): Promise<{
+  }, q?: Transaccion, cashBranchId?: string): Promise<{
     amountCents: number;
     counterparty: string;
     /** Cuenta verificada de proveedor, vigente al momento de agregar la partida (A2.1). */
@@ -1081,6 +1081,16 @@ export class TreasuryService {
           );
         }
 
+        if (cashBranchId) {
+          if (!q || expense.branchId !== cashBranchId || !isAccountingPostingEnabled())
+            throw ApiError.conflict("Se requiere un gasto contabilizado de la misma sucursal.");
+          const remaining = await remainingExpenseCents(q, companyId, expense.id);
+          const amountCents = input.amountCents ?? remaining;
+          if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > remaining)
+            throw ApiError.conflict("El importe supera el saldo del gasto o no es válido.");
+          return {amountCents, counterparty: expense.description};
+        }
+
         const verifiedAccount = await executor.query.payeeBankAccounts.findFirst({
           where: and(
             eq(payeeBankAccounts.payeeId, expense.payeeId),
@@ -1245,6 +1255,7 @@ export class TreasuryService {
    * empresa con su `id` conocido entraba al lote (G1.2).
    */
   static async addItemToRun(input: {
+    allowedBranchId?: string | null;
     paymentRunId: string;
     companyId: string;
     itemType: typeof paymentRunItemTypeEnum.enumValues[number];
@@ -1269,6 +1280,14 @@ export class TreasuryService {
     // La partida y el total de la corrida se escriben juntos: antes eran dos
     // escrituras sueltas y un fallo entre ellas dejaba la corrida cuadrando mal.
     return db.transaction(async (tx) => {
+      if (run.cashSourceId) {
+        if (!run.branchId || input.allowedBranchId === undefined ||
+            (input.allowedBranchId !== null && input.allowedBranchId !== run.branchId) ||
+            process.env.TREASURY_CASH_DRAFTS !== "1" || !isAccountingPostingEnabled())
+          throw ApiError.forbidden("No puedes agregar partidas de efectivo a esta sucursal.");
+        if (itemType !== "OPERATING_EXPENSE") throw ApiError.badRequest("Selecciona un gasto operativo aprobado.");
+        await setTenantContext(tx,{companyId,branchId:run.branchId});
+      }
       const [corridaActual] = await tx.select({ status: paymentRuns.status }).from(paymentRuns)
         .where(and(eq(paymentRuns.id, paymentRunId), eq(paymentRuns.companyId, companyId))).for("update");
       if (!corridaActual) throw ApiError.notFound("Corrida de pago no encontrada");
@@ -1288,7 +1307,12 @@ export class TreasuryService {
       }
 
       const { amountCents, bankAccountId, payeeBankAccountId, clabeLast4, payrollSnapshot } =
-        await TreasuryService.assertCounterpartyPayable(input, tx);
+        await TreasuryService.assertCounterpartyPayable(input, tx, run.cashSourceId ? run.branchId : undefined);
+      if (run.cashSourceId) {
+        const balance = await tx.execute(sql`SELECT available FROM tec_available(${run.cashSourceId})
+          WHERE available >= ${amountCents} + (SELECT total_amount_cents FROM payment_runs WHERE id=${paymentRunId})`);
+        if (!balance.rows.length) throw ApiError.conflict("El total supera el disponible de Caja.");
+      }
 
       // Si la corrida está acotada a una sucursal, no admitir partidas de otra sucursal.
       if (run.branchId && itemType === "INVOICE") {
@@ -1377,6 +1401,7 @@ export class TreasuryService {
           paidAt: run.runDate.toISOString().slice(0, 10),
           source: "TREASURY",
           paymentRunItemId: item.id,
+          ...(run.cashSourceId ? {paymentMethod: "EFECTIVO" as const}:{}),
         });
       }
 
@@ -1639,6 +1664,7 @@ export class TreasuryService {
           currency: paymentRuns.currency,
           sourceAccount: paymentRuns.sourceAccount,
           sourceBankAccountId: paymentRuns.sourceBankAccountId,
+          cashSourceId: paymentRuns.cashSourceId,
           preparedBy: paymentRuns.preparedBy,
           approvedBy: paymentRuns.approvedBy,
           createdAt: paymentRuns.createdAt,

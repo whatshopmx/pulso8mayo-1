@@ -70,7 +70,7 @@ async function handle(req: NextRequest, write: boolean) {
         FROM accounting_accounts a JOIN legal_entities le ON le.company_id=a.company_id
         WHERE a.company_id=${companyId} AND tec_cash_eligible(a.company_id,${branchId},le.id,a.id)
         ORDER BY a.code`)).rows : [];
-      return {active: active.rows[0] ?? null, options, canManage, posting: process.env.ACCOUNTING_POSTING_ENABLED === "1"};
+      return {drafts:process.env.TREASURY_CASH_DRAFTS==="1",active: active.rows[0] ?? null, options, canManage, posting: process.env.ACCOUNTING_POSTING_ENABLED === "1"};
     });
     return ApiHandler.success(data);
   } catch (error) {

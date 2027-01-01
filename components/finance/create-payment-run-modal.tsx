@@ -73,6 +73,22 @@ export function CreatePaymentRunModal({
   /** Cuenta de origen del catálogo propio: de dónde saldrá el dinero. */
   const [bankAccounts, setBankAccounts] = useState<CompanyBankAccountOption[]>([]);
   const [sourceBankAccountId, setSourceBankAccountId] = useState("");
+  const [cash,setCash] = useState<{branch:string;id:string;label:string;balance:number}>();
+  const [selectedCash,setSelectedCash] = useState("");
+  const cashOption = cash?.branch === branchId ? cash : undefined;
+  const cashSelected = Boolean(selectedCash && selectedCash === cashOption?.id);
+  useEffect(()=>{
+    if(!open || branchId==="ALL" || process.env.NEXT_PUBLIC_TREASURY_CASH_CONFIG!=="1") return;
+    const controller=new AbortController();
+    fetch("/api/finance/treasury/cash-sources?branchId="+encodeURIComponent(branchId),
+      {signal:controller.signal,cache:"no-store"}).then(r=>r.json()).then(({data})=>{
+        if(controller.signal.aborted) return;
+        const a=data?.active;
+        setCash(data?.posting && data.drafts && a?.eligible && a.available!=null ?
+          {branch:branchId,id:a.id,label:a.code+" · "+a.name,balance:Number(a.available)}:undefined);
+      }).catch(()=>{if(!controller.signal.aborted) setCash(undefined)});
+    return ()=>controller.abort();
+  },[open,branchId]);
 
   const initialTotalCents = useMemo(
     () => initialItems?.reduce((sum, it) => sum + it.amountCents, 0) ?? 0,
@@ -136,6 +152,11 @@ export function CreatePaymentRunModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (selectedCash && (!cashSelected || !cashOption || initialTotalCents>cashOption.balance ||
+      initialItems?.some(it=>it.itemType!=="OPERATING_EXPENSE"))) {
+      toast.error("Revisa la caja, el saldo disponible y los gastos seleccionados.");
+      return;
+    }
     if (!title || !runDate) {
       toast.error("Campos incompletos", { description: "Por favor proporciona un título y fecha de ejecución." });
       return;
@@ -152,8 +173,9 @@ export function CreatePaymentRunModal({
             title,
             runDate,
             branchId: branchId === "ALL" ? null : branchId,
+            cashSourceId: cashSelected ? selectedCash : undefined,
             sourceBankAccountId:
-              sourceBankAccountId && sourceBankAccountId !== "none"
+              !cashSelected && sourceBankAccountId && sourceBankAccountId !== "none"
                 ? sourceBankAccountId
                 : undefined,
             items:
@@ -186,6 +208,7 @@ export function CreatePaymentRunModal({
         setRunDate("");
         setBranchId(defaultBranchId || "ALL");
         setSourceBankAccountId("");
+        setSelectedCash("");
         if (onSuccess) onSuccess();
       } else {
         toast.error("Error al crear", { description: apiErrorMessage(json, "Ocurrió un error inesperado.") });
@@ -238,7 +261,7 @@ export function CreatePaymentRunModal({
                 <Building2 className="h-3.5 w-3.5 text-muted-foreground" /> Sucursal Destino
               </Label>
               <div className="min-w-0">
-                <Select value={branchId} onValueChange={setBranchId}>
+                <Select value={branchId} onValueChange={id=>{setBranchId(id);setSelectedCash("");setCash(undefined)}}>
                   <SelectTrigger id="branchId" className="w-full min-w-0">
                     <SelectValue placeholder="Selecciona sucursal" />
                   </SelectTrigger>
@@ -258,12 +281,17 @@ export function CreatePaymentRunModal({
                 <Landmark className="h-3.5 w-3.5 text-muted-foreground" /> Cuenta de origen
               </Label>
               <div className="min-w-0">
-                <Select value={sourceBankAccountId} onValueChange={setSourceBankAccountId}>
+                <Select value={cashSelected ? "cash" : sourceBankAccountId} onValueChange={value=>{
+                  setSelectedCash(value==="cash" ? cashOption?.id ?? "" : "");
+                  if (value!=="cash") setSourceBankAccountId(value);
+                }}>
                   <SelectTrigger id="sourceBankAccountId" className="w-full min-w-0">
                     <SelectValue placeholder="De qué cuenta saldrá el pago" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Sin definir</SelectItem>
+                    {cashOption && !initialItems?.some(it=>it.itemType!=="OPERATING_EXPENSE") &&
+                      <SelectItem value="cash">Efectivo · {cashOption.label}</SelectItem>}
                     {bankAccounts.map((a) => (
                       <SelectItem key={a.id} value={a.id}>
                         {a.label} ····· {a.accountLastFour}
@@ -275,7 +303,13 @@ export function CreatePaymentRunModal({
                   </SelectContent>
                 </Select>
               </div>
-              {bankAccounts.length === 0 && (
+              {cashSelected && cashOption && <div className="space-y-1 rounded-md bg-muted p-3 text-sm tabular-nums">
+                <p>Disponible {formatCents(cashOption.balance)}</p>
+                <p>Partidas {formatCents(initialTotalCents)}</p>
+                <p>Saldo posterior {formatCents(cashOption.balance-initialTotalCents)}</p>
+                <p className="text-xs">Solo gastos aprobados. El borrador no reserva efectivo.</p>
+              </div>}
+              {!cashSelected && bankAccounts.length === 0 && (
                 <p className="text-xs text-muted-foreground">
                   No hay cuentas en el catálogo. Regístralas en Configuración → Cuentas bancarias:
                   sin catálogo el layout de dispersión dejará CUENTA_ORIGEN vacía.
