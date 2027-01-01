@@ -60,3 +60,29 @@ export function computeReorderPoint(params: {
 
   return round4(avgDaily * leadTimeDays + safetyStockQty);
 }
+
+/**
+ * INV-CTL-05: PAR recomendado por días de cobertura.
+ * `max(minLevel, avgDailyDemand × targetCoverDays + safetyStockQty)`.
+ */
+export function computeCoveragePar(params: {
+  avgDailyDemand: number;
+  targetCoverDays: number;
+  safetyStockQty: number;
+  minLevel?: number;
+}): number {
+  const avgDaily = Number.isFinite(params.avgDailyDemand)
+    ? Math.max(0, params.avgDailyDemand)
+    : 0;
+  const targetCoverDays = Number.isFinite(params.targetCoverDays)
+    ? Math.max(0, params.targetCoverDays)
+    : 0;
+  const safetyStockQty = Number.isFinite(params.safetyStockQty)
+    ? Math.max(0, params.safetyStockQty)
+    : 0;
+  const minLevel = Number.isFinite(params.minLevel)
+    ? Math.max(0, params.minLevel as number)
+    : 0;
+
+  return round4(Math.max(minLevel, avgDaily * targetCoverDays + safetyStockQty));
+}

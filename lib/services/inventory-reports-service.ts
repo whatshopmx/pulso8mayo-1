@@ -16,7 +16,11 @@ import {
 import { eq, and, gte, lte, gt, sql, inArray, desc } from "drizzle-orm";
 import { withBranchContext, withCompanyContext } from "@/lib/db/tenant-context";
 import { wasteLossEligible } from "@/lib/inventory/waste-kpi";
-import { computeReorderPoint, computeSafetyStock } from "@/lib/inventory/reorder-point";
+import {
+    computeCoveragePar,
+    computeReorderPoint,
+    computeSafetyStock,
+} from "@/lib/inventory/reorder-point";
 import { saleRevenueComplete } from "./sale-revenue-coverage";
 import {
     resolveEffectiveYieldPercent,
@@ -71,6 +75,9 @@ export class CogsReportScopeError extends Error {
 
 export type ParStatus = "BELOW_MIN" | "BELOW_PAR" | "ABOVE_MAX" | "OK";
 
+/** INV-CTL-05: origen del par vigente y base del recálculo sugerido. */
+export type ParBasis = "MANUAL" | "COVERAGE" | "DEMAND_LEAD_TIME";
+
 export interface ParLevelRow {
     itemId: string;
     itemName: string;
@@ -87,6 +94,16 @@ export interface ParLevelRow {
     safetyStockQty: number;
     /** INV-CTL-04: punto de reorden real (demanda × lead time + safety stock). */
     reorderPoint: number;
+    /** INV-CTL-05: días objetivo de cobertura configurados (null = sin recálculo). */
+    targetCoverDays: number | null;
+    /** INV-CTL-05: par recomendado por cobertura o el par vigente sin cobertura. */
+    recommendedParLevel: number;
+    /** INV-CTL-05: diferencia firmada `recommendedParLevel - parLevel` (null sin cobertura). */
+    parDelta: number | null;
+    /** INV-CTL-05: base del par vigente. */
+    parBasis: ParBasis;
+    /** INV-CTL-05: true si hay cobertura configurada y el par manual difiere del recomendado. */
+    recalcSuggested: boolean;
     parLevel: number;
     suggestedOrderQty: number;
     status: ParStatus;
@@ -560,6 +577,7 @@ export class InventoryReportsService {
             parLevel: number | null;
             leadTimeDays: number | null;
             safetyStockQty: number | null;
+            targetCoverDays: number | null;
         }>();
         try {
             const reg = await db.execute(sql`SELECT to_regclass('branch_inventory_par_configs') AS reg`);
@@ -577,6 +595,7 @@ export class InventoryReportsService {
                         parLevel: branchInventoryParConfigs.parLevel,
                         leadTimeDays: branchInventoryParConfigs.leadTimeDays,
                         safetyStockQty: branchInventoryParConfigs.safetyStockQty,
+                        targetCoverDays: branchInventoryParConfigs.targetCoverDays,
                     })
                     .from(branchInventoryParConfigs)
                     .where(eq(branchInventoryParConfigs.branchId, branchId));
@@ -590,6 +609,7 @@ export class InventoryReportsService {
                             cfg.safetyStockQty !== null && cfg.safetyStockQty !== undefined
                                 ? Number(cfg.safetyStockQty)
                                 : null,
+                        targetCoverDays: cfg.targetCoverDays ?? null,
                     });
                 }
             }
@@ -649,10 +669,32 @@ export class InventoryReportsService {
                 safetyStockQty,
             });
 
+            const hasManualPar = branchCfg?.parLevel !== null && branchCfg?.parLevel !== undefined;
             const demandBasedPar = Math.ceil(avgWeeklyUsage * (leadTimeDays / 7));
-            const parLevel = branchCfg?.parLevel !== null && branchCfg?.parLevel !== undefined
-                ? Math.max(minLevel, branchCfg.parLevel)
+            const parLevel = hasManualPar
+                ? Math.max(minLevel, branchCfg!.parLevel as number)
                 : Math.max(minLevel, demandBasedPar);
+            const targetCoverDays = branchCfg?.targetCoverDays ?? null;
+            let recommendedParLevel: number;
+            let parDelta: number | null;
+            let parBasis: ParBasis;
+            let recalcSuggested: boolean;
+            if (targetCoverDays !== null) {
+                recommendedParLevel = computeCoveragePar({
+                    avgDailyDemand: avgDailyDemandValue,
+                    targetCoverDays,
+                    safetyStockQty,
+                    minLevel,
+                });
+                parBasis = "COVERAGE";
+                parDelta = r4(recommendedParLevel - parLevel);
+                recalcSuggested = Math.abs(recommendedParLevel - parLevel) > 1e-6;
+            } else {
+                recommendedParLevel = parLevel;
+                parDelta = null;
+                parBasis = hasManualPar ? "MANUAL" : "DEMAND_LEAD_TIME";
+                recalcSuggested = false;
+            }
             const suggestedOrderQty = r4(Math.max(0, parLevel - currentStock));
 
             let status: ParStatus = "OK";
@@ -673,6 +715,11 @@ export class InventoryReportsService {
                 avgDailyDemand: r4(avgDailyDemandValue),
                 safetyStockQty: r4(safetyStockQty),
                 reorderPoint: r4(reorderPoint),
+                targetCoverDays,
+                recommendedParLevel: r4(recommendedParLevel),
+                parDelta,
+                parBasis,
+                recalcSuggested,
                 parLevel,
                 suggestedOrderQty,
                 status,

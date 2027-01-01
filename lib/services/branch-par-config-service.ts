@@ -33,6 +33,7 @@ export interface BranchParConfigDto {
   parByDay: ParByDayOfWeek | null;
   leadTimeDays: number | null;
   safetyStockQty: number | null;
+  targetCoverDays: number | null;
   updatedBy: string;
   updatedAt: Date;
 }
@@ -99,6 +100,7 @@ function toDto(row: typeof branchInventoryParConfigs.$inferSelect): BranchParCon
     parByDay: (row.parByDay as ParByDayOfWeek | null) ?? null,
     leadTimeDays: row.leadTimeDays ?? null,
     safetyStockQty: row.safetyStockQty !== null ? Number(row.safetyStockQty) : null,
+    targetCoverDays: row.targetCoverDays ?? null,
     updatedBy: row.updatedBy,
     updatedAt: row.updatedAt,
   };
@@ -114,29 +116,14 @@ export async function upsertBranchParConfig(params: {
   parByDay?: ParByDayOfWeek | null;
   leadTimeDays?: number | null;
   safetyStockQty?: number | null;
+  targetCoverDays?: number | null;
+  /** INV-CTL-05: conserva los campos omitidos del registro existente (recálculo). */
+  preserveOmitted?: boolean;
   actorId: string;
   reason?: string | null;
 }): Promise<BranchParConfigDto> {
   if (!Number.isFinite(params.minLevel) || params.minLevel < 0) {
     throw ApiError.badRequest("minLevel debe ser un número mayor o igual a 0.");
-  }
-  const maxLevel = params.maxLevel ?? null;
-  const parLevel = params.parLevel ?? null;
-  const parByDay = normalizeParByDay(params.parByDay, params.minLevel);
-  const leadTimeDays = params.leadTimeDays ?? null;
-  const safetyStockQty = params.safetyStockQty ?? null;
-
-  if (maxLevel !== null && (!Number.isFinite(maxLevel) || maxLevel < params.minLevel)) {
-    throw ApiError.badRequest("maxLevel debe ser mayor o igual a minLevel.");
-  }
-  if (parLevel !== null && (!Number.isFinite(parLevel) || parLevel < params.minLevel)) {
-    throw ApiError.badRequest("parLevel debe ser mayor o igual a minLevel.");
-  }
-  if (leadTimeDays !== null && (!Number.isInteger(leadTimeDays) || leadTimeDays < 0)) {
-    throw ApiError.badRequest("leadTimeDays debe ser un entero mayor o igual a 0.");
-  }
-  if (safetyStockQty !== null && (!Number.isFinite(safetyStockQty) || safetyStockQty < 0)) {
-    throw ApiError.badRequest("safetyStockQty debe ser un número mayor o igual a 0.");
   }
 
   return db.transaction(async (tx) => {
@@ -168,6 +155,69 @@ export async function upsertBranchParConfig(params: {
       )
       .for("update");
 
+    const keep = params.preserveOmitted === true && existing !== undefined;
+    const maxLevel =
+      params.maxLevel !== undefined
+        ? params.maxLevel
+        : keep
+          ? existing.maxLevel !== null
+            ? Number(existing.maxLevel)
+            : null
+          : null;
+    const parLevel =
+      params.parLevel !== undefined
+        ? params.parLevel
+        : keep
+          ? existing.parLevel !== null
+            ? Number(existing.parLevel)
+            : null
+          : null;
+    const parByDay = normalizeParByDay(
+      params.parByDay !== undefined
+        ? params.parByDay
+        : keep
+          ? ((existing.parByDay as ParByDayOfWeek | null) ?? null)
+          : null,
+      params.minLevel,
+    );
+    const leadTimeDays =
+      params.leadTimeDays !== undefined
+        ? params.leadTimeDays
+        : keep
+          ? existing.leadTimeDays ?? null
+          : null;
+    const safetyStockQty =
+      params.safetyStockQty !== undefined
+        ? params.safetyStockQty
+        : keep && existing.safetyStockQty !== null
+          ? Number(existing.safetyStockQty)
+          : null;
+    const targetCoverDays =
+      params.targetCoverDays !== undefined
+        ? params.targetCoverDays
+        : keep
+          ? existing.targetCoverDays ?? null
+          : null;
+
+    if (maxLevel !== null && (!Number.isFinite(maxLevel) || maxLevel < params.minLevel)) {
+      throw ApiError.badRequest("maxLevel debe ser mayor o igual a minLevel.");
+    }
+    if (parLevel !== null && (!Number.isFinite(parLevel) || parLevel < params.minLevel)) {
+      throw ApiError.badRequest("parLevel debe ser mayor o igual a minLevel.");
+    }
+    if (leadTimeDays !== null && (!Number.isInteger(leadTimeDays) || leadTimeDays < 0)) {
+      throw ApiError.badRequest("leadTimeDays debe ser un entero mayor o igual a 0.");
+    }
+    if (safetyStockQty !== null && (!Number.isFinite(safetyStockQty) || safetyStockQty < 0)) {
+      throw ApiError.badRequest("safetyStockQty debe ser un número mayor o igual a 0.");
+    }
+    if (
+      targetCoverDays !== null &&
+      (!Number.isInteger(targetCoverDays) || targetCoverDays < 1 || targetCoverDays > 365)
+    ) {
+      throw ApiError.badRequest("targetCoverDays debe ser un entero entre 1 y 365.");
+    }
+
     const now = new Date();
     const values = {
       minLevel: String(params.minLevel),
@@ -176,6 +226,7 @@ export async function upsertBranchParConfig(params: {
       parByDay,
       leadTimeDays,
       safetyStockQty: safetyStockQty !== null ? String(safetyStockQty) : null,
+      targetCoverDays,
       updatedBy: params.actorId,
       updatedAt: now,
     };
@@ -217,6 +268,7 @@ export async function upsertBranchParConfig(params: {
               leadTimeDays: existing.leadTimeDays ?? null,
               safetyStockQty:
                 existing.safetyStockQty !== null ? Number(existing.safetyStockQty) : null,
+              targetCoverDays: existing.targetCoverDays ?? null,
             }
           : null,
         newValue: {
@@ -227,6 +279,7 @@ export async function upsertBranchParConfig(params: {
           parByDay,
           leadTimeDays,
           safetyStockQty,
+          targetCoverDays,
         },
         performedBy: params.actorId,
         reason: auditReason,
