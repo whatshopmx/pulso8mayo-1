@@ -1,6 +1,7 @@
 import { pgTable, text, timestamp, boolean, uuid, integer, pgEnum, unique, uniqueIndex, index, foreignKey, date, jsonb, check } from "drizzle-orm/pg-core";
 import type { PayrollPaymentSnapshot } from "@/lib/treasury/payroll-snapshot";
 import { sql } from "drizzle-orm";
+import { pgPolicy } from "drizzle-orm/pg-core";
 import { companies, branches, legalEntities } from "./core";
 import { users } from "./auth";
 import { supplierBankAccounts, payees } from "../schema";

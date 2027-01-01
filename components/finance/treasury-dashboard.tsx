@@ -50,6 +50,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { CreatePaymentRunModal } from "./create-payment-run-modal";
+import { TreasuryCashSource } from "./treasury-cash-source";
 import { CreateRecurringContractModal } from "./create-recurring-contract-modal";
 import { useSession } from "@/hooks/use-session";
 import { useBranch } from "@/lib/branch-context";
@@ -490,6 +491,9 @@ export function TreasuryDashboard() {
         </div>
       </div>
 
+      {process.env.NEXT_PUBLIC_TREASURY_CASH_CONFIG === "1" && selectedBranchId && selectedBranchId !== "ALL" && (
+        <TreasuryCashSource key={selectedBranchId} branchId={selectedBranchId} />
+      )}
       {/* Executive Financial KPI Bar */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card
