@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { requirePermissionApi } from "@/lib/rbac/abac";
 import { ApiHandler } from "@/lib/api/response";
 import { ApiError, isApiError } from "@/lib/api/error";
@@ -127,6 +128,9 @@ export async function POST(req: NextRequest) {
       }
       const cleanSourceBankId =
         sourceBankAccountId && sourceBankAccountId !== "none" ? sourceBankAccountId : null;
+      const cashId = body.payload.cashSourceId;
+      if (cashId != null && (!z.string().uuid().safeParse(cashId).success || cleanSourceBankId || !effectiveBranchId))
+        throw ApiError.badRequest("La caja requiere una sucursal y no admite un banco simultáneo.");
 
       const run = await TreasuryService.createPaymentRun(
         companyId,
@@ -134,7 +138,8 @@ export async function POST(req: NextRequest) {
         new Date(runDate),
         userId,
         effectiveBranchId,
-        cleanSourceBankId
+        cleanSourceBankId,
+        cashId
       );
 
       if (Array.isArray(items) && items.length > 0) {

@@ -107,6 +107,7 @@ export const paymentRuns = pgTable("payment_runs", {
   sourceAccount: text("source_account"), 
   /** Own bank identity selected at creation; never inferred from its account number. */
   sourceBankAccountId: uuid("source_bank_account_id"),
+  cashSourceId: uuid("cash_source_id"),
   
   preparedBy: text("prepared_by").references(() => users.id),
   approvedBy: text("approved_by").references(() => users.id),
@@ -116,6 +117,8 @@ export const paymentRuns = pgTable("payment_runs", {
 }, table => [
   foreignKey({ name: "payment_runs_source_bank_company_fk", columns: [table.companyId, table.sourceBankAccountId],
     foreignColumns: [companyBankAccounts.companyId, companyBankAccounts.id] }),
+  foreignKey({ name: "tec_run_company", columns: [table.companyId, table.cashSourceId],
+    foreignColumns: [treasuryCashSources.companyId, treasuryCashSources.id] }),
   uniqueIndex("payment_runs_company_folio_unique")
     .on(table.companyId, table.folio)
     .where(sql`${table.folio} IS NOT NULL`),

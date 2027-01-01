@@ -23,6 +23,13 @@ beforeAll(async()=>{
     CREATE TABLE accounting_journals(id uuid, company_id uuid,branch_id uuid,legal_entity_id uuid,status text,
       posted_at timestamp DEFAULT now(),accounting_date date DEFAULT current_date, UNIQUE(company_id,id));
     CREATE TABLE accounting_journal_lines(company_id uuid,journal_id uuid,account_id uuid,debit_cents bigint,credit_cents bigint);
+    CREATE TABLE payment_runs(id uuid PRIMARY KEY,company_id uuid,branch_id uuid,source_bank_account_id uuid,
+      source_account text,currency text DEFAULT 'MXN',status text DEFAULT 'DRAFT');
+    CREATE TABLE payment_run_items(id uuid,payment_run_id uuid,item_type text,reference_id text,amount_cents int,
+      bank_account_id uuid,payee_bank_account_id uuid,clabe_last4_snapshot text,settlement_status text DEFAULT 'PENDING');
+    CREATE TABLE operating_expenses(id uuid,company_id uuid,branch_id uuid,status text);
+    INSERT INTO operating_expenses VALUES ('${id(30)}','${id(1)}','${id(2)}','APPROVED');
+    GRANT INSERT,UPDATE ON payment_runs,payment_run_items TO pulso_app;
     INSERT INTO branches VALUES ('${id(2)}','${id(1)}','${id(3)}',true);
     INSERT INTO legal_entities VALUES ('${id(1)}','${id(3)}',true,true);
     INSERT INTO accounting_rules VALUES ('${id(9)}','${id(1)}',true,current_date,'SALE_RECOGNIZED');
@@ -37,6 +44,7 @@ beforeAll(async()=>{
   await migrate("0214_treasury_cash_sources");
   await migrate("0215_treasury_cash_opening");
   await migrate("0216_treasury_cash_reservations");
+  await migrate("0217_treasury_cash_runs");
   await db.exec(`SET ROLE pulso_app; SET app.current_actor_id='owner'; SET app.current_company_id='${id(1)}'; SET app.current_branch_id='${id(2)}';`);
 },30000);
 afterAll(()=>db.close());
@@ -63,6 +71,16 @@ it("conciles the count once and flags late postings and unassigned movements",as
     SELECT id,company_id,branch_id,'owner','Folio 1001',$1 FROM treasury_cash_sources WHERE disabled_at IS NULL`,[count]);
   await expect(open(20)).rejects.toMatchObject({code:"23514"});
   await open(4500000);
+  const run = (bank:string|null)=>db.query(`INSERT INTO payment_runs(id,company_id,branch_id,cash_source_id,source_bank_account_id)
+    SELECT $1,company_id,branch_id,id,$2 FROM treasury_cash_sources WHERE disabled_at IS NULL`,[id(25),bank]);
+  await expect(run(id(16))).rejects.toMatchObject({code:"23514"});
+  await run(null);
+  await expect(db.exec("UPDATE payment_runs SET cash_source_id=null")).rejects.toMatchObject({code:"23514"});
+  const item=(type:string)=>db.query(`INSERT INTO payment_run_items(id,payment_run_id,item_type,reference_id,amount_cents)
+    VALUES ($1,$2,$3,$4,1000)`,[id(26),id(25),type,id(30)]);
+  await expect(item("PAYROLL")).rejects.toMatchObject({code:"23514"});
+  await item("OPERATING_EXPENSE");
+  await expect(db.exec("UPDATE payment_run_items SET settlement_status='CONFIRMED'")).rejects.toMatchObject({code:"23514"});
   await expect(open(4500000)).rejects.toMatchObject({code:"23505"});
   const ledger=async()=>(await db.query("select * from tec_cash_ledger((select id from treasury_cash_sources where disabled_at is null))")).rows[0];
   expect(await ledger()).toMatchObject({balance:4500000,ambiguous:false,retroactive:false});

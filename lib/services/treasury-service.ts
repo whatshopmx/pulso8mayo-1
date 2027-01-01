@@ -638,7 +638,8 @@ export class TreasuryService {
      * banco reconoce. Sin cuenta sigue siendo texto libre (compatibilidad con
      * corridas ya existentes).
      */
-    sourceBankAccountId?: string | null
+    sourceBankAccountId?: string | null,
+    cashSourceId?: string | null
   ) {
     const normalizedBranchId = branchId && branchId !== "ALL" ? branchId : null;
     if (normalizedBranchId) {
@@ -652,6 +653,18 @@ export class TreasuryService {
       }
     }
 
+    if (cashSourceId) {
+      if (!normalizedBranchId || sourceBankAccountId) throw ApiError.badRequest("Selecciona solo una caja y su sucursal.");
+      if (!isAccountingPostingEnabled() || process.env.TREASURY_CASH_DRAFTS !== "1")
+        throw ApiError.forbidden("Los borradores en efectivo están desactivados.");
+      return withCompanyContext({companyId,branchId:normalizedBranchId,actorId:userId},async tx=>{
+        const [draft] = await tx.insert(paymentRuns).values({
+          companyId,branchId:normalizedBranchId,title,folio:draftFolio(),runDate,preparedBy:userId,
+          status:"DRAFT",cashSourceId,
+        }).returning();
+        return draft;
+      });
+    }
     const sourceAccount = sourceBankAccountId ? await treasurySourceNumber(companyId, sourceBankAccountId) : undefined;
 
     const [run] = await db.insert(paymentRuns)
@@ -1245,7 +1258,7 @@ export class TreasuryService {
 
     const run = await db.query.paymentRuns.findFirst({
       where: and(eq(paymentRuns.id, paymentRunId), eq(paymentRuns.companyId, companyId)),
-      columns: { id: true, status: true, runDate: true, preparedBy: true, branchId: true },
+      columns: { id: true, status: true, runDate: true, preparedBy: true, branchId: true, cashSourceId:true },
     });
 
     if (!run) throw ApiError.notFound("Corrida de pago no encontrada");
@@ -1784,6 +1797,8 @@ export class TreasuryService {
     });
 
     if (!currentRun) throw ApiError.notFound("Corrida de pago no encontrada");
+    if (currentRun.cashSourceId && newStatus !== "CANCELLED")
+      throw ApiError.conflict("Las corridas en efectivo aún no admiten ejecución.");
 
     const paso = pasoDeDestino(newStatus as EstadoCorrida);
     if (paso) {
@@ -2140,6 +2155,7 @@ export class TreasuryService {
 
     if (!run) throw ApiError.notFound("Corrida de pago no encontrada");
 
+    if (run.cashSourceId) throw ApiError.badRequest("Una corrida en efectivo no genera dispersión bancaria.");
     const veredictoDescarga = filtroDeRol("DESCARGAR", { role: actorRole });
     if (!veredictoDescarga.permitido) {
       throw ApiError.forbidden(
