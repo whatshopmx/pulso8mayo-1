@@ -57,11 +57,13 @@ async function handle(req: NextRequest, write: boolean) {
       const active = await tx.execute(sql`SELECT s.id, a.code, a.name, le.razon_social AS entity,
         tec_cash_eligible(s.company_id,s.branch_id,s.legal_entity_id,s.account_id) AS eligible,
         o.counted_at AS "countedAt", ledger.balance::text AS balance,
+        funds.reserved::text AS reserved, funds.available::text AS available,
         ledger.ambiguous OR ledger.retroactive OR o.entry_count IS DISTINCT FROM ledger.entries AND o.source_id IS NOT NULL AS blocked
         FROM treasury_cash_sources s JOIN accounting_accounts a ON a.id=s.account_id AND a.company_id=s.company_id
         JOIN legal_entities le ON le.company_id=s.company_id AND le.id=s.legal_entity_id
         LEFT JOIN treasury_cash_openings o ON o.source_id=s.id
         CROSS JOIN LATERAL tec_cash_ledger(s.id) ledger
+        LEFT JOIN LATERAL tec_available(s.id) funds ON true
         WHERE s.company_id=${companyId} AND s.branch_id=${branchId} AND s.disabled_at IS NULL`);
       const options = !active.rows.length && canManage ? (await tx.execute(sql`
         SELECT a.id, a.code, a.name, le.id AS "entityId", le.razon_social AS entity

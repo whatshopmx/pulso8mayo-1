@@ -1422,6 +1422,13 @@
       "when": 1798160000013,
       "tag": "0215_treasury_cash_opening",
       "breakpoints": true
+    },
+    {
+      "idx": 204,
+      "version": "7",
+      "when": 1798160000014,
+      "tag": "0216_treasury_cash_reservations",
+      "breakpoints": true
     }
   ]
 }

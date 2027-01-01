@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 type Account = { id: string; code: string; name: string; entity: string; entityId: string };
-type Data = { active: (Account & {eligible:boolean;balance:string;blocked:boolean;countedAt?:string}) | null;
+const pesos = (value:string) => new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(Number(value)/100);
+type Data = { active: (Account & {eligible:boolean;balance:string;reserved?:string;available?:string;blocked:boolean;countedAt?:string}) | null;
   options: Account[]; canManage: boolean; posting:boolean };
 
 export function TreasuryCashSource({branchId}: {branchId:string}) {
@@ -63,7 +64,11 @@ export function TreasuryCashSource({branchId}: {branchId:string}) {
       <Button className="h-11" disabled={busy}>Vincular caja</Button>
     </form> : <p>Sin caja vinculada. Revisa la cuenta de efectivo de ventas en Contabilidad con un administrador.</p>)}
     {active && <>
-      <p>Saldo contable · {new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(Number(active.balance)/100)}</p>
+      <div className="flex flex-wrap gap-x-6 gap-y-2 tabular-nums">
+        <span>Saldo contable · {pesos(active.balance)}</span>
+        {active.reserved != null && <span>Comprometido · {pesos(active.reserved)}</span>}
+        <strong>Disponible · {data.posting && active.available != null ? pesos(active.available) : "Sin confirmar"}</strong>
+      </div>
       {active.blocked ? <p role="alert">Revisa movimientos sin asignar o posteriores al corte antes de usar la caja.</p>
         : !data.posting ? <p>Publicación contable desactivada.</p>
         : active.countedAt ? <p>Apertura conciliada el {new Date(active.countedAt).toLocaleString("es-MX")}</p>
