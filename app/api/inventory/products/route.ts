@@ -8,6 +8,7 @@ import { hasPermission, type Role } from "@/lib/permissions";
 import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import { ApiError, isApiError } from "@/lib/api/error";
 import { normalizeSku, duplicateSkuMessage, isUniqueViolation } from "@/lib/inventory/sku";
+import { parsePurchaseUnitConfig } from "@/lib/inventory/purchase-unit";
 
 const createProductSchema = z.object({
   name: z.string().min(1),
@@ -17,6 +18,8 @@ const createProductSchema = z.object({
   minLevel: z.number().optional(),
   maxLevel: z.number().optional(),
   unit: z.string().default('UNIT'),
+  purchaseUnit: z.string().nullable().optional(),
+  purchaseUnitFactor: z.union([z.number(), z.string()]).nullable().optional(),
   supplierId: z.string().uuid().optional(),
   lastCost: z.number().optional(),
   allergenInfo: z.string().optional(),
@@ -146,6 +149,10 @@ export async function POST(req: Request) {
     const data = createProductSchema.parse(body);
     const sku = normalizeSku(data.sku);
     normalizedSku = sku;
+    const purchaseUnitConfig = parsePurchaseUnitConfig(data.purchaseUnit, data.purchaseUnitFactor);
+    if (!purchaseUnitConfig.ok) {
+      throw ApiError.badRequest(purchaseUnitConfig.error);
+    }
 
     const result = await withCompanyContext(
       { companyId: user.companyId, actorId: user.id },
@@ -194,6 +201,8 @@ export async function POST(req: Request) {
           companyId: user.companyId!,
           ...data,
           sku,
+          purchaseUnit: purchaseUnitConfig.purchaseUnit,
+          purchaseUnitFactor: purchaseUnitConfig.purchaseUnitFactor,
         }).returning();
 
         if (data.lastCost) {

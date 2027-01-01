@@ -36,9 +36,33 @@ export function ProductForm({ suppliers = [], initialData }: ProductFormProps) {
     const defaultCost = initialData?.lastCost ? (initialData.lastCost / 100).toFixed(2) : "";
     const defaultStandardCost = initialData?.standardCost ? (initialData.standardCost / 100).toFixed(2) : "";
     const [photoUrl, setPhotoUrl] = useState<string | null>(initialData?.photoUrl || null);
+    const [purchaseUnitError, setPurchaseUnitError] = useState<string | null>(null);
+    const defaultPurchaseUnitFactor =
+        initialData?.purchaseUnitFactor != null && Number.isFinite(Number(initialData.purchaseUnitFactor))
+            ? String(Number(initialData.purchaseUnitFactor))
+            : "";
+
+    function validatePurchaseUnit(form: HTMLFormElement): string | null {
+        const data = new FormData(form);
+        const unit = String(data.get("purchaseUnit") ?? "").trim();
+        const factorRaw = String(data.get("purchaseUnitFactor") ?? "").trim();
+        if (!unit && !factorRaw) return null;
+        if (!unit || !factorRaw) return "Captura la unidad de compra y su factor juntos (ambos o ninguno).";
+        const factor = Number(factorRaw);
+        if (!Number.isFinite(factor) || factor <= 0) return "El factor de compra debe ser un número mayor que 0.";
+        return null;
+    }
 
     return (
-        <form action={action} className="max-w-2xl mx-auto space-y-6">
+        <form
+            action={action}
+            className="max-w-2xl mx-auto space-y-6"
+            onSubmit={(event) => {
+                const error = validatePurchaseUnit(event.currentTarget);
+                setPurchaseUnitError(error);
+                if (error) event.preventDefault();
+            }}
+        >
             <div className="flex items-center gap-4 mb-6">
                 <Link href={initialData?.id ? `/dashboard/inventory/${initialData.id}` : "/dashboard/inventory"}>
                     <Button variant="ghost" size="icon" type="button" aria-label="Volver">
@@ -139,6 +163,39 @@ export function ProductForm({ suppliers = [], initialData }: ProductFormProps) {
                             </p>
                         </div>
                     </div>
+
+                    <div className="grid grid-cols-2 gap-4 pt-2 border-t">
+                        <div className="space-y-2">
+                            <Label htmlFor="purchaseUnit">Unidad de compra</Label>
+                            <Input
+                                id="purchaseUnit"
+                                name="purchaseUnit"
+                                placeholder="Ej: CAJA"
+                                defaultValue={initialData?.purchaseUnit ?? ""}
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                Opcional. Se usa al recibir para convertir a la unidad base ({initialData?.unit || "consumo"}).
+                            </p>
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="purchaseUnitFactor">Factor de conversión</Label>
+                            <Input
+                                id="purchaseUnitFactor"
+                                name="purchaseUnitFactor"
+                                type="number"
+                                step="0.000001"
+                                min="0"
+                                placeholder="Ej: 12.5"
+                                defaultValue={defaultPurchaseUnitFactor}
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                Unidades base por cada unidad de compra (debe ser mayor que 0).
+                            </p>
+                        </div>
+                    </div>
+                    {purchaseUnitError && (
+                        <p role="alert" className="text-sm text-destructive">{purchaseUnitError}</p>
+                    )}
 
                     <div className="grid grid-cols-2 gap-4 pt-2 border-t">
                         <div className="space-y-2">

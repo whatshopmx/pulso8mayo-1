@@ -17,6 +17,7 @@ import { InvoiceMatchingService } from "./invoice-matching-service";
 import { StockAlertService } from "./stock-alert-service";
 import { evaluateReceivingTemperaturePolicy, missingTemperatureReadings } from "./receiving-temperature";
 import { convertReceivedAmount } from "./receiving-cost";
+import { sameUnit, effectivePurchaseUnitFactor } from "@/lib/inventory/purchase-unit";
 import { hasPermission, type Role } from "@/lib/permissions";
 import { SupplierClaimService } from "./supplier-claim-service";
 import { NotificationDispatcher } from "./notification-dispatcher";
@@ -327,15 +328,24 @@ export async function processReceiving(
                 let convertedTotalCents: number | null = null;
 
                 if (unit && item.unit && unit !== item.unit) {
-                    const convertedQty = await UnitConversionService.convert(quantity, unit, item.unit, companyId);
-                    if (convertedQty === null) {
-                        throw ApiError.badRequest(
-                            `Falta conversión de unidad de "${unit}" a "${item.unit}" para el insumo "${item.name}". Configura la conversión antes de recibir.`
-                        );
+                    // INV-CTL-02: si la unidad recibida coincide (normalizada)
+                    // con la unidad de compra del insumo, se convierte con el
+                    // factor configurado en el insumo antes de intentar
+                    // UnitConversionService. Si no coincide, se conserva el
+                    // flujo actual de conversión del tenant.
+                    if (sameUnit(unit, item.purchaseUnit)) {
+                        conversionFactor = effectivePurchaseUnitFactor(item);
+                    } else {
+                        const convertedQty = await UnitConversionService.convert(quantity, unit, item.unit, companyId);
+                        if (convertedQty === null) {
+                            throw ApiError.badRequest(
+                                `Falta conversión de unidad de "${unit}" a "${item.unit}" para el insumo "${item.name}". Configura la conversión antes de recibir.`
+                            );
+                        }
+                        conversionFactor = quantity > 0 ? convertedQty / quantity : 1;
                     }
                     // H07 / G-REC-VAL: el costo debe dividirse por el factor para que el valor
                     // total recibido se conserve exactamente sin deriva de redondeo.
-                    conversionFactor = quantity > 0 ? convertedQty / quantity : 1;
                     const converted = convertReceivedAmount({
                         quantity,
                         unitCostCents,

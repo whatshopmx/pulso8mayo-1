@@ -1443,6 +1443,13 @@
       "when": 1798160000016,
       "tag": "0219_inventory_sku_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 207,
+      "version": "7",
+      "when": 1798160000017,
+      "tag": "0220_inventory_purchase_unit",
+      "breakpoints": true
     }
   ]
 }

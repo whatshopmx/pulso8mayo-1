@@ -1027,6 +1027,11 @@ export const inventoryItems = pgTable("inventory_items", {
     barcode: text("barcode"),
     category: text("category"),
     unit: text("unit").notNull().default('UNIT'), // e.g., KG, L, UNIT, BOX
+    // INV-CTL-02: unidad de compra opcional y factor a la unidad base/consumo.
+    // Ambos nulos o ambos presentes (factor > 0). Sin unidad de compra el
+    // factor efectivo es 1.
+    purchaseUnit: text("purchase_unit"),
+    purchaseUnitFactor: numeric("purchase_unit_factor", { precision: 12, scale: 6 }),
     minLevel: integer("min_level").default(0),
     maxLevel: integer("max_level"),
     leadTimeDays: integer("lead_time_days").default(3),
@@ -1075,6 +1080,8 @@ export const inventoryItems = pgTable("inventory_items", {
     uniqueIndex("inventory_items_company_sku_unique")
         .on(table.companyId, sql`lower(btrim(${table.sku}))`)
         .where(sql`${table.sku} IS NOT NULL AND btrim(${table.sku}) <> ''`),
+    // INV-CTL-02: el par unidad de compra/factor se captura junto o no existe.
+    check("inventory_items_purchase_unit_check", sql`(${table.purchaseUnit} IS NULL AND ${table.purchaseUnitFactor} IS NULL) OR (${table.purchaseUnit} IS NOT NULL AND btrim(${table.purchaseUnit}) <> '' AND ${table.purchaseUnitFactor} IS NOT NULL AND ${table.purchaseUnitFactor} > 0)`),
     pgPolicy("sale_inventory_catalog_tenant", { for: "select", to: "public",
         using: sql`${table.companyId} = nullif(current_setting('app.current_company_id', true), '')::uuid` }),
 ]).enableRLS();
