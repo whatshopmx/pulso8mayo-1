@@ -1070,6 +1070,11 @@ export const inventoryItems = pgTable("inventory_items", {
     updatedAt: timestamp("updated_at").defaultNow(),
 }, (table) => [
     unique("inventory_item_identity_company_unique").on(table.id, table.companyId),
+    // INV-CTL-01: SKU ├║nico por empresa sin distinguir may├║sculas ni espacios
+    // en los extremos. Parcial: los ├¡tems sin SKU (NULL/vac├¡o) no compiten.
+    uniqueIndex("inventory_items_company_sku_unique")
+        .on(table.companyId, sql`lower(btrim(${table.sku}))`)
+        .where(sql`${table.sku} IS NOT NULL AND btrim(${table.sku}) <> ''`),
     pgPolicy("sale_inventory_catalog_tenant", { for: "select", to: "public",
         using: sql`${table.companyId} = nullif(current_setting('app.current_company_id', true), '')::uuid` }),
 ]).enableRLS();

@@ -7,10 +7,11 @@ import { requireAuth, requireTenant } from "@/lib/tenant-context";
 import { hasPermission, type Role } from "@/lib/permissions";
 import { enforceBranchScope, assertBranchOfCompany } from "@/lib/branch-scope";
 import { ApiError, isApiError } from "@/lib/api/error";
+import { normalizeSku, duplicateSkuMessage, isUniqueViolation } from "@/lib/inventory/sku";
 
 const createProductSchema = z.object({
   name: z.string().min(1),
-  sku: z.string().optional(),
+  sku: z.string().nullable().optional(),
   barcode: z.string().optional(),
   category: z.string().optional(),
   minLevel: z.number().optional(),
@@ -121,6 +122,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: Request) {
+  let normalizedSku: string | null = null;
   try {
     const { user } = await requireAuth();
 
@@ -142,10 +144,28 @@ export async function POST(req: Request) {
 
     const body = await req.json();
     const data = createProductSchema.parse(body);
+    const sku = normalizeSku(data.sku);
+    normalizedSku = sku;
 
     const result = await withCompanyContext(
       { companyId: user.companyId, actorId: user.id },
       async (tx) => {
+        if (sku) {
+          const [existingSku] = await tx
+            .select({ id: inventoryItems.id })
+            .from(inventoryItems)
+            .where(
+              and(
+                eq(inventoryItems.companyId, user.companyId!),
+                sql`lower(btrim(${inventoryItems.sku})) = lower(${sku})`
+              )
+            )
+            .limit(1);
+          if (existingSku) {
+            throw ApiError.conflict(duplicateSkuMessage(sku));
+          }
+        }
+
         if (data.supplierId) {
           const [ownedSupplier] = await tx
             .select({ id: suppliers.id })
@@ -173,6 +193,7 @@ export async function POST(req: Request) {
         const newItem = await tx.insert(inventoryItems).values({
           companyId: user.companyId!,
           ...data,
+          sku,
         }).returning();
 
         if (data.lastCost) {
@@ -203,6 +224,12 @@ export async function POST(req: Request) {
     }
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
+    }
+    if (isUniqueViolation(error)) {
+      return NextResponse.json(
+        { error: duplicateSkuMessage(normalizedSku ?? "indicado") },
+        { status: 409 }
+      );
     }
     console.error("Failed to create product", error);
     return NextResponse.json(

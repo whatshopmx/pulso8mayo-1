@@ -1,15 +1,16 @@
 import { withCompanyContext } from "@/lib/db/tenant-context";
 import { inventoryItems, inventoryBatches, inventoryPriceHistory, suppliers } from "@/lib/db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, ne } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth, requireTenant } from "@/lib/tenant-context";
 import { hasPermission } from "@/lib/permissions";
 import { ApiError, isApiError } from "@/lib/api/error";
+import { normalizeSku, duplicateSkuMessage, isUniqueViolation } from "@/lib/inventory/sku";
 
 const updateProductSchema = z.object({
   name: z.string().min(1).optional(),
-  sku: z.string().optional(),
+  sku: z.string().nullable().optional(),
   barcode: z.string().optional(),
   category: z.string().optional(),
   unit: z.string().optional(),
@@ -102,6 +103,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  let normalizedSku: string | null = null;
   try {
     const { id } = await params;
     const { user } = await requireAuth();
@@ -122,10 +124,29 @@ export async function PATCH(
 
     const body = await req.json();
     const data = updateProductSchema.parse(body);
+    const hasSkuField = data.sku !== undefined;
+    normalizedSku = hasSkuField ? normalizeSku(data.sku) : null;
 
     const outcome = await withCompanyContext(
       { companyId: user.companyId, actorId: user.id },
       async (tx) => {
+        if (hasSkuField && normalizedSku) {
+          const [existingSku] = await tx
+            .select({ id: inventoryItems.id })
+            .from(inventoryItems)
+            .where(
+              and(
+                eq(inventoryItems.companyId, user.companyId!),
+                ne(inventoryItems.id, id),
+                sql`lower(btrim(${inventoryItems.sku})) = lower(${normalizedSku})`
+              )
+            )
+            .limit(1);
+          if (existingSku) {
+            throw ApiError.conflict(duplicateSkuMessage(normalizedSku));
+          }
+        }
+
         if (data.supplierId) {
           const [ownedSupplier] = await tx
             .select({ id: suppliers.id })
@@ -179,8 +200,13 @@ export async function PATCH(
           }
         }
 
+        const updateValues = {
+          ...data,
+          ...(hasSkuField ? { sku: normalizedSku } : {}),
+          updatedAt: new Date(),
+        };
         const [updated] = await tx.update(inventoryItems)
-          .set({ ...data, updatedAt: new Date() })
+          .set(updateValues)
           .where(and(
             eq(inventoryItems.id, id),
             eq(inventoryItems.companyId, user.companyId!)
@@ -215,6 +241,12 @@ export async function PATCH(
       return NextResponse.json(
         { error: "Datos inválidos", details: error.issues },
         { status: 400 }
+      );
+    }
+    if (isUniqueViolation(error)) {
+      return NextResponse.json(
+        { error: duplicateSkuMessage(normalizedSku ?? "indicado") },
+        { status: 409 }
       );
     }
     console.error("Failed to update product", error);

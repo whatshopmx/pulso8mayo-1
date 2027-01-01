@@ -1436,6 +1436,13 @@
       "when": 1798160000015,
       "tag": "0217_treasury_cash_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 206,
+      "version": "7",
+      "when": 1798160000016,
+      "tag": "0219_inventory_sku_unique",
+      "breakpoints": true
     }
   ]
 }

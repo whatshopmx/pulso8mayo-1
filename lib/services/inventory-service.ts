@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/api/error";
 import { assertTransferWriteEnabled } from "@/lib/inventory/transfer-capability";
 import { compareTransferQuantities, parseTransferQuantity } from "@/lib/inventory/transfer-quantity";
 import { allocateScopedBatches, type DbExecutor } from "./fefo-allocator";
+import { normalizeSku, duplicateSkuMessage, isUniqueViolation } from "@/lib/inventory/sku";
 
 /**
  * C17.3 — pertenencia de sucursales y artículos a la empresa, para el recorrido
@@ -151,7 +152,19 @@ export class InventoryService {
             }
         }
 
-        const [item] = await db.insert(inventoryItems).values(data).returning();
+        const sku = data.sku === undefined ? undefined : normalizeSku(data.sku);
+        let item: typeof inventoryItems.$inferSelect;
+        try {
+            [item] = await db.insert(inventoryItems).values({
+                ...data,
+                ...(sku !== undefined ? { sku } : {}),
+            }).returning();
+        } catch (error) {
+            if (isUniqueViolation(error)) {
+                throw ApiError.conflict(duplicateSkuMessage(sku ?? "indicado"));
+            }
+            throw error;
+        }
 
         // Initial Price History Logic if cost is provided
         if (data.lastCost && data.userId) {
@@ -167,6 +180,7 @@ export class InventoryService {
 
     static async updateItem(id: string, data: Partial<typeof inventoryItems.$inferInsert>, userId?: string, executor?: DbExecutor) {
         const q = executor ?? db;
+        const sku = data.sku === undefined ? undefined : normalizeSku(data.sku);
         // Fase 4: si se enciende isHighValue, validar el límite de 30 SKUs.
         if (data.isHighValue === true) {
             const currentItem = await this.getItem(id);
@@ -194,11 +208,22 @@ export class InventoryService {
             }
         }
 
-        const [item] = await q.update(inventoryItems)
-            .set({ ...data, updatedAt: new Date() })
-            .where(eq(inventoryItems.id, id))
-            .returning();
-        return item;
+        try {
+            const [item] = await q.update(inventoryItems)
+                .set({
+                    ...data,
+                    ...(sku !== undefined ? { sku } : {}),
+                    updatedAt: new Date(),
+                })
+                .where(eq(inventoryItems.id, id))
+                .returning();
+            return item;
+        } catch (error) {
+            if (isUniqueViolation(error)) {
+                throw ApiError.conflict(duplicateSkuMessage(sku ?? "indicado"));
+            }
+            throw error;
+        }
     }
 
     // --- Batches ---
