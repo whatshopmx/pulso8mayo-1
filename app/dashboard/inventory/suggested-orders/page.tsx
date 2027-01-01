@@ -19,11 +19,20 @@ import { PageHeader, PageContainer, EmptyState } from "@/components/shared";
 import { ParByDayDialog } from "@/components/inventory/par-by-day-dialog";
 import { useBranch } from "@/lib/branch-context";
 import { useSession } from "@/hooks/use-session";
+import {
+  formatPurchaseEquivalent,
+  formatPurchasePackLabel,
+  formatUnitLabel,
+} from "@/lib/inventory/purchase-unit";
 
 interface SuggestedItem {
   itemId: string;
   itemName: string;
   sku: string | null;
+  unit?: string | null;
+  purchaseUnit?: string | null;
+  purchaseUnitFactor?: string | number | null;
+  presentation?: string | null;
   currentStock: number;
   inTransitQty?: number;
   minLevel: number;
@@ -40,6 +49,10 @@ interface ConsolidatedItem {
   itemId: string;
   itemName: string;
   sku: string | null;
+  unit?: string | null;
+  purchaseUnit?: string | null;
+  purchaseUnitFactor?: string | number | null;
+  presentation?: string | null;
   totalSuggestedQty: number;
   supplierId: string | null;
   supplierName: string | null;
@@ -387,13 +400,18 @@ export default function SuggestedOrdersPage() {
                 <TableRow>
                   <TableHead className="w-10"></TableHead>
                   <TableHead>Artículo</TableHead>
+                  <TableHead>Unidad</TableHead>
                   <TableHead>Proveedor</TableHead>
                   <TableHead>Desglose por sucursal</TableHead>
                   <TableHead className="text-right font-bold">Total sugerido</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {consolidatedItems.map(item => (
+                {consolidatedItems.map(item => {
+                  const unitLabel = formatUnitLabel(item.unit);
+                  const packLabel = formatPurchasePackLabel(item);
+                  const purchaseEq = formatPurchaseEquivalent(item.totalSuggestedQty, item);
+                  return (
                   <TableRow key={item.itemId}>
                     <TableCell>
                       <Checkbox
@@ -404,22 +422,41 @@ export default function SuggestedOrdersPage() {
                     <TableCell>
                       <div className="font-medium text-sm">{item.itemName}</div>
                       {item.sku && <div className="text-xs text-muted-foreground">{item.sku}</div>}
+                      {(packLabel || item.presentation) && (
+                        <div className="text-xs text-muted-foreground">
+                          {packLabel ? `Compra: ${packLabel}` : null}
+                          {packLabel && item.presentation ? " · " : null}
+                          {item.presentation}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="text-xs font-mono">
+                        {unitLabel}
+                      </Badge>
                     </TableCell>
                     <TableCell className="text-sm">{item.supplierName || "Sin proveedor"}</TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
                         {item.branches.map(b => (
                           <Badge key={b.branchId} variant="outline" className="text-xs">
-                            {b.branchName}: {b.suggestedQty}
+                            {b.branchName}: {b.suggestedQty} {unitLabel}
                           </Badge>
                         ))}
                       </div>
                     </TableCell>
                     <TableCell className="text-right font-bold text-base">
-                      {item.totalSuggestedQty}
+                      <div>
+                        {item.totalSuggestedQty}{" "}
+                        <span className="text-xs font-normal text-muted-foreground">{unitLabel}</span>
+                      </div>
+                      {purchaseEq && (
+                        <div className="text-xs font-normal text-muted-foreground">≈ {purchaseEq}</div>
+                      )}
                     </TableCell>
                   </TableRow>
-                ))}
+                  );
+                })}
               </TableBody>
             </Table>
           ) : (
@@ -453,6 +490,7 @@ export default function SuggestedOrdersPage() {
                         <TableRow>
                           <TableHead className="w-10"></TableHead>
                           <TableHead>Artículo</TableHead>
+                          <TableHead>Unidad</TableHead>
                           <TableHead className="text-right">Stock Actual</TableHead>
                           <TableHead className="text-right">En Tránsito</TableHead>
                           <TableHead className="text-right">Min</TableHead>
@@ -465,7 +503,11 @@ export default function SuggestedOrdersPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {groupItems.map((item) => (
+                        {groupItems.map((item) => {
+                          const unitLabel = formatUnitLabel(item.unit);
+                          const packLabel = formatPurchasePackLabel(item);
+                          const purchaseEq = formatPurchaseEquivalent(item.suggestedQty, item);
+                          return (
                           <TableRow key={item.itemId}>
                             <TableCell>
                               <Checkbox
@@ -478,10 +520,22 @@ export default function SuggestedOrdersPage() {
                               {item.sku && (
                                 <div className="text-xs text-muted-foreground">{item.sku}</div>
                               )}
+                              {(packLabel || item.presentation) && (
+                                <div className="text-xs text-muted-foreground">
+                                  {packLabel ? `Compra: ${packLabel}` : null}
+                                  {packLabel && item.presentation ? " · " : null}
+                                  {item.presentation}
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className="text-xs font-mono">
+                                {unitLabel}
+                              </Badge>
                             </TableCell>
                             <TableCell className="text-right">
                               <Badge variant={item.currentStock <= item.minLevel ? "destructive" : "secondary"}>
-                                {item.currentStock}
+                                {item.currentStock} {unitLabel}
                               </Badge>
                             </TableCell>
                             <TableCell className="text-right text-sm">{item.inTransitQty ?? 0}</TableCell>
@@ -491,7 +545,13 @@ export default function SuggestedOrdersPage() {
                             <TableCell className="text-right text-sm">{item.leadTimeDays}d</TableCell>
                             <TableCell className="text-right text-sm">{item.reorderPoint}</TableCell>
                             <TableCell className="text-right font-bold text-base">
-                              {item.suggestedQty}
+                              <div>
+                                {item.suggestedQty}{" "}
+                                <span className="text-xs font-normal text-muted-foreground">{unitLabel}</span>
+                              </div>
+                              {purchaseEq && (
+                                <div className="text-xs font-normal text-muted-foreground">≈ {purchaseEq}</div>
+                              )}
                             </TableCell>
                             {effectiveBranchId && (
                               <TableCell className="text-right">
@@ -509,7 +569,8 @@ export default function SuggestedOrdersPage() {
                               </TableCell>
                             )}
                           </TableRow>
-                        ))}
+                          );
+                        })}
                       </TableBody>
                     </Table>
                   </div>

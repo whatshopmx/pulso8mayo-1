@@ -140,6 +140,9 @@ vi.mock("@/lib/services/sale-shortfall-service", () => ({
 
 import {
   effectivePurchaseUnitFactor,
+  formatPurchaseEquivalent,
+  formatPurchasePackLabel,
+  formatUnitLabel,
   normalizeUnitLabel,
   parsePurchaseUnitConfig,
   sameUnit,
@@ -215,6 +218,35 @@ describe("INV-CTL-02 — helper de unidad de compra", () => {
     expect(parsePurchaseUnitConfig("CAJA", null).ok).toBe(false);
     expect(parsePurchaseUnitConfig(null, 12.5).ok).toBe(false);
     expect(parsePurchaseUnitConfig("  ", 12.5).ok).toBe(false);
+  });
+
+  it("formatea etiquetas de unidad, empaque de compra y equivalente", () => {
+    expect(formatUnitLabel("KG")).toBe("KG");
+    expect(formatUnitLabel("  ")).toBe("unidades");
+    expect(formatUnitLabel(null)).toBe("unidades");
+
+    expect(
+      formatPurchasePackLabel({ unit: "PIEZA", purchaseUnit: "CAJA", purchaseUnitFactor: "12.000000" }),
+    ).toBe("CAJA (12 PIEZA)");
+    expect(
+      formatPurchasePackLabel({ unit: "KG", purchaseUnit: "BULTO", purchaseUnitFactor: 12.5 }),
+    ).toBe("BULTO (12.5 KG)");
+    expect(
+      formatPurchasePackLabel({ unit: "KG", purchaseUnit: null, purchaseUnitFactor: null }),
+    ).toBeNull();
+    expect(
+      formatPurchasePackLabel({ unit: "KG", purchaseUnit: "KG", purchaseUnitFactor: 1 }),
+    ).toBeNull();
+
+    expect(
+      formatPurchaseEquivalent(24, { unit: "PIEZA", purchaseUnit: "CAJA", purchaseUnitFactor: "12" }),
+    ).toBe("2 CAJA");
+    expect(
+      formatPurchaseEquivalent(18.75, { unit: "KG", purchaseUnit: "BULTO", purchaseUnitFactor: 12.5 }),
+    ).toBe("1.5 BULTO");
+    expect(
+      formatPurchaseEquivalent(0, { unit: "PIEZA", purchaseUnit: "CAJA", purchaseUnitFactor: 12 }),
+    ).toBeNull();
   });
 });
 

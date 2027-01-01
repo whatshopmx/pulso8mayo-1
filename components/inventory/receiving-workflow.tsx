@@ -21,6 +21,12 @@ import {
     type ItemStorageType,
 } from "@/lib/services/receiving-temperature";
 import { DateInput } from "@/components/ui/date-input";
+import {
+    effectivePurchaseUnitFactor,
+    formatPurchasePackLabel,
+    formatUnitLabel,
+    sameUnit,
+} from "@/lib/inventory/purchase-unit";
 
 interface ReceivingItem {
     itemId: string;
@@ -34,6 +40,10 @@ interface ReceivingItem {
     productionDate?: string;
     unitCost?: number;
     unit?: string;
+    baseUnit?: string | null;
+    purchaseUnit?: string | null;
+    purchaseUnitFactor?: string | number | null;
+    presentation?: string | null;
     temperature?: number | "";
     ocrData?: boolean;
     /** Tipo de almacenamiento del ítem (loteprod §5.2): dirige el rango de temperatura esperado. */
@@ -42,7 +52,17 @@ interface ReceivingItem {
 
 interface ReceivingWorkflowProps {
     suppliers?: Array<{ id: string; name: string }>;
-    items?: Array<{ id: string; name: string; sku?: string; unit?: string; barcode?: string; storageType?: ItemStorageType | null }>;
+    items?: Array<{
+        id: string;
+        name: string;
+        sku?: string;
+        unit?: string;
+        purchaseUnit?: string | null;
+        purchaseUnitFactor?: string | number | null;
+        presentation?: string | null;
+        barcode?: string;
+        storageType?: ItemStorageType | null;
+    }>;
     onComplete?: (receiving: any) => void;
     initialPOId?: string;
     /** Alcance del header; la ruta lo valida con enforceBranchScope. */
@@ -159,11 +179,16 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                 const mapped: ReceivingItem[] = poData.items.map((poItem: any) => {
                     const matchedItem = items.find(i => i.id === poItem.itemId);
                     const remaining = poItem.orderedQuantity - (poItem.receivedQuantity || 0);
+                    const baseUnit = matchedItem?.unit || poItem.unit || "unidades";
                     return {
                         itemId: poItem.itemId,
                         itemName: matchedItem ? matchedItem.name : (poItem.itemName || "Insumo"),
                         sku: matchedItem?.sku,
-                        unit: matchedItem?.unit || "unidades",
+                        unit: baseUnit,
+                        baseUnit,
+                        purchaseUnit: matchedItem?.purchaseUnit ?? poItem.purchaseUnit ?? null,
+                        purchaseUnitFactor: matchedItem?.purchaseUnitFactor ?? poItem.purchaseUnitFactor ?? null,
+                        presentation: matchedItem?.presentation ?? poItem.presentation ?? null,
                         quantity: Math.max(0, remaining),
                         orderedQuantity: poItem.orderedQuantity,
                         receivedQuantity: poItem.receivedQuantity || 0,
@@ -239,6 +264,11 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                             batchNumber: `BATCH-OCR-${Date.now()}`,
                             expirationDate: "",
                             unitCost: Number(ocrItem.unitPrice) || 0,
+                            unit: matchedItem?.unit || "unidades",
+                            baseUnit: matchedItem?.unit || null,
+                            purchaseUnit: matchedItem?.purchaseUnit ?? null,
+                            purchaseUnitFactor: matchedItem?.purchaseUnitFactor ?? null,
+                            presentation: matchedItem?.presentation ?? null,
                             temperature: "",
                             ocrData: true,
                             storageType: matchedItem?.storageType ?? null,
@@ -276,15 +306,32 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
     const updateItem = useCallback((index: number, field: keyof ReceivingItem, value: any) => {
         setReceivingItems(prev => {
             const updated = [...prev];
-            updated[index] = { ...updated[index], [field]: value };
+            const previousItem = prev[index];
+            updated[index] = { ...previousItem, [field]: value };
             
             if (field === "itemId") {
                 const selectedItem = items.find(item => item.id === value);
                 if (selectedItem) {
+                    const baseUnit = selectedItem.unit || "unidades";
                     updated[index].itemName = selectedItem.name;
                     updated[index].sku = selectedItem.sku;
-                    updated[index].unit = selectedItem.unit || "unidades";
+                    updated[index].unit = baseUnit;
+                    updated[index].baseUnit = baseUnit;
+                    updated[index].purchaseUnit = selectedItem.purchaseUnit ?? null;
+                    updated[index].purchaseUnitFactor = selectedItem.purchaseUnitFactor ?? null;
+                    updated[index].presentation = selectedItem.presentation ?? null;
                     updated[index].storageType = selectedItem.storageType ?? null;
+                }
+            } else if (field === "unit" && previousItem) {
+                const factor = effectivePurchaseUnitFactor(previousItem);
+                if (factor > 0 && previousItem.unitCost && previousItem.unitCost > 0) {
+                    const wasPurchase = Boolean(previousItem.purchaseUnit && sameUnit(previousItem.unit, previousItem.purchaseUnit));
+                    const isNowPurchase = Boolean(previousItem.purchaseUnit && sameUnit(String(value), previousItem.purchaseUnit));
+                    if (!wasPurchase && isNowPurchase) {
+                        updated[index].unitCost = Math.round(previousItem.unitCost * factor * 100) / 100;
+                    } else if (wasPurchase && !isNowPurchase) {
+                        updated[index].unitCost = Math.round((previousItem.unitCost / factor) * 100) / 100;
+                    }
                 }
             }
             
@@ -313,6 +360,10 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                         batchNumber: `BATCH-${Date.now()}`,
                         expirationDate: "",
                         unit: foundItem.unit || "unidades",
+                        baseUnit: foundItem.unit || "unidades",
+                        purchaseUnit: foundItem.purchaseUnit ?? null,
+                        purchaseUnitFactor: foundItem.purchaseUnitFactor ?? null,
+                        presentation: foundItem.presentation ?? null,
                         storageType: foundItem.storageType ?? null,
                     }
                 ]);
@@ -634,7 +685,25 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                                 </div>
                             ) : (
                                 <div className="border rounded-lg divide-y bg-card">
-                                    {receivingItems.map((item, index) => (
+                                    {receivingItems.map((item, index) => {
+                                        const baseUnit = formatUnitLabel(item.baseUnit ?? item.unit);
+                                        const currentUnit = formatUnitLabel(item.unit ?? item.baseUnit);
+                                        const packLabel = formatPurchasePackLabel({
+                                            unit: baseUnit,
+                                            purchaseUnit: item.purchaseUnit,
+                                            purchaseUnitFactor: item.purchaseUnitFactor,
+                                        });
+                                        const isPurchaseUnit = Boolean(
+                                            packLabel && item.purchaseUnit && sameUnit(currentUnit, item.purchaseUnit)
+                                        );
+                                        const factor = effectivePurchaseUnitFactor(item);
+                                        const effectiveBaseQty = isPurchaseUnit
+                                            ? Math.round(item.quantity * factor * 10000) / 10000
+                                            : item.quantity;
+                                        const hasQtyDiscrepancy =
+                                            item.orderedQuantity !== undefined &&
+                                            Math.abs(effectiveBaseQty - (item.orderedQuantity - (item.receivedQuantity || 0))) > 1e-4;
+                                        return (
                                         <div key={index} className="flex items-center justify-between p-4 gap-4">
                                             <div className="flex-1 grid gap-4 sm:grid-cols-2">
                                                 <div className="space-y-1">
@@ -649,15 +718,22 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                                                         <SelectContent>
                                                             {items.map(i => (
                                                                 <SelectItem key={i.id} value={i.id}>
-                                                                    {i.name} {i.sku && `(${i.sku})`}
+                                                                    {i.name} ({formatUnitLabel(i.unit)}) {i.sku && `[${i.sku}]`}
                                                                 </SelectItem>
                                                             ))}
                                                         </SelectContent>
                                                     </Select>
+                                                    {(packLabel || item.presentation) && (
+                                                        <p className="text-xs text-muted-foreground">
+                                                            {packLabel ? `Empaque: ${packLabel}` : null}
+                                                            {packLabel && item.presentation ? " · " : null}
+                                                            {item.presentation}
+                                                        </p>
+                                                    )}
                                                 </div>
                                                 <div className="space-y-1">
-                                                    <Label className="flex justify-between items-center text-xs w-full">
-                                                        <span>Cantidad ({item.unit || 'unidades'}) *</span>
+                                                    <Label className="flex justify-between items-center text-xs w-full gap-2">
+                                                        <span>Cantidad ({currentUnit}) *</span>
                                                         {item.ocrData && (
                                                             <Badge variant="secondary" className="text-xs bg-blue-50 text-blue-700 border-blue-200">
                                                                 OCR
@@ -665,24 +741,49 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                                                         )}
                                                         {item.orderedQuantity !== undefined && (
                                                             <span className="text-xs text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded font-mono">
-                                                                Ord: {item.orderedQuantity} (Rec: {item.receivedQuantity || 0})
+                                                                Ord: {item.orderedQuantity} {baseUnit} (Rec: {item.receivedQuantity || 0})
                                                             </span>
                                                         )}
                                                     </Label>
-                                                    <Input
-                                                        type="number"
-                                                        min="1"
-                                                        value={item.quantity || ""}
-                                                        onChange={(e) => updateItem(index, "quantity", Number(e.target.value))}
-                                                        placeholder="0"
-                                                        className={cn(
-                                                            "h-9",
-                                                            item.orderedQuantity !== undefined && 
-                                                            item.quantity !== (item.orderedQuantity - (item.receivedQuantity || 0)) 
-                                                            ? "border-amber-500 focus-visible:ring-amber-500 bg-amber-50/20" 
-                                                            : ""
+                                                    <div className="flex gap-2">
+                                                        <Input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={item.quantity || ""}
+                                                            onChange={(e) => updateItem(index, "quantity", Number(e.target.value))}
+                                                            placeholder="0"
+                                                            className={cn(
+                                                                "h-9 flex-1",
+                                                                hasQtyDiscrepancy
+                                                                ? "border-amber-500 focus-visible:ring-amber-500 bg-amber-50/20"
+                                                                : ""
+                                                            )}
+                                                        />
+                                                        {packLabel && item.purchaseUnit ? (
+                                                            <Select
+                                                                value={isPurchaseUnit ? item.purchaseUnit : baseUnit}
+                                                                onValueChange={(value) => updateItem(index, "unit", value)}
+                                                            >
+                                                                <SelectTrigger className="h-9 w-36 text-xs" aria-label="Unidad de recepción">
+                                                                    <SelectValue />
+                                                                </SelectTrigger>
+                                                                <SelectContent>
+                                                                    <SelectItem value={baseUnit}>{baseUnit}</SelectItem>
+                                                                    <SelectItem value={item.purchaseUnit}>{packLabel}</SelectItem>
+                                                                </SelectContent>
+                                                            </Select>
+                                                        ) : (
+                                                            <div className="h-9 px-2.5 flex items-center rounded-md border bg-muted/40 text-xs font-mono text-muted-foreground shrink-0">
+                                                                {currentUnit}
+                                                            </div>
                                                         )}
-                                                    />
+                                                    </div>
+                                                    {isPurchaseUnit && item.quantity > 0 && (
+                                                        <p className="text-xs text-muted-foreground">
+                                                            Entrarán <span className="font-medium text-foreground">{effectiveBaseQty} {baseUnit}</span> a inventario ({item.quantity} × {factor}).
+                                                        </p>
+                                                    )}
                                                 </div>
                                             </div>
                                             <Button
@@ -695,7 +796,8 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                                                 <Trash2 className="w-4 h-4" />
                                             </Button>
                                         </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             )}
                         </div>
@@ -712,11 +814,27 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                                         typeof item.temperature === 'number' ? item.temperature : undefined,
                                         item.storageType ?? null
                                     );
+                                    const baseUnit = formatUnitLabel(item.baseUnit ?? item.unit);
+                                    const currentUnit = formatUnitLabel(item.unit ?? item.baseUnit);
+                                    const isPurchaseUnit = Boolean(
+                                        item.purchaseUnit && sameUnit(currentUnit, item.purchaseUnit)
+                                    );
+                                    const factor = effectivePurchaseUnitFactor(item);
+                                    const effectiveBaseQty = isPurchaseUnit
+                                        ? Math.round(item.quantity * factor * 10000) / 10000
+                                        : item.quantity;
+                                    const remainingBaseQty =
+                                        item.orderedQuantity !== undefined
+                                            ? Math.round((item.orderedQuantity - (item.receivedQuantity || 0) - effectiveBaseQty) * 10000) / 10000
+                                            : 0;
                                     return (
                                         <div key={index} className="p-4 border rounded-lg bg-card space-y-3">
-                                            <div className="flex justify-between items-center border-b pb-2">
+                                            <div className="flex justify-between items-center border-b pb-2 gap-2">
                                                 <span className="font-semibold text-sm">{item.itemName || "Insumo sin seleccionar"}</span>
-                                                <span className="text-xs text-muted-foreground font-mono">Cant: {item.quantity} {item.unit || "unidades"}</span>
+                                                <span className="text-xs text-muted-foreground font-mono">
+                                                    Cant: {item.quantity} {currentUnit}
+                                                    {isPurchaseUnit && ` (→ ${effectiveBaseQty} ${baseUnit})`}
+                                                </span>
                                             </div>
 
                                             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
@@ -738,7 +856,7 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                                                     />
                                                 </div>
                                                 <div className="space-y-1">
-                                                    <Label className="text-xs">Costo Unitario ($)</Label>
+                                                    <Label className="text-xs">Costo Unitario ($ / {currentUnit})</Label>
                                                     <Input
                                                         type="number"
                                                         min="0"
@@ -777,11 +895,11 @@ export function ReceivingWorkflow({ suppliers = [], items = [], onComplete, init
                                                 </div>
                                             </div>
 
-                                            {item.orderedQuantity !== undefined && item.quantity !== (item.orderedQuantity - (item.receivedQuantity || 0)) && (
+                                            {item.orderedQuantity !== undefined && Math.abs(remainingBaseQty) > 1e-4 && (
                                                 <div className="text-xs text-amber-600 bg-amber-50/50 p-2 rounded border border-amber-100 flex items-center gap-1.5 mt-2">
                                                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                                                     <span>
-                                                        Se registrará una <strong>discrepancia</strong>: quedan {item.orderedQuantity - (item.receivedQuantity || 0) - item.quantity} unidades pendientes.
+                                                        Se registrará una <strong>discrepancia</strong>: quedan {remainingBaseQty} {baseUnit} pendientes.
                                                     </span>
                                                 </div>
                                             )}

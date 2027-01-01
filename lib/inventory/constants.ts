@@ -11,8 +11,10 @@ export const CATEGORIES = [
 ] as const;
 
 export const UNITS = [
-  { value: "KG", label: "KG" },
-  { value: "L", label: "L" },
+  { value: "KG", label: "KG (Kilogramo)" },
+  { value: "G", label: "G (Gramo)" },
+  { value: "L", label: "L (Litro)" },
+  { value: "ML", label: "ML (Mililitro)" },
   { value: "PIEZA", label: "Pieza / Unidad" },
   { value: "CAJA", label: "Caja" },
   { value: "BOLSA", label: "Bolsa" },

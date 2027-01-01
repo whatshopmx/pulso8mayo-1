@@ -138,9 +138,15 @@ export async function GET(req: NextRequest) {
                 supplierId: inventoryBatches.supplierId,
                 supplierBatchInfo: inventoryBatches.supplierBatchInfo,
                 invoiceNumber: sql<string | null>`${inventoryBatches.supplierBatchInfo} ->> 'invoiceNumber'`,
+                originalQuantity: sql<string | null>`${inventoryBatches.supplierBatchInfo} ->> 'originalQuantity'`,
+                originalUnit: sql<string | null>`${inventoryBatches.supplierBatchInfo} ->> 'originalUnit'`,
                 item: {
                     name: inventoryItems.name,
                     sku: inventoryItems.sku,
+                    unit: inventoryItems.unit,
+                    purchaseUnit: inventoryItems.purchaseUnit,
+                    purchaseUnitFactor: inventoryItems.purchaseUnitFactor,
+                    presentation: inventoryItems.presentation,
                 },
                 supplier: {
                     name: suppliers.name,

@@ -105,3 +105,55 @@ export function parsePurchaseUnitConfig(
     purchaseUnitFactor: factorNum.toFixed(6),
   };
 }
+
+function formatCompactNumber(value: number): string {
+  if (!Number.isFinite(value)) return "0";
+  const rounded = Math.round(value * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : String(rounded);
+}
+
+/** Devuelve la unidad base formateada o "unidades" si falta. */
+export function formatUnitLabel(unit: string | null | undefined): string {
+  const trimmed = typeof unit === "string" ? unit.trim() : "";
+  return trimmed.length > 0 ? trimmed : "unidades";
+}
+
+/**
+ * Resume la presentación de compra del insumo cuando tiene `purchaseUnit` y
+ * `purchaseUnitFactor` válidos (p. ej. "CAJA (12 PIEZA)"). Devuelve `null` si
+ * no tiene empaque de compra distinto a la unidad base.
+ */
+export function formatPurchasePackLabel(item: {
+  unit?: string | null;
+  purchaseUnit?: string | null;
+  purchaseUnitFactor?: string | number | null;
+}): string | null {
+  const pUnit = typeof item.purchaseUnit === "string" ? item.purchaseUnit.trim() : "";
+  if (!pUnit) return null;
+  const factor = Number(item.purchaseUnitFactor);
+  if (!Number.isFinite(factor) || factor <= 0) return null;
+  const baseUnit = formatUnitLabel(item.unit);
+  if (sameUnit(pUnit, baseUnit) && factor === 1) return null;
+  return `${pUnit} (${formatCompactNumber(factor)} ${baseUnit})`;
+}
+
+/**
+ * Convierte una cantidad expresada en unidad base a su equivalente en unidad
+ * de compra para mostrarlo como referencia (p. ej. 24 PIEZA → "2 CAJA").
+ */
+export function formatPurchaseEquivalent(
+  baseQty: number,
+  item: {
+    unit?: string | null;
+    purchaseUnit?: string | null;
+    purchaseUnitFactor?: string | number | null;
+  },
+): string | null {
+  if (!Number.isFinite(baseQty) || baseQty <= 0) return null;
+  const pUnit = typeof item.purchaseUnit === "string" ? item.purchaseUnit.trim() : "";
+  if (!pUnit) return null;
+  const factor = Number(item.purchaseUnitFactor);
+  if (!Number.isFinite(factor) || factor <= 0) return null;
+  if (sameUnit(pUnit, item.unit) && factor === 1) return null;
+  return `${formatCompactNumber(baseQty / factor)} ${pUnit}`;
+}

@@ -22,6 +22,11 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { DateInput } from "@/components/ui/date-input";
 import { toDisplayDate } from "@/lib/business-date";
+import {
+  formatPurchaseEquivalent,
+  formatPurchasePackLabel,
+  formatUnitLabel,
+} from "@/lib/inventory/purchase-unit";
 
 const STATUS_LABELS: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" | "warning" }> = {
   DRAFT: { label: "Borrador", variant: "secondary" },
@@ -47,6 +52,10 @@ function formatDate(date: string | Date | null | undefined) {
 interface PickerProduct {
   id: string;
   name: string;
+  unit?: string | null;
+  purchaseUnit?: string | null;
+  purchaseUnitFactor?: string | number | null;
+  presentation?: string | null;
   lastCost?: number | null;
   averageCost?: number | null;
 }
@@ -145,7 +154,11 @@ function ProductPickerPopover({
           aria-controls={open ? listboxId : undefined}
           className="w-full justify-between h-8 text-sm px-2 font-normal border-input bg-background"
         >
-          <span className="truncate">{selectedProduct ? selectedProduct.name : "Seleccionar..."}</span>
+          <span className="truncate">
+            {selectedProduct
+              ? `${selectedProduct.name} (${formatUnitLabel(selectedProduct.unit)})`
+              : "Seleccionar..."}
+          </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -187,7 +200,10 @@ function ProductPickerPopover({
                 onClick={() => select(p)}
               >
                 <Check className={cn("mr-2 h-3 w-3 shrink-0", selectedId === p.id ? "opacity-100" : "opacity-0")} />
-                <span className="truncate">{p.name}</span>
+                <span className="truncate flex-1">{p.name}</span>
+                <span className="ml-2 shrink-0 text-[10px] font-mono text-muted-foreground">
+                  {formatUnitLabel(p.unit)}
+                </span>
               </button>
             ))
           )}
@@ -771,13 +787,21 @@ function CreatePODialog({ open, onOpenChange, initialItemId }: { open: boolean; 
               </Button>
             </div>
 
-            {items.map((item, idx) => (
+            {items.map((item, idx) => {
+              const selectedProd = (products as PickerProduct[]).find((p) => p.id === item.itemId);
+              const unitLabel = selectedProd ? formatUnitLabel(selectedProd.unit) : null;
+              const packLabel = selectedProd ? formatPurchasePackLabel(selectedProd) : null;
+              const qtyNum = Number(item.quantity) || 0;
+              const purchaseEq = selectedProd && qtyNum > 0
+                ? formatPurchaseEquivalent(qtyNum, selectedProd)
+                : null;
+              return (
               <div key={idx} className="flex flex-col gap-1 mb-3">
                 <div className="grid grid-cols-12 gap-2 items-end">
                   <div className="col-span-5">
                     <Label className="text-xs">{idx === 0 ? "Producto" : ""}</Label>
                     <ProductPickerPopover
-                      products={products as Array<{ id: string; name: string; lastCost?: number | null; averageCost?: number | null }>}
+                      products={products as PickerProduct[]}
                       selectedId={item.itemId}
                       onSelect={(p) => {
                         const costInCents = p.lastCost ?? p.averageCost;
@@ -788,7 +812,10 @@ function CreatePODialog({ open, onOpenChange, initialItemId }: { open: boolean; 
                     />
                   </div>
                   <div className="col-span-2">
-                    <Label className="text-xs">{idx === 0 ? "Cantidad" : ""}</Label>
+                    <Label className="text-xs">
+                      {idx === 0 ? "Cantidad" : ""}
+                      {unitLabel && <span className="text-muted-foreground ml-1">({unitLabel})</span>}
+                    </Label>
                     <Input
                       type="number"
                       min="0"
@@ -800,7 +827,10 @@ function CreatePODialog({ open, onOpenChange, initialItemId }: { open: boolean; 
                     />
                   </div>
                   <div className="col-span-3">
-                    <Label className="text-xs">{idx === 0 ? "Costo Unit." : ""}</Label>
+                    <Label className="text-xs">
+                      {idx === 0 ? "Costo Unit." : ""}
+                      {unitLabel && <span className="text-muted-foreground ml-1">(/{unitLabel})</span>}
+                    </Label>
                     <Input
                       type="number"
                       min="0"
@@ -824,6 +854,13 @@ function CreatePODialog({ open, onOpenChange, initialItemId }: { open: boolean; 
                     </Button>
                   </div>
                 </div>
+                {selectedProd && (packLabel || selectedProd.presentation || purchaseEq) && (
+                  <div className="text-xs text-muted-foreground px-1 flex flex-wrap items-center gap-x-2">
+                    {packLabel && <span>Empaque de compra: {packLabel}</span>}
+                    {selectedProd.presentation && <span>Presentación: {selectedProd.presentation}</span>}
+                    {purchaseEq && <span className="font-medium text-foreground">≈ {purchaseEq}</span>}
+                  </div>
+                )}
                 {priceAlerts[idx] && (
                   <div className={cn(
                     "text-xs flex items-center gap-1.5 px-2 py-1 rounded-sm mt-1",
@@ -839,7 +876,8 @@ function CreatePODialog({ open, onOpenChange, initialItemId }: { open: boolean; 
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
           
           {/* Summary section */}

@@ -376,6 +376,10 @@ export class PurchaseOrderService {
     const itemRows = await db.select({
       item: purchaseOrderItems,
       itemName: inventoryItems.name,
+      unit: inventoryItems.unit,
+      purchaseUnit: inventoryItems.purchaseUnit,
+      purchaseUnitFactor: inventoryItems.purchaseUnitFactor,
+      presentation: inventoryItems.presentation,
     })
       .from(purchaseOrderItems)
       .leftJoin(inventoryItems, eq(purchaseOrderItems.itemId, inventoryItems.id))
@@ -384,6 +388,10 @@ export class PurchaseOrderService {
     const items = itemRows.map(r => ({
       ...r.item,
       itemName: r.itemName || r.item.itemId,
+      unit: r.unit ?? null,
+      purchaseUnit: r.purchaseUnit ?? null,
+      purchaseUnitFactor: r.purchaseUnitFactor ?? null,
+      presentation: r.presentation ?? null,
     }));
 
     // Facturas recibidas contra esta OC. Sin esto, el detalle de la orden no

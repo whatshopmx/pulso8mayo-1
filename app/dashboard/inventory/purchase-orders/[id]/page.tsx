@@ -17,6 +17,11 @@ import { usePurchaseOrder, useUpdatePurchaseOrder, useCostCenters } from "@/hook
 import { ChevronLeft, FileText, Loader2, PackageCheck, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { toDisplayDate } from "@/lib/business-date";
+import {
+  formatPurchaseEquivalent,
+  formatPurchasePackLabel,
+  formatUnitLabel,
+} from "@/lib/inventory/purchase-unit";
 
 const STATUS_CONFIG: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" | "warning" }> = {
   DRAFT: { label: "Borrador", variant: "secondary" },
@@ -244,6 +249,7 @@ export default function PODetailPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Producto</TableHead>
+                  <TableHead>Unidad</TableHead>
                   <TableHead className="text-right">Cantidad</TableHead>
                   <TableHead className="text-right">Recibido</TableHead>
                   <TableHead className="text-right">Costo Unit.</TableHead>
@@ -253,19 +259,59 @@ export default function PODetailPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {items.map((item: Record<string, unknown>) => (
-                  <TableRow key={item.id as string}>
-                    <TableCell>
-                      <div className="font-medium">{item.itemName as string || item.itemId as string}</div>
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{item.orderedQuantity as number}</TableCell>
-                    <TableCell className="text-right tabular-nums">{(item.receivedQuantity as number) || 0}</TableCell>
-                    <TableCell className="text-right tabular-nums">{formatCurrency(item.unitCost as number)}</TableCell>
-                    <TableCell className="text-right tabular-nums text-muted-foreground text-xs">{item.taxRate !== undefined && item.taxRate !== null ? `${item.taxRate}%` : "16%"}</TableCell>
-                    <TableCell className="text-right tabular-nums text-muted-foreground text-xs">{item.iepsRate !== undefined && item.iepsRate !== null ? `${item.iepsRate}%` : "0%"}</TableCell>
-                    <TableCell className="text-right tabular-nums font-medium">{formatCurrency(item.lineTotal as number)}</TableCell>
-                  </TableRow>
-                ))}
+                {items.map((item: Record<string, unknown>) => {
+                  const unitLabel = formatUnitLabel(item.unit as string | null | undefined);
+                  const packLabel = formatPurchasePackLabel({
+                    unit: item.unit as string | null | undefined,
+                    purchaseUnit: item.purchaseUnit as string | null | undefined,
+                    purchaseUnitFactor: item.purchaseUnitFactor as string | number | null | undefined,
+                  });
+                  const presentation = typeof item.presentation === "string" && item.presentation.trim()
+                    ? item.presentation.trim()
+                    : null;
+                  const orderedQtyNum = Number(item.orderedQuantity ?? 0);
+                  const purchaseEq = formatPurchaseEquivalent(orderedQtyNum, {
+                    unit: item.unit as string | null | undefined,
+                    purchaseUnit: item.purchaseUnit as string | null | undefined,
+                    purchaseUnitFactor: item.purchaseUnitFactor as string | number | null | undefined,
+                  });
+                  return (
+                    <TableRow key={item.id as string}>
+                      <TableCell>
+                        <div className="font-medium">{item.itemName as string || item.itemId as string}</div>
+                        {(packLabel || presentation) && (
+                          <div className="text-xs text-muted-foreground">
+                            {packLabel ? `Compra: ${packLabel}` : null}
+                            {packLabel && presentation ? " · " : null}
+                            {presentation}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="text-xs font-mono">
+                          {unitLabel}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        <div>{item.orderedQuantity as number} <span className="text-xs text-muted-foreground">{unitLabel}</span></div>
+                        {purchaseEq && (
+                          <div className="text-xs text-muted-foreground">≈ {purchaseEq}</div>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {(item.receivedQuantity as number) || 0}{" "}
+                        <span className="text-xs text-muted-foreground">{unitLabel}</span>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatCurrency(item.unitCost as number)}
+                        <span className="text-xs text-muted-foreground">/{unitLabel}</span>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground text-xs">{item.taxRate !== undefined && item.taxRate !== null ? `${item.taxRate}%` : "16%"}</TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground text-xs">{item.iepsRate !== undefined && item.iepsRate !== null ? `${item.iepsRate}%` : "0%"}</TableCell>
+                      <TableCell className="text-right tabular-nums font-medium">{formatCurrency(item.lineTotal as number)}</TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
 

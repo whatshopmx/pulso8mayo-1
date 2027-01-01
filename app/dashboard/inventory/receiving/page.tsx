@@ -15,6 +15,7 @@ import { es } from "date-fns/locale";
 import { PageHeader, PageContainer } from "@/components/shared";
 import { useBranch } from "@/lib/branch-context";
 import { toDisplayDate } from "@/lib/business-date";
+import { formatUnitLabel, sameUnit } from "@/lib/inventory/purchase-unit";
 
 interface Supplier {
     id: string;
@@ -26,6 +27,9 @@ interface InventoryItem {
     name: string;
     sku?: string;
     unit?: string;
+    purchaseUnit?: string | null;
+    purchaseUnitFactor?: string | number | null;
+    presentation?: string | null;
     barcode?: string;
     category?: string;
     /** Tipo de almacenamiento (loteprod §5.2): dirige el rango de temperatura en recepción. */
@@ -43,9 +47,15 @@ interface ReceivingRecord {
     supplierId: string;
     supplierBatchInfo?: string;
     invoiceNumber?: string | null;
+    originalQuantity?: string | number | null;
+    originalUnit?: string | null;
     item: {
         name: string;
         sku?: string;
+        unit?: string | null;
+        purchaseUnit?: string | null;
+        purchaseUnitFactor?: string | number | null;
+        presentation?: string | null;
     };
     supplier: {
         name: string;
@@ -205,8 +215,15 @@ export default function ReceivingPage() {
                                                      </div>
                                                      <div className="flex flex-wrap items-center gap-2">
                                                          <Badge variant="outline">
-                                                             {Number(receiving.initialQuantity || 0)} unidades
+                                                             {Number(receiving.initialQuantity || 0)} {formatUnitLabel(receiving.item?.unit)}
                                                          </Badge>
+                                                         {receiving.originalUnit &&
+                                                             receiving.originalQuantity != null &&
+                                                             !sameUnit(receiving.originalUnit, receiving.item?.unit) && (
+                                                                 <Badge variant="secondary" className="text-xs">
+                                                                     Recibido: {Number(receiving.originalQuantity)} {receiving.originalUnit}
+                                                                 </Badge>
+                                                             )}
                                                          <BatchLabelsButton batchId={receiving.id} />
                                                      </div>
                                                  </div>

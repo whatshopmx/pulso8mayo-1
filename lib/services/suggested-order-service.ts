@@ -19,6 +19,10 @@ export interface SuggestedItem {
   itemId: string;
   itemName: string;
   sku: string | null;
+  unit: string | null;
+  purchaseUnit: string | null;
+  purchaseUnitFactor: string | null;
+  presentation: string | null;
   currentStock: number;
   inTransitQty: number;
   minLevel: number;
@@ -109,6 +113,10 @@ export class SuggestedOrderService {
       db
         .select({
           id: inventoryItems.id,
+          unit: inventoryItems.unit,
+          purchaseUnit: inventoryItems.purchaseUnit,
+          purchaseUnitFactor: inventoryItems.purchaseUnitFactor,
+          presentation: inventoryItems.presentation,
           leadTimeDays: inventoryItems.leadTimeDays,
           supplierId: inventoryItems.supplierId,
           supplierName: suppliers.name,
@@ -164,6 +172,10 @@ export class SuggestedOrderService {
         itemId: row.itemId,
         itemName: row.itemName,
         sku: row.sku ?? null,
+        unit: cat?.unit ?? null,
+        purchaseUnit: cat?.purchaseUnit ?? null,
+        purchaseUnitFactor: cat?.purchaseUnitFactor ?? null,
+        presentation: cat?.presentation ?? null,
         currentStock: row.currentStock,
         inTransitQty: r4(inTransitPoQty + inTransitTransferQty),
         minLevel: row.minLevel,
@@ -291,6 +303,10 @@ export class SuggestedOrderService {
         itemId: string;
         itemName: string;
         sku: string | null;
+        unit: string | null;
+        purchaseUnit: string | null;
+        purchaseUnitFactor: string | null;
+        presentation: string | null;
         totalSuggestedQty: number;
         supplierId: string | null;
         supplierName: string | null;
@@ -307,6 +323,10 @@ export class SuggestedOrderService {
             itemId: s.itemId,
             itemName: s.itemName,
             sku: s.sku,
+            unit: s.unit ?? null,
+            purchaseUnit: s.purchaseUnit ?? null,
+            purchaseUnitFactor: s.purchaseUnitFactor ?? null,
+            presentation: s.presentation ?? null,
             totalSuggestedQty: 0,
             supplierId: s.supplierId,
             supplierName: s.supplierName,
