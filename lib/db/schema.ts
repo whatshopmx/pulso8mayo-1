@@ -1113,6 +1113,26 @@ export const unitConversions = pgTable("unit_conversions", {
         using: sql`${table.companyId} = nullif(current_setting('app.current_company_id', true), '')::uuid` }),
 ]).enableRLS();
 
+// INV-CTL-03: equivalencias de unidad específicas por insumo. Tienen prioridad
+// sobre `unit_conversions` del tenant y sobre los factores estándar al costear.
+export const inventoryItemEquivalences = pgTable("inventory_item_equivalences", {
+    id: uuid("id").default(sql`gen_random_uuid()`).primaryKey().notNull(),
+    companyId: uuid("company_id").notNull().references(() => companies.id),
+    itemId: uuid("item_id").notNull().references(() => inventoryItems.id),
+    fromUnit: text("from_unit").notNull(),
+    toUnit: text("to_unit").notNull(),
+    factor: numeric("factor", { precision: 12, scale: 6 }).notNull(),
+    description: text("description"),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+    unique("inventory_item_equivalences_identity_unique").on(table.companyId, table.itemId, table.fromUnit, table.toUnit),
+    check("inventory_item_equivalences_factor_check", sql`${table.factor} > 0`),
+    pgPolicy("sale_inventory_equivalences_tenant", { for: "all", to: "public",
+        using: sql`${table.companyId} = nullif(current_setting('app.current_company_id', true), '')::uuid`,
+        withCheck: sql`${table.companyId} = nullif(current_setting('app.current_company_id', true), '')::uuid` }),
+]).enableRLS();
+
 // ---------------------------------------------------------------------------
 // Cantidades en `numeric(12,4)` — misma convención que `stock_counts` (AD-6;
 // `stockCounts.countedQuantity` más abajo): una merma o ajuste de 2.5 kg

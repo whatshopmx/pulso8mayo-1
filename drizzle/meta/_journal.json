@@ -1450,6 +1450,13 @@
       "when": 1798160000017,
       "tag": "0220_inventory_purchase_unit",
       "breakpoints": true
+    },
+    {
+      "idx": 208,
+      "version": "7",
+      "when": 1798160000018,
+      "tag": "0221_inventory_item_equivalences",
+      "breakpoints": true
     }
   ]
 }

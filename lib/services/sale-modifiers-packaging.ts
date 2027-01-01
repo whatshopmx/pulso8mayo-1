@@ -90,7 +90,7 @@ export function applyRecipeModifiersToDemand(params: {
         params.itemBaseUnits.get(targetItemId) ??
         totals.get(targetItemId)?.unit ??
         rule.unit;
-      const { factor } = resolveUnitConversionFactor(rule.unit, baseUnit, conversions);
+      const { factor } = resolveUnitConversionFactor(rule.unit, baseUnit, conversions, targetItemId);
       const delta = sign * rule.quantity * count * factor;
       const current = totals.get(targetItemId)?.quantity ?? 0;
       const next = Math.max(0, current + delta);
@@ -168,7 +168,7 @@ export function applyChannelPackagingToDemand(params: {
       params.itemBaseUnits.get(rule.itemId) ??
       totals.get(rule.itemId)?.unit ??
       rule.unit;
-    const { factor } = resolveUnitConversionFactor(rule.unit, baseUnit, conversions);
+    const { factor } = resolveUnitConversionFactor(rule.unit, baseUnit, conversions, rule.itemId);
     const added = rule.quantity * multiplier * factor;
     const current = totals.get(rule.itemId)?.quantity ?? 0;
     totals.set(rule.itemId, { unit: baseUnit, quantity: current + added });

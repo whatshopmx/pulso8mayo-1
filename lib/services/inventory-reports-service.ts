@@ -11,6 +11,7 @@ import {
     stockCounts,
     branchInventoryParConfigs,
     unitConversions,
+    inventoryItemEquivalences,
 } from "@/lib/db/schema";
 import { eq, and, gte, lte, gt, sql, inArray, desc } from "drizzle-orm";
 import { withBranchContext, withCompanyContext } from "@/lib/db/tenant-context";
@@ -364,7 +365,7 @@ export class InventoryReportsService {
      * de cada insumo.
      */
     private static async buildRecipeCostIndex(executor: Pick<typeof db, "select">): Promise<RecipeCostIndex> {
-        const [recipeHeaders, allRecipeItems, invItems, conversionRows] = await Promise.all([
+        const [recipeHeaders, allRecipeItems, invItems, conversionRows, equivalenceRows] = await Promise.all([
             executor.select({ id: recipes.id, baseYield: recipes.baseYield, unit: recipes.unit }).from(recipes)
                 .where(sql`${recipes.companyId} = current_setting('app.current_company_id')::uuid`),
             executor.select({
@@ -390,11 +391,28 @@ export class InventoryReportsService {
                 factor: unitConversions.factor,
             }).from(unitConversions)
                 .where(sql`${unitConversions.companyId} = current_setting('app.current_company_id')::uuid`),
+            executor.select({
+                itemId: inventoryItemEquivalences.itemId,
+                fromUnit: inventoryItemEquivalences.fromUnit,
+                toUnit: inventoryItemEquivalences.toUnit,
+                factor: inventoryItemEquivalences.factor,
+            }).from(inventoryItemEquivalences)
+                .where(sql`${inventoryItemEquivalences.companyId} = current_setting('app.current_company_id')::uuid`),
         ]);
 
-        const conversions = conversionRows
-            .map(c => ({ fromUnit: c.fromUnit, toUnit: c.toUnit, factor: Number(c.factor) }))
-            .filter(c => Number.isFinite(c.factor) && c.factor > 0);
+        const conversions = [
+            ...conversionRows.map(c => ({
+                fromUnit: c.fromUnit,
+                toUnit: c.toUnit,
+                factor: Number(c.factor),
+            })),
+            ...equivalenceRows.map(e => ({
+                itemId: e.itemId,
+                fromUnit: e.fromUnit,
+                toUnit: e.toUnit,
+                factor: Number(e.factor),
+            })),
+        ].filter(c => Number.isFinite(c.factor) && c.factor > 0);
         const recipeById = new Map(recipeHeaders.map(r => [r.id, r]));
         const invById = new Map(invItems.map(i => [i.id, i]));
 
@@ -436,7 +454,7 @@ export class InventoryReportsService {
                         }
                     } else {
                         const inv = invById.get(ri.itemId);
-                        const { factor } = resolveUnitConversionFactor(ri.unit, inv?.unit, conversions);
+                        const { factor } = resolveUnitConversionFactor(ri.unit, inv?.unit, conversions, ri.itemId);
                         const effectiveYield = resolveEffectiveYieldPercent(ri.yieldPercent, inv?.yieldPercent);
                         const grossQtyPerYield = (qtyPerYield * factor) / (effectiveYield / 100);
                         node.leaves.push({ itemId: ri.itemId, qtyPerYield: grossQtyPerYield });

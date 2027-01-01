@@ -153,7 +153,10 @@ export class StockCountService {
     ]);
     return rows.map(r => {
       const baseUnit = r.unit || 'UNIT';
-      const alternateUnits = extractAlternateUnitsForBase(baseUnit, conversions);
+      const alternateUnits = extractAlternateUnitsForBase(
+        baseUnit,
+        conversions.filter((c) => !c.itemId || c.itemId === r.itemId),
+      );
       return {
         itemId: r.itemId, batchId: r.batchId, name: r.name, sku: r.sku || '', unit: baseUnit,
         lotNumber: r.lotNumber, expirationDate: r.expirationDate ? new Date(r.expirationDate).toISOString().slice(0, 10) : null,

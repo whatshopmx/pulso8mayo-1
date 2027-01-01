@@ -397,6 +397,7 @@ export class RecipeService {
                         quantity: qty,
                         lineUnit: line.unit,
                         itemUnit: invItem.unit,
+                        itemId: line.itemId,
                         unitCostCents: itemUnitCost,
                         lineYieldPercent: line.yieldPercent,
                         itemYieldPercent: invItem.yieldPercent,
