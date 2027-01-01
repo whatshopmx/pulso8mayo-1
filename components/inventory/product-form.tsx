@@ -162,6 +162,18 @@ export function ProductForm({ suppliers = [], initialData }: ProductFormProps) {
                                 Define el rango de temperatura que se exige al recibir este producto.
                             </p>
                         </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="storageArea">Ubicación de Almacenamiento</Label>
+                            <Input
+                                id="storageArea"
+                                name="storageArea"
+                                placeholder="Ej: Cámara fría 1, Anaquel seco B2, Barra"
+                                defaultValue={initialData?.storageArea ?? ""}
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                Área o anaquel habitual donde se guarda el insumo.
+                            </p>
+                        </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-4 pt-2 border-t">

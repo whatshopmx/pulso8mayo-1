@@ -10,6 +10,7 @@ import {
   inventoryBatches,
   branches,
   inventoryItems,
+  storageLocations,
   suppliers,
   productionIngredients,
   productionResults,
@@ -205,6 +206,7 @@ export async function GET(request: NextRequest) {
           itemId: inventoryBatches.itemId,
           branchId: inventoryBatches.branchId,
           storageLocationId: inventoryBatches.storageLocationId,
+          storageLocationName: storageLocations.name,
           lotNumber: inventoryBatches.lotNumber,
           productionDate: inventoryBatches.productionDate,
           expirationDate: inventoryBatches.expirationDate,
@@ -221,6 +223,7 @@ export async function GET(request: NextRequest) {
         .from(inventoryBatches)
         .innerJoin(branches, eq(inventoryBatches.branchId, branches.id))
         .innerJoin(inventoryItems, eq(inventoryBatches.itemId, inventoryItems.id))
+        .leftJoin(storageLocations, eq(inventoryBatches.storageLocationId, storageLocations.id))
         .where(whereClause)
         .orderBy(inventoryBatches.expirationDate)
     );

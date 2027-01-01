@@ -176,6 +176,7 @@ export function StockManager({ item, batches, movements, priceHistory, totalStoc
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>Lote</TableHead>
+                                            <TableHead>Ubicación</TableHead>
                                             <TableHead>Cantidad Actual</TableHead>
                                             <TableHead>Ingreso</TableHead>
                                             <TableHead>Caducidad</TableHead>
@@ -186,6 +187,9 @@ export function StockManager({ item, batches, movements, priceHistory, totalStoc
                                         {batches.map((batch) => (
                                             <TableRow key={batch.id}>
                                                 <TableCell className="font-mono font-medium">{batch.lotNumber || 'Sin Lote'}</TableCell>
+                                                <TableCell className="text-sm text-muted-foreground">
+                                                    {batch.storageLocationName || item.storageArea || "Sin asignar"}
+                                                </TableCell>
                                                 <TableCell className="font-mono">{formatQty(batch.currentQuantity)} {item.unit}</TableCell>
                                                 <TableCell>{safeFormatDate(batch.receivedAt, 'dd/MM/yyyy')}</TableCell>
                                                 <TableCell>{safeFormatDate(batch.expirationDate, 'dd/MM/yyyy')}</TableCell>
@@ -198,7 +202,7 @@ export function StockManager({ item, batches, movements, priceHistory, totalStoc
                                         ))}
                                         {batches.length === 0 && (
                                             <TableRow>
-                                                <TableCell colSpan={5} className="text-center text-muted-foreground py-6">
+                                                <TableCell colSpan={6} className="text-center text-muted-foreground py-6">
                                                     No hay lotes registrados.
                                                 </TableCell>
                                             </TableRow>

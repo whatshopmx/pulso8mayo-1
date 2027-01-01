@@ -39,7 +39,8 @@ export default function ProductsPage() {
     return (
       product.name?.toLowerCase().includes(q) ||
       product.sku?.toLowerCase().includes(q) ||
-      product.category?.toLowerCase().includes(q)
+      product.category?.toLowerCase().includes(q) ||
+      product.storageArea?.toLowerCase().includes(q)
     );
   });
 
@@ -144,7 +145,7 @@ export default function ProductsPage() {
               onRetry={() => refetchProducts()}
             />
           ) : loading ? (
-            <DataTableSkeleton columns={6} rows={8} className="border-0" />
+            <DataTableSkeleton columns={7} rows={8} className="border-0" />
           ) : (
             <Table>
               <TableHeader>
@@ -152,6 +153,7 @@ export default function ProductsPage() {
                   <TableHead>Nombre</TableHead>
                   <TableHead>SKU</TableHead>
                   <TableHead>Categoría</TableHead>
+                  <TableHead>Ubicación</TableHead>
                   <TableHead>Unidad</TableHead>
                   <TableHead>Stock Actual</TableHead>
                   <TableHead className="text-right">Acciones</TableHead>
@@ -160,7 +162,7 @@ export default function ProductsPage() {
               <TableBody>
                 {tabFilteredProducts.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-16">
+                    <TableCell colSpan={7} className="text-center py-16">
                       {searchQuery.trim() && products.length > 0 ? (
                         <EmptyState
                           icon={Search}
@@ -206,6 +208,9 @@ export default function ProductsPage() {
                       </TableCell>
                       <TableCell className="font-mono text-xs">{product.sku || "—"}</TableCell>
                       <TableCell className="capitalize">{product.category || "General"}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {product.storageArea || "—"}
+                      </TableCell>
                       <TableCell>{product.unit}</TableCell>
                       <TableCell className="font-mono">
                         {activeBranchId ? (

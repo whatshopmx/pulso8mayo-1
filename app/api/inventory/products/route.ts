@@ -27,6 +27,7 @@ const createProductSchema = z.object({
   supplierId: z.string().uuid().optional(),
   lastCost: z.number().optional(),
   allergenInfo: z.string().optional(),
+  storageArea: z.string().optional(),
   storageRequirements: z.string().optional(),
   // Tipo de almacenamiento del ítem (loteprod §5.2): dirige la validación de
   // temperatura en recepción. Ausente = sin clasificar (regla legacy > 4°C).

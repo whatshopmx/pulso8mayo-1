@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Package, Calendar, Tag, Clock, ShieldAlert, RefreshCw, ShoppingCart, Trash2, Pencil } from "lucide-react";
+import { Package, Calendar, Tag, Clock, ShieldAlert, RefreshCw, ShoppingCart, Trash2, Pencil, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -17,7 +17,14 @@ interface Batch {
   expirationDate: string | null;
   unitCost: number | null;
   receivedAt: string | null;
+  storageLocationName?: string | null;
 }
+
+const STORAGE_TYPE_LABELS: Record<string, string> = {
+  DRY: "Seco",
+  REFRIGERATED: "Refrigerado (0–4°C)",
+  FROZEN: "Congelado (≤ -18°C)",
+};
 
 interface ProductDetails {
   id: string;
@@ -28,6 +35,8 @@ interface ProductDetails {
   minLevel: number | null;
   maxLevel: number | null;
   lastCost: number | null;
+  storageArea: string | null;
+  storageType?: "DRY" | "REFRIGERATED" | "FROZEN" | null;
   storageRequirements: string | null;
   allergenInfo: string | null;
   typicalShelfLifeDays: number | null;
@@ -182,6 +191,18 @@ export function ProductDetailDrawer({ productId, branchId, open, onOpenChange }:
                   </dd>
                 </div>
                 <div>
+                  <dt className="text-muted-foreground text-xs">Ubicación de Almacenamiento</dt>
+                  <dd className="font-medium truncate" title={product.storageArea || "Sin asignar"}>
+                    {product.storageArea || "Sin asignar"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground text-xs">Tipo de Almacenamiento</dt>
+                  <dd className="font-medium">
+                    {product.storageType ? (STORAGE_TYPE_LABELS[product.storageType] ?? product.storageType) : "Sin clasificar"}
+                  </dd>
+                </div>
+                <div>
                   <dt className="text-muted-foreground text-xs">Vida Útil</dt>
                   <dd className="font-medium">{product.typicalShelfLifeDays ? `${product.typicalShelfLifeDays} días` : "N/A"}</dd>
                 </div>
@@ -226,6 +247,12 @@ export function ProductDetailDrawer({ productId, branchId, open, onOpenChange }:
                             <Package className="h-3 w-3 text-muted-foreground" />
                             {batch.lotNumber || "Sin lote"}
                           </div>
+                          {batch.storageLocationName && (
+                            <div className="text-xs mt-0.5 flex items-center gap-1 text-muted-foreground font-sans">
+                              <MapPin className="h-2.5 w-2.5" />
+                              {batch.storageLocationName}
+                            </div>
+                          )}
                           {batch.expirationDate && (
                             <div className={`text-xs mt-0.5 flex items-center gap-1 ${isExpiring ? "text-red-500 font-semibold" : "text-muted-foreground"}`}>
                               <Clock className="h-2.5 w-2.5" />

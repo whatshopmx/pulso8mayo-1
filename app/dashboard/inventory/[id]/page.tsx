@@ -10,6 +10,7 @@ import {
     inventoryItems,
     inventoryMovements,
     inventoryPriceHistory,
+    storageLocations,
     users,
 } from "@/lib/db/schema";
 import { and, desc, eq, sql } from "drizzle-orm";
@@ -128,10 +129,14 @@ export default async function ProductDetailPage({ params }: Props) {
                 return { kind: "NOT_FOUND" as const };
             }
 
-            const [batches, stockRows, movements, priceHistory] = await Promise.all([
+            const [batchRows, stockRows, movements, priceHistory] = await Promise.all([
                 tx
-                    .select()
+                    .select({
+                        batch: inventoryBatches,
+                        storageLocationName: storageLocations.name,
+                    })
                     .from(inventoryBatches)
+                    .leftJoin(storageLocations, eq(inventoryBatches.storageLocationId, storageLocations.id))
                     .where(
                         and(
                             eq(inventoryBatches.itemId, id),
@@ -175,6 +180,11 @@ export default async function ProductDetailPage({ params }: Props) {
                     .orderBy(desc(inventoryPriceHistory.changedAt)),
             ]);
 
+            const batches = batchRows.map((row) => ({
+                ...row.batch,
+                storageLocationName: row.storageLocationName ?? null,
+            }));
+
             return {
                 kind: "OK" as const,
                 item,
@@ -196,11 +206,17 @@ export default async function ProductDetailPage({ params }: Props) {
 
     const { item, batches, stock, movements, priceHistory } = data;
 
+    const STORAGE_TYPE_LABELS: Record<string, string> = {
+        DRY: "Seco",
+        REFRIGERATED: "Refrigerado",
+        FROZEN: "Congelado",
+    };
+
     return (
         <PageContainer>
             <PageHeader
                 title={item.name}
-                description={`${item.category ?? "General"} ${item.brand ? `• Marca: ${item.brand} ` : ""}${item.presentation ? `• ${item.presentation} ` : ""}• Unidad: ${item.unit}${item.lastCost ? ` • Costo Actual: $${(item.lastCost / 100).toFixed(2)}` : ""}`}
+                description={`${item.category ?? "General"} ${item.brand ? `• Marca: ${item.brand} ` : ""}${item.presentation ? `• ${item.presentation} ` : ""}• Unidad: ${item.unit}${item.storageArea ? ` • Ubicación: ${item.storageArea}` : ""}${item.storageType ? ` • ${STORAGE_TYPE_LABELS[item.storageType] ?? item.storageType}` : ""}${item.lastCost ? ` • Costo Actual: $${(item.lastCost / 100).toFixed(2)}` : ""}`}
                 actions={
                     <div className="flex items-center gap-2">
                         <Link href="/dashboard/inventory">
