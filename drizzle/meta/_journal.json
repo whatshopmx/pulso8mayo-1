@@ -1457,6 +1457,13 @@
       "when": 1798160000018,
       "tag": "0221_inventory_item_equivalences",
       "breakpoints": true
+    },
+    {
+      "idx": 209,
+      "version": "7",
+      "when": 1798160000019,
+      "tag": "0222_branch_par_safety_stock",
+      "breakpoints": true
     }
   ]
 }

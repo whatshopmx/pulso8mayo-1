@@ -30,6 +30,7 @@ const upsertSchema = z.object({
   parLevel: z.number().min(0).nullable().optional(),
   parByDay: parByDaySchema.nullable().optional(),
   leadTimeDays: z.number().int().min(0).max(365).nullable().optional(),
+  safetyStockQty: z.number().min(0).nullable().optional(),
   reason: z.string().max(500).optional(),
 });
 
@@ -85,6 +86,7 @@ export const PUT = withTenantAuth(async (req: NextRequest, { auth }) => {
     parLevel: data.parLevel ?? null,
     parByDay: data.parByDay ?? null,
     leadTimeDays: data.leadTimeDays ?? null,
+    safetyStockQty: data.safetyStockQty ?? null,
     actorId: auth.user.id,
     reason: data.reason,
   });

@@ -25,6 +25,7 @@ export interface SuggestedItem {
   maxLevel: number | null;
   leadTimeDays: number;
   avgDailyConsumption: number;
+  safetyStockQty: number;
   reorderPoint: number;
   suggestedQty: number;
   supplierId: string | null;
@@ -35,12 +36,17 @@ export interface SuggestedItem {
 const r4 = (n: number) => Math.round(n * 10_000) / 10_000;
 
 /**
- * INV-REM-11: calcula la cantidad neta a pedir descontando stock ya en camino
- * (OCs abiertas APPROVED/SENT/PARTIALLY_RECEIVED + transferencias IN_TRANSIT)
- * para evitar sobrecompra crónica en cadenas multi-sucursal.
+ * INV-REM-11 + INV-CTL-04: calcula la cantidad neta a pedir descontando stock
+ * ya en camino (OCs abiertas APPROVED/SENT/PARTIALLY_RECEIVED + transferencias
+ * IN_TRANSIT) para evitar sobrecompra crónica en cadenas multi-sucursal.
+ *
+ * Sólo sugiere cuando el stock efectivo (`stock + tránsito`) está en o por
+ * debajo del punto de reorden; en ese caso pide hasta
+ * `max(maxLevel ?? parLevel, reorderPoint)`.
  */
 export function computeNetSuggestedQty(params: {
-  parLevel: number;
+  parLevel?: number;
+  reorderPoint?: number;
   currentStock: number;
   inTransitPoQty: number;
   inTransitTransferQty: number;
@@ -48,11 +54,11 @@ export function computeNetSuggestedQty(params: {
 }): number {
   const effectiveStock =
     params.currentStock + Math.max(0, params.inTransitPoQty) + Math.max(0, params.inTransitTransferQty);
-  let qty = Math.max(0, params.parLevel - effectiveStock);
-  if (params.maxLevel != null && params.maxLevel > 0) {
-    qty = Math.min(qty, Math.max(0, params.maxLevel - effectiveStock));
-  }
-  return r4(Math.max(0, qty));
+  const reorderPoint = params.reorderPoint ?? params.parLevel ?? 0;
+  if (effectiveStock > reorderPoint) return 0;
+
+  const target = Math.max(params.maxLevel ?? params.parLevel ?? reorderPoint, reorderPoint);
+  return r4(Math.max(0, target - effectiveStock));
 }
 
 export class SuggestedOrderService {
@@ -142,6 +148,7 @@ export class SuggestedOrderService {
       const inTransitTransferQty = transferMap.get(row.itemId) ?? 0;
       const suggestedQty = computeNetSuggestedQty({
         parLevel: row.parLevel,
+        reorderPoint: row.reorderPoint,
         currentStock: row.currentStock,
         inTransitPoQty,
         inTransitTransferQty,
@@ -162,8 +169,9 @@ export class SuggestedOrderService {
         minLevel: row.minLevel,
         maxLevel: row.maxLevel,
         leadTimeDays: pref?.leadTimeDays ?? cat?.leadTimeDays ?? 3,
-        avgDailyConsumption: r4(row.avgWeeklyUsage / 7),
-        reorderPoint: row.parLevel,
+        avgDailyConsumption: r4(row.avgDailyDemand ?? row.avgWeeklyUsage / 7),
+        safetyStockQty: r4(row.safetyStockQty ?? 0),
+        reorderPoint: row.reorderPoint,
         suggestedQty,
         supplierId: pref?.supplierId ?? cat?.supplierId ?? null,
         supplierName: pref?.supplierName ?? cat?.supplierName ?? null,

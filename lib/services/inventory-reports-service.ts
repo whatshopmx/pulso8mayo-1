@@ -16,6 +16,7 @@ import {
 import { eq, and, gte, lte, gt, sql, inArray, desc } from "drizzle-orm";
 import { withBranchContext, withCompanyContext } from "@/lib/db/tenant-context";
 import { wasteLossEligible } from "@/lib/inventory/waste-kpi";
+import { computeReorderPoint, computeSafetyStock } from "@/lib/inventory/reorder-point";
 import { saleRevenueComplete } from "./sale-revenue-coverage";
 import {
     resolveEffectiveYieldPercent,
@@ -80,6 +81,12 @@ export interface ParLevelRow {
     minLevel: number;
     maxLevel: number | null;
     avgWeeklyUsage: number;
+    /** INV-CTL-04: demanda diaria promedio sobre la ventana de análisis. */
+    avgDailyDemand: number;
+    /** INV-CTL-04: stock de seguridad efectivo (configurado o calculado). */
+    safetyStockQty: number;
+    /** INV-CTL-04: punto de reorden real (demanda × lead time + safety stock). */
+    reorderPoint: number;
     parLevel: number;
     suggestedOrderQty: number;
     status: ParStatus;
@@ -496,15 +503,28 @@ export class InventoryReportsService {
      * Niveles par: stock actual vs objetivo. El objetivo combina el mínimo
      * configurado con el uso semanal promedio (últimas 4 semanas) escalado por
      * el lead time del proveedor: par = max(minLevel, usoSemanal × leadTime/7).
+     *
+     * INV-CTL-04: además calcula la demanda diaria real (sólo movimientos
+     * `USAGE` negativos, rellenando días sin demanda con 0), el stock de
+     * seguridad (configurado por sucursal o por fórmula z·σ·√leadTime) y el
+     * punto de reorden `ROP = demandaDiaria × leadTime + safetyStock`.
      */
     static async getParLevelReport(
         branchId: string,
         options?: { weeksForAverage?: number }
     ): Promise<ParLevelReport> {
         const weeks = options?.weeksForAverage ?? 4;
-        const cutoff = new Date(Date.now() - weeks * 7 * 86400000);
+        const totalDays = weeks * 7;
+        const now = new Date();
+        const todayUtcMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+        const windowStartMs = todayUtcMs - (totalDays - 1) * 86400000;
+        const cutoff = new Date(windowStartMs);
+        const dayKeys: string[] = [];
+        for (let i = 0; i < totalDays; i++) {
+            dayKeys.push(new Date(windowStartMs + i * 86400000).toISOString().slice(0, 10));
+        }
 
-        const [stockLevels, usageAvg] = await Promise.all([
+        const [stockLevels, demandRows] = await Promise.all([
             db.select({
                 itemId: inventoryBatches.itemId,
                 totalStock: sql<string>`coalesce(sum(${inventoryBatches.currentQuantity}), 0)`,
@@ -517,14 +537,20 @@ export class InventoryReportsService {
                 .groupBy(inventoryBatches.itemId),
             db.select({
                 itemId: inventoryMovements.itemId,
-                consumed: sql<string>`coalesce(sum(case when ${inventoryMovements.quantityChange} < 0 then -${inventoryMovements.quantityChange} else 0 end), 0)`,
+                day: sql<string>`to_char(${inventoryMovements.timestamp} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`,
+                consumed: sql<string>`coalesce(sum(-${inventoryMovements.quantityChange}), 0)`,
             })
                 .from(inventoryMovements)
                 .where(and(
                     eq(inventoryMovements.branchId, branchId),
+                    eq(inventoryMovements.type, 'USAGE'),
+                    sql`${inventoryMovements.quantityChange} < 0`,
                     gte(inventoryMovements.timestamp, cutoff),
                 ))
-                .groupBy(inventoryMovements.itemId),
+                .groupBy(
+                    inventoryMovements.itemId,
+                    sql`to_char(${inventoryMovements.timestamp} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`,
+                ),
         ]);
 
         // INV-05: cargar parámetros PAR / min-max por sucursal si la tabla existe.
@@ -533,6 +559,7 @@ export class InventoryReportsService {
             maxLevel: number | null;
             parLevel: number | null;
             leadTimeDays: number | null;
+            safetyStockQty: number | null;
         }>();
         try {
             const reg = await db.execute(sql`SELECT to_regclass('branch_inventory_par_configs') AS reg`);
@@ -549,6 +576,7 @@ export class InventoryReportsService {
                         maxLevel: branchInventoryParConfigs.maxLevel,
                         parLevel: branchInventoryParConfigs.parLevel,
                         leadTimeDays: branchInventoryParConfigs.leadTimeDays,
+                        safetyStockQty: branchInventoryParConfigs.safetyStockQty,
                     })
                     .from(branchInventoryParConfigs)
                     .where(eq(branchInventoryParConfigs.branchId, branchId));
@@ -558,6 +586,10 @@ export class InventoryReportsService {
                         maxLevel: cfg.maxLevel !== null ? Number(cfg.maxLevel) : null,
                         parLevel: cfg.parLevel !== null ? Number(cfg.parLevel) : null,
                         leadTimeDays: cfg.leadTimeDays ?? null,
+                        safetyStockQty:
+                            cfg.safetyStockQty !== null && cfg.safetyStockQty !== undefined
+                                ? Number(cfg.safetyStockQty)
+                                : null,
                     });
                 }
             }
@@ -567,7 +599,7 @@ export class InventoryReportsService {
 
         const itemIds = new Set([
             ...stockLevels.map(s => s.itemId),
-            ...usageAvg.map(u => u.itemId),
+            ...demandRows.map(u => u.itemId),
             ...branchConfigMap.keys(),
         ]);
         if (itemIds.size === 0) {
@@ -581,15 +613,41 @@ export class InventoryReportsService {
                 eq(inventoryItems.active, true),
             ));
         const stockMap = new Map(stockLevels.map(s => [s.itemId, Number(s.totalStock)]));
-        const weeklyMap = new Map(usageAvg.map(u => [u.itemId, Number(u.consumed) / weeks]));
+        const dailyDemandMap = new Map<string, Map<string, number>>();
+        for (const row of demandRows) {
+            let byDay = dailyDemandMap.get(row.itemId);
+            if (!byDay) {
+                byDay = new Map();
+                dailyDemandMap.set(row.itemId, byDay);
+            }
+            byDay.set(row.day, Number(row.consumed));
+        }
 
         const rows: ParLevelRow[] = items.map(item => {
             const branchCfg = branchConfigMap.get(item.id);
             const currentStock = stockMap.get(item.id) ?? 0;
-            const avgWeeklyUsage = weeklyMap.get(item.id) ?? 0;
+            const demandByDay = dailyDemandMap.get(item.id);
+            const dailySeries = dayKeys.map((day) => {
+                const qty = demandByDay?.get(day) ?? 0;
+                return Number.isFinite(qty) && qty > 0 ? qty : 0;
+            });
+            const demandTotal = dailySeries.reduce((sum, qty) => sum + qty, 0);
+            const avgDailyDemandValue = demandTotal / totalDays;
+            const avgWeeklyUsage = avgDailyDemandValue * 7;
             const minLevel = branchCfg ? branchCfg.minLevel : (item.minLevel ?? 0);
             const maxLevel = branchCfg ? branchCfg.maxLevel : (item.maxLevel ?? null);
             const leadTimeDays = branchCfg?.leadTimeDays ?? item.leadTimeDays ?? 3;
+
+            const computedSafetyStock = computeSafetyStock({
+                dailyUsage: dailySeries,
+                leadTimeDays,
+            });
+            const safetyStockQty = branchCfg?.safetyStockQty ?? computedSafetyStock;
+            const reorderPoint = computeReorderPoint({
+                avgDailyUsage: avgDailyDemandValue,
+                leadTimeDays,
+                safetyStockQty,
+            });
 
             const demandBasedPar = Math.ceil(avgWeeklyUsage * (leadTimeDays / 7));
             const parLevel = branchCfg?.parLevel !== null && branchCfg?.parLevel !== undefined
@@ -612,6 +670,9 @@ export class InventoryReportsService {
                 minLevel,
                 maxLevel,
                 avgWeeklyUsage: r4(avgWeeklyUsage),
+                avgDailyDemand: r4(avgDailyDemandValue),
+                safetyStockQty: r4(safetyStockQty),
+                reorderPoint: r4(reorderPoint),
                 parLevel,
                 suggestedOrderQty,
                 status,

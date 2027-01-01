@@ -40,6 +40,7 @@ export const branchInventoryParConfigs = pgTable(
     parLevel: numeric("par_level", { precision: 12, scale: 4 }),
     parByDay: jsonb("par_by_day").$type<ParByDayOfWeek | null>(),
     leadTimeDays: integer("lead_time_days"),
+    safetyStockQty: numeric("safety_stock_qty", { precision: 12, scale: 4 }),
     updatedBy: text("updated_by")
       .notNull()
       .references(() => users.id),

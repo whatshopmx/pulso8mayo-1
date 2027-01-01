@@ -32,6 +32,7 @@ export interface BranchParConfigDto {
   parLevel: number | null;
   parByDay: ParByDayOfWeek | null;
   leadTimeDays: number | null;
+  safetyStockQty: number | null;
   updatedBy: string;
   updatedAt: Date;
 }
@@ -97,6 +98,7 @@ function toDto(row: typeof branchInventoryParConfigs.$inferSelect): BranchParCon
     parLevel: row.parLevel !== null ? Number(row.parLevel) : null,
     parByDay: (row.parByDay as ParByDayOfWeek | null) ?? null,
     leadTimeDays: row.leadTimeDays ?? null,
+    safetyStockQty: row.safetyStockQty !== null ? Number(row.safetyStockQty) : null,
     updatedBy: row.updatedBy,
     updatedAt: row.updatedAt,
   };
@@ -111,6 +113,7 @@ export async function upsertBranchParConfig(params: {
   parLevel?: number | null;
   parByDay?: ParByDayOfWeek | null;
   leadTimeDays?: number | null;
+  safetyStockQty?: number | null;
   actorId: string;
   reason?: string | null;
 }): Promise<BranchParConfigDto> {
@@ -121,6 +124,7 @@ export async function upsertBranchParConfig(params: {
   const parLevel = params.parLevel ?? null;
   const parByDay = normalizeParByDay(params.parByDay, params.minLevel);
   const leadTimeDays = params.leadTimeDays ?? null;
+  const safetyStockQty = params.safetyStockQty ?? null;
 
   if (maxLevel !== null && (!Number.isFinite(maxLevel) || maxLevel < params.minLevel)) {
     throw ApiError.badRequest("maxLevel debe ser mayor o igual a minLevel.");
@@ -130,6 +134,9 @@ export async function upsertBranchParConfig(params: {
   }
   if (leadTimeDays !== null && (!Number.isInteger(leadTimeDays) || leadTimeDays < 0)) {
     throw ApiError.badRequest("leadTimeDays debe ser un entero mayor o igual a 0.");
+  }
+  if (safetyStockQty !== null && (!Number.isFinite(safetyStockQty) || safetyStockQty < 0)) {
+    throw ApiError.badRequest("safetyStockQty debe ser un número mayor o igual a 0.");
   }
 
   return db.transaction(async (tx) => {
@@ -168,6 +175,7 @@ export async function upsertBranchParConfig(params: {
       parLevel: parLevel !== null ? String(parLevel) : null,
       parByDay,
       leadTimeDays,
+      safetyStockQty: safetyStockQty !== null ? String(safetyStockQty) : null,
       updatedBy: params.actorId,
       updatedAt: now,
     };
@@ -207,6 +215,8 @@ export async function upsertBranchParConfig(params: {
               parLevel: existing.parLevel !== null ? Number(existing.parLevel) : null,
               parByDay: existing.parByDay ?? null,
               leadTimeDays: existing.leadTimeDays ?? null,
+              safetyStockQty:
+                existing.safetyStockQty !== null ? Number(existing.safetyStockQty) : null,
             }
           : null,
         newValue: {
@@ -216,6 +226,7 @@ export async function upsertBranchParConfig(params: {
           parLevel,
           parByDay,
           leadTimeDays,
+          safetyStockQty,
         },
         performedBy: params.actorId,
         reason: auditReason,
