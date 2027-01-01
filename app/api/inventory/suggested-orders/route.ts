@@ -8,6 +8,7 @@ import {
   computeSuggestedOrderQty,
   listBranchParConfigs,
   resolveEffectiveParLevel,
+  type BranchParConfigDto,
   type ParDayKey,
 } from "@/lib/services/branch-par-config-service";
 
@@ -58,10 +59,14 @@ export async function GET(req: NextRequest) {
 
     const [baseSuggestions, parConfigs] = await Promise.all([
       SuggestedOrderService.calculate(session.user.companyId, branchId),
-      listBranchParConfigs({ companyId: session.user.companyId, branchId }).catch(() => []),
+      listBranchParConfigs({ companyId: session.user.companyId, branchId }).catch(
+        (): BranchParConfigDto[] => [],
+      ),
     ]);
 
-    const parByItemId = new Map(parConfigs.map((cfg) => [cfg.itemId, cfg]));
+    const parByItemId = new Map<string, BranchParConfigDto>(
+      parConfigs.map((cfg): [string, BranchParConfigDto] => [cfg.itemId, cfg]),
+    );
     const suggestions = baseSuggestions.map((s) => {
       const cfg = parByItemId.get(s.itemId);
       if (!cfg) return s;

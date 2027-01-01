@@ -56,7 +56,7 @@ vi.mock("@/lib/services/stock-count-service", () => ({
 
 vi.mock("@/lib/services/audit-service", () => ({
   AuditService: {
-    log: mockAuditLog,
+    logEmployeeAction: mockAuditLog,
   },
 }));
 

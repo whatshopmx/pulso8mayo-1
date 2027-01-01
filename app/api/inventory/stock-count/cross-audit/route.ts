@@ -109,7 +109,7 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
     sampleSize: parsed.data.sampleSize ?? 5,
   });
 
-  if (!planResult.ok) {
+  if (planResult.ok === false) {
     throw ApiError.badRequest(planResult.message, { code: planResult.code });
   }
 
@@ -123,14 +123,16 @@ export const POST = withTenantAuth(async (req: NextRequest, { auth }) => {
     highOnlyValue: true,
   });
 
-  await AuditService.log({
-    companyId: auth.tenantId,
-    branchId: plan.branch.id,
+  await AuditService.logEmployeeAction({
     userId: auth.user.id,
-    action: "CROSS_AUDIT_SCHEDULED",
-    entityType: "workflow_instance",
+    performedBy: auth.user.id,
+    action: "CREATE",
+    entityType: "WORKFLOW_INSTANCE",
     entityId: created?.instance?.id,
-    metadata: {
+    fieldName: "CROSS_AUDIT",
+    newValue: {
+      companyId: auth.tenantId,
+      branchId: plan.branch.id,
       auditorId: plan.auditor.id,
       auditorRole: plan.auditor.role,
       categories: plan.categories,
