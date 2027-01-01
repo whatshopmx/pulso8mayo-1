@@ -9,8 +9,10 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth`/`withTenantAuth
 ### Verificación del 1 de enero de 2027
 
 - INV-CTL-01 a 06 ya estaban en el historial. Para 07 a 10 se integraron los cambios existentes y se completaron las piezas faltantes en 8fbfea07, cc07f611, 8a660862 y faab76b0.
-- Pasaron 655 pruebas en 90 archivos de inventario, caducidad y configuración. Las migraciones 0225 a 0227 y sus reversiones se probaron en PGlite.
-- Falta conciliar el snapshot de Drizzle con las migraciones históricas. La generación produjo 937 líneas de cambios acumulados. Ese SQL se excluyó. La base configurada ya tenía 0225. Se aplicaron 0226 y 0227 con `pnpm db:migrate` y se verificaron las columnas y cero migraciones registradas pendientes.
+- Pasaron 677 pruebas en 91 archivos de inventario, caducidad, auditoría y configuración. Las migraciones 0225 a 0228 y sus reversiones se probaron en PGlite.
+- La base configurada ya tenía 0225. Se aplicaron 0226, 0227 y 0228 con `pnpm db:migrate`. La última incorpora el motivo de auditoría requerido por la configuración. Se comprobaron las columnas, las restricciones validadas y cero migraciones registradas pendientes.
+- El snapshot 0215 corresponde al índice 215 del registro (0228). Parte del 0166 y solo incorpora las tablas y campos de este plan y su dependencia de auditoría. Pasó `pnpm exec drizzle-kit check`. La comparación de Drizzle todavía propone 294 sentencias fuera del alcance, entre ellas cambios contables y de recetas. No se aplicaron.
+- Pasaron las siete pruebas de `pnpm exec playwright test --config playwright.inventory-invoices.config.ts`. En Chromium a 390 px se descargó el PDF y se abrió la trazabilidad del lote QR-101 sin desbordamiento. Se decodificó por separado el QR del lienzo usado para imprimir. La sesión y las respuestas HTTP fueron sintéticas.
 - `pnpm run lint` terminó con 0 errores y 2072 advertencias. `tsc --noEmit` y `pnpm run build` pasaron con `NODE_OPTIONS=--max-old-space-size=6144`.
 - Las casillas de implementación indican código disponible. Los puntos de control separan la verificación local, el despliegue, las pruebas manuales y la revisión del equipo.
 
@@ -139,7 +141,8 @@ Reglas transversales: usar siempre `pnpm` · `requireTenantAuth`/`withTenantAuth
 - [x] `pnpm db:migrate` aplicado
 - [ ] `pnpm db:generate` sin drift
 - [x] `pnpm run lint` y `pnpm run build` sin errores
-- [ ] Validación manual integrada: conteo cíclico no duplicado, QR abre lote autenticado, control-kpis con estados correctos, política FIFO/FEFO respetada, aviso `ADVANCE` sin re-notificación
+- [x] Prueba móvil de recepción, descarga de etiqueta y trazabilidad con datos sintéticos
+- [ ] Validación manual integrada con sesión real: conteo cíclico no duplicado, QR abre lote autenticado, control-kpis con estados correctos, política FIFO/FEFO respetada, aviso `ADVANCE` sin re-notificación
 - [x] Guías de usuario y administración actualizadas
 - [ ] Revisión final del equipo
 
