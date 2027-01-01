@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { approvalRequests, purchaseOrders, purchaseOrderItems, requisitions, requisitionItems, suppliers, branches, inventoryBatches, inventoryItems, companies, users, invoices } from "@/lib/db/schema";
+import { approvalRequests, purchaseOrders, purchaseOrderItems, requisitions, requisitionItems, suppliers, branches, inventoryBatches, inventoryItems, companies, users, invoices, costCenters } from "@/lib/db/schema";
 import { eq, and, desc, sql, inArray, or, asc, ilike } from "drizzle-orm";
 import { AuditService } from "./audit-service";
 import { ApiError } from "@/lib/api/error";
@@ -206,6 +206,8 @@ export class PurchaseOrderService {
     /** Rol del actor; `null` = sistema (sugerencias del PAR), sólo borrador. */
     actorRole: string | null;
     requisitionId?: string;
+    purchaseType?: 'PROGRAMADA' | 'STOCK' | 'EMERGENCIA';
+    costCenterId?: string | null;
     dateRequired?: Date;
     expectedDeliveryDate?: Date;
     notes?: string;
@@ -251,6 +253,17 @@ export class PurchaseOrderService {
         .limit(1);
       if (!solicitud) {
         throw new ApiError("La solicitud no existe para esta empresa.", 400);
+      }
+    }
+
+    if (data.costCenterId) {
+      const [cc] = await db
+        .select({ id: costCenters.id })
+        .from(costCenters)
+        .where(and(eq(costCenters.id, data.costCenterId), eq(costCenters.companyId, data.companyId)))
+        .limit(1);
+      if (!cc) {
+        throw new ApiError("El centro de costo no existe para esta empresa.", 400);
       }
     }
 
@@ -302,6 +315,8 @@ export class PurchaseOrderService {
       supplierId: data.supplierId,
       requestedBy: data.requestedBy,
       requisitionId: data.requisitionId || null,
+      purchaseType: data.purchaseType ?? 'PROGRAMADA',
+      costCenterId: data.costCenterId ?? null,
       dateRequired: data.dateRequired,
       expectedDeliveryDate: data.expectedDeliveryDate,
       notes: data.notes,
@@ -345,11 +360,14 @@ export class PurchaseOrderService {
       supplierName: suppliers.name,
       branchName: branches.name,
       requestedByName: users.name,
+      costCenterCode: costCenters.code,
+      costCenterName: costCenters.name,
     })
       .from(purchaseOrders)
       .leftJoin(suppliers, eq(purchaseOrders.supplierId, suppliers.id))
       .leftJoin(branches, eq(purchaseOrders.branchId, branches.id))
       .leftJoin(users, eq(purchaseOrders.requestedBy, users.id))
+      .leftJoin(costCenters, eq(purchaseOrders.costCenterId, costCenters.id))
       .where(eq(purchaseOrders.id, id))
       .limit(1);
 
@@ -392,6 +410,8 @@ export class PurchaseOrderService {
       supplierName: row.supplierName || row.po.supplierId,
       branchName: row.branchName || row.po.branchId,
       requestedBy: row.requestedByName || row.po.requestedBy,
+      costCenterCode: row.costCenterCode ?? null,
+      costCenterName: row.costCenterName ?? null,
       items,
       invoices: relatedInvoices,
     };
@@ -494,6 +514,17 @@ export class PurchaseOrderService {
     if (!current) throw new ApiError('Orden de compra no encontrada', 404);
     if (!['DRAFT', 'REJECTED'].includes(current.status)) {
       throw new Error("Solo se pueden editar POs en estado Borrador o Rechazado");
+    }
+
+    if (typeof data.costCenterId === "string" && data.costCenterId) {
+      const [cc] = await db
+        .select({ id: costCenters.id })
+        .from(costCenters)
+        .where(and(eq(costCenters.id, data.costCenterId), eq(costCenters.companyId, companyId)))
+        .limit(1);
+      if (!cc) {
+        throw new ApiError("El centro de costo no existe para esta empresa.", 400);
+      }
     }
 
     const [updated] = await db.update(purchaseOrders)

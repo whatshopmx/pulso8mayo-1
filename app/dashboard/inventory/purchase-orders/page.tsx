@@ -16,7 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { PageHeader, PageContainer, EmptyState } from "@/components/shared";
 import { useBranch } from "@/lib/branch-context";
 import { useFocusedRow } from "@/hooks/use-focused-row";
-import { usePurchaseOrders, useCreatePurchaseOrder, useInventory, usePriceCheck } from "@/hooks/queries";
+import { usePurchaseOrders, useCreatePurchaseOrder, useInventory, usePriceCheck, useCostCenters } from "@/hooks/queries";
 import { Plus, FileText, Loader2, AlertTriangle, Check, ChevronsUpDown, Search, ArrowUp, ArrowDown, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -475,11 +475,14 @@ function PurchaseOrdersContent() {
 function CreatePODialog({ open, onOpenChange, initialItemId }: { open: boolean; onOpenChange: (v: boolean) => void; initialItemId?: string }) {
   const { selectedBranchId } = useBranch();
   const { data: products = [] } = useInventory(selectedBranchId || undefined);
+  const { data: ccData } = useCostCenters();
   const createPO = useCreatePurchaseOrder();
   const priceCheck = usePriceCheck();
   const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string }>>([]);
 
   const [supplierId, setSupplierId] = useState("");
+  const [purchaseType, setPurchaseType] = useState<"PROGRAMADA" | "STOCK" | "EMERGENCIA">("PROGRAMADA");
+  const [costCenterId, setCostCenterId] = useState("");
   const [notes, setNotes] = useState("");
   const [dateRequired, setDateRequired] = useState("");
   const [items, setItems] = useState<Array<{ itemId: string; quantity: string; unitCost: string }>>([
@@ -492,6 +495,8 @@ function CreatePODialog({ open, onOpenChange, initialItemId }: { open: boolean; 
   // cerrar (Esc, overlay, botón Cancelar) pide confirmación primero.
   const hasDraft =
     supplierId !== "" ||
+    costCenterId !== "" ||
+    purchaseType !== "PROGRAMADA" ||
     notes !== "" ||
     items.some((i) => i.itemId !== "" || i.quantity !== "" || i.unitCost !== "");
 
@@ -601,6 +606,8 @@ function CreatePODialog({ open, onOpenChange, initialItemId }: { open: boolean; 
 
   const resetForm = () => {
     setSupplierId("");
+    setPurchaseType("PROGRAMADA");
+    setCostCenterId("");
     setNotes("");
     setDateRequired("");
     setItems([{ itemId: "", quantity: "", unitCost: "" }]);
@@ -660,6 +667,8 @@ function CreatePODialog({ open, onOpenChange, initialItemId }: { open: boolean; 
     createPO.mutate({
       supplierId,
       branchId: selectedBranchId,
+      purchaseType,
+      costCenterId: costCenterId || undefined,
       notes: notes || undefined,
       dateRequired: dateRequired || undefined,
       items: validItems.map(i => ({
@@ -711,6 +720,43 @@ function CreatePODialog({ open, onOpenChange, initialItemId }: { open: boolean; 
               <DateInput value={dateRequired} onChange={(e) => setDateRequired(e.target.value)} />
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-2">
+              <Label>Tipo de Compra *</Label>
+              <Select value={purchaseType} onValueChange={(v) => setPurchaseType(v as "PROGRAMADA" | "STOCK" | "EMERGENCIA")}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="PROGRAMADA">Programada</SelectItem>
+                  <SelectItem value="STOCK">Stock / Reposición</SelectItem>
+                  <SelectItem value="EMERGENCIA">Emergencia</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label>Centro de Costo {purchaseType !== "EMERGENCIA" ? "*" : "(opcional)"}</Label>
+              <Select value={costCenterId || undefined} onValueChange={setCostCenterId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Seleccionar partida..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {(ccData?.costCenters ?? []).map((cc) => (
+                    <SelectItem key={cc.id} value={cc.id}>
+                      {cc.code} · {cc.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {purchaseType !== "EMERGENCIA" && !costCenterId && (
+            <p className="text-xs text-muted-foreground -mt-2">
+              Asigna una partida (p. ej. 2101 Alimentos / 2102 Abarrotes / 2103 Bebidas / 2104 Empaques) para validar presupuesto al enviar a aprobación. Las compras de emergencia omiten este requisito.
+            </p>
+          )}
 
           <div className="grid gap-2">
             <Label>Notas</Label>

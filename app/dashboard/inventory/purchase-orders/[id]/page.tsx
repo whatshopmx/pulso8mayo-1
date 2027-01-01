@@ -10,9 +10,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader, PageContainer } from "@/components/shared";
-import { usePurchaseOrder, useUpdatePurchaseOrder } from "@/hooks/queries";
+import { usePurchaseOrder, useUpdatePurchaseOrder, useCostCenters } from "@/hooks/queries";
 import { ChevronLeft, FileText, Loader2, PackageCheck, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { toDisplayDate } from "@/lib/business-date";
@@ -37,6 +38,12 @@ function formatDate(date: string | Date | null | undefined) {
   if (!date) return "-";
   return toDisplayDate(date).toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' });
 }
+
+const PURCHASE_TYPE_LABELS: Record<string, string> = {
+  PROGRAMADA: "Programada",
+  STOCK: "Stock / Reposición",
+  EMERGENCIA: "Emergencia",
+};
 
 const ACTIONS_BY_STATUS: Record<string, Array<{ action: string; label: string; variant: "default" | "destructive" | "outline"; requiresReason?: boolean }>> = {
   DRAFT: [
@@ -68,6 +75,7 @@ export default function PODetailPage() {
   const [isStartingReceiving, setIsStartingReceiving] = useState(false);
 
   const { data: po, isLoading } = usePurchaseOrder(id);
+  const { data: ccData } = useCostCenters();
   const updatePO = useUpdatePurchaseOrder();
 
   if (isLoading) {
@@ -303,6 +311,68 @@ export default function PODetailPage() {
               <div>
                 <span className="text-muted-foreground">Solicitada por</span>
                 <p className="font-medium">{po.requestedBy || "—"}</p>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Tipo de Compra</span>
+                {['DRAFT', 'REJECTED'].includes(po.status as string) ? (
+                  <Select
+                    value={(po.purchaseType as string) || "PROGRAMADA"}
+                    onValueChange={(value) => {
+                      updatePO.mutate(
+                        { id, purchaseType: value },
+                        {
+                          onSuccess: () => toast.success("Tipo de compra actualizado"),
+                          onError: (err) => toast.error(err instanceof Error ? err.message : "Error al actualizar"),
+                        },
+                      );
+                    }}
+                    disabled={updatePO.isPending}
+                  >
+                    <SelectTrigger className="mt-1 h-8 text-sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PROGRAMADA">Programada</SelectItem>
+                      <SelectItem value="STOCK">Stock / Reposición</SelectItem>
+                      <SelectItem value="EMERGENCIA">Emergencia</SelectItem>
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <p className="font-medium">{PURCHASE_TYPE_LABELS[po.purchaseType as string] || (po.purchaseType as string) || "—"}</p>
+                )}
+              </div>
+              <div>
+                <span className="text-muted-foreground">Centro de Costo</span>
+                {['DRAFT', 'REJECTED'].includes(po.status as string) ? (
+                  <Select
+                    value={(po.costCenterId as string) || undefined}
+                    onValueChange={(value) => {
+                      updatePO.mutate(
+                        { id, costCenterId: value },
+                        {
+                          onSuccess: () => toast.success("Centro de costo asignado"),
+                          onError: (err) => toast.error(err instanceof Error ? err.message : "Error al asignar"),
+                        },
+                      );
+                    }}
+                    disabled={updatePO.isPending}
+                  >
+                    <SelectTrigger className="mt-1 h-8 text-sm">
+                      <SelectValue placeholder="Seleccionar partida..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(ccData?.costCenters ?? []).map((cc) => (
+                        <SelectItem key={cc.id} value={cc.id}>
+                          {cc.code} · {cc.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <p className="font-medium">
+                    {po.costCenterCode ? `${po.costCenterCode} · ${po.costCenterName}` : "—"}
+                  </p>
+                )}
               </div>
               {po.dateRequired && (
                 <div>
