@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
             ReportsService.getVarianceReport(branchId, startDate, endDate),
             db
                 .select({
-                    totalCents: sql<number>`coalesce(sum(${dailySalesCuts.totalSalesCents}), 0)::int`,
+                    totalCents: sql<number>`coalesce(sum(${dailySalesCuts.totalSales}), 0)::int`,
                 })
                 .from(dailySalesCuts)
                 .where(
@@ -77,10 +77,10 @@ export async function GET(req: NextRequest) {
         ]);
 
         const netSalesCents = Number(salesRow?.totalCents ?? 0);
-        const reportItems = Array.isArray((report as { items?: unknown[] })?.items)
-            ? ((report as { items: Array<Record<string, unknown>> }).items)
+        const reportItems = Array.isArray((report as unknown as { items?: unknown[] })?.items)
+            ? ((report as unknown as { items: Array<Record<string, unknown>> }).items)
             : Array.isArray(report)
-                ? (report as Array<Record<string, unknown>>)
+                ? (report as unknown as Array<Record<string, unknown>>)
                 : [];
 
         const inventoryDiff = computePeriodInventoryVariance({
