@@ -25,6 +25,16 @@ Pulso facilita que marques tu hora de entrada desde tu celular. Para esto:
 
 ## 4. Alertas de Inventario
 
+### Recepción y salida de lotes
+
+En **Inventario > Recepción**, selecciona **Imprimir etiquetas** en el registro del lote. Imprime el PDF y coloca la etiqueta en el envase. Al escanear el QR, inicia sesión con acceso a la sucursal para consultar la trazabilidad. Verifica el número de lote antes de registrar una salida.
+
+En el formulario del producto, **Orden de salida de lotes** determina qué existencias se consumen primero. FEFO prioriza la caducidad más próxima y requiere fecha. FIFO prioriza la recepción más antigua y admite lotes sin fecha. Ambos excluyen lotes vencidos.
+
+Si compras por caja y consumes por kilogramo, captura la cantidad de kilogramos por caja como factor. Por ejemplo, dos cajas de 12.5 kg suman 25 kg en inventario.
+
+### Alertas de stock
+
 Como operador de sucursal, es probable que se agoten ciertos insumos. Dirígete a **Inventario > Alertas de Stock** para reportar manualmente insumos extintos o observar qué envíos automáticos generó el sistema debido a escaseces repentinas.
 
 ## 5. Integración con WhatsApp

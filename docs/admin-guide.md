@@ -51,3 +51,11 @@ El aguinaldo se calcula, previsualiza y timbra desde **Personal → Payroll → 
 - **Ventana**: se puede timbrar fuera de diciembre (máx. legal 19-dic; multa Art. 1002 de 50–5,000 UMA), con aviso en la respuesta. Un recordatorio automático se manda a los admins entre el 1 y el 19 de diciembre si el año todavía no está disperso.
 - **ISR del gravado**: la retención se lmana como "decisión futura" (tarifa anual Art. 174 RLISR); el CFDI por ahora declara la parte gravada sin retención en el complemento.
 - **Provisión informativa**: en **Finanzas → Costo Laboral** ve la línea "+ prov. agui. ~" que estima la porción del aguinaldo período a período (fórmula procesal del Art. 87, marcada DERIVED). Es informativa —NO es un asiento contable ni un pasivo formal—, y se puede ocultar por inquilino en la configuración operativa (`show_aguinaldo_provision`).
+
+## Control de inventario
+
+En la configuración operativa de la empresa, define **Aviso de caducidad** entre 1 y 30 días y guarda el motivo del cambio. El valor inicial es 7. Con 1 o 2 días se omite el aviso temprano. Se conservan los avisos de 48 horas, 24 horas y vencimiento. Cada ventana se registra una sola vez por lote.
+
+La recomendación de reabasto considera la demanda, el plazo de entrega, el stock de seguridad y las cantidades en tránsito. Revisa la vista previa del recálculo antes de aplicar cambios al par manual. La aplicación queda auditada.
+
+El cierre diario registra el valor de las existencias disponibles por sucursal. En el reporte de control, revisa los estados de datos faltantes antes de interpretar la rotación, los días de inventario y la relación entre merma y compras. Un indicador sin historial suficiente puede aparecer sin valor.
