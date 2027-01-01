@@ -318,7 +318,7 @@ export default function LotsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="w-full min-w-max text-sm">
                 <thead>
                   <tr className="border-b text-left">

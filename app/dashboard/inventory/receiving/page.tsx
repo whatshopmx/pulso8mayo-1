@@ -188,8 +188,8 @@ export default function ReceivingPage() {
                                                  key={receiving.id || `receiving-${index}`}
                                                  className="border rounded-lg p-4 space-y-3"
                                              >
-                                                 <div className="flex justify-between items-start">
-                                                     <div>
+                                                 <div className="flex flex-col items-start justify-between gap-3 sm:flex-row">
+                                                     <div className="min-w-0 [overflow-wrap:anywhere]">
                                                          <h4 className="font-semibold">
                                                              {receiving.item?.name || 'Producto desconocido'}
                                                          </h4>
@@ -203,7 +203,7 @@ export default function ReceivingPage() {
                                                              {receiving.receivedAt ? format(new Date(receiving.receivedAt), "dd 'de' MMMM 'de' yyyy, HH:mm", { locale: es }) : 'Fecha desconocida'}
                                                          </p>
                                                      </div>
-                                                     <div className="flex items-center gap-2">
+                                                     <div className="flex flex-wrap items-center gap-2">
                                                          <Badge variant="outline">
                                                              {Number(receiving.initialQuantity || 0)} unidades
                                                          </Badge>
