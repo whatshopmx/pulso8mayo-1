@@ -15,6 +15,7 @@ import {
   jsonb,
   timestamp,
   uniqueIndex,
+  check,
   index,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -49,6 +50,10 @@ export const branchInventoryParConfigs = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => ({
+    targetCoverDaysCheck: check(
+      "branch_inventory_par_configs_target_cover_days_check",
+      sql`${table.targetCoverDays} IS NULL OR ${table.targetCoverDays} BETWEEN 1 AND 365`,
+    ),
     companyBranchItemUnique: uniqueIndex("branch_inventory_par_configs_unique").on(
       table.companyId,
       table.branchId,
