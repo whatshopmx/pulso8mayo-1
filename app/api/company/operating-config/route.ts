@@ -81,6 +81,7 @@ const nullablePercentSchema = percentSchema.nullable();
 const updateConfigSchema = z
   .object({
     ...dimensionEnums,
+    expirationAlertDays: z.number().int().min(1).max(30).optional(),
     managerAuthLimitCents: thresholdSchema,
     doubleApprovalThresholdCents: thresholdSchema,
     pettyCashLimitCents: thresholdSchema,

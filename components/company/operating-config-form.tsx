@@ -101,6 +101,10 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
   const [thresholds, setThresholds] = useState<FinancialThresholdsValues>(inicial.thresholds);
   const [costTargets, setCostTargets] = useState<CostTargetsValues>(inicial.costTargets);
   const [fiscal, setFiscal] = useState(inicial.fiscal);
+  const initialDays = String(initialConfig?.expirationAlertDays ?? 7);
+  const [alertDays, setAlertDays] = useState(initialDays);
+  const days = Number(alertDays);
+  const invalidDays = !Number.isInteger(days) || days < 1 || days > 30;
   const [loading, setLoading] = useState(false);
   const [reason, setReason] = useState("");
   const [errores, setErrores] = useState<Record<string, string>>({});
@@ -137,6 +141,7 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
   };
 
   const handleReset = () => {
+    setAlertDays(initialDays);
     setReason("");
     setDimensions(inicial.dimensions);
     setThresholds(inicial.thresholds);
@@ -171,8 +176,8 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
       JSON.stringify(cuerpoDeConfiguracion(state), (_clave, valor) =>
         typeof valor === "number" && !Number.isFinite(valor) ? "__invalido__" : valor
       );
-    return firma(estado) !== firma(inicial);
-  }, [estado, inicial]);
+    return alertDays !== initialDays || firma(estado) !== firma(inicial);
+  }, [estado, inicial, alertDays, initialDays]);
 
   // C13 — salir con cambios sin guardar no debe ser silencioso.
   useEffect(() => {
@@ -253,7 +258,7 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
   async function guardar(event: FormEvent) {
     event.preventDefault();
     if (!isDirty) return;
-    if (percentPairsInvalid || invalidos.length || authLadderInvalid || loading) {
+    if (invalidDays || percentPairsInvalid || invalidos.length || authLadderInvalid || loading) {
       enfocarPrimerInvalido();
       return;
     }
@@ -270,7 +275,7 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
       const res = await fetch("/api/company/operating-config", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...cuerpoDeConfiguracion(estado), reason: parsedReason.data }),
+        body: JSON.stringify({ ...cuerpoDeConfiguracion(estado), expirationAlertDays: days, reason: parsedReason.data }),
       });
 
       const data = await res.json();
@@ -333,7 +338,17 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
 
       {/* C14 — parámetros que los motores ya consumían */}
       <section id="fiscales" aria-labelledby="fiscales-title" className="scroll-mt-24">
-        <FiscalParamsSection values={fiscal} onChange={handleFiscalChange} errors={erroresDeFiscal} />
+        <section className="space-y-2">
+        <label className="font-medium" htmlFor="expirationAlertDays">Aviso de caducidad (días de anticipación)</label>
+        <input type="number" min={1} max={30} step={1} id="expirationAlertDays"
+          className="block w-24 rounded-md border bg-background px-3 py-2" disabled={loading}
+          value={alertDays} onChange={event => setAlertDays(event.target.value)}
+          aria-invalid={invalidDays} aria-describedby="expirationHint" />
+        <p id="expirationHint" className="text-sm text-muted-foreground">
+          {invalidDays ? "Ingresa un número entero de 1 a 30." : "Con 1 o 2 días solo se mantienen los avisos de 48 horas, 24 horas y vencimiento."}
+        </p>
+      </section>
+      <FiscalParamsSection values={fiscal} onChange={handleFiscalChange} errors={erroresDeFiscal} />
       </section>
 
       {/* Lo descriptivo va al final, plegado: documenta, no decide. */}
@@ -354,7 +369,7 @@ export function OperatingConfigForm({ initialConfig, onSuccess }: OperatingConfi
       <OperatingConfigStickyBar
         isDirty={isDirty}
         loading={loading}
-        disabled={percentPairsInvalid || invalidos.length > 0 || authLadderInvalid}
+        disabled={invalidDays || percentPairsInvalid || invalidos.length > 0 || authLadderInvalid}
         disabledMessage={disabledMessage}
         onReset={handleReset}
       />

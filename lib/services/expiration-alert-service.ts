@@ -18,12 +18,13 @@ import {
     inventoryItems,
     branches,
     users,
+    tenantOperatingConfig,
     inventoryExpirationAlerts,
 } from "@/lib/db/schema";
 import { and, eq, gt, inArray, isNotNull, lte, or, isNull, sql } from "drizzle-orm";
 import { NotificationDispatcher } from "./notification-dispatcher";
 
-export type ExpirationWindow = "H48" | "H24" | "EXPIRED";
+export type ExpirationWindow = "ADVANCE" | "H48" | "H24" | "EXPIRED";
 
 const HOUR_MS = 3_600_000;
 
@@ -31,11 +32,12 @@ const HOUR_MS = 3_600_000;
  *  - `EXPIRED`: ya venció (fecha <= now)
  *  - `H24`: vence en ≤24h
  *  - `H48`: vence en ≤48h (y >24h)
- *  - null: fuera de las ventanas vigiladas (>48h)
+ *  - ADVANCE: después de 48h y hasta el límite configurado
  *  Los límites son inclusive hacia la ventana más urgente (exactamente 24h ⇒ H24). */
 export function classifyExpirationWindow(
     expirationDate: Date,
-    now: Date
+    now: Date,
+    leadDays = 7
 ): ExpirationWindow | null {
     const t = expirationDate.getTime();
     const n = now.getTime();
@@ -43,11 +45,11 @@ export function classifyExpirationWindow(
     if (t <= n + 48 * HOUR_MS) {
         return t <= n + 24 * HOUR_MS ? "H24" : "H48";
     }
-    return null;
+    return t <= n + leadDays * 24 * HOUR_MS ? "ADVANCE" : null;
 }
 
 export interface ExpirationNotificationContent {
-    severity: "MEDIA" | "ALTA" | "CRITICA";
+    severity: "BAJA" | "MEDIA" | "ALTA" | "CRITICA";
     /** Mensaje en español listo para WhatsApp/email. */
     message: string;
 }
@@ -62,6 +64,11 @@ export function buildExpirationNotification(
 ): ExpirationNotificationContent {
     const lote = lotNumber ? ` (lote ${lotNumber})` : "";
     switch (window) {
+        case "ADVANCE":
+            return {
+                severity: "BAJA",
+                message: `Aviso temprano de caducidad: ${itemName}${lote}. Quedan ${quantity} ${unit}. Planifica su uso.`,
+            };
         case "H48":
             return {
                 severity: "MEDIA",
@@ -128,12 +135,14 @@ export class ExpirationAlertService {
         };
 
         try {
-            const cutoff = new Date(now.getTime() + 48 * HOUR_MS);
+            const days = sql<number>`coalesce(${tenantOperatingConfig.expirationAlertDays}, 7)`;
+            const cutoff = sql`${now.toISOString()}::timestamptz + greatest(2, ${days}) * interval '24 hours'`;
 
             // Lotes vigentes con stock que caen dentro de alguna ventana.
             // numeric(12,4) viaja como string: la comparación es SQL-side.
             const rows = await db
                 .select({
+                    leadDays: days,
                     batchId: inventoryBatches.id,
                     branchId: inventoryBatches.branchId,
                     companyId: branches.companyId,
@@ -146,7 +155,8 @@ export class ExpirationAlertService {
                 })
                 .from(inventoryBatches)
                 .innerJoin(inventoryItems, eq(inventoryBatches.itemId, inventoryItems.id))
-                .innerJoin(branches, eq(inventoryBatches.branchId, branches.id))
+                .innerJoin(branches, and(eq(inventoryBatches.branchId, branches.id), eq(branches.companyId, inventoryItems.companyId)))
+                .leftJoin(tenantOperatingConfig, eq(tenantOperatingConfig.companyId, branches.companyId))
                 .where(
                     and(
                         eq(inventoryBatches.status, "AVAILABLE"),
@@ -160,7 +170,7 @@ export class ExpirationAlertService {
             const classified: CandidateBatch[] = [];
             for (const r of rows) {
                 if (!r.expirationDate) continue;
-                const window = classifyExpirationWindow(r.expirationDate, now);
+                const window = classifyExpirationWindow(r.expirationDate, now, r.leadDays);
                 if (!window) continue;
                 classified.push({
                     batchId: r.batchId,
@@ -188,8 +198,8 @@ export class ExpirationAlertService {
             }
 
             // Notificación por (lote, ventana) con anti-duplicado persistido.
-            // Managers por empresa se cachean dentro de la corrida.
-            const managersByCompany = new Map<string, { id: string }[]>();
+            // Managers por sucursal se cachean dentro de la corrida.
+            const managersByBranch = new Map<string, { id: string }[]>();
 
             for (const c of classified) {
                 // SEC-05.inventario-monitoreo: el cron recorre todas las
@@ -218,7 +228,7 @@ export class ExpirationAlertService {
                     continue;
                 }
 
-                let managers = managersByCompany.get(c.companyId);
+                let managers = managersByBranch.get(c.branchId);
                 if (!managers) {
                     // Gerencia de la sucursal o gerencia general (branchId null);
                     // mismos roles que usa StockAlertService para inventario.
@@ -232,7 +242,7 @@ export class ExpirationAlertService {
                                 or(eq(users.branchId, c.branchId), isNull(users.branchId))
                             )
                         );
-                    managersByCompany.set(c.companyId, managers);
+                    managersByBranch.set(c.branchId, managers);
                 }
 
                 const content = buildExpirationNotification(

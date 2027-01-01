@@ -1690,7 +1690,7 @@ export const inventoryExpirationAlerts = pgTable("inventory_expiration_alerts", 
     companyId: uuid("company_id").notNull(),
     branchId: uuid("branch_id").notNull(),
     batchId: uuid("batch_id").notNull().references(() => inventoryBatches.id),
-    /** Ventana ya notificada: 'H48' | 'H24' | 'EXPIRED'. */
+    /** Ventana ya notificada: 'ADVANCE' | 'H48' | 'H24' | 'EXPIRED'. */
     window: text("window").notNull(),
     notifiedAt: timestamp("notified_at").defaultNow().notNull(),
 }, (table) => ({
@@ -3987,11 +3987,13 @@ export const tenantOperatingConfig = pgTable("tenant_operating_config", {
      * QSR-INV-08 (Task 14a): Cadencia de entrega de cortes/mix POS para
      * workflows y recordatorios (`DAILY` | `WEEKLY` | `BIWEEKLY` | `MONTHLY`).
      */
+    expirationAlertDays: integer("expiration_alert_days").notNull().default(7),
     salesMixCadence: text("sales_mix_cadence").default("DAILY"),
 
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => ({
+    expirationAlertDaysCheck: check("tenant_operating_config_expiration_alert_days_check", sql`${table.expirationAlertDays} BETWEEN 1 AND 30`),
     tenantOperatingConfigCompanyUnique: uniqueIndex("tenant_operating_config_company_unique").on(table.companyId),
 }));
 

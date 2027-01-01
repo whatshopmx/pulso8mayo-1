@@ -1492,6 +1492,13 @@
       "when": 1798160000023,
       "tag": "0226_inventory_item_allocation_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 214,
+      "version": "7",
+      "when": 1798160000024,
+      "tag": "0227_tenant_expiration_alert_days",
+      "breakpoints": true
     }
   ]
 }

@@ -112,6 +112,7 @@ export const DEFAULT_TENANT_OPERATING_CONFIG: Omit<TenantOperatingConfigData, "c
     // activar DEFER_RECONCILE para no perder ventas POS cuando la recepción llega después.
     saleShortfallPolicy: "BLOCK",
     // QSR-INV-08 (Task 14a): cadencia de cortes/PMIX para recordatorios y workflows.
+    expirationAlertDays: 7,
     salesMixCadence: "DAILY",
 };
 

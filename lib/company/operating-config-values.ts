@@ -17,6 +17,7 @@ import { DEFAULT_FINANCIAL_TARGETS } from "@/lib/services/financial-kpi-types";
  */
 
 export interface OperatingConfigValues {
+  expirationAlertDays?: number;
   purchasingStructure?: string;
   foodProduction?: string;
   treasuryModel?: string;
