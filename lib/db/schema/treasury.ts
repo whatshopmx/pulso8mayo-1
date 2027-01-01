@@ -14,6 +14,26 @@ export const paymentRunStatusEnum = pgEnum("payment_run_status", [
   'CANCELLED'
 ]);
 
+// Eligibility, tenant/branch isolation and write-once identity are enforced by 0214.
+export const treasuryCashSources = pgTable("treasury_cash_sources", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  companyId: uuid("company_id").notNull(),
+  branchId: uuid("branch_id").notNull().references(() => branches.id),
+  legalEntityId: uuid("legal_entity_id").notNull(),
+  accountId: uuid("account_id").notNull(),
+  currency: text("currency").notNull().default("MXN"),
+  createdBy: text("created_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", {withTimezone:true}).defaultNow().notNull(),
+  disabledBy: text("disabled_by").references(() => users.id),
+  disabledAt: timestamp("disabled_at", {withTimezone:true}),
+}, t => [
+  unique().on(t.companyId,t.id),
+  uniqueIndex("treasury_cash_one_branch").on(t.companyId,t.branchId).where(sql`${t.disabledAt} is null`),
+  foreignKey({columns:[t.companyId,t.legalEntityId],foreignColumns:[legalEntities.companyId,legalEntities.id]}),
+  pgPolicy("treasury_cash_scope", {using:sql`${t.companyId}=nullif(current_setting('app.current_company_id',true),'')::uuid
+    and ${t.branchId}=nullif(current_setting('app.current_branch_id',true),'')::uuid`}),
+]).enableRLS();
+
 // Contratos de Gastos Operativos Recurrentes (Renta, CFE, Internet, etc.)
 export const recurringContracts = pgTable("recurring_contracts", {
   id: uuid("id").default(sql`gen_random_uuid()`).primaryKey().notNull(),

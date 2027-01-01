@@ -1,0 +1,50 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+const db = new PGlite();
+const id = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12,"0");
+const migrate = (name: string) => db.exec(readFileSync("drizzle/"+name+".sql","utf8"));
+const insert = (account=4, branch=2) => db.query(
+  "INSERT INTO treasury_cash_sources(company_id,branch_id,legal_entity_id,account_id,created_by) VALUES ($1,$2,$3,$4,'owner')",
+  [id(1),id(branch),id(3),id(account)]);
+beforeAll(async()=>{
+  await db.exec(`
+    CREATE ROLE pulso_app;
+    CREATE TABLE users(id text PRIMARY KEY);
+    INSERT INTO users VALUES ('owner');
+    CREATE TABLE branches(id uuid PRIMARY KEY,company_id uuid,legal_entity_id uuid,active boolean);
+    CREATE TABLE legal_entities(company_id uuid,id uuid,active boolean,is_default boolean, UNIQUE(company_id,id));
+    CREATE TABLE accounting_accounts(company_id uuid,id uuid,kind text,normal_balance text,active boolean,
+      postable boolean,valid_from date,valid_to date, UNIQUE(company_id,id));
+    CREATE TABLE accounting_rules(id uuid,company_id uuid,active boolean,effective_from date,event_type text);
+    CREATE TABLE accounting_rule_entries(rule_id uuid,company_id uuid,account_id uuid,role text);
+    CREATE TABLE accounting_source_links(company_id uuid,account_id uuid,bank_account_id uuid);
+    INSERT INTO branches VALUES ('${id(2)}','${id(1)}','${id(3)}',true);
+    INSERT INTO legal_entities VALUES ('${id(1)}','${id(3)}',true,true);
+    INSERT INTO accounting_rules VALUES ('${id(9)}','${id(1)}',true,current_date,'SALE_RECOGNIZED');
+    INSERT INTO accounting_source_links VALUES ('${id(1)}','${id(5)}','${id(10)}');
+    INSERT INTO accounting_rule_entries VALUES ('${id(9)}','${id(1)}','${id(6)}','PETTY_CASH');
+    GRANT SELECT ON ALL TABLES IN SCHEMA public TO pulso_app;
+  `);
+  for (let i=4;i<=8;i++) {
+    await db.query("INSERT INTO accounting_accounts VALUES ($1,$2,'ASSET','DEBIT',true,$3,current_date,null)",[id(1),id(i),i!==7]);
+    if(i!==8) await db.query("INSERT INTO accounting_rule_entries VALUES ($1,$2,$3,'CASH')",[id(9),id(1),id(i)]);
+  }
+  await migrate("0214_treasury_cash_sources");
+  await db.exec(`SET ROLE pulso_app; SET app.current_actor_id='owner'; SET app.current_company_id='${id(1)}'; SET app.current_branch_id='${id(2)}';`);
+},30000);
+afterAll(()=>db.close());
+it("excluye banco, caja chica, cuenta padre, cuenta sin regla y sucursal ajena",async()=>{
+  for(const a of [5,6,7,8]) await expect(insert(a)).rejects.toMatchObject({code:"23514"});
+  await expect(insert(4,15)).rejects.toMatchObject({code:"42501"});
+});
+it("mantiene un vínculo activo y deja historial por sucursal",async()=>{
+  await insert();
+  await expect(insert()).rejects.toMatchObject({code:"23505"});
+  await db.exec(`SET app.current_branch_id='${id(15)}'`);
+  expect((await db.query("select * from treasury_cash_sources")).rows).toHaveLength(0);
+  await db.exec(`SET app.current_branch_id='${id(2)}'; UPDATE treasury_cash_sources SET disabled_by='owner'`);
+  await insert();
+  expect((await db.query("select * from treasury_cash_sources")).rows).toHaveLength(2);
+});
