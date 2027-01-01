@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -112,12 +113,15 @@ function ExpiryBadge({ days }: { days: number | null }) {
 export default function LotsPage() {
   const branches = useBranches();
   const { session } = useSession();
+  const searchParams = useSearchParams();
+  const batchIdParam = searchParams.get("batchId");
   const canUpdate = hasPermission(session?.user.role as Role, "inventory", "update");
   const canManage = hasPermission(session?.user.role as Role, "inventory", "manage");
 
   const [branchFilter, setBranchFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
-  const [hideDepleted, setHideDepleted] = useState(true);
+  // Un QR puede apuntar a un lote ya agotado; no lo ocultamos al abrir por id.
+  const [hideDepleted, setHideDepleted] = useState(() => !batchIdParam);
   const [search, setSearch] = useState("");
 
   // Modales de acciones
@@ -133,6 +137,18 @@ export default function LotsPage() {
     branchId: branchFilter !== "ALL" ? branchFilter : undefined,
     status: statusFilter !== "ALL" ? (statusFilter as BatchStatus) : undefined,
   });
+
+  // INV-CTL-07: el QR de la etiqueta abre `/dashboard/inventory/lotes?batchId=<id>`;
+  // cuando el lote está en la lista autorizada, abrimos su trazabilidad.
+  const openedBatchIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!batchIdParam || openedBatchIdRef.current === batchIdParam) return;
+    const found = batches.data?.batches.find((b) => b.id === batchIdParam);
+    if (found) {
+      openedBatchIdRef.current = batchIdParam;
+      setTraceBatch(found);
+    }
+  }, [batchIdParam, batches.data]);
 
   // Filtrado de texto + saldo cero en cliente; el orden FEFO del API se preserva.
   const rows = useMemo(() => {

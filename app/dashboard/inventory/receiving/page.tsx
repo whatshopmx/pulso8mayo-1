@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { ReceivingWorkflow } from "@/components/inventory/receiving-workflow";
+import { BatchLabelsButton } from "@/components/inventory/batch-labels-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PackagePlus, History } from "lucide-react";
@@ -202,9 +203,12 @@ export default function ReceivingPage() {
                                                              {receiving.receivedAt ? format(new Date(receiving.receivedAt), "dd 'de' MMMM 'de' yyyy, HH:mm", { locale: es }) : 'Fecha desconocida'}
                                                          </p>
                                                      </div>
-                                                     <Badge variant="outline">
-                                                         {Number(receiving.initialQuantity || 0)} unidades
-                                                     </Badge>
+                                                     <div className="flex items-center gap-2">
+                                                         <Badge variant="outline">
+                                                             {Number(receiving.initialQuantity || 0)} unidades
+                                                         </Badge>
+                                                         <BatchLabelsButton batchId={receiving.id} />
+                                                     </div>
                                                  </div>
 
                                                  {receiving.supplierBatchInfo && (
