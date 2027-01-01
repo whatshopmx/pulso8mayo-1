@@ -23,7 +23,7 @@ const updateProductSchema = z.object({
   purchaseUnitFactor: z.union([z.number(), z.string()]).nullable().optional(),
   minLevel: z.number().optional(),
   maxLevel: z.number().optional(),
-  storageArea: z.string().optional(),
+  storageArea: z.string().nullable().optional(),
   allergenInfo: z.string().optional(),
   storageRequirements: z.string().optional(),
   // Tipo de almacenamiento del ítem (loteprod §5.2): dirige la validación de

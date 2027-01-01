@@ -33,7 +33,11 @@ export async function createProduct(formData: FormData) {
     const supplierId = formData.get("supplierId") as string || undefined;
     const lastCost = formData.get("lastCost") ? Math.round(Number(formData.get("lastCost")) * 100) : undefined;
     const allergenInfo = formData.get("allergenInfo") as string;
-    const storageArea = (formData.get("storageArea") as string | null)?.trim() || undefined;
+    const storageAreaRaw = formData.get("storageArea");
+    const storageArea =
+        typeof storageAreaRaw === "string" && storageAreaRaw.trim() !== "" && storageAreaRaw !== "NONE"
+            ? storageAreaRaw.trim()
+            : null;
     const storageRequirements = formData.get("storageRequirements") as string;
     // Tipo de almacenamiento (loteprod §5.2): vacío o "NONE" = sin clasificar.
     const storageTypeRaw = formData.get("storageType") as string;
@@ -106,7 +110,11 @@ export async function updateProduct(id: string, formData: FormData) {
     const supplierId = formData.get("supplierId") as string || undefined;
     const lastCost = formData.get("lastCost") ? Math.round(Number(formData.get("lastCost")) * 100) : undefined;
     const allergenInfo = formData.get("allergenInfo") as string;
-    const storageArea = (formData.get("storageArea") as string | null)?.trim() || undefined;
+    const storageAreaRaw = formData.get("storageArea");
+    const storageArea =
+        typeof storageAreaRaw === "string" && storageAreaRaw.trim() !== "" && storageAreaRaw !== "NONE"
+            ? storageAreaRaw.trim()
+            : null;
     const storageRequirements = formData.get("storageRequirements") as string;
     // Tipo de almacenamiento (loteprod §5.2): vacío o "NONE" = sin clasificar.
     const storageTypeRaw = formData.get("storageType") as string;

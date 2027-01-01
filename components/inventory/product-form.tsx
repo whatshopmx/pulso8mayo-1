@@ -11,10 +11,13 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { ProductPhotoUpload } from "@/components/inventory/product-photo-upload";
 import { useState } from "react";
-import { CATEGORIES, UNITS } from "@/lib/inventory/constants";
+import { CATEGORIES, UNITS, LOCATION_TYPES } from "@/lib/inventory/constants";
+import { useBranch } from "@/lib/branch-context";
+import { useStorageLocations } from "@/hooks/queries/use-inventory";
 
 /** Centinela no vacío para Radix `<SelectItem>` (Radix prohíbe `value=""`). */
 export const STORAGE_TYPE_UNCLASSIFIED = "NONE";
+export const STORAGE_AREA_UNASSIGNED = "NONE";
 
 function SubmitButton() {
     const { pending } = useFormStatus();
@@ -37,6 +40,15 @@ export function ProductForm({ suppliers = [], initialData }: ProductFormProps) {
     const defaultStandardCost = initialData?.standardCost ? (initialData.standardCost / 100).toFixed(2) : "";
     const [photoUrl, setPhotoUrl] = useState<string | null>(initialData?.photoUrl || null);
     const [purchaseUnitError, setPurchaseUnitError] = useState<string | null>(null);
+    const { selectedBranchId, selectedBranch } = useBranch();
+    const { data: locationsData } = useStorageLocations(selectedBranchId || undefined);
+    const branchLocations: Array<{ id: string; name: string; type: string }> = locationsData?.locations ?? [];
+    const currentStorageArea = typeof initialData?.storageArea === "string" && initialData.storageArea.trim()
+        ? initialData.storageArea.trim()
+        : "";
+    const hasCurrentInBranchLocations = currentStorageArea
+        ? branchLocations.some((loc) => loc.name === currentStorageArea)
+        : true;
     const defaultPurchaseUnitFactor =
         initialData?.purchaseUnitFactor != null && Number.isFinite(Number(initialData.purchaseUnitFactor))
             ? String(Number(initialData.purchaseUnitFactor))
@@ -164,14 +176,45 @@ export function ProductForm({ suppliers = [], initialData }: ProductFormProps) {
                         </div>
                         <div className="space-y-2">
                             <Label htmlFor="storageArea">Ubicación de Almacenamiento</Label>
-                            <Input
-                                id="storageArea"
-                                name="storageArea"
-                                placeholder="Ej: Cámara fría 1, Anaquel seco B2, Barra"
-                                defaultValue={initialData?.storageArea ?? ""}
-                            />
+                            <Select name="storageArea" defaultValue={currentStorageArea || STORAGE_AREA_UNASSIGNED}>
+                                <SelectTrigger id="storageArea">
+                                    <SelectValue placeholder="Sin asignar" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value={STORAGE_AREA_UNASSIGNED}>Sin asignar</SelectItem>
+                                    {!hasCurrentInBranchLocations && currentStorageArea && (
+                                        <SelectItem value={currentStorageArea}>
+                                            {currentStorageArea} (actual)
+                                        </SelectItem>
+                                    )}
+                                    {branchLocations.map((loc) => {
+                                        const typeLabel = LOCATION_TYPES.find((t) => t.value === loc.type)?.label || loc.type;
+                                        return (
+                                            <SelectItem key={loc.id} value={loc.name}>
+                                                {loc.name} · {typeLabel}
+                                            </SelectItem>
+                                        );
+                                    })}
+                                </SelectContent>
+                            </Select>
                             <p className="text-xs text-muted-foreground">
-                                Área o anaquel habitual donde se guarda el insumo.
+                                {branchLocations.length > 0 ? (
+                                    <>
+                                        Ubicaciones de {selectedBranch?.name || "esta sucursal"}.{" "}
+                                        <Link href="/dashboard/inventory/locations" className="underline hover:text-foreground">
+                                            Gestionar ubicaciones
+                                        </Link>
+                                    </>
+                                ) : (
+                                    <>
+                                        {selectedBranchId
+                                            ? "No hay ubicaciones creadas en esta sucursal. "
+                                            : "Selecciona una sucursal en el encabezado para ver sus ubicaciones. "}
+                                        <Link href="/dashboard/inventory/locations" className="underline hover:text-foreground">
+                                            Ir a Ubicaciones
+                                        </Link>
+                                    </>
+                                )}
                             </p>
                         </div>
                     </div>
