@@ -5,7 +5,9 @@ import { getTableConfig } from "drizzle-orm/pg-core";
 import { configChangeLogs } from "@/lib/db/schema";
 import { configChangeReasonSchema } from "@/lib/company/config-change-reason";
 const database = new PGlite();
-const migration = readFileSync("drizzle/0202_config_change_log_reason.sql", "utf8");
+const migration = readFileSync("drizzle/0228_operating_config_audit_reason.sql", "utf8");
+const candidate = readFileSync("drizzle/0202_config_change_log_reason.sql", "utf8");
+const rollback = readFileSync("drizzle/rollback/0228_operating_config_audit_reason.sql", "utf8");
 beforeAll(async () => {
   await database.exec("CREATE TABLE config_change_logs (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, field_name text, old_value jsonb, new_value jsonb)");
   await database.query("INSERT INTO config_change_logs (field_name, old_value, new_value) VALUES ('managerAuthLimitCents', '100000', '250000')");
@@ -31,4 +33,18 @@ it.each([undefined, null, 12, "", "   ", "abc", "😀😀", "a".repeat(1001)])("
 it("normalizes explicit operator text without supplying a reason", () => {
   expect(configChangeReasonSchema.parse("  Revisión del límite  ")).toBe("Revisión del límite");
   expect(configChangeReasonSchema.parse("😀😀😀😀")).toBe("😀😀😀😀");
+});
+
+it("supports the legacy candidate and protects audit evidence on rollback", async () => {
+  await database.exec("BEGIN");
+  try {
+    await database.exec("UPDATE config_change_logs SET reason = NULL");
+    await database.exec(rollback);
+    await database.exec(candidate);
+    await database.exec(migration);
+    await database.exec("INSERT INTO config_change_logs (field_name, reason) VALUES ('expirationAlertDays', 'Reducir desperdicio')");
+    await expect(database.exec(rollback)).rejects.toThrow("Cannot remove recorded");
+  } finally {
+    await database.exec("ROLLBACK");
+  }
 });

@@ -1499,6 +1499,13 @@
       "when": 1798160000024,
       "tag": "0227_tenant_expiration_alert_days",
       "breakpoints": true
+    },
+    {
+      "idx": 215,
+      "version": "7",
+      "when": 1798160000025,
+      "tag": "0228_operating_config_audit_reason",
+      "breakpoints": true
     }
   ]
 }
