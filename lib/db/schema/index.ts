@@ -73,3 +73,6 @@ export * from './channel-integrations';
 
 // QSR-INV-03: deferred POS sale consumption shortfalls reconciled on receiving.
 export * from './inventory-shortfalls';
+
+// INV-CTL-06: cyclic count ABC configuration and idempotent daily runs.
+export * from './cyclic-counts';

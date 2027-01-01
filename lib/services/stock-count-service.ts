@@ -167,16 +167,108 @@ export class StockCountService {
     });
   }
 
+  /**
+   * INV-CTL-06: filas de conteo acotadas a una lista explícita de insumos
+   * (conteo cíclico ABC). Valida que la sucursal sea de la empresa y que todos
+   * los insumos solicitados existan activos en la empresa; no omite en silencio
+   * un id ajeno.
+   */
+  static async getCountRowsForItems(
+    companyId: string,
+    branchId: string,
+    itemIds: string[],
+    storageLocationId?: string,
+  ): Promise<StockCountRow[]> {
+    const ids = [...new Set((itemIds ?? []).map((id) => (typeof id === 'string' ? id.trim() : '')).filter(Boolean))];
+    if (!ids.length) throw ApiError.badRequest('Selecciona al menos un insumo para contar.');
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (ids.some((id) => !uuidRe.test(id))) {
+      throw ApiError.badRequest('Uno o más insumos del conteo no son válidos.');
+    }
+    const branch = await db.query.branches.findFirst({
+      where: and(eq(branches.id, branchId), eq(branches.companyId, companyId)),
+      columns: { id: true },
+    });
+    if (!branch) throw ApiError.badRequest('La sucursal no pertenece a tu empresa.');
+    const found = await db.select({ id: inventoryItems.id }).from(inventoryItems).where(and(
+      eq(inventoryItems.companyId, companyId),
+      eq(inventoryItems.active, true),
+      inArray(inventoryItems.id, ids),
+    ));
+    if (found.length !== ids.length) {
+      throw ApiError.badRequest('Uno o más insumos no pertenecen a la empresa o sucursal.');
+    }
+    const joinConditions = and(
+      eq(inventoryBatches.itemId, inventoryItems.id),
+      eq(inventoryBatches.branchId, branchId),
+      eq(inventoryBatches.status, 'AVAILABLE'),
+      storageLocationId ? eq(inventoryBatches.storageLocationId, storageLocationId) : undefined,
+    );
+    const [rows, conversions] = await Promise.all([
+      db.select({
+        itemId: inventoryItems.id, name: inventoryItems.name, sku: inventoryItems.sku,
+        unit: inventoryItems.unit, batchId: inventoryBatches.id,
+        lotNumber: inventoryBatches.lotNumber, expirationDate: inventoryBatches.expirationDate,
+        quantity: inventoryBatches.currentQuantity,
+        storageLocationName: storageLocations.name,
+      }).from(inventoryItems)
+        .leftJoin(inventoryBatches, joinConditions)
+        .leftJoin(storageLocations, eq(inventoryBatches.storageLocationId, storageLocations.id))
+        .where(and(
+          eq(inventoryItems.companyId, companyId),
+          eq(inventoryItems.active, true),
+          inArray(inventoryItems.id, ids),
+        ))
+        .orderBy(
+          sql`${storageLocations.sortOrder} ASC NULLS LAST`,
+          sql`${inventoryItems.shelfSortOrder} ASC NULLS LAST`,
+          asc(inventoryItems.name),
+          asc(inventoryBatches.expirationDate),
+          asc(inventoryBatches.id),
+        ),
+      loadTenantUnitConversions(companyId).catch(() => []),
+    ]);
+    return rows.map(r => {
+      const baseUnit = r.unit || 'UNIT';
+      const alternateUnits = extractAlternateUnitsForBase(
+        baseUnit,
+        conversions.filter((c) => !c.itemId || c.itemId === r.itemId),
+      );
+      return {
+        itemId: r.itemId, batchId: r.batchId, name: r.name, sku: r.sku || '', unit: baseUnit,
+        lotNumber: r.lotNumber, expirationDate: r.expirationDate ? new Date(r.expirationDate).toISOString().slice(0, 10) : null,
+        systemQuantity: roundQty(Number(r.quantity ?? 0)),
+        ...(r.storageLocationName ? { storageLocationName: r.storageLocationName } : {}),
+        ...(alternateUnits.length > 0 ? { alternateUnits } : {}),
+      };
+    });
+  }
+
   static async resolveCountSteps(steps: any[], companyId: string, branchId: string): Promise<any[]> {
     const seen = new Set<string>();
     const resolved = [];
     for (const step of steps) {
       if (step.type !== 'STOCK_COUNT') { resolved.push(step); continue; }
-      const category = step.config?.category;
-      if (typeof category !== 'string' || !category.trim()) throw ApiError.badRequest('Selecciona una categoría para el conteo.');
       const storageLocationId = typeof step.config?.storageLocationId === 'string' && step.config.storageLocationId.trim()
         ? step.config.storageLocationId.trim()
         : undefined;
+      // INV-CTL-06: alcance por lista explícita de insumos (conteo cíclico).
+      const stepItemIds = Array.isArray(step.config?.itemIds)
+        ? step.config.itemIds.filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0).map((id: string) => id.trim())
+        : [];
+      if (stepItemIds.length > 0) {
+        const rows = await this.getCountRowsForItems(companyId, branchId, stepItemIds, storageLocationId);
+        if (!rows.length) throw ApiError.badRequest('No hay productos activos para contar.');
+        for (const row of rows) {
+          const key = stockCountRowKey(row);
+          if (seen.has(key)) throw ApiError.badRequest('Las categorías del conteo incluyen productos y lotes repetidos.');
+          seen.add(key);
+        }
+        resolved.push({ ...step, required: true, config: { ...step.config, itemIds: [...new Set(stepItemIds)], rows } });
+        continue;
+      }
+      const category = step.config?.category;
+      if (typeof category !== 'string' || !category.trim()) throw ApiError.badRequest('Selecciona una categoría para el conteo.');
       const rows = await this.getCountRows(companyId, branchId, category, step.config?.highValueOnly === true, storageLocationId);
       if (!rows.length) throw ApiError.badRequest(`No hay productos activos para contar en "${category}".`);
       for (const row of rows) {
@@ -412,26 +504,56 @@ export class StockCountService {
     /** INV-REM-14: filtrar conteo físico a lotes de una ubicación específica. */
     storageLocationId?: string;
     /**
+     * INV-CTL-06: conteo acotado a insumos concretos (conteo cíclico ABC).
+     * Sin `itemIds` se conserva intacto el alcance por categoría.
+     */
+    itemIds?: string[];
+    /**
      * Captura hecha en la pantalla antes de crear la instancia, por categoría.
      * El servidor NO confía en las filas: re-resuelve el alcance y valida el
      * valor contra las filas reales con `normalizeStockCount`.
      */
     initialValues?: Record<string, unknown>;
   }) {
+    const requestedItemIds = data.itemIds !== undefined
+      ? [...new Set(data.itemIds.map((id) => (typeof id === 'string' ? id.trim() : '')).filter(Boolean))]
+      : undefined;
+    if (data.itemIds !== undefined && (!requestedItemIds || requestedItemIds.length === 0)) {
+      throw ApiError.badRequest('Selecciona al menos un insumo para contar.');
+    }
+    const itemScoped = requestedItemIds !== undefined;
     const categories = [...new Set(data.categories ?? (data.categoryValue ? [data.categoryValue] : []))];
-    if (!categories.length || categories.some(category => typeof category !== 'string' || !category.trim())) throw ApiError.badRequest('Selecciona al menos una categoría.');
+    if (itemScoped) {
+      if (!categories.length) categories.push('CYCLIC');
+      if (categories.some(category => typeof category !== 'string' || !category.trim())) throw ApiError.badRequest('Selecciona al menos una categoría.');
+    } else if (!categories.length || categories.some(category => typeof category !== 'string' || !category.trim())) {
+      throw ApiError.badRequest('Selecciona al menos una categoría.');
+    }
     const storageLocationId = data.storageLocationId?.trim() || undefined;
-    const overlapping = await this.findOverlappingActiveCount(data.branchId, {
-      categories,
-      storageLocationId: storageLocationId ?? null,
-    });
-    if (overlapping) throw ApiError.conflict('Ya existe un conteo activo para esta área/categoría en la sucursal. ID: ' + overlapping.id);
+    if (!itemScoped) {
+      const overlapping = await this.findOverlappingActiveCount(data.branchId, {
+        categories,
+        storageLocationId: storageLocationId ?? null,
+      });
+      if (overlapping) throw ApiError.conflict('Ya existe un conteo activo para esta área/categoría en la sucursal. ID: ' + overlapping.id);
+    }
     const isHighOnly = data.highOnlyValue === true;
-    const steps = await this.resolveCountSteps(categories.map((category, index) => ({
-      id: 'stock-count-' + index, type: 'STOCK_COUNT', title: 'Conteo · ' + category,
-      description: 'Registra cada producto y lote. El conteo quedará pendiente de revisión.',
-      required: true, config: { category, highValueOnly: isHighOnly, ...(storageLocationId ? { storageLocationId } : {}) },
-    })), data.companyId, data.branchId);
+    const steps = await this.resolveCountSteps(
+      itemScoped
+        ? [{
+            id: 'stock-count-0', type: 'STOCK_COUNT', title: 'Conteo cíclico',
+            description: 'Registra cada producto y lote. El conteo quedará pendiente de revisión.',
+            required: true,
+            config: { category: categories[0], highValueOnly: isHighOnly, itemIds: requestedItemIds, ...(storageLocationId ? { storageLocationId } : {}) },
+          }]
+        : categories.map((category, index) => ({
+            id: 'stock-count-' + index, type: 'STOCK_COUNT', title: 'Conteo · ' + category,
+            description: 'Registra cada producto y lote. El conteo quedará pendiente de revisión.',
+            required: true, config: { category, highValueOnly: isHighOnly, ...(storageLocationId ? { storageLocationId } : {}) },
+          })),
+      data.companyId,
+      data.branchId,
+    );
     const productMap = new Map<string, { id: string; name: string; sku: string; unit: string; currentStock: number }>();
     for (const step of steps) for (const row of step.config.rows as StockCountRow[]) {
       const product = productMap.get(row.itemId) ?? { id: row.itemId, name: row.name, sku: row.sku, unit: row.unit, currentStock: 0 };
@@ -454,7 +576,7 @@ export class StockCountService {
         workflowTemplateId: template.id, branchId: data.branchId, assigneeId: data.assigneeId,
         status: 'IN_PROGRESS', startedAt: new Date(),
         data: { stockCountGrid: true, categories, category: categories.join(', '), storageLocationId: storageLocationId ?? null, productCount: products.length,
-          highValueOnly: isHighOnly, startTime: new Date().toISOString() },
+          highValueOnly: isHighOnly, ...(itemScoped ? { itemIds: requestedItemIds, cyclicCount: true } : {}), startTime: new Date().toISOString() },
       }).returning();
       await tx.insert(workflowInstanceSteps).values(steps.map((step, index) => ({
         instanceId: created.id, stepId: step.id, status: 'PENDING' as const,

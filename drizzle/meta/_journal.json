@@ -1471,6 +1471,13 @@
       "when": 1798160000020,
       "tag": "0223_branch_par_target_cover_days",
       "breakpoints": true
+    },
+    {
+      "idx": 211,
+      "version": "7",
+      "when": 1798160000021,
+      "tag": "0224_inventory_cyclic_counts",
+      "breakpoints": true
     }
   ]
 }

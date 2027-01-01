@@ -10,6 +10,7 @@ export { cronSendReminders } from "./cron-send-reminders";
 // La lógica unificada (empresas/sucursales activas, stock 0, INV-05 y
 // caducidades 48h/24h/EXPIRED) vive ahora en cronStockCheck.
 export { cronInventorySnapshot } from "./cron-inventory-snapshot";
+export { cronCyclicCounts } from "./cron-cyclic-counts";
 export { cronComplianceAlerts } from "./cron-compliance-alerts";
 export { cronScheduledReports } from "./cron-scheduled-reports";
 export { cronStockCheck } from "./cron-stock-check";
