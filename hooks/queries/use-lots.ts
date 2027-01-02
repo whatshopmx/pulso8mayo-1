@@ -15,6 +15,8 @@ export interface InventoryBatch {
   id: string;
   itemId: string;
   branchId: string;
+  storageLocationId?: string | null;
+  storageLocationName?: string | null;
   lotNumber: string | null;
   productionDate: string | null;
   expirationDate: string | null;
@@ -36,6 +38,7 @@ export function useBatches(params?: {
   itemId?: string;
   branchId?: string;
   status?: BatchStatus;
+  hideDepleted?: boolean;
 }) {
   return useQuery({
     queryKey: ["inventory-batches", params ?? {}],
@@ -44,6 +47,7 @@ export function useBatches(params?: {
       if (params?.itemId) sp.set("itemId", params.itemId);
       if (params?.branchId) sp.set("branchId", params.branchId);
       if (params?.status) sp.set("status", params.status);
+      if (params?.hideDepleted) sp.set("hideDepleted", "true");
       const res = await fetch(`/api/inventory/batches?${sp.toString()}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Error al cargar lotes");

@@ -58,16 +58,20 @@ const STATUS_META: Record<BatchStatus, { label: string; variant: "default" | "se
   DEPLETED: { label: "Agotado", variant: "outline" },
 };
 
-function startOfToday(): Date {
+const ORG_WIDE_ROLES = new Set(["SUPER_ADMIN", "OWNER", "ADMIN"]);
+
+function noonOfToday(): Date {
   const d = new Date();
-  d.setHours(0, 0, 0, 0);
+  d.setHours(12, 0, 0, 0);
   return d;
 }
 
 /** Días (calendario) hasta la fecha de vencimiento; null si el lote no la tiene. */
 function daysUntil(iso: string | null): number | null {
   if (!iso) return null;
-  return Math.ceil((new Date(iso).getTime() - startOfToday().getTime()) / 86_400_000);
+  const target = toDisplayDate(iso);
+  target.setHours(12, 0, 0, 0);
+  return Math.round((target.getTime() - noonOfToday().getTime()) / 86_400_000);
 }
 
 function formatDate(iso: string | null): string {
@@ -117,6 +121,7 @@ export default function LotsPage() {
   const batchIdParam = searchParams.get("batchId");
   const canUpdate = hasPermission(session?.user.role as Role, "inventory", "update");
   const canManage = hasPermission(session?.user.role as Role, "inventory", "manage");
+  const canFilterAllBranches = ORG_WIDE_ROLES.has(session?.user.role ?? "");
 
   const [branchFilter, setBranchFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
@@ -134,8 +139,9 @@ export default function LotsPage() {
   const statusReturnLot = useRef<string | null>(null);
 
   const batches = useBatches({
-    branchId: branchFilter !== "ALL" ? branchFilter : undefined,
+    branchId: canFilterAllBranches && branchFilter !== "ALL" ? branchFilter : undefined,
     status: statusFilter !== "ALL" ? (statusFilter as BatchStatus) : undefined,
+    hideDepleted,
   });
 
   // INV-CTL-07: el QR de la etiqueta abre `/dashboard/inventory/lotes?batchId=<id>`;
@@ -185,7 +191,8 @@ export default function LotsPage() {
   const handleToggleQuarantine = async () => {
     if (!quarantineBatch || !statusReason.trim() || savingStatus) return;
     const batch = quarantineBatch;
-    const nextStatus: BatchStatus = batch.status === "QUARANTINED" ? "AVAILABLE" : "QUARANTINED";
+    const isReleasing = batch.status === "QUARANTINED" || batch.status === "RESERVED";
+    const nextStatus: BatchStatus = isReleasing ? "AVAILABLE" : "QUARANTINED";
     setSavingStatus(true);
     setStatusError("");
     try {
@@ -230,20 +237,22 @@ export default function LotsPage() {
 
       {/* Filtros */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="flex items-center gap-2">
-          <Label htmlFor="filtro-sucursal" className="text-xs text-muted-foreground">Sucursal</Label>
-          <Select value={branchFilter} onValueChange={setBranchFilter}>
-            <SelectTrigger id="filtro-sucursal" className="w-44 h-8">
-              <SelectValue placeholder="Todas" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">Todas</SelectItem>
-              {(branches.data ?? []).map((b) => (
-                <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {canFilterAllBranches && (
+          <div className="flex items-center gap-2">
+            <Label htmlFor="filtro-sucursal" className="text-xs text-muted-foreground">Sucursal</Label>
+            <Select value={branchFilter} onValueChange={setBranchFilter}>
+              <SelectTrigger id="filtro-sucursal" className="w-44 h-8">
+                <SelectValue placeholder="Todas" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Todas</SelectItem>
+                {(branches.data ?? []).map((b) => (
+                  <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <Label htmlFor="filtro-estado" className="text-xs text-muted-foreground">Estado</Label>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -277,7 +286,10 @@ export default function LotsPage() {
       {/* Resumen de riesgo */}
       {!batches.isLoading && !batches.isError && (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
-          <span><span className="font-medium text-foreground tabular-nums">{stats.active}</span> lote(s) con saldo</span>
+          <span>
+            <span className="font-medium text-foreground tabular-nums">{stats.active}</span>{" "}
+            {hideDepleted ? "lote(s) con saldo" : "lote(s) en total"}
+          </span>
           <span className={stats.expired > 0 ? "text-destructive font-medium" : undefined}>
             {stats.expired} vencido(s)
           </span>
@@ -341,7 +353,8 @@ export default function LotsPage() {
                       onTrace={() => setTraceBatch(batch)}
                       onWaste={canUpdate && batch.currentQuantity > 0 ? () => setWasteBatch(batch) : undefined}
                       onToggleQuarantine={
-                        (batch.status === "AVAILABLE" && canUpdate) || (batch.status === "QUARANTINED" && canManage)
+                        (batch.status === "AVAILABLE" && canUpdate) ||
+                        ((batch.status === "QUARANTINED" || batch.status === "RESERVED") && canManage)
                           ? () => { statusReturnLot.current = batch.id; setQuarantineBatch(batch); setStatusReason(""); setStatusError(""); }
                           : undefined
                       }
@@ -374,10 +387,14 @@ export default function LotsPage() {
           (document.getElementById(`lot-actions-${statusReturnLot.current}`) ?? document.getElementById("filtro-sucursal"))?.focus();
         }}>
           <DialogHeader>
-            <DialogTitle>{quarantineBatch?.status === "QUARANTINED" ? "Liberar lote a disponible" : "Poner lote en cuarentena"}</DialogTitle>
+            <DialogTitle>
+              {quarantineBatch?.status === "QUARANTINED" || quarantineBatch?.status === "RESERVED"
+                ? "Liberar lote a disponible"
+                : "Poner lote en cuarentena"}
+            </DialogTitle>
             <DialogDescription>
               {quarantineBatch?.itemName} · Lote {quarantineBatch?.lotNumber || "sin código"}.
-              {quarantineBatch?.status === "QUARANTINED"
+              {quarantineBatch?.status === "QUARANTINED" || quarantineBatch?.status === "RESERVED"
                 ? " Se comprobarán el saldo y la caducidad antes de liberarlo."
                 : " Quedará fuera del consumo hasta que un gerente lo libere."}
             </DialogDescription>
@@ -447,7 +464,12 @@ function LotRow({
         <p className="leading-tight truncate font-medium" title={batch.itemName}>{batch.itemName}</p>
         {batch.itemSku && <p className="text-xs text-muted-foreground">{batch.itemSku}</p>}
       </td>
-      <td className="py-3 pr-4 align-top text-muted-foreground">{batch.branchName}</td>
+      <td className="py-3 pr-4 align-top text-muted-foreground">
+        <p className="leading-tight">{batch.branchName}</p>
+        {batch.storageLocationName && (
+          <p className="text-xs text-muted-foreground/80">{batch.storageLocationName}</p>
+        )}
+      </td>
       <td className="py-3 px-3 align-top text-right">
         <span className="tabular-nums font-medium">
           {batch.currentQuantity.toLocaleString("es-MX")}
@@ -483,7 +505,7 @@ function LotRow({
             )}
             {onToggleQuarantine && <><DropdownMenuSeparator />
             <DropdownMenuItem onClick={onToggleQuarantine} className="gap-2 cursor-pointer">
-              {batch.status === "QUARANTINED" ? (
+              {batch.status === "QUARANTINED" || batch.status === "RESERVED" ? (
                 <>
                   <ShieldCheck className="h-4 w-4 text-success" />
                   Liberar a Disponible
