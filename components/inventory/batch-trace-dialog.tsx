@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   Dialog,
   DialogContent,
@@ -9,18 +9,30 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  AlertCircle,
   Loader2,
   Package,
   CookingPot,
+  RefreshCw,
   Trash2,
   ArrowRightLeft,
   Calendar,
 } from "lucide-react";
-import type { InventoryBatch } from "@/hooks/queries/use-lots";
+import type { BatchStatus, InventoryBatch } from "@/hooks/queries/use-lots";
+import { BatchLabelsButton } from "@/components/inventory/batch-labels-button";
 import { toDisplayDate } from "@/lib/business-date";
+
+const STATUS_LABELS: Record<BatchStatus, string> = {
+  AVAILABLE: "Disponible",
+  RESERVED: "Reservado",
+  EXPIRED: "Vencido",
+  QUARANTINED: "Cuarentena",
+  DEPLETED: "Agotado",
+};
 
 interface ProductionTrace {
   id: string;
@@ -54,6 +66,11 @@ interface TraceData {
   movements: MovementTrace[];
 }
 
+interface TraceBatchMeta {
+  supplierName?: string | null;
+  origin?: string | null;
+}
+
 export function BatchTraceDialog({
   batch,
   open,
@@ -65,32 +82,45 @@ export function BatchTraceDialog({
 }) {
   const [loading, setLoading] = useState(false);
   const [trace, setTrace] = useState<TraceData | null>(null);
+  const [batchMeta, setBatchMeta] = useState<TraceBatchMeta | null>(null);
+  const [traceError, setTraceError] = useState<string | null>(null);
+
+  const batchId = batch?.id;
+
+  const fetchTrace = useCallback(async () => {
+    if (!batchId) return;
+    setLoading(true);
+    setTraceError(null);
+    try {
+      const res = await fetch(`/api/inventory/batches?id=${batchId}&trace=true`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "No se pudo consultar la trazabilidad del lote.");
+      }
+      setTrace(data.trace);
+      setBatchMeta({
+        supplierName: data.batch?.supplierName ?? null,
+        origin: data.batch?.origin ?? null,
+      });
+    } catch (err) {
+      setTrace(null);
+      setTraceError(
+        err instanceof Error ? err.message : "No se pudo consultar la trazabilidad del lote."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [batchId]);
 
   useEffect(() => {
-    if (!open || !batch?.id) {
+    if (!open || !batchId) {
       setTrace(null);
+      setBatchMeta(null);
+      setTraceError(null);
       return;
     }
-
-    let isMounted = true;
-    setLoading(true);
-
-    fetch(`/api/inventory/batches?id=${batch.id}&trace=true`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (isMounted && data.success) {
-          setTrace(data.trace);
-        }
-      })
-      .catch((err) => console.error("Error fetching batch trace:", err))
-      .finally(() => {
-        if (isMounted) setLoading(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [open, batch?.id]);
+    void fetchTrace();
+  }, [open, batchId, fetchTrace]);
 
   if (!batch) return null;
 
@@ -103,15 +133,19 @@ export function BatchTraceDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <div className="flex items-center justify-between pr-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
             <DialogTitle className="text-lg flex items-center gap-2">
               <Package className="h-5 w-5 text-primary" />
               Trazabilidad de Lote: <span className="font-mono">{batch.lotNumber || "Sin folio"}</span>
             </DialogTitle>
-            <Badge variant="outline">{batch.status}</Badge>
+            <div className="flex items-center gap-2">
+              <Badge variant="outline">{STATUS_LABELS[batch.status] ?? batch.status}</Badge>
+              <BatchLabelsButton batchId={batch.id} className="h-7 text-xs gap-1.5" />
+            </div>
           </div>
           <DialogDescription>
             {batch.itemName} {batch.itemSku && `(${batch.itemSku})`} · Sucursal: {batch.branchName}
+            {batch.storageLocationName ? ` · Ubicación: ${batch.storageLocationName}` : ""}
           </DialogDescription>
         </DialogHeader>
 
@@ -155,6 +189,21 @@ export function BatchTraceDialog({
             </div>
             <Progress value={remainingPct} className="h-1.5" />
           </div>
+
+          {(batchMeta?.supplierName || batchMeta?.origin) && (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 border-t text-xs text-muted-foreground">
+              {batchMeta.supplierName && (
+                <span>
+                  Proveedor: <strong className="text-foreground font-medium">{batchMeta.supplierName}</strong>
+                </span>
+              )}
+              {batchMeta.origin && (
+                <span>
+                  Origen: <strong className="text-foreground font-medium">{batchMeta.origin}</strong>
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Detalle de Trazabilidad */}
@@ -162,6 +211,17 @@ export function BatchTraceDialog({
           <div className="py-12 flex flex-col items-center justify-center text-muted-foreground text-sm gap-2">
             <Loader2 className="h-6 w-6 animate-spin text-primary" />
             <span>Consultando historial y consumos del lote...</span>
+          </div>
+        ) : traceError ? (
+          <div role="alert" className="p-6 border rounded-lg bg-destructive/5 text-center space-y-3">
+            <div className="flex items-center justify-center gap-2 text-destructive text-sm font-medium">
+              <AlertCircle className="h-4 w-4" />
+              <span>{traceError}</span>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={() => void fetchTrace()}>
+              <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
+              Reintentar
+            </Button>
           </div>
         ) : (
           <Tabs defaultValue="productions" className="space-y-3">
