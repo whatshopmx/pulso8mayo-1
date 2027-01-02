@@ -28,7 +28,7 @@ const lot1 = 'aaaaaaaa-0000-4000-8000-000000000031';
 const lot2 = 'aaaaaaaa-0000-4000-8000-000000000032';
 const lotB = 'bbbbbbbb-0000-4000-8000-000000000031';
 const crossed = 'aaaaaaaa-0000-4000-8000-000000000033';
-const databaseTables = [tables.branches, tables.inventoryItems, tables.suppliers, tables.inventoryBatches,
+const databaseTables = [tables.branches, tables.inventoryItems, tables.storageLocations, tables.suppliers, tables.inventoryBatches,
   tables.productionIngredients, tables.productionResults, tables.recipes, tables.inventoryWaste, tables.inventoryMovements,
   tables.inventoryAuditLog];
 
@@ -131,6 +131,17 @@ describe('FEFO-03A: alcance real de listado y trazabilidad', () => {
     vi.mocked(getSession).mockResolvedValue(null);
     vi.mocked(auth.api.getSession).mockResolvedValue(null);
     expect((await get()).status).toBe(401);
+  });
+  it('hideDepleted=true excluye lotes con saldo cero en servidor y preserva orden FEFO+FIFO', async () => {
+    session('ADMIN', null);
+    await db.execute(sql`UPDATE inventory_batches SET current_quantity=0 WHERE id=${lot1}`);
+    await db.execute(sql`UPDATE inventory_batches SET current_quantity=2, expiration_date='2099-01-01', received_at='2026-01-02' WHERE id=${lot2}`);
+    const onlyActive = await (await get('?hideDepleted=true')).json();
+    expect(onlyActive.batches.map((row: { id: string }) => row.id)).toEqual([lot2]);
+
+    await db.execute(sql`UPDATE inventory_batches SET current_quantity=1, expiration_date='2099-01-01', received_at='2026-01-01' WHERE id=${lot1}`);
+    const ordered = await (await get('?hideDepleted=true')).json();
+    expect(ordered.batches.map((row: { id: string }) => row.id)).toEqual([lot1, lot2]);
   });
 });
 

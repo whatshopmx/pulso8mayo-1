@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { withCompanyContext } from '@/lib/db/tenant-context';
-import { eq, and, gte, desc } from 'drizzle-orm';
+import { eq, and, gt, gte, asc, desc } from 'drizzle-orm';
 import { hasPermission, type Role } from '@/lib/permissions';
 import { resolveBranchScope } from '@/lib/branch-scope';
 import { ApiError, isApiError } from '@/lib/api/error';
@@ -34,6 +34,7 @@ const querySchema = z.object({
   storageLocationId: z.string().uuid().optional(),
   status: updateStatusSchema.shape.status.optional(),
   trace: z.enum(['true', 'false']).optional(),
+  hideDepleted: z.enum(['true', 'false']).optional(),
 }).refine(data => data.trace !== 'true' || data.id || data.batchId, 'Falta identificar el lote')
   .refine(data => !data.id || !data.batchId || data.id === data.batchId, 'Identificadores incompatibles');
 
@@ -66,7 +67,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const filters = querySchema.parse(Object.fromEntries(
-      ['id', 'batchId', 'itemId', 'branchId', 'storageLocationId', 'status', 'trace']
+      ['id', 'batchId', 'itemId', 'branchId', 'storageLocationId', 'status', 'trace', 'hideDepleted']
         .filter(key => searchParams.has(key)).map(key => [key, searchParams.get(key)])
     ));
     const batchId = filters.id || filters.batchId;
@@ -181,7 +182,10 @@ export async function GET(request: NextRequest) {
 
     // Build where clause
     let whereClause = and(
-      scope, gte(inventoryBatches.currentQuantity, '0'),
+      scope,
+      filters.hideDepleted === 'true'
+        ? gt(inventoryBatches.currentQuantity, '0')
+        : gte(inventoryBatches.currentQuantity, '0'),
       batchId ? eq(inventoryBatches.id, batchId) : undefined
     );
 
@@ -225,7 +229,11 @@ export async function GET(request: NextRequest) {
         .innerJoin(inventoryItems, eq(inventoryBatches.itemId, inventoryItems.id))
         .leftJoin(storageLocations, eq(inventoryBatches.storageLocationId, storageLocations.id))
         .where(whereClause)
-        .orderBy(inventoryBatches.expirationDate)
+        .orderBy(
+          asc(inventoryBatches.expirationDate),
+          asc(inventoryBatches.receivedAt),
+          asc(inventoryBatches.createdAt),
+        )
     );
 
     const batches = rows.map((b) => ({
