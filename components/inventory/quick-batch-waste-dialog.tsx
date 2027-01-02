@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -44,6 +44,20 @@ export function QuickBatchWasteDialog({
   const [quantity, setQuantity] = useState<number>(1);
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  const batchId = batch?.id;
+  const batchCurrentQuantity = batch?.currentQuantity ?? 0;
+
+  useEffect(() => {
+    if (!open || !batchId) return;
+    setReason("EXPIRED");
+    setQuantity(
+      batchCurrentQuantity > 0
+        ? Math.min(1, Number(batchCurrentQuantity.toFixed(3)))
+        : 0
+    );
+    setNotes("");
+  }, [open, batchId, batchCurrentQuantity]);
 
   if (!batch) return null;
 

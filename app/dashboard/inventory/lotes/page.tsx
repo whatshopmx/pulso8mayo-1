@@ -339,7 +339,7 @@ export default function LotsPage() {
                       key={batch.id}
                       batch={batch}
                       onTrace={() => setTraceBatch(batch)}
-                      onWaste={() => setWasteBatch(batch)}
+                      onWaste={canUpdate && batch.currentQuantity > 0 ? () => setWasteBatch(batch) : undefined}
                       onToggleQuarantine={
                         (batch.status === "AVAILABLE" && canUpdate) || (batch.status === "QUARANTINED" && canManage)
                           ? () => { statusReturnLot.current = batch.id; setQuarantineBatch(batch); setStatusReason(""); setStatusError(""); }
@@ -411,7 +411,7 @@ function LotRow({
 }: {
   batch: InventoryBatch;
   onTrace: () => void;
-  onWaste: () => void;
+  onWaste?: () => void;
   onToggleQuarantine?: () => void;
 }) {
   const remainingPct =
@@ -475,10 +475,12 @@ function LotRow({
               <Eye className="h-4 w-4 text-primary" />
               Ver Trazabilidad
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={onWaste} className="gap-2 cursor-pointer text-destructive focus:text-destructive">
-              <Trash2 className="h-4 w-4" />
-              Mandar a Merma
-            </DropdownMenuItem>
+            {onWaste && (
+              <DropdownMenuItem onClick={onWaste} className="gap-2 cursor-pointer text-destructive focus:text-destructive">
+                <Trash2 className="h-4 w-4" />
+                Mandar a Merma
+              </DropdownMenuItem>
+            )}
             {onToggleQuarantine && <><DropdownMenuSeparator />
             <DropdownMenuItem onClick={onToggleQuarantine} className="gap-2 cursor-pointer">
               {batch.status === "QUARANTINED" ? (
